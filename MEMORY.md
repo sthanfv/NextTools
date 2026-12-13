@@ -27,3 +27,22 @@
 ### Estado actual del sistema
 - **Compilación y Calidad Verificadas:** `compileDebugKotlin`, `testDebugUnitTest`, `lintDebug` y `assembleDebug` superados con código de salida `0` (0 errores, caché de configuración almacenada).
 - **Artefacto APK generado:** `app/build/outputs/apk/debug/app-debug.apk` (11.45 MB, firmado con clave de depuración, listo para instalar en dispositivos Android 8.0 a Android 16).
+
+
+## Registro 2026-12-13 — Despliegue y Validación en Hardware Físico Real (`Xiaomi M2101K6R`)
+
+### Qué cambió
+- Se instaló (`adb install -r`) y ejecutó en vivo `app-debug.apk` sobre el teléfono físico conectado por USB (`583dcc77` — `Xiaomi M2101K6R / sweet_global`, Android 17 / API 37).
+- Se inspeccionó el árbol de interfaz en vivo mediante `android layout`, confirmando lecturas reales sin fallos: SoC `QTI SM7150`, batería al `39%` (`36.5 °C`, `3900 mV`, corriente normalizada `-123 mA`, `Li-poly`) y los `8 núcleos` con gobernador `schedutil` reportando frecuencias reales (`576` a `2304 MHz`).
+
+### Por qué cambió
+- Solicitud del usuario para instalar y lanzar directamente la aplicación en su dispositivo conectado al PC.
+
+### Archivos afectados
+- `MEMORY.md` (registro de validación en hardware real).
+
+### Decisiones técnicas tomadas
+- Se habilitó acceso directo al panel lateral `Android Device Hub` para espejado (*Mirror*) interactivo de la pantalla física desde Antigravity.
+
+### Estado actual del sistema
+- **En ejecución sobre dispositivo físico real:** `com.nexttools.app/.MainActivity` activa y verificada en `Xiaomi M2101K6R`.
