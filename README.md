@@ -1,46 +1,38 @@
-# NextTools — Suite Nativa de Telemetría, Sensores, Red y Almacenamiento
+# NextTools — Suite de Salud, Herramientas, Internet e Historial (Liquid Glass)
 
-Aplicación nativa Android de alto rendimiento desarrollada en **Kotlin + Jetpack Compose + Material 3 (*Material You*)**, compatible desde **Android 8.0 (API 26)** hasta **Android 16 (API 36)** (+97% del parque mundial de teléfonos Android).
+Aplicación nativa Android de alto rendimiento desarrollada en **Kotlin + Jetpack Compose + Material 3 + Estética *Liquid Glass* (estilo HyperOS 4 / iOS moderno)**, compatible desde **Android 8.0 (API 26)** hasta **Android 17 (API 37)**.
 
-## Características Principales (Versión 1.0.0)
+## Filosofía de Experiencia de Usuario (v1.1.0)
 
-1. **Hardware y Energía en Tiempo Real**
-   - Identificación completa de fabricante, modelo, SoC, arquitecturas ABI y parche de seguridad.
-   - Monitor de frecuencias reales por núcleo de CPU (`MHz`), gobernador del kernel y carga por escalado compatible con políticas SELinux modernas.
-   - Estado en vivo de memoria RAM, Swap/ZRAM y particiones reales de almacenamiento interno (`StatFs`).
-   - Telemetría eléctrica directa de batería: porcentaje, fuente de energía, temperatura (`°C`), voltaje (`mV`), corriente normalizada (`mA`) y salud química.
+**NextTools** combina **claridad humana en 2 segundos** con **revelación progresiva para expertos**:
+- **Vista principal amigable:** Anillo de Salud General (`0–100`), mosaicos translúcidos *Bento Grid* y traducciones cotidianas (`HumanInsightsEngine`) para batería, temperatura, calidad de Internet (juegos/4K/llamadas) y herramientas del hogar.
+- **Modo Experto desplegable:** Un toque en *"Ver detalles técnicos"* despliega frecuencias MHz por núcleo de CPU, gobernador del kernel, voltajes `mV`, corriente `mA`, coordenadas GPS, RSSI `dBm` y laboratorio activo Ping/DNS/HTTPS.
+- **Icono Oficial Adaptativo Liquid Glass:** Icono vectorial multicapa con prisma esmerilado, brillo especular y versión monocromática compatible con iconos temáticos del sistema.
 
-2. **Sensores Físicos, Brújula 3D, GPS GNSS y Clima Hiperlocal**
-   - **Brújula magnética 3D compensada por inclinación** mediante fusión vectorial (`SensorManager.getRotationMatrix` + filtro circular de paso bajo).
-   - **Nivel de burbuja / inclinómetro** de doble eje (*Pitch* y *Roll*), medidor de campo magnético (`µT`) y detector de vibraciones (`m/s²`).
-   - Barómetro con cálculo de altitud barométrica internacional, sensor de luz (`lux`), proximidad (`cm`) e inventario de chips físicos en placa.
-   - **Radar GPS GNSS** (coordenadas, altitud, velocidad `km/h`, satélites usados/visibles) + consulta meteorológica hiperlocal cifrada por HTTPS (**Open-Meteo**, sin rastreo ni claves API).
-   - **Ahorro energético estricto:** los sensores y el receptor GPS se desconectan automáticamente al cambiar de pestaña o apagar la pantalla.
+## Módulos Principales
 
-3. **Red, Conectividad y Diagnóstico Activo**
-   - Detección de transporte activo (`Wi-Fi`, `Datos Móviles`, `Ethernet`), direcciones locales IPv4/IPv6, puerta de enlace y servidores DNS.
-   - Métricas de radio Wi-Fi (estándar Wi-Fi 4/5/6, RSSI `dBm`, velocidad `Mbps`, frecuencia `MHz` y canal).
-   - Consulta bajo demanda de **IP pública real** por HTTPS.
-   - Herramientas activas endurecidas bajo estándares **OWASP**: **Ping TCP real** (sockets en puerto 443 + respaldo ICMP), **Resolución DNS** y **Auditoría TLS/HTTPS**.
+1. **Mi Equipo (Salud y Rendimiento)**
+   - Puntaje dinámico de bienestar (`0–100`), temperatura, estado humano de batería, memoria ágil y espacio libre real.
+   - Sección técnica desplegable con los núcleos de CPU en tiempo real, SoC, ABI, Swap/ZRAM y telemetría eléctrica.
 
-4. **Persistencia SQLite y Exportación Real de Archivos**
-   - Base de datos transaccional nativa **`SQLite`** (`nexttools_diagnostics.db`) para guardar auditorías integrales y puntos de campo (*waypoints*).
-   - Exportación directa al almacenamiento del teléfono en formatos **`.json`** y **`.csv`** (con protección contra inyección de fórmulas CSV) mediante *Storage Access Framework (SAF)*.
+2. **Herramientas (Bolsillo y Exterior)**
+   - **Brújula de orientación 3D** compensada por inclinación.
+   - **Nivelar Mesa o Cuadro** (nivel de burbuja interactivo de doble eje).
+   - **Detector de Metales / Imanes y Luz Ambiental** traducido a lenguaje cotidiano.
+   - **Mi Ubicación GPS y Clima Actual** vía HTTPS (**Open-Meteo**, sin rastreo ni claves API), con apagado automático de sensores al cambiar de pestaña.
 
-## Requisitos y Compilación
+3. **Internet (Calidad de Conexión y Privacidad)**
+   - Prueba inteligente de un solo toque (**"Probar Calidad de mi Internet"**) que evalúa si la red sirve para juegos online, videollamadas y video 4K.
+   - Mosaicos Wi-Fi (velocidad `Mbps` y banda `2.4 / 5 GHz`), consulta de IP pública bajo demanda y laboratorio desplegable (Ping TCP, DNS y Seguridad HTTPS).
 
-- **JDK:** Java 17 o superior (probado con OpenJDK 21).
-- **Android SDK:** Plataforma `android-36` y Build-Tools `36.0.0`.
+4. **Historial (Privado y Exportable)**
+   - Guardado local en base de datos `SQLite` sin jerga técnica (*"Guardar Estado de mi Teléfono Ahora"*).
+   - Descarga directa a las carpetas del celular para **Excel (`.csv`)** o **Respaldo Completo (`.json`)**.
 
-### Comandos Principales
+## Compilación
 
 ```powershell
-# Compilar APK de depuración instalable
-.\gradlew.bat assembleDebug
-
-# Ejecutar pruebas unitarias y análisis estático Lint
-.\gradlew.bat testDebugUnitTest lintDebug
+.\gradlew.bat compileDebugKotlin testDebugUnitTest lintDebug assembleDebug
 ```
 
-El archivo `.apk` generado se ubica en:
-`app/build/outputs/apk/debug/app-debug.apk`
+El instalador `.apk` se genera en: `app/build/outputs/apk/debug/app-debug.apk`.

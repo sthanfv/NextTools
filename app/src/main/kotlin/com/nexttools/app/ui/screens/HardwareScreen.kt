@@ -3,28 +3,40 @@ package com.nexttools.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.ExpandableTechnicalSection
+import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LabeledProgressMeter
+import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
-import com.nexttools.app.ui.components.SectionCard
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.util.Locale
 
 /**
- * Pantalla del Módulo 1: Identidad de hardware, frecuencias de núcleos CPU, memoria RAM, almacenamiento y energía.
+ * Pestaña 1 (Mi Equipo): Resumen de bienestar estilo HyperOS / iOS Liquid Glass con mosaicos Bento
+ * y secciones desplegables para usuarios expertos.
  */
 @Composable
 fun HardwareScreen(
@@ -32,121 +44,149 @@ fun HardwareScreen(
   onSaveSnapshotClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val summary = remember(snapshot) { HumanInsightsEngine.evaluateDevice(snapshot) }
+
   LazyColumn(
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    // Tarjeta Hero de Salud General (Prueba de los 2 segundos)
     item {
-      SectionCard(
-        title = "${snapshot.deviceManufacturer} ${snapshot.deviceModel}".trim().ifEmpty { "Dispositivo Android" },
-        subtitle = "Identificación del sistema y procesador SoC",
-      ) {
-        MetricKeyValueRow("Versión de Android", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
-        MetricKeyValueRow("Parche de Seguridad", snapshot.securityPatch)
-        MetricKeyValueRow("Plataforma / SoC", snapshot.socHardware)
-        MetricKeyValueRow("Arquitecturas ABI", snapshot.supportedAbis)
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(onClick = onSaveSnapshotClick, modifier = Modifier.fillMaxWidth()) {
-          Text("Guardar Auditoría Actual en SQLite")
-        }
-      }
-    }
-
-    item {
-      SectionCard(
-        title = "Telemetría Eléctrica de Batería",
-        subtitle = "Lectura física directa desde BatteryManager",
-      ) {
-        LabeledProgressMeter(
-          label = "Nivel de Carga (${snapshot.batteryChargeSource})",
-          detailText = "${snapshot.batteryPercent}%",
-          percent = snapshot.batteryPercent.toFloat(),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        MetricKeyValueRow(
-          "Temperatura",
-          String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-        )
-        MetricKeyValueRow("Voltaje Actual", "${snapshot.batteryVoltageMv} mV")
-        MetricKeyValueRow("Corriente Instantánea", "${snapshot.batteryCurrentMa} mA")
-        MetricKeyValueRow("Salud y Química", "${snapshot.batteryHealth} (${snapshot.batteryTechnology})")
-      }
-    }
-
-    item {
-      SectionCard(
-        title = "Procesador (CPU) en Tiempo Real",
-        subtitle = "${snapshot.totalCores} núcleos | Gobernador: ${snapshot.governor}",
-      ) {
-        LabeledProgressMeter(
-          label = "Escalado Global de Frecuencia",
-          detailText = String.format(Locale.getDefault(), "%.1f%%", snapshot.estimatedCpuLoadPercent),
-          percent = snapshot.estimatedCpuLoadPercent,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider()
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
-            val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
-            val valueText =
-              if (curMhz > 0L && maxMhz > 0L) {
-                "$curMhz / $maxMhz MHz"
-              } else if (curMhz > 0L) {
-                "$curMhz MHz"
-              } else {
-                "En reposo / Protegido"
-              }
-            MetricKeyValueRow(label = "Núcleo #$idx", value = valueText)
+      GlassCard {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          HealthScoreRing(score = summary.score, mood = summary.mood)
+          Spacer(modifier = Modifier.width(16.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "${snapshot.deviceManufacturer} ${snapshot.deviceModel}".trim().ifEmpty { "Mi Teléfono" },
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = summary.headline,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = summary.subtitle,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        Button(onClick = onSaveSnapshotClick, modifier = Modifier.fillMaxWidth()) {
+          Text("Guardar Revisión en mi Historial")
+        }
+      }
+    }
+
+    // Cuadrícula Bento (2x2) fácil de entender de un vistazo
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        BentoGlassTile(
+          label = "Batería",
+          mainValue = "${snapshot.batteryPercent}%",
+          humanNote = summary.batteryBadge,
+          modifier = Modifier.weight(1f),
+        )
+        BentoGlassTile(
+          label = "Temperatura",
+          mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
+          humanNote =
+            if (snapshot.batteryTempCelsius < 38f) "Fresca y segura" else "Templada en uso",
+          modifier = Modifier.weight(1f),
+        )
       }
     }
 
     item {
-      SectionCard(
-        title = "Memoria RAM y Almacenamiento Interno",
-        subtitle = "Particiones reales de ejecución y datos",
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        BentoGlassTile(
+          label = "Memoria Ágil",
+          mainValue = String.format(Locale.getDefault(), "%.0f%% en uso", snapshot.ramUsagePercent),
+          humanNote = summary.memoryBadge,
+          modifier = Modifier.weight(1f),
+        )
+        BentoGlassTile(
+          label = "Espacio Libre",
+          mainValue = formatBytesReadable(snapshot.internalFreeBytes),
+          humanNote =
+            if (snapshot.internalUsagePercent < 85f) "De sobra para fotos y apps" else "Conviene liberar",
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+
+    // Almacenamiento y Memoria con barras suaves amigables
+    item {
+      GlassCard(
+        title = "Capacidad y Rendimiento",
+        subtitle = "Cómo está repartido el espacio y la agilidad de tu teléfono",
       ) {
         LabeledProgressMeter(
-          label = "Memoria RAM Activa",
+          label = "Espacio ocupado en el teléfono",
           detailText =
-            String.format(
-              Locale.getDefault(),
-              "%d / %d MB (%.0f%%)",
-              snapshot.usedRamMb,
-              snapshot.totalRamMb,
-              snapshot.ramUsagePercent,
-            ),
-          percent = snapshot.ramUsagePercent,
-        )
-        MetricKeyValueRow("RAM Disponible", "${snapshot.availableRamMb} MB")
-        if (snapshot.swapTotalMb > 0L) {
-          MetricKeyValueRow(
-            "Swap / ZRAM",
-            "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB",
-          )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider()
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LabeledProgressMeter(
-          label = "Almacenamiento Interno (/data)",
-          detailText =
-            String.format(
-              Locale.getDefault(),
-              "%s / %s (%.0f%%)",
-              formatBytesReadable(snapshot.internalUsedBytes),
-              formatBytesReadable(snapshot.internalTotalBytes),
-              snapshot.internalUsagePercent,
-            ),
+            "${formatBytesReadable(snapshot.internalUsedBytes)} de ${formatBytesReadable(snapshot.internalTotalBytes)}",
           percent = snapshot.internalUsagePercent,
         )
-        MetricKeyValueRow("Espacio Libre Real", formatBytesReadable(snapshot.internalFreeBytes))
+        Spacer(modifier = Modifier.height(6.dp))
+        LabeledProgressMeter(
+          label = "Memoria de trabajo (multitarea)",
+          detailText = "${snapshot.availableRamMb} MB libres ahora",
+          percent = snapshot.ramUsagePercent,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        LabeledProgressMeter(
+          label = "Esfuerzo actual del procesador",
+          detailText = summary.cpuBadge,
+          percent = snapshot.estimatedCpuLoadPercent,
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Revelación Progresiva: Todo el poder técnico oculto a un toque
+        ExpandableTechnicalSection(toggleTitle = "Ver datos técnicos (Núcleos, Voltaje, Chip)") {
+          MetricKeyValueRow("Sistema Android", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
+          MetricKeyValueRow("Parche de Seguridad", snapshot.securityPatch)
+          MetricKeyValueRow("Procesador (SoC)", snapshot.socHardware)
+          MetricKeyValueRow("Arquitectura", snapshot.supportedAbis)
+          MetricKeyValueRow("Gobernador CPU", snapshot.governor)
+          MetricKeyValueRow("Voltaje / Corriente Batería", "${snapshot.batteryVoltageMv} mV • ${snapshot.batteryCurrentMa} mA")
+          MetricKeyValueRow("Salud / Tecnología Batería", "${snapshot.batteryHealth} (${snapshot.batteryTechnology})")
+          if (snapshot.swapTotalMb > 0L) {
+            MetricKeyValueRow(
+              "Memoria Virtual (Swap/ZRAM)",
+              "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB",
+            )
+          }
+
+          Spacer(modifier = Modifier.height(8.dp))
+          HorizontalDivider()
+          Spacer(modifier = Modifier.height(8.dp))
+
+          snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
+            val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
+            val freqText =
+              if (curMhz > 0L && maxMhz > 0L) "$curMhz / $maxMhz MHz"
+              else if (curMhz > 0L) "$curMhz MHz"
+              else "En ahorro de energía"
+            MetricKeyValueRow(label = "Núcleo CPU #${idx + 1}", value = freqText)
+          }
+        }
       }
     }
   }
@@ -156,38 +196,39 @@ fun HardwareScreen(
 @Composable
 private fun HardwareScreenPreview() {
   NextToolsTheme(dynamicColor = false) {
-    HardwareScreen(
-      snapshot =
-        HardwareSnapshot(
-          deviceManufacturer = "Xiaomi",
-          deviceModel = "Redmi Note 10 Pro",
-          androidVersion = "15",
-          sdkInt = 35,
-          securityPatch = "2026-11-01",
-          socHardware = "Qualcomm SM7150",
-          supportedAbis = "arm64-v8a",
-          totalCores = 4,
-          governor = "schedutil",
-          coreFrequenciesMhz = listOf(1804, 1804, 2208, 2304),
-          coreMaxFrequenciesMhz = listOf(1804, 1804, 2304, 2304),
-          estimatedCpuLoadPercent = 68.5f,
-          totalRamMb = 7820,
-          usedRamMb = 4210,
-          availableRamMb = 3610,
-          ramUsagePercent = 53.8f,
-          internalTotalBytes = 118_000_000_000L,
-          internalUsedBytes = 64_000_000_000L,
-          internalFreeBytes = 54_000_000_000L,
-          internalUsagePercent = 54.2f,
-          batteryPercent = 84,
-          batteryChargeSource = "En batería",
-          batteryTempCelsius = 31.4f,
-          batteryVoltageMv = 4120,
-          batteryCurrentMa = -340,
-          batteryHealth = "Óptima",
-          batteryTechnology = "Li-poly",
-        ),
-      onSaveSnapshotClick = {},
-    )
+    LiquidGlassBackground {
+      HardwareScreen(
+        snapshot =
+          HardwareSnapshot(
+            deviceManufacturer = "Xiaomi",
+            deviceModel = "M2101K6R",
+            androidVersion = "17",
+            sdkInt = 37,
+            securityPatch = "2026-12-01",
+            socHardware = "QTI SM7150",
+            supportedAbis = "arm64-v8a",
+            totalCores = 8,
+            governor = "schedutil",
+            coreFrequenciesMhz = listOf(1804, 1804, 576, 576),
+            coreMaxFrequenciesMhz = listOf(1804, 1804, 1804, 1804),
+            estimatedCpuLoadPercent = 32f,
+            totalRamMb = 7820,
+            usedRamMb = 4100,
+            availableRamMb = 3720,
+            ramUsagePercent = 52f,
+            internalTotalBytes = 118_000_000_000L,
+            internalUsedBytes = 58_000_000_000L,
+            internalFreeBytes = 60_000_000_000L,
+            internalUsagePercent = 49f,
+            batteryPercent = 84,
+            batteryTempCelsius = 35.2f,
+            batteryVoltageMv = 4120,
+            batteryCurrentMa = -210,
+            batteryHealth = "Óptima",
+            batteryTechnology = "Li-poly",
+          ),
+        onSaveSnapshotClick = {},
+      )
+    }
   }
 }

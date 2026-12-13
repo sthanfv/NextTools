@@ -46,3 +46,27 @@
 
 ### Estado actual del sistema
 - **En ejecución sobre dispositivo físico real:** `com.nexttools.app/.MainActivity` activa y verificada en `Xiaomi M2101K6R`.
+
+
+## Registro 2026-12-13 — Actualización v1.1.0: Lenguaje Humano, Estética Liquid Glass e Icono Oficial
+
+### Qué cambió
+- **Motor de Lenguaje Humano (`HumanInsightsEngine.kt`):** Traducción semántica de métricas crudas (`mV`, `mA`, `MHz`, `dBm`, `µT`, `lux`, `ms`) a un Puntaje de Salud General (`0–100`), veredictos cotidianos de Internet (*juegos online / llamadas / 4K*) y herramientas del hogar (*nivelar muebles/cuadros*, *detector de metales/imanes*).
+- **Estética Liquid Glass / HyperOS 4 (`MetricComponents.kt`, `Navigation.kt`):** Fondo ambiental reactivo con orbes luminosos (`LiquidGlassBackground`), tarjetas translúcidas esmeriladas con borde especular de `1dp` (`GlassCard`), mosaicos *Bento Grid* (`BentoGlassTile`), anillo animado de salud (`HealthScoreRing`), barra inferior flotante tipo cápsula de cristal y acordeones desplegables (`ExpandableTechnicalSection`) para mantener el modo experto accesible a un toque.
+- **Icono Oficial Adaptativo (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`):** Nuevo icono vectorial multicapa estilo *Liquid Glass* con soporte para iconos temáticos monocromáticos y eliminación de los iconos rasterizados genéricos antiguos.
+- **Despliegue en vivo (`versionCode = 2`, `versionName = "1.1.0"`):** Actualización instalada encima (`adb install -r`) y ejecutada en `Xiaomi M2101K6R` conservando la base de datos SQLite intacta.
+
+### Por qué cambió
+- Solicitud del usuario para acercar la interfaz a usuarios no técnicos mediante referencias modernas (*HyperOS Security*, *iOS Liquid Glass*, *WiFiman*, *AccuBattery*), incorporar *glassmorphism* e integrar un icono propio para la aplicación.
+
+### Archivos afectados
+- Nuevos: `app/src/main/kotlin/com/nexttools/app/domain/insights/HumanInsightsEngine.kt`, `app/src/main/res/drawable/ic_launcher_monochrome.xml`.
+- Modificados: `app/build.gradle.kts`, `Navigation.kt`, `ui/NextToolsViewModel.kt`, `ui/components/MetricComponents.kt`, `ui/screens/HardwareScreen.kt`, `ui/screens/SensorsScreen.kt`, `ui/screens/NetworkScreen.kt`, `ui/screens/RecordsScreen.kt`, `ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher.xml`, `ic_launcher_round.xml`, `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- Eliminados: carpetas heredadas `mipmap-*dpi` con el icono rasterizado genérico de plantilla Android.
+
+### Decisiones técnicas tomadas
+- **Revelación Progresiva (*Progressive Disclosure*):** Se priorizó la prueba de comprensión en 2 segundos en la vista principal, encapsulando las métricas de ingeniería dentro de `ExpandableTechnicalSection` con `AnimatedVisibility`.
+- **Rendimiento GPU a 60/120 Hz:** El efecto *Liquid Glass* se implementó mediante gradientes radiales/lineales translúcidos y trazos especulares nativos en Canvas/Compose, evitando desenfoques pesados en tiempo real que penalicen GPUs móviles.
+
+### Estado actual del sistema
+- **Versión `1.1.0` (`versionCode = 2`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `Xiaomi M2101K6R`.**

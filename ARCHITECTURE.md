@@ -6,15 +6,17 @@
 
 ```
 com.nexttools.app
-├── domain/model/          # Modelos inmutables (HardwareSnapshot, SensorsSnapshot, GpsWeatherSnapshot, NetworkSnapshot, DiagnosticRecord)
+├── domain/
+│   ├── insights/          # HumanInsightsEngine (traducción semántica a lenguaje humano + puntaje 0-100)
+│   └── model/             # Modelos inmutables (HardwareSnapshot, SensorsSnapshot, GpsWeatherSnapshot, NetworkSnapshot, DiagnosticRecord)
 ├── data/
 │   ├── hardware/          # HardwareRepository (CPU sysfs, RAM /proc/meminfo, StatFs, BatteryManager)
 │   ├── sensors/           # SensorsRepository (SensorManager 3D, GnssStatus, LocationManager, HTTPS Open-Meteo)
 │   ├── network/           # NetworkRepository (ConnectivityManager, WifiInfo, Sockets TCP, DNS, TLS Audit)
 │   └── storage/           # DiagnosticDatabase (SQLiteOpenHelper parametrizado + serializador JSON/CSV con SAF)
 └── ui/
-    ├── components/        # Tokens visuales Material 3, iconos vectoriales propios y Canvas 60/120 Hz
-    ├── screens/           # Pantallas desacopladas (HardwareScreen, SensorsScreen, NetworkScreen, RecordsScreen)
+    ├── components/        # Sistema visual Liquid Glass (LiquidGlassBackground, GlassCard, BentoGlassTile, HealthScoreRing, ExpandableTechnicalSection)
+    ├── screens/           # Pantallas humanizadas (Mi Equipo, Herramientas, Internet, Historial)
     └── NextToolsViewModel # Orquestación reactiva controlada por ciclo de vida y pestaña activa
 ```
 

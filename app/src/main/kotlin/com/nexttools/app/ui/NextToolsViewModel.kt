@@ -32,10 +32,10 @@ import kotlinx.coroutines.withContext
  * Secciones principales de navegación de NextTools.
  */
 enum class NextToolsTab(val label: String) {
-  HARDWARE("Hardware"),
-  SENSORES("Sensores"),
-  RED("Red"),
-  ARCHIVOS("Registros"),
+  HARDWARE("Mi Equipo"),
+  SENSORES("Herramientas"),
+  RED("Internet"),
+  ARCHIVOS("Historial"),
 }
 
 /**
@@ -168,6 +168,15 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun runQuickInternetCheck() {
+    if (_diagnosticRunning.value) return
+    viewModelScope.launch {
+      _diagnosticRunning.value = true
+      _lastNetworkDiagnostic.value = networkRepo.runLatencyProbe("cloudflare.com", attempts = 3)
+      _diagnosticRunning.value = false
+    }
+  }
+
   fun runLatencyTest(targetHost: String) {
     if (_diagnosticRunning.value) return
     viewModelScope.launch {
@@ -243,13 +252,13 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
       database.insertRecord(
-        category = "AUDITORÍA",
-        title = "Instantánea Integral del Sistema",
+        category = "REVISIÓN",
+        title = "Estado general de mi teléfono",
         summary = summary,
         payloadJson = payload,
       )
       refreshRecords()
-      _statusBanner.value = "Instantánea guardada en la base de datos SQLite local."
+      _statusBanner.value = "Revisión guardada en tu Historial."
     }
   }
 
@@ -282,13 +291,13 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
       val payload = DiagnosticDatabase.buildFullSnapshotJson(hw, sens, gps, net)
       database.insertRecord(
-        category = "CAMPO / GPS",
-        title = "Punto de Campo y Sensores",
+        category = "UBICACIÓN",
+        title = "Ubicación y brújula guardada",
         summary = summary,
         payloadJson = payload,
       )
       refreshRecords()
-      _statusBanner.value = "Punto de campo registrado en SQLite."
+      _statusBanner.value = "Ubicación guardada en tu Historial."
     }
   }
 
@@ -303,7 +312,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       database.clearAllRecords()
       refreshRecords()
-      _statusBanner.value = "Historial SQLite vaciado correctamente."
+      _statusBanner.value = "Historial vaciado correctamente."
     }
   }
 

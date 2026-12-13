@@ -10,27 +10,28 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Pruebas instrumentadas de interfaz para verificar renderizado Material 3 en español.
+ * Pruebas instrumentadas de interfaz para verificar renderizado Liquid Glass y lenguaje humano.
  */
 class NextToolsScreensTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun pantallaHardware_muestraTelemetriaPrincipal() {
+  fun pantallaHardware_muestraResumenHumanoYMosaicosBento() {
     composeTestRule.setContent {
       NextToolsTheme(dynamicColor = false) {
         HardwareScreen(
           snapshot =
             HardwareSnapshot(
-              deviceManufacturer = "Samsung",
-              deviceModel = "Galaxy",
-              batteryPercent = 90,
+              deviceManufacturer = "Xiaomi",
+              deviceModel = "M2101K6R",
+              batteryPercent = 85,
+              batteryTempCelsius = 34f,
             ),
           onSaveSnapshotClick = {},
         )
       }
     }
-    composeTestRule.onNodeWithText("Telemetría Eléctrica de Batería").assertExists()
+    composeTestRule.onNodeWithText("Capacidad y Rendimiento").assertExists()
   }
 }

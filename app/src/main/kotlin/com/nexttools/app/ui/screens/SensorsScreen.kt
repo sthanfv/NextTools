@@ -20,17 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.ui.components.BubbleLevelCanvas
 import com.nexttools.app.ui.components.CompassDialCanvas
+import com.nexttools.app.ui.components.ExpandableTechnicalSection
+import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
-import com.nexttools.app.ui.components.SectionCard
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.util.Locale
 
 /**
- * Pantalla del Módulo 2: Brújula magnética 3D compensada, nivel de precisión, barómetro, GPS GNSS y clima en campo.
+ * Pestaña 2 (Herramientas): Utilidades prácticas de bolsillo (Brújula, Nivelar muebles/cuadros,
+ * Detector de metales/cables, Clima y Ubicación GPS) con lenguaje cercano.
  */
 @Composable
 fun SensorsScreen(
@@ -43,13 +47,14 @@ fun SensorsScreen(
 ) {
   LazyColumn(
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    // 1. Brújula y Detector de Metales Cercanos
     item {
-      SectionCard(
-        title = "Brújula Magnética 3D Compensada",
-        subtitle = "Fusión de vectores gravitacional y geomagnético",
+      GlassCard(
+        title = "Brújula de Orientación",
+        subtitle = "Funciona incluso si sostienes el teléfono inclinado en la mano",
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -59,24 +64,19 @@ fun SensorsScreen(
           CompassDialCanvas(azimuthDegrees = sensors.azimuthDegrees)
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-              text = String.format(Locale.getDefault(), "%.0f° %s", sensors.azimuthDegrees, sensors.cardinalDirection),
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
+              text = sensors.cardinalDirection,
+              style = MaterialTheme.typography.headlineMedium,
+              fontWeight = FontWeight.ExtraBold,
               color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-              text =
-                String.format(
-                  Locale.getDefault(),
-                  "Campo: %.1f µT",
-                  sensors.magneticFieldMicroTesla,
-                ),
-              style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-              text =
-                if (sensors.hasCompass) "Sensor magnético activo" else "Sin magnetómetro físico",
+              text = if (sensors.hasCompass) "Lista y calibrada" else "Sin brújula en este equipo",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -85,15 +85,15 @@ fun SensorsScreen(
       }
     }
 
+    // 2. Nivel de Burbuja para el hogar
     item {
-      SectionCard(
-        title = "Nivel de Superficie y Vibración",
-        subtitle = "Inclinómetro de doble eje y fuerzas G dinámicas",
+      GlassCard(
+        title = "Nivelar Mesa o Cuadro",
+        subtitle = HumanInsightsEngine.describeSurfaceLevel(sensors),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           BubbleLevelCanvas(
             pitchDegrees = sensors.pitchDegrees,
@@ -102,88 +102,95 @@ fun SensorsScreen(
           )
           Spacer(modifier = Modifier.width(16.dp))
           Column(modifier = Modifier.weight(1f)) {
-            MetricKeyValueRow(
-              "Estado",
-              if (sensors.isSurfaceLevel) "NIVELADO (<1.5°)" else "Inclinado",
+            Text(
+              text = if (sensors.isSurfaceLevel) "¡Está recto!" else "Ajustando inclinación...",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color =
+                if (sensors.isSurfaceLevel) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
             )
+            Spacer(modifier = Modifier.height(6.dp))
             MetricKeyValueRow(
-              "Cabeceo (Pitch)",
+              "Adelante / Atrás",
               String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees),
             )
             MetricKeyValueRow(
-              "Alabeo (Roll)",
+              "Izquierda / Derecha",
               String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees),
-            )
-            MetricKeyValueRow(
-              "Vibración / Pico",
-              String.format(
-                Locale.getDefault(),
-                "%.2f / %.2f m/s²",
-                sensors.netVibrationMs2,
-                sensors.peakVibrationMs2,
-              ),
             )
           }
         }
       }
     }
 
+    // 3. Detector de Metales / Imanes y Ambiente
     item {
-      SectionCard(
-        title = "Radar GPS GNSS y Clima Hiperlocal",
-        subtitle = "Navegación satelital + consulta HTTPS Open-Meteo",
+      GlassCard(
+        title = "Detector de Metales y Ambiente",
+        subtitle = "Acerca la parte trasera del teléfono a una pared o superficie",
+      ) {
+        MetricKeyValueRow(
+          "Detector magnético",
+          HumanInsightsEngine.describeMagneticDetector(sensors.magneticFieldMicroTesla),
+        )
+        MetricKeyValueRow(
+          "Luz a tu alrededor",
+          HumanInsightsEngine.describeAmbientLight(sensors.lightLux),
+        )
+        if (sensors.pressureHpa != null) {
+          MetricKeyValueRow(
+            "Altitud estimada por aire",
+            String.format(Locale.getDefault(), "≈ %.0f metros", sensors.estimatedBarometricAltitudeM ?: 0f),
+          )
+        }
+      }
+    }
+
+    // 4. Mi Ubicación GPS y Clima Exterior
+    item {
+      GlassCard(
+        title = "Mi Ubicación y Clima Actual",
+        subtitle = "Consulta satelital y pronóstico local sin rastreo publicitario",
       ) {
         if (!gps.hasLocationPermission) {
           Text(
-            text = "Concede acceso a la ubicación para activar coordenadas GPS reales, satélites GNSS y clima hiperlocal.",
+            text = "Activa el permiso de ubicación si quieres ver tu altitud, velocidad en ruta y el clima exacto donde estás parado.",
             style = MaterialTheme.typography.bodyMedium,
           )
           Spacer(modifier = Modifier.height(10.dp))
           Button(onClick = onRequestLocationPermission, modifier = Modifier.fillMaxWidth()) {
-            Text("Activar Permiso de Radar GPS")
+            Text("Permitir Ubicación GPS")
           }
         } else {
           MetricKeyValueRow(
-            "Proveedor GPS",
-            if (gps.isGpsProviderEnabled) "Habilitado" else "Desactivado en Ajustes",
-          )
-          MetricKeyValueRow(
-            "Latitud / Longitud",
-            if (gps.latitude != null && gps.longitude != null) {
-              String.format(Locale.US, "%.5f, %.5f", gps.latitude, gps.longitude)
-            } else {
-              "Buscando señal satelital..."
+            "Estado de señal GPS",
+            when {
+              !gps.isGpsProviderEnabled -> "Ubicación apagada en tu teléfono"
+              gps.latitude != null -> "Ubicación encontrada (${gps.fixedSatellites} satélites)"
+              else -> "Buscando cielo despejado..."
             },
           )
-          MetricKeyValueRow(
-            "Altitud GPS / Velocidad",
-            String.format(
-              Locale.getDefault(),
-              "%.1f m | %.1f km/h",
-              gps.altitudeMeters ?: 0.0,
-              gps.speedKmh,
-            ),
-          )
-          MetricKeyValueRow(
-            "Satélites GNSS (Usados / Visibles)",
-            "${gps.fixedSatellites} / ${gps.visibleSatellites}",
-          )
-          if (gps.accuracyMeters != null) {
+          if (gps.latitude != null && gps.longitude != null) {
             MetricKeyValueRow(
-              "Margen de Precisión",
-              String.format(Locale.getDefault(), "±%.1f m", gps.accuracyMeters),
+              "Velocidad de movimiento",
+              String.format(Locale.getDefault(), "%.1f km/h", gps.speedKmh),
+            )
+            MetricKeyValueRow(
+              "Altura sobre el mar",
+              String.format(Locale.getDefault(), "%.0f metros", gps.altitudeMeters ?: 0.0),
             )
           }
 
           if (gps.weatherSummary != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            MetricKeyValueRow("Clima en tu Posición", gps.weatherSummary)
+            Spacer(modifier = Modifier.height(6.dp))
+            MetricKeyValueRow("Clima afuera", gps.weatherSummary)
             if (gps.weatherTempCelsius != null) {
               MetricKeyValueRow(
-                "Temperatura / Viento Exterior",
+                "Temperatura y viento",
                 String.format(
                   Locale.getDefault(),
-                  "%.1f °C | %.1f km/h",
+                  "%.1f °C • Viento %.0f km/h",
                   gps.weatherTempCelsius,
                   gps.weatherWindKmh ?: 0.0,
                 ),
@@ -201,58 +208,49 @@ fun SensorsScreen(
               enabled = !gps.isFetchingWeather && gps.latitude != null,
               modifier = Modifier.weight(1f),
             ) {
-              Text(if (gps.isFetchingWeather) "Consultando..." else "Clima por Red")
+              Text(if (gps.isFetchingWeather) "Buscando..." else "Ver Clima Aquí")
             }
             Button(
               onClick = onSaveWaypointClick,
               modifier = Modifier.weight(1f),
             ) {
-              Text("Guardar Punto")
+              Text("Guardar Lugar")
             }
           }
         }
-      }
-    }
 
-    item {
-      SectionCard(
-        title = "Sensores Ambientales e Inventario",
-        subtitle = "${sensors.detectedSensorsCount} sensores físicos detectados en placa",
-      ) {
-        MetricKeyValueRow(
-          "Barómetro / Altitud Est.",
-          if (sensors.pressureHpa != null) {
+        Spacer(modifier = Modifier.height(12.dp))
+        ExpandableTechnicalSection(
+          toggleTitle = "Ver lecturas científicas (${sensors.detectedSensorsCount} sensores en placa)"
+        ) {
+          MetricKeyValueRow(
+            "Intensidad Magnética",
+            String.format(Locale.getDefault(), "%.1f µT", sensors.magneticFieldMicroTesla),
+          )
+          MetricKeyValueRow(
+            "Vibración / Pico G",
             String.format(
               Locale.getDefault(),
-              "%.1f hPa (≈ %.0f m)",
-              sensors.pressureHpa,
-              sensors.estimatedBarometricAltitudeM ?: 0f,
-            )
-          } else {
-            "No integrado en este modelo"
-          },
-        )
-        MetricKeyValueRow(
-          "Luminosidad Ambiental",
-          sensors.lightLux?.let { String.format(Locale.getDefault(), "%.0f lux", it) }
-            ?: "No disponible",
-        )
-        MetricKeyValueRow(
-          "Proximidad",
-          sensors.proximityCm?.let { String.format(Locale.getDefault(), "%.1f cm", it) }
-            ?: "No disponible",
-        )
-
-        if (sensors.sensorNamesSummary.isNotEmpty()) {
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = "Chips detectados (primeros ${sensors.sensorNamesSummary.size}):",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+              "%.2f / %.2f m/s²",
+              sensors.netVibrationMs2,
+              sensors.peakVibrationMs2,
+            ),
           )
-          sensors.sensorNamesSummary.forEach { name ->
+          if (sensors.pressureHpa != null) {
+            MetricKeyValueRow(
+              "Presión Barométrica",
+              String.format(Locale.getDefault(), "%.1f hPa", sensors.pressureHpa),
+            )
+          }
+          if (gps.latitude != null && gps.longitude != null) {
+            MetricKeyValueRow(
+              "Coordenadas Exactas",
+              String.format(Locale.US, "%.5f, %.5f", gps.latitude, gps.longitude),
+            )
+          }
+          sensors.sensorNamesSummary.take(8).forEach { chip ->
             Text(
-              text = "• $name",
+              text = "• $chip",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -267,34 +265,23 @@ fun SensorsScreen(
 @Composable
 private fun SensorsScreenPreview() {
   NextToolsTheme(dynamicColor = false) {
-    SensorsScreen(
-      sensors =
-        SensorsSnapshot(
-          hasCompass = true,
-          azimuthDegrees = 42f,
-          cardinalDirection = "NE",
-          pitchDegrees = 0.8f,
-          rollDegrees = -0.5f,
-          isSurfaceLevel = true,
-          magneticFieldMicroTesla = 46.2f,
-          pressureHpa = 1012.4f,
-          estimatedBarometricAltitudeM = 12f,
-          lightLux = 340f,
-          detectedSensorsCount = 24,
-        ),
-      gps =
-        GpsWeatherSnapshot(
-          hasLocationPermission = true,
-          isGpsProviderEnabled = true,
-          latitude = 4.7110,
-          longitude = -74.0721,
-          altitudeMeters = 2600.0,
-          fixedSatellites = 14,
-          visibleSatellites = 26,
-        ),
-      onRequestLocationPermission = {},
-      onFetchWeatherClick = {},
-      onSaveWaypointClick = {},
-    )
+    LiquidGlassBackground {
+      SensorsScreen(
+        sensors =
+          SensorsSnapshot(
+            hasCompass = true,
+            azimuthDegrees = 45f,
+            cardinalDirection = "NE",
+            isSurfaceLevel = true,
+            magneticFieldMicroTesla = 46f,
+            lightLux = 280f,
+            detectedSensorsCount = 24,
+          ),
+        gps = GpsWeatherSnapshot(hasLocationPermission = false),
+        onRequestLocationPermission = {},
+        onFetchWeatherClick = {},
+        onSaveWaypointClick = {},
+      )
+    }
   }
 }
