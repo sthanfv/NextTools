@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuración de seguridad de red OWASP: bloquea tráfico HTTP en texto plano no cifrado -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

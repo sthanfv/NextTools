@@ -1,0 +1,29 @@
+# Memoria Persistente del Proyecto — NextTools
+
+## Registro 2026-12-13 — Creación Inicial, Auditoría y Versión Base Funcional 1.0.0
+
+### Qué cambió
+- Se creó desde cero el proyecto Android nativo **NextTools** (`com.nexttools.app`) en `C:\Users\Sthan\.gemini\antigravity\scratch\NextTools`.
+- Se implementaron 4 módulos 100% funcionales con interfaz Material 3 (*Material You* Dynamic Color):
+  1. **Hardware y Energía:** Telemetría de SoC, CPU por núcleo, RAM/Swap, almacenamiento interno y batería eléctrica normalizada.
+  2. **Sensores y Campo:** Brújula 3D compensada por inclinación, nivel de burbuja 2D, detector magnético/vibración, barómetro/altímetro, inventario de sensores, radar GPS GNSS y consulta de clima hiperlocal HTTPS.
+  3. **Red y Conectividad:** Inspector Wi-Fi/Celular/IPv4/IPv6, consulta bajo demanda de IP pública por HTTPS y sondas activas de Ping TCP, Resolución DNS y Auditoría TLS/HTTPS.
+  4. **Registros y Exportación:** Base de datos local SQLite (`nexttools_diagnostics.db`) y exportación real de reportes `.json` y `.csv` al almacenamiento del teléfono vía SAF.
+- Se añadieron pruebas unitarias de seguridad/matemática (`NextToolsSecurityAndMathTest`) y de interfaz (`NextToolsScreensTest`), junto con documentación integral en español (`README.md`, `ARCHITECTURE.md`, `NOTICE.md`).
+
+### Por qué cambió
+- Solicitud del usuario para construir una aplicación móvil real, rápida, optimizada y funcional desde Antigravity (sin depender de Android Studio), tomando e inspeccionando referencias reales de GitHub (`ZeroDroid` y `CoreV SysInfo & Benchmark`) bajo auditoría de calidad y seguridad.
+
+### Archivos afectados
+- Configuración y recursos: `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/strings.xml`, `app/src/main/res/xml/network_security_config.xml`, `app/src/main/res/xml/backup_rules.xml`, `app/src/main/res/xml/data_extraction_rules.xml`.
+- Código fuente principal: `MainActivity.kt`, `Navigation.kt`, `domain/model/SystemModels.kt`, `data/hardware/HardwareRepository.kt`, `data/sensors/SensorsRepository.kt`, `data/network/NetworkRepository.kt`, `data/storage/DiagnosticDatabase.kt`, `ui/NextToolsViewModel.kt`, `ui/components/NextToolsIcons.kt`, `ui/components/MetricComponents.kt`, `ui/screens/HardwareScreen.kt`, `ui/screens/SensorsScreen.kt`, `ui/screens/NetworkScreen.kt`, `ui/screens/RecordsScreen.kt`, `ui/theme/Color.kt`, `ui/theme/Type.kt`, `ui/theme/Theme.kt`.
+- Pruebas y documentación: `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `NOTICE.md`.
+
+### Decisiones técnicas tomadas
+- **Compatibilidad SDK:** `minSdk = 26` (Android 8.0) y `compileSdk / targetSdk = 36` (alineado con el SDK `android-36` instalado localmente).
+- **Corrección de 6 defectos auditados en código de referencia:** escalado de CPU compatible con SELinux, normalización `µA/mA`, brújula con matriz de rotación 3D real, ping TCP real sin falsos positivos offline, lista blanca OWASP de hosts y bloqueo de tráfico HTTP sin cifrar.
+- **APK ultraligero:** Iconografía vectorial propia en Compose y SQLite nativo para evitar inflar el binario ni introducir dependencias externas innecesarias.
+
+### Estado actual del sistema
+- **Compilación y Calidad Verificadas:** `compileDebugKotlin`, `testDebugUnitTest`, `lintDebug` y `assembleDebug` superados con código de salida `0` (0 errores, caché de configuración almacenada).
+- **Artefacto APK generado:** `app/build/outputs/apk/debug/app-debug.apk` (11.45 MB, firmado con clave de depuración, listo para instalar en dispositivos Android 8.0 a Android 16).
