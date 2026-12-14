@@ -21,7 +21,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ```text
 /
 ├── .github/workflows/android-ci.yml              # Pipeline CI oficial (wrapper-validation, <= 450 líneas, tests, Lint, firma apksigner, SHA-256 y entrega Release/Debug)
-├── codemagic.yaml                                # Pipeline alternativo en la nube (Codemagic Linux JDK 21: tests, APK instalable/Release, apksigner y SHA-256)
+├── codemagic.yaml                                # Pipeline alternativo en la nube (Codemagic gratuito mac_mini_m2 + JDK 21: tests, APK instalable/Release, apksigner y SHA-256)
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español

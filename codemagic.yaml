@@ -1,11 +1,11 @@
-# Configuración oficial de compilación en la nube (Codemagic) para NextTools Android
+# Configuración oficial de compilación en la nube (Codemagic — plan gratuito mac_mini_m2) para NextTools Android
 # Incluye verificación de arquitectura (<= 450 líneas), pruebas unitarias, firma criptográfica
-# (apksigner) e integridad SHA-256 lista para descargar directo al teléfono.
+# (apksigner) e integridad SHA-256 lista para descargar directo al teléfono sin costo.
 workflows:
   nexttools-android-instalable:
     name: NextTools Android — APK Instalable Verificado
     max_build_duration: 30
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       java: 21
     cache:
@@ -36,13 +36,20 @@ workflows:
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           OUT_DIR="app/build/outputs/apk/debug"
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort | tail -n 1)"
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "Error: no se encontró apksigner en $SDK_DIR/build-tools." >&2
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_DEBUG.txt"
-          (cd "$OUT_DIR" && sha256sum "app-debug.apk" | tee "SHA256SUMS_DEBUG.txt")
+          (
+            cd "$OUT_DIR"
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "app-debug.apk" | tee "SHA256SUMS_DEBUG.txt"
+            else
+              shasum -a 256 "app-debug.apk" | tee "SHA256SUMS_DEBUG.txt"
+            fi
+          )
     artifacts:
       - app/build/outputs/apk/debug/app-debug.apk
       - app/build/outputs/apk/debug/SHA256SUMS_DEBUG.txt
@@ -51,7 +58,7 @@ workflows:
   nexttools-android-release-firmado:
     name: NextTools Android — Release R8 Firmado Oficial
     max_build_duration: 30
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       java: 21
       groups:
@@ -86,9 +93,9 @@ workflows:
           fi
 
           KEYSTORE_TMP="$(mktemp /tmp/nexttools-release-XXXXXX.keystore)"
-          trap 'shred -u "$KEYSTORE_TMP" 2>/dev/null || rm -f "$KEYSTORE_TMP"' EXIT
+          trap 'rm -f "$KEYSTORE_TMP"' EXIT
           umask 077
-          printf '%s' "$NEXTTOOLS_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_TMP"
+          python3 -c 'import base64, os, sys; open(sys.argv[1], "wb").write(base64.b64decode("".join(os.environ["NEXTTOOLS_KEYSTORE_BASE64"].split())))' "$KEYSTORE_TMP"
           chmod 600 "$KEYSTORE_TMP"
 
           export NEXTTOOLS_KEYSTORE_PATH="$KEYSTORE_TMP"
@@ -97,13 +104,20 @@ workflows:
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           OUT_DIR="app/build/outputs/apk/release"
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort | tail -n 1)"
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "Error: no se encontró apksigner en $SDK_DIR/build-tools." >&2
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_RELEASE.txt"
-          (cd "$OUT_DIR" && sha256sum "app-release.apk" | tee "SHA256SUMS_RELEASE.txt")
+          (
+            cd "$OUT_DIR"
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "app-release.apk" | tee "SHA256SUMS_RELEASE.txt"
+            else
+              shasum -a 256 "app-release.apk" | tee "SHA256SUMS_RELEASE.txt"
+            fi
+          )
     artifacts:
       - app/build/outputs/apk/release/app-release.apk
       - app/build/outputs/apk/release/SHA256SUMS_RELEASE.txt

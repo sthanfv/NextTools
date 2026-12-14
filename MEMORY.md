@@ -574,3 +574,24 @@ El usuario conectó el repositorio `sthanfv/NextTools` a Codemagic desde su tel�
 ### Estado actual del sistema
 - **Compilación (`compile_applet`) y Análisis Estático (`lint_applet`):** ✅ Validado en el cierre final.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Corrección de Instancia Gratuita Codemagic (`mac_mini_m2`) y Compatibilidad macOS/Linux (`codemagic.yaml`)
+
+### Qué cambió
+- Se cambió `instance_type: linux_x2` (reservada al plan de pago) por `instance_type: mac_mini_m2` (incluida en los 500 min/mes gratuitos de Codemagic) en ambos flujos de `codemagic.yaml`.
+- Se aseguró compatibilidad dual macOS/Linux en el cálculo `SHA-256` (`sha256sum` con fallback automático a `shasum -a 256`) y decodificación portable Base64 mediante `python3`.
+- Se actualizó `ARCHITECTURE.md` y `MEMORY.md` en español.
+
+### Por qué cambió
+Codemagic rechazó `linux_x2` en el plan gratuito del usuario con *"The selected instance type is not available with the current billing plan."*
+
+### Archivos afectados
+- `codemagic.yaml`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **`mac_mini_m2` + scripts portables BSD/GNU:** Permite compilar gratis sin tarjeta en la máquina Apple Silicon M2 gratuita de Codemagic y previene errores por diferencias entre utilidades GNU (`sha256sum`/`base64 --decode`) y macOS (`shasum -a 256`).
+
+### Estado actual del sistema
+- **Validación estructural de `codemagic.yaml`, `compile_applet` y `lint_applet`:** ✅ Validado en el cierre final.
