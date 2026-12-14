@@ -1,5 +1,9 @@
 package com.nexttools.app.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,9 +26,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanDeviceSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -284,7 +290,20 @@ fun LazyListScope.hardwareHealthItems(
       }
 
       Spacer(modifier = Modifier.height(8.dp))
-      ExpandableTechnicalSection(toggleTitle = "Alertas térmicas y de cargador") {
+      ExpandableTechnicalSection(toggleTitle = "Alertas y notificaciones nativas") {
+        val ctx = LocalContext.current
+        val notifHelper = androidx.compose.runtime.remember(ctx) { SystemNotificationHelper(ctx.applicationContext) }
+        val notifLauncher =
+          rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+              notifHelper.notifyDiagnosticReport(
+                SystemNotificationHelper.ID_TEST_ALERT,
+                "Notificaciones nativas activadas",
+                "NextTools te avisará en la barra de Android ante sobrecalentamiento o hallazgos de seguridad.",
+              )
+            }
+          }
+
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -297,6 +316,23 @@ fun LazyListScope.hardwareHealthItems(
           )
         }
         Spacer(modifier = Modifier.height(6.dp))
+        OutlinedButton(
+          onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
+              notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+              notifHelper.notifyDiagnosticReport(
+                SystemNotificationHelper.ID_TEST_ALERT,
+                "Prueba de Notificación NextTools",
+                "Canal nativo activo • Batería a ${snapshot.batteryTempCelsius} °C (${snapshot.batteryPercent}%).",
+              )
+            }
+          },
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("Probar / Activar Notificación en Barra Android")
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         Text("Umbral de temperatura:", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(39f, 42f, 45f).forEach { temp ->

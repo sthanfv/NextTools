@@ -8,11 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,80 +28,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
-
-/**
- * Regla física real calibrada con los DPI físicos de la pantalla (cm o pulgadas), 100 % offline.
- */
-@Composable
-fun PhysicalRulerCanvas(
-  useInches: Boolean,
-  modifier: Modifier = Modifier,
-) {
-  val resources = LocalResources.current
-  val xdpi = remember(resources) { resources.displayMetrics.xdpi.coerceAtLeast(120f) }
-  val tickColor = MaterialTheme.colorScheme.onSurface
-  val accentColor = MaterialTheme.colorScheme.primary
-
-  val labelPaint =
-    remember(tickColor) {
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-      }
-    }
-
-  Canvas(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .height(78.dp)
-        .clip(RoundedCornerShape(14.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
-        .semantics {
-          contentDescription =
-            if (useInches) "Regla física calibrada en pulgadas" else "Regla física calibrada en centímetros"
-        }
-  ) {
-    labelPaint.textSize = 11.dp.toPx()
-    labelPaint.color = tickColor.toArgb()
-
-    val pxPerMajor = if (useInches) xdpi else (xdpi / 2.54f)
-    val subdivisions = if (useInches) 8 else 10
-    val pxPerMinor = pxPerMajor / subdivisions
-    val maxSteps = (size.width / pxPerMinor).toInt()
-
-    for (step in 0..maxSteps) {
-      val x = step * pxPerMinor
-      val isMajor = step % subdivisions == 0
-      val isHalf = !isMajor && step % (subdivisions / 2) == 0
-      val tickHeight =
-        when {
-          isMajor -> size.height * 0.56f
-          isHalf -> size.height * 0.38f
-          else -> size.height * 0.22f
-        }
-      drawLine(
-        color = if (isMajor) accentColor else tickColor.copy(alpha = 0.65f),
-        start = Offset(x, 0f),
-        end = Offset(x, tickHeight),
-        strokeWidth = if (isMajor) 2.5f else 1.3f,
-      )
-      if (isMajor) {
-        val unitNumber = step / subdivisions
-        val label = if (unitNumber == 0) (if (useInches) "0 in" else "0 cm") else "$unitNumber"
-        val drawX = x.coerceIn(18f, size.width - 14f)
-        drawContext.canvas.nativeCanvas.drawText(label, drawX, size.height - 10.dp.toPx(), labelPaint)
-      }
-    }
-  }
-}
 
 /**
  * Brújula Liquid Glass con interpolación angular continua (sin salto 359°→0°) y micro-háptica en Norte.

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,19 +35,18 @@ import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
-import com.nexttools.app.ui.components.PhysicalRulerCanvas
 import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Sub-pestaña Utilidades Físicas (Linterna SOS, Altavoz 165 Hz, Sonómetro en RAM y Regla DPI).
+ * Sub-pestaña Utilidades Físicas (v2.2.0 — sin regla innecesaria y con densidad equilibrada en 3 bloques):
+ * 1) Linterna LED + Altavoz 165 Hz · 2) Bento 2x2 Óptico/Acústico · 3) Sonómetro Ambiental con escala OMS.
  */
 internal fun LazyListScope.sensorsUtilitiesTabItems(
+  isTablet: Boolean,
   governance: GovernanceStatus,
   soundMeter: SoundMeterSnapshot,
   soundDbHistory: List<Float>,
-  rulerInInches: Boolean,
-  onRulerUnitChange: (Boolean) -> Unit,
   onSetFlashlightMode: (FlashlightMode) -> Unit,
   onToggleSpeakerCleaner: () -> Unit,
   onToggleSoundMeter: () -> Unit,
@@ -56,7 +54,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   item {
     GlassCard(
       title = "Linterna LED y Altavoz 165 Hz",
-      subtitle = "Modos de emergencia físicos y expulsión acústica de agua/polvo",
+      subtitle = "Señales físicas de emergencia y expulsión acústica de agua o polvo",
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -68,7 +66,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
             Button(
               onClick = { onSetFlashlightMode(mode) },
               modifier = Modifier.weight(1f),
-              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
             ) {
               Text("${mode.label} • ON", maxLines = 1)
             }
@@ -76,7 +74,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
             FilledTonalButton(
               onClick = { onSetFlashlightMode(mode) },
               modifier = Modifier.weight(1f),
-              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
             ) {
               Text(mode.label, maxLines = 1)
             }
@@ -89,10 +87,10 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
         AcousticWaveCanvas()
       }
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(10.dp))
       if (governance.isSpeakerCleaning) {
         Button(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth()) {
-          Text("Detener Limpieza Acústica")
+          Text("Detener Expulsión Acústica")
         }
       } else {
         OutlinedButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth()) {
@@ -102,35 +100,72 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
     }
   }
 
+  val torchMain =
+    if (governance.flashlightMode != FlashlightMode.APAGADA) governance.flashlightMode.label
+    else if (governance.hasFlashlightHardware) "Lista" else "No detectada"
+  val torchNote =
+    if (governance.isTorchOn) "LED trasero encendido" else "Sin permiso de cámara requerido"
+
+  val speakerMain = if (governance.isSpeakerCleaning) "165 Hz ON" else "En reposo"
+  val speakerNote = "Onda compuesta 165/330/495 Hz"
+
+  val dbMain =
+    if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.1f dB", soundMeter.currentDb)
+    else "En pausa"
+  val dbNote = soundMeter.environmentLabel
+
+  val peakMain =
+    if (soundMeter.peakDb > 0f) String.format(Locale.getDefault(), "%.1f dB", soundMeter.peakDb)
+    else "0 dB"
+  val peakNote = "Procesado 100 % en RAM"
+
+  if (isTablet) {
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
+        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
+        BentoGlassTile("Ruido Actual", dbMain, dbNote, Modifier.weight(1f))
+        BentoGlassTile("Pico Máximo", peakMain, peakNote, Modifier.weight(1f))
+      }
+    }
+  } else {
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
+        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
+      }
+    }
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Ruido Actual", dbMain, dbNote, Modifier.weight(1f))
+        BentoGlassTile("Pico Sonoro", peakMain, peakNote, Modifier.weight(1f))
+      }
+    }
+  }
+
   item {
     GlassCard(
       title = "Sonómetro Ambiental (dB)",
-      subtitle = "100 % en memoria RAM (sin grabar audio) • Espectro en vivo",
+      subtitle = "Espectro acústico en tiempo real sin grabar ni guardar audio",
     ) {
-      MetricKeyValueRow(
-        label = "Nivel actual",
-        value =
-          if (soundMeter.isRunning) {
-            String.format(Locale.getDefault(), "%.1f dB (Pico %.1f dB)", soundMeter.currentDb, soundMeter.peakDb)
-          } else {
-            "En pausa"
-          },
-      )
-      MetricKeyValueRow("Ambiente", soundMeter.environmentLabel)
-      Spacer(modifier = Modifier.height(8.dp))
       AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
 
       if (soundDbHistory.size >= 2) {
         Spacer(modifier = Modifier.height(8.dp))
         LiveSparklineCanvas(
-          label = "Historial Sonoro",
+          label = "Curva Acústica",
           samples = soundDbHistory,
           unit = "dB",
-          lineColor = Color(0xFFA78BFA),
+          lineColor = Color(0xFF818CF8),
           minBound = 25f,
           maxBound = 105f,
         )
       }
+
+      Spacer(modifier = Modifier.height(10.dp))
+      MetricKeyValueRow("30 – 55 dB", "Silencioso / Hogar tranquilo")
+      MetricKeyValueRow("60 – 75 dB", "Conversación / Tráfico moderado")
+      MetricKeyValueRow("85+ dB (OMS)", "Exposición prolongada riesgosa")
 
       Spacer(modifier = Modifier.height(10.dp))
       if (soundMeter.isRunning) {
@@ -140,36 +175,11 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
       } else {
         FilledTonalButton(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth()) {
           Text(
-            if (soundMeter.hasAudioPermission) "Activar Sonómetro en Vivo"
-            else "Permitir Micrófono y Medir Ruido (dB)"
+            if (soundMeter.hasAudioPermission) "Iniciar Medición Sonora"
+            else "Permitir Micrófono y Medir Ruido"
           )
         }
       }
-    }
-  }
-
-  item {
-    GlassCard(
-      title = "Regla Física Calibrada",
-      subtitle = "Escala real basada en los DPI físicos de tu pantalla",
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FilterChip(
-          selected = !rulerInInches,
-          onClick = { onRulerUnitChange(false) },
-          label = { Text("Centímetros (cm)") },
-        )
-        FilterChip(
-          selected = rulerInInches,
-          onClick = { onRulerUnitChange(true) },
-          label = { Text("Pulgadas (in)") },
-        )
-      }
-      Spacer(modifier = Modifier.height(8.dp))
-      PhysicalRulerCanvas(useInches = rulerInInches)
     }
   }
 }

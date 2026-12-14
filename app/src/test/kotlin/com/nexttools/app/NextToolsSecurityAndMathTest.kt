@@ -357,4 +357,52 @@ class NextToolsSecurityAndMathTest {
     assertTrue(DeviceCapabilitiesRepository.describeThermalStatusCode(3).contains("Severo"))
     assertTrue(DeviceCapabilitiesRepository.describeThermalStatusCode(4).contains("Crítico"))
   }
+
+  @Test
+  fun escanerLanEnriquecido_extraeNombreYMacNetBiosFabricanteOuiYClasificaEquipos() {
+    assertEquals("Xiaomi", com.nexttools.app.data.network.LanDeviceDiscoveryEngine.resolveVendorFromMac("28:6c:07:aa:bb:cc"))
+    assertTrue(
+      com.nexttools.app.data.network.LanDeviceDiscoveryEngine
+        .resolveVendorFromMac("C2:CB:92:BD:C1:70")
+        .contains("MAC Privada Aleatoria")
+    )
+
+    // Simulación de paquete respuesta NetBIOS NBSTAT con 1 nombre ("DESKTOP-STHAN  ") + Unit ID MAC
+    val packet = ByteArray(57 + 18 + 6)
+    packet[56] = 1
+    val paddedName = "DESKTOP-STHAN  ".toByteArray(Charsets.US_ASCII)
+    System.arraycopy(paddedName, 0, packet, 57, 15)
+    packet[57 + 15] = 0x20 // Server service
+    packet[57 + 16] = 0x04 // Unique active name (sin bit 0x80 de grupo)
+    packet[57 + 17] = 0x00
+    val macBytes = byteArrayOf(0x3C, 0x97.toByte(), 0x0E, 0x11, 0x22, 0x33)
+    System.arraycopy(macBytes, 0, packet, 57 + 18, 6)
+
+    val (nbName, nbMac) =
+      com.nexttools.app.data.network.LanDeviceDiscoveryEngine.parseNetBiosResponse(packet, packet.size)
+    assertEquals("DESKTOP-STHAN", nbName)
+    assertEquals("3C:97:0E:11:22:33", nbMac)
+    assertEquals("Intel", com.nexttools.app.data.network.LanDeviceDiscoveryEngine.resolveVendorFromMac(nbMac))
+
+    assertEquals(
+      "PC / Equipo Windows",
+      com.nexttools.app.data.network.LanDeviceDiscoveryEngine.classifyDeviceType(
+        ip = "192.168.1.51",
+        gatewayIp = "192.168.1.1",
+        openPorts = listOf(135, 139, 445),
+        name = nbName,
+        vendor = "Intel",
+      ),
+    )
+    assertEquals(
+      "Apple iPhone / iPad",
+      com.nexttools.app.data.network.LanDeviceDiscoveryEngine.classifyDeviceType(
+        ip = "192.168.1.33",
+        gatewayIp = "192.168.1.1",
+        openPorts = listOf(62078),
+        name = "",
+        vendor = "",
+      ),
+    )
+  }
 }

@@ -58,21 +58,41 @@ class NetworkRepository(private val context: Context) {
         refreshTriggers.trySend(Unit)
 
         val callback =
-          object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-              refreshTriggers.trySend(Unit)
-            }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+              override fun onAvailable(network: Network) {
+                refreshTriggers.trySend(Unit)
+              }
 
-            override fun onLost(network: Network) {
-              refreshTriggers.trySend(Unit)
-            }
+              override fun onLost(network: Network) {
+                refreshTriggers.trySend(Unit)
+              }
 
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-              refreshTriggers.trySend(Unit)
-            }
+              override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                refreshTriggers.trySend(Unit)
+              }
 
-            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-              refreshTriggers.trySend(Unit)
+              override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                refreshTriggers.trySend(Unit)
+              }
+            }
+          } else {
+            object : ConnectivityManager.NetworkCallback() {
+              override fun onAvailable(network: Network) {
+                refreshTriggers.trySend(Unit)
+              }
+
+              override fun onLost(network: Network) {
+                refreshTriggers.trySend(Unit)
+              }
+
+              override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                refreshTriggers.trySend(Unit)
+              }
+
+              override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                refreshTriggers.trySend(Unit)
+              }
             }
           }
 
@@ -158,6 +178,7 @@ class NetworkRepository(private val context: Context) {
       localIpv4 = ipv4.ifEmpty { "No asignada" },
       localIpv6 = ipv6.ifEmpty { "No asignada" },
       wifiSsid = wifiDetails?.ssid.orEmpty(),
+      wifiBssid = wifiDetails?.bssid.orEmpty(),
       wifiStandard = wifiDetails?.standard.orEmpty(),
       wifiRssiDbm = wifiDetails?.rssi ?: 0,
       wifiLinkSpeedMbps = wifiDetails?.linkSpeedMbps ?: 0,
@@ -180,8 +201,8 @@ class NetworkRepository(private val context: Context) {
   suspend fun runDownloadSpeedTest(): NetworkDiagnosticResult =
     NetworkDiagnosticsProbes.runDownloadSpeedTest()
 
-  suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String): List<LanHostItem> =
-    NetworkDiagnosticsProbes.scanLocalNetwork(localIpv4, gatewayIp)
+  suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String, gatewayBssid: String = ""): List<LanHostItem> =
+    NetworkDiagnosticsProbes.scanLocalNetwork(localIpv4, gatewayIp, gatewayBssid)
 
   suspend fun runDnsLookup(rawHost: String): NetworkDiagnosticResult =
     NetworkDiagnosticsProbes.runDnsLookup(rawHost)
@@ -223,6 +244,7 @@ class NetworkRepository(private val context: Context) {
 
   private data class WifiSnapshotInternal(
     val ssid: String,
+    val bssid: String,
     val standard: String,
     val rssi: Int,
     val linkSpeedMbps: Int,
@@ -233,16 +255,22 @@ class NetworkRepository(private val context: Context) {
   @Suppress("DEPRECATION")
   private fun extractWifiDetails(caps: NetworkCapabilities?): WifiSnapshotInternal? =
     try {
+      val transportWifi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) caps?.transportInfo as? WifiInfo else null
+      val legacyWifi = runCatching { wifiManager.connectionInfo }.getOrNull()
       val info: WifiInfo =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          (caps?.transportInfo as? WifiInfo) ?: wifiManager.connectionInfo ?: return null
-        } else {
-          wifiManager.connectionInfo ?: return null
+        when {
+          transportWifi != null && transportWifi.ssid != null && transportWifi.ssid != "<unknown ssid>" -> transportWifi
+          legacyWifi != null && legacyWifi.ssid != null && legacyWifi.ssid != "<unknown ssid>" -> legacyWifi
+          else -> transportWifi ?: legacyWifi ?: return null
         }
 
       val cleanSsid =
-        info.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it != "<unknown ssid>" }
-          ?: "Wi-Fi Activo (SSID protegido por ubicación)"
+        info.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+          ?: "Red Wi-Fi conectada (concede Ubicación para ver SSID)"
+      val rawBssid =
+        info.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
+          ?: legacyWifi?.bssid?.takeIf { it.isNotBlank() && it != "02:00:00:00:00:00" }
+          .orEmpty()
       val freqMhz = info.frequency.coerceAtLeast(0)
       val standardStr =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -269,7 +297,7 @@ class NetworkRepository(private val context: Context) {
           ""
         }
 
-      WifiSnapshotInternal(cleanSsid, standardStr, info.rssi, info.linkSpeed.coerceAtLeast(0), freqMhz, gwIp)
+      WifiSnapshotInternal(cleanSsid, rawBssid, standardStr, info.rssi, info.linkSpeed.coerceAtLeast(0), freqMhz, gwIp)
     } catch (_: Exception) {
       null
     }

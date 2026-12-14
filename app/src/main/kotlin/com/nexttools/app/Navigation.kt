@@ -3,6 +3,7 @@ package com.nexttools.app
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -116,9 +117,20 @@ fun MainNavigation(
 
   val bottomDockScrollConnection = remember {
     object : NestedScrollConnection {
+      private var accumulatedDy = 0f
+
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (available.y < -10f) bottomDockVisible = false
-        else if (available.y > 10f) bottomDockVisible = true
+        if ((available.y < 0f && accumulatedDy > 0f) || (available.y > 0f && accumulatedDy < 0f)) {
+          accumulatedDy = 0f
+        }
+        accumulatedDy += available.y
+        if (accumulatedDy < -32f) {
+          bottomDockVisible = false
+          accumulatedDy = 0f
+        } else if (accumulatedDy > 28f) {
+          bottomDockVisible = true
+          accumulatedDy = 0f
+        }
         return Offset.Zero
       }
     }
@@ -334,9 +346,10 @@ private fun NextToolsBottomDock(
   val isDark = isSystemInDarkTheme()
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+  val smoothDockEasing = remember { CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f) }
   val hideProgress by animateFloatAsState(
     targetValue = if (visible) 0f else 1f,
-    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 460, easing = smoothDockEasing),
     label = "DeslizamientoDockInferior",
   )
 
@@ -345,8 +358,8 @@ private fun NextToolsBottomDock(
       modifier
         .fillMaxWidth()
         .graphicsLayer {
-          translationY = hideProgress * (size.height + 36f)
-          alpha = 1f - (hideProgress * 0.25f)
+          translationY = hideProgress * (size.height + 42f)
+          alpha = 1f - (hideProgress * 0.4f)
         }
         .navigationBarsPadding()
         .padding(horizontal = 14.dp, vertical = 8.dp),

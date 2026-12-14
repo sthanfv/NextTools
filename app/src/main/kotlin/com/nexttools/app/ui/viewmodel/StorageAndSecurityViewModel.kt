@@ -76,6 +76,13 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
             items = audited,
             lastScanSummary = summary,
           )
+        if (high > 0 || review > 0) {
+          container.notificationHelper.notifyDiagnosticReport(
+            notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_SECURITY_SCAN,
+            title = "Escudo NextTools: $high riesgo alto • $review a revisar",
+            body = summary,
+          )
+        }
         onNotify(summary)
       } finally {
         _securityAuditReport.update { it.copy(isScanning = false) }

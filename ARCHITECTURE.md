@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.1.0
+# Arquitectura Técnica — NextTools v2.2.0
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -22,10 +22,11 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 /
 ├── .github/workflows/android-ci.yml              # Pipeline CI oficial (<= 450 líneas, tests, Lint y APK R8)
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
+├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
 ├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, AGP 9.1.1, Kotlin 2.3.20
 └── app/
-    ├── build.gradle.kts                          # v2.1.0 (versionCode = 9), R8 + ShrinkResources en release
+    ├── build.gradle.kts                          # v2.2.0 (versionCode = 10), R8 + ShrinkResources en release
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml               # NextToolsApplication, WAKE_LOCK, Shortcuts, Widget y QS Tile
@@ -36,6 +37,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       ├── core/
         │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, timeout duro, backoff y cancelación
         │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
+        │       │   ├── notification/SystemNotificationHelper.kt # Canales nativos Android + anti-spam
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
         │       ├── domain/
         │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales
@@ -47,7 +49,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── storage/                       # StorageCleanerRepository, DuplicateFileFinder (3 fases), DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
         │       │   ├── governance/                    # SystemGovernanceRepository, UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
         │       │   ├── sensors/                       # SensorsRepository (HandlerThread), AudioMeterRepository (RAM)
-        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes
+        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes, LanDeviceDiscoveryEngine, LanVendorAndProtocolParser
         │       └── ui/
         │           ├── NextToolsViewModel.kt          # Navegación global, Modo Offline, alertas y háptica
         │           ├── navigation/NavigationTabPages.kt # Aislamiento de recolección StateFlow por página a 120 FPS

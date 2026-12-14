@@ -102,8 +102,20 @@ internal fun HardwareTabPage(
     onSaveSnapshotClick = {
       recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
     },
-    onRunStereoTest = { toolsVm.runStereoSpeakerTest(notify) },
-    onTestVibration = { toolsVm.runVibrationHardwareTest(notify) },
+    onRunStereoTest = {
+      toolsVm.runStereoSpeakerTest(notify) {
+        hardwareVm.updateHardwareCheckItem("Altavoces Estéreo", com.nexttools.app.domain.model.HardwareCheckState.APROBADO)
+      }
+    },
+    onTestVibration = {
+      toolsVm.runVibrationHardwareTest(notify) { ok ->
+        hardwareVm.updateHardwareCheckItem(
+          "Motor de Vibración",
+          if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO
+          else com.nexttools.app.domain.model.HardwareCheckState.REVISAR,
+        )
+      }
+    },
     onToggleMicrophoneTest = onToggleAudioMeterOrRequestPermission,
     onHardwareCheckModalChange = viewModel::setHardwareCheckModalOpen,
     onUpdateCheckItem = hardwareVm::updateHardwareCheckItem,
@@ -209,6 +221,7 @@ internal fun NetworkTabPage(
     onRunLatency = { host -> networkVm.runLatencyTest(host, offline, notify) },
     onRunDns = { host -> networkVm.runDnsTest(host, offline, notify) },
     onRunHttps = { host -> networkVm.runHttpsTest(host, offline, notify) },
+    onNotifyMessage = notify,
   )
 }
 

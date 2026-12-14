@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,8 +25,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HumanInsightsEngine
@@ -43,10 +42,11 @@ import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.theme.NextToolsTheme
+import java.util.Locale
 
 /**
- * Pestaña 3 (Internet — v1.6.0) organizada en 3 sub-secciones limpias:
- * 0 = Estado Wi-Fi / Celular | 1 = Pruebas (Calidad, Velocidad, Ping, DNS, TLS) | 2 = Red Local (LAN).
+ * Pestaña 3 (Internet — v2.2.0) diseñada bajo UI_DESIGN_STANDARDS.md (3 bloques equilibrados sin zonas muertas):
+ * 0 = Estado Wi-Fi / Celular | 1 = Pruebas Activas + Bento Telemetría | 2 = Red Local Enriquecida (NetworkLanTab).
  */
 @Composable
 fun NetworkScreen(
@@ -66,8 +66,10 @@ fun NetworkScreen(
   onRunLatency: (String) -> Unit,
   onRunDns: (String) -> Unit,
   onRunHttps: (String) -> Unit,
+  onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
   var targetHost by rememberSaveable { mutableStateOf("cloudflare.com") }
   val verdict =
@@ -75,7 +77,7 @@ fun NetworkScreen(
       HumanInsightsEngine.evaluateNetwork(network, lastDiagnostic)
     }
 
-  AdaptiveScreenContainer(modifier = modifier) { _ ->
+  AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 104.dp),
@@ -93,13 +95,10 @@ fun NetworkScreen(
         item {
           GlassCard(
             title = "Modo 100 % Offline Activado",
-            subtitle = "Todas las conexiones salientes están bloqueadas por software. Cero tráfico externo.",
+            subtitle = "Salidas a red bloqueadas por software. Cero tráfico externo.",
           ) {
-            OutlinedButton(
-              onClick = { onToggleOfflineMode(false) },
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text("Desactivar Modo Offline para ejecutar pruebas")
+            OutlinedButton(onClick = { onToggleOfflineMode(false) }, modifier = Modifier.fillMaxWidth()) {
+              Text("Desactivar Modo Offline")
             }
           }
         }
@@ -108,34 +107,31 @@ fun NetworkScreen(
       when (subTab) {
         0 -> {
           item {
-            GlassCard(
-              title = verdict.headline,
-              subtitle = verdict.recommendation,
-            ) {
-              MetricKeyValueRow("Recepción de señal", verdict.signalQualityLabel)
+            GlassCard(title = verdict.headline, subtitle = verdict.recommendation) {
+              MetricKeyValueRow("Calidad de señal", verdict.signalQualityLabel)
               if (network.wifiSsid.isNotBlank()) {
-                MetricKeyValueRow("Red Wi-Fi actual", network.wifiSsid)
+                MetricKeyValueRow("Red Wi-Fi", network.wifiSsid)
               } else if (network.mobileCarrier.isNotBlank()) {
                 MetricKeyValueRow(
                   "Operador móvil",
-                  if (network.mobileGeneration.isNotBlank()) {
-                    "${network.mobileCarrier} • ${network.mobileGeneration}"
-                  } else {
-                    network.mobileCarrier
-                  },
+                  if (network.mobileGeneration.isNotBlank()) "${network.mobileCarrier} • ${network.mobileGeneration}"
+                  else network.mobileCarrier,
                 )
               }
-              MetricKeyValueRow("IP local", network.localIpv4)
+              if (network.wifiBssid.isNotBlank()) {
+                MetricKeyValueRow("MAC Router (BSSID)", network.wifiBssid.uppercase(Locale.ROOT))
+              }
+              MetricKeyValueRow("IPv4 local", network.localIpv4)
+              if (network.localIpv6.isNotBlank() && network.localIpv6 != "No asignada") {
+                MetricKeyValueRow("IPv6 global", network.localIpv6)
+              }
               if (network.gatewayIp.isNotBlank()) {
-                MetricKeyValueRow("Router (Gateway)", network.gatewayIp)
+                MetricKeyValueRow("Puerta de enlace", network.gatewayIp)
               }
               if (network.dnsServers.isNotBlank()) {
-                MetricKeyValueRow("DNS activos", network.dnsServers)
+                MetricKeyValueRow("Servidores DNS", network.dnsServers)
               }
-              MetricKeyValueRow(
-                "IP pública",
-                network.publicIp ?: "Oculta por privacidad (consulta manual)",
-              )
+              MetricKeyValueRow("IP pública", network.publicIp ?: "Protegida (consulta manual)")
               Spacer(modifier = Modifier.height(10.dp))
               FilledTonalButton(
                 onClick = onQueryPublicIp,
@@ -151,7 +147,7 @@ fun NetworkScreen(
             item {
               EqualHeightBentoRow {
                 BentoGlassTile(
-                  label = "Enlace Router",
+                  label = "Enlace Físico",
                   mainValue = "${network.wifiLinkSpeedMbps} Mbps",
                   humanNote = network.wifiStandard.ifBlank { "Enlace Wi-Fi activo" },
                   modifier = Modifier.weight(1f),
@@ -159,46 +155,44 @@ fun NetworkScreen(
                 BentoGlassTile(
                   label = "Banda y Canal",
                   mainValue = HumanInsightsEngine.describeWifiBand(network.wifiFrequencyMhz),
-                  humanNote = "Canal Wi-Fi ${network.wifiChannel}",
+                  humanNote = "Canal ${network.wifiChannel} (${network.wifiFrequencyMhz} MHz)",
                   modifier = Modifier.weight(1f),
                 )
               }
             }
 
-            if (wifiRssiHistory.size >= 2) {
-              item {
-                GlassCard(
-                  title = "Cobertura Wi-Fi en Tiempo Real",
-                  subtitle = "Camina por tu casa para ubicar zonas débiles (cerca de -50 dBm es óptimo)",
-                ) {
-                  LiveSparklineCanvas(
-                    label = "Intensidad RSSI",
-                    samples = wifiRssiHistory,
-                    unit = "dBm",
-                    lineColor = Color(0xFF34D399),
-                    minBound = -95f,
-                    maxBound = -30f,
-                  )
-                }
+            item {
+              GlassCard(
+                title = "Cobertura Wi-Fi en Tiempo Real",
+                subtitle = "Camina por tu espacio para detectar zonas débiles (-50 dBm óptimo)",
+              ) {
+                LiveSparklineCanvas(
+                  label = "Intensidad RSSI",
+                  samples = if (wifiRssiHistory.size >= 2) wifiRssiHistory else listOf(network.wifiRssiDbm.toFloat(), network.wifiRssiDbm.toFloat()),
+                  unit = "dBm",
+                  lineColor = Color(0xFF34D399),
+                  minBound = -95f,
+                  maxBound = -30f,
+                )
               }
             }
-          } else if (network.transportType == "Datos Móviles") {
+          } else {
             item {
               EqualHeightBentoRow {
                 BentoGlassTile(
-                  label = "Red Celular",
-                  mainValue = network.mobileGeneration.ifBlank { "4G / 5G" },
-                  humanNote = network.mobileCarrier.ifBlank { "Operador móvil activo" },
+                  label = "Transporte",
+                  mainValue = network.mobileGeneration.ifBlank { network.transportType },
+                  humanNote = network.mobileCarrier.ifBlank { "Interfaz activa" },
                   modifier = Modifier.weight(1f),
                 )
                 BentoGlassTile(
-                  label = "Señal / Enlace",
+                  label = "Señal / Caudal",
                   mainValue =
                     network.mobileSignalDbm?.let { "$it dBm" }
-                      ?: if (network.mobileDownstreamMbps > 0) "${network.mobileDownstreamMbps} Mbps" else "Activa",
+                      ?: if (network.mobileDownstreamMbps > 0) "${network.mobileDownstreamMbps} Mbps" else "Estable",
                   humanNote =
-                    if (network.mobileDownstreamMbps > 0) "Ancho estimado: ${network.mobileDownstreamMbps} Mbps"
-                    else "Conexión móvil verificada",
+                    if (network.mobileDownstreamMbps > 0) "Capacidad estimada: ${network.mobileDownstreamMbps} Mbps"
+                    else "Monitoreo pasivo sin tráfico",
                   modifier = Modifier.weight(1f),
                 )
               }
@@ -207,15 +201,13 @@ fun NetworkScreen(
         }
 
         1 -> {
+          // Bloque 1: Panel de ejecución de sondas
           item {
             GlassCard(
-              title = "Pruebas de Calidad y Velocidad",
-              subtitle = "Latencia real, jitter, pérdida de paquetes y descarga HTTPS (2 MB en RAM)",
+              title = "Laboratorio de Calidad y Seguridad",
+              subtitle = "Latencia TCP, descarga HTTPS en RAM (2 MB), resolución DNS y certificados X.509",
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                   onClick = onRunQuickCheck,
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
@@ -232,7 +224,7 @@ fun NetworkScreen(
                 }
               }
 
-              Spacer(modifier = Modifier.height(12.dp))
+              Spacer(modifier = Modifier.height(10.dp))
               OutlinedTextField(
                 value = targetHost,
                 onValueChange = { targetHost = it },
@@ -241,10 +233,7 @@ fun NetworkScreen(
                 modifier = Modifier.fillMaxWidth(),
               )
               Spacer(modifier = Modifier.height(8.dp))
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                   onClick = { onRunLatency(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
@@ -267,71 +256,90 @@ fun NetworkScreen(
                   Text("TLS")
                 }
               }
+            }
+          }
 
+          // Bloque 2: Mosaicos Bento 2x2 de métricas de red (elimina espacios vacíos)
+          val latMain = lastDiagnostic?.takeIf { it.averageLatencyMs > 0 }?.let { "${it.averageLatencyMs} ms" } ?: "—"
+          val latNote = lastDiagnostic?.targetHost?.ifBlank { "Host objetivo" } ?: "Ejecuta Ping o Calidad"
+          val jitMain =
+            lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
+          val jitNote =
+            lastDiagnostic?.let { "Pérdida ${it.packetLossPercent}%" } ?: "Variación y pérdida"
+          val spdMain =
+            lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
+          val spdNote = if (lastDiagnostic?.downloadSpeedMbps != null) "Cloudflare HTTPS Edge" else "Toca Velocidad Mbps"
+          val tlsMain =
+            lastDiagnostic?.tlsCertDaysRemaining?.let { "$it días" } ?: "—"
+          val tlsNote = lastDiagnostic?.tlsCertIssuer ?: "Vigencia certificado TLS"
+
+          if (isTablet) {
+            item {
+              EqualHeightBentoRow {
+                BentoGlassTile("Latencia", latMain, latNote, Modifier.weight(1f))
+                BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
+                BentoGlassTile("Descarga", spdMain, spdNote, Modifier.weight(1f))
+                BentoGlassTile("Certificado TLS", tlsMain, tlsNote, Modifier.weight(1f))
+              }
+            }
+          } else {
+            item {
+              EqualHeightBentoRow {
+                BentoGlassTile("Latencia", latMain, latNote, Modifier.weight(1f))
+                BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
+              }
+            }
+            item {
+              EqualHeightBentoRow {
+                BentoGlassTile("Descarga", spdMain, spdNote, Modifier.weight(1f))
+                BentoGlassTile("Certificado TLS", tlsMain, tlsNote, Modifier.weight(1f))
+              }
+            }
+          }
+
+          // Bloque 3: Consola detallada o guía de aptitud
+          item {
+            GlassCard(
+              title = lastDiagnostic?.let { "Detalle: ${it.toolName} → ${it.targetHost}" } ?: "Referencia de Calidad",
+            ) {
               if (lastDiagnostic != null) {
-                Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                  color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f),
+                  color = Color(0x66000000),
                   shape = MaterialTheme.shapes.medium,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Text(
-                    text = "[${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}]\n${lastDiagnostic.reportLog}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = lastDiagnostic.reportLog,
+                    style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(12.dp),
                   )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                  onClick = onSaveDiagnosticToHistory,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
                   Text("Guardar Resultado en Historial")
                 }
+              } else {
+                MetricKeyValueRow("≤ 45 ms • Jitter < 10 ms", "Óptimo para juegos competitivos y 4K")
+                MetricKeyValueRow("46 – 110 ms", "Fluido para videollamadas HD y streaming")
+                MetricKeyValueRow("≥ 25 Mbps descarga", "Recomendado para video 4K HDR estable")
               }
             }
           }
         }
 
-        else -> {
-          item {
-            GlassCard(
-              title = "Escáner de Red Local (LAN)",
-              subtitle = "Descubre equipos conectados a tu Wi-Fi privado (RFC 1918), nombre y puertos abiertos (22/80/443/8080)",
-            ) {
-              Button(
-                onClick = onRunLanScan,
-                enabled = !isScanningLan && network.isConnected && !offlineModeEnabled,
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Text(if (isScanningLan) "Escaneando tu Wi-Fi..." else "Escanear Equipos en mi Wi-Fi")
-              }
-
-              if (lanHosts.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                  text = "Equipos detectados (${lanHosts.size}):",
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                lanHosts.take(20).forEach { host ->
-                  val nameSuffix = if (host.hostName.isNotBlank()) " • ${host.hostName}" else ""
-                  val portsSuffix =
-                    if (host.openPorts.isNotEmpty()) " [${host.openPorts.joinToString(",")}]" else ""
-                  MetricKeyValueRow(
-                    label = "${host.ipAddress} (${host.roleLabel})$nameSuffix$portsSuffix",
-                    value = if (host.latencyMs == 0L) "Local" else "${host.latencyMs} ms",
-                  )
-                }
-              }
-            }
-          }
-        }
+        else ->
+          networkLanTabItems(
+            context = context,
+            isTablet = isTablet,
+            network = network,
+            lanHosts = lanHosts,
+            isScanningLan = isScanningLan,
+            offlineModeEnabled = offlineModeEnabled,
+            onRunLanScan = onRunLanScan,
+            onNotify = onNotifyMessage,
+          )
       }
     }
   }
@@ -343,21 +351,9 @@ private fun NetworkScreenPreview() {
   NextToolsTheme(dynamicColor = false) {
     LiquidGlassBackground {
       NetworkScreen(
-        network =
-          NetworkSnapshot(
-            transportType = "Wi-Fi",
-            isConnected = true,
-            localIpv4 = "192.168.1.45",
-            wifiSsid = "Fibra_6E",
-            wifiStandard = "Wi-Fi 6E (6 GHz)",
-            wifiRssiDbm = -52,
-            wifiLinkSpeedMbps = 1200,
-            wifiFrequencyMhz = 6115,
-            wifiChannel = 33,
-          ),
+        network = NetworkSnapshot(transportType = "Wi-Fi", isConnected = true, localIpv4 = "192.168.1.35"),
         isRunningDiagnostic = false,
         lastDiagnostic = null,
-        wifiRssiHistory = listOf(-56f, -54f, -52f, -53f),
         onRunQuickCheck = {},
         onQueryPublicIp = {},
         onRunLatency = {},

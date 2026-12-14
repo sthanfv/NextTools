@@ -1,7 +1,9 @@
 package com.nexttools.app.ui.viewmodel
 
 import android.app.Application
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -225,7 +227,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
       }
   }
 
-  fun runStereoSpeakerTest(onNotify: (String) -> Unit) {
+  fun runStereoSpeakerTest(onNotify: (String) -> Unit, onCompleted: () -> Unit = {}) {
     if (_isStereoTesting.value) {
       stereoTestJob?.cancel()
       container.governanceRepository.stopSpeakerWaterEjection()
@@ -239,25 +241,59 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
         _isStereoTesting.value = true
         onNotify("Probando audio estéreo: canal Izquierdo → canal Derecho.")
         try {
-          onNotify(container.governanceRepository.runStereoSpeakerTest())
+          val msg = container.governanceRepository.runStereoSpeakerTest()
+          onCompleted()
+          onNotify(msg)
         } finally {
           _isStereoTesting.value = false
         }
       }
   }
 
-  fun runVibrationHardwareTest(onNotify: (String) -> Unit) {
+  fun runVibrationHardwareTest(onNotify: (String) -> Unit, onVerified: (Boolean) -> Unit = {}) {
     runCatching {
       val app = getApplication<Application>()
       val vibrator =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          (app.getSystemService(Application.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+          (app.getSystemService(Application.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
           @Suppress("DEPRECATION")
-          app.getSystemService(Application.VIBRATOR_SERVICE) as Vibrator
+          app.getSystemService(Application.VIBRATOR_SERVICE) as? Vibrator
         }
-      vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 90L, 70L, 160L), -1))
-      onNotify("Pulso háptico enviado al motor de vibración.")
+
+      if (vibrator == null || !vibrator.hasVibrator()) {
+        onVerified(false)
+        onNotify("Este dispositivo no reporta motor físico de vibración.")
+        return
+      }
+
+      val timings = longArrayOf(0L, 180L, 90L, 180L, 90L, 260L)
+      val effect =
+        if (vibrator.hasAmplitudeControl()) {
+          VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 255, 0, 255), -1)
+        } else {
+          VibrationEffect.createWaveform(timings, -1)
+        }
+
+      // USAGE_ALARM evita que Android 13-17 / HyperOS bloquee la prueba cuando la vibración táctil está silenciada
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+        vibrator.vibrate(effect, attrs)
+      } else {
+        @Suppress("DEPRECATION")
+        val audioAttrs =
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(effect, audioAttrs)
+      }
+      onVerified(true)
+      onNotify("Prueba de motor háptico enviada a máxima potencia (3 pulsos).")
+    }.onFailure {
+      onVerified(false)
+      onNotify("No fue posible activar el motor de vibración.")
     }
   }
 

@@ -174,9 +174,15 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     ) {
       _isScanningLan.value = true
       try {
-        val hosts = container.networkRepository.scanLocalNetwork(net.localIpv4, net.gatewayIp)
+        val hosts = container.networkRepository.scanLocalNetwork(net.localIpv4, net.gatewayIp, net.wifiBssid)
         _lanHosts.value = hosts
-        onNotify("Escaneo LAN completado: ${hosts.size} equipos activos detectados.")
+        val msg = "Red Local analizada: ${hosts.size} dispositivos identificados."
+        container.notificationHelper.notifyDiagnosticReport(
+          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_LAN_SCAN,
+          title = "Escaneo LAN completado (${hosts.size} equipos)",
+          body = hosts.take(3).joinToString(" • ") { h -> h.hostName.ifBlank { h.deviceType } },
+        )
+        onNotify(msg)
       } finally {
         _isScanningLan.value = false
       }

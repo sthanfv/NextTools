@@ -182,74 +182,13 @@ object NetworkDiagnosticsProbes {
       }
     }
 
-  suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String): List<LanHostItem> =
-    withContext(Dispatchers.IO) {
-      val prefix = NetworkRepository.extractPrivateSubnetPrefix(localIpv4) ?: return@withContext emptyList()
-      val discovered = mutableListOf<LanHostItem>()
-      val candidateSuffixes = (1..254).toList()
-
-      coroutineScope {
-        for (batch in candidateSuffixes.chunked(32)) {
-          ensureActive()
-          val batchResults =
-            batch
-              .map { hostOctet ->
-                async(Dispatchers.IO) {
-                  ensureActive()
-                  val ip = "$prefix.$hostOctet"
-                  if (ip == localIpv4) {
-                    return@async LanHostItem(ip, 0L, "Este equipo", Build.MODEL)
-                  }
-                  val startNs = System.nanoTime()
-                  val (reachable, openPorts) = probeLanHostWithPorts(ip)
-                  if (!reachable) return@async null
-
-                  val ms = ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong().coerceAtLeast(1L)
-                  val resolvedName =
-                    withTimeoutOrNull(450L) {
-                        runSuspendCatching {
-                            val candidate = InetAddress.getByName(ip).canonicalHostName.orEmpty()
-                            if (candidate != ip) candidate.substringBefore(".local") else ""
-                          }
-                          .getOrDefault("")
-                      }
-                      .orEmpty()
-                  val role =
-                    when {
-                      ip == gatewayIp -> "Router / Puerta de enlace"
-                      openPorts.contains(22) -> "Servidor / Dispositivo SSH"
-                      openPorts.contains(80) || openPorts.contains(443) || openPorts.contains(8080) ->
-                        "Panel Web / IoT"
-                      else -> "Dispositivo activo"
-                    }
-                  LanHostItem(ip, ms, role, resolvedName, openPorts)
-                }
-              }
-              .awaitAll()
-              .filterNotNull()
-          discovered.addAll(batchResults)
-        }
-      }
-
-      discovered.sortedBy { it.ipAddress.substringAfterLast(".").toIntOrNull() ?: 999 }
-    }
-
-  private fun probeLanHostWithPorts(ip: String): Pair<Boolean, List<Int>> {
-    val icmpOk = runCatching { InetAddress.getByName(ip).isReachable(160) }.getOrDefault(false)
-    val openPorts = mutableListOf<Int>()
-    for (port in intArrayOf(22, 80, 443, 8080)) {
-      val connected =
-        runCatching {
-            Socket().use { s ->
-              s.connect(InetSocketAddress(ip, port), 120)
-              true
-            }
-          }
-          .getOrDefault(false)
-      if (connected) openPorts.add(port)
-    }
-    return (icmpOk || openPorts.isNotEmpty()) to openPorts
-  }
+  suspend fun scanLocalNetwork(
+    localIpv4: String,
+    gatewayIp: String,
+    gatewayBssid: String = "",
+    localDeviceName: String = Build.MODEL,
+  ): List<LanHostItem> =
+    LanDeviceDiscoveryEngine.scanEnrichedLan(localIpv4, gatewayIp, gatewayBssid, localDeviceName)
 
   suspend fun runDnsLookup(rawHost: String): NetworkDiagnosticResult =
     withContext(Dispatchers.IO) {

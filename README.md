@@ -1,6 +1,6 @@
-# NextTools v2.1.0
+# NextTools v2.2.0
 
-**NextTools** es una suite nativa de **seguridad offline, limpieza profunda, modo juegos real, mantenimiento seguro y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose** y **Material 3 Liquid Glass** con identidad cromática fija y barras auto-ocultables al hacer scroll.
+**NextTools** es una suite nativa de **seguridad offline, limpieza profunda, modo juegos real, mantenimiento seguro y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose** y **Material 3 Liquid Glass** regulado por [`CODING_STANDARDS.md`](CODING_STANDARDS.md) y [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md).
 
 > **Estándar Inmutable de Ingeniería (`CODING_STANDARDS.md`):** Todo archivo `.kt` en `app/src/main/kotlin/` está limitado estrictamente a **≤ 450 líneas** (verificado automáticamente por `ArchitectureStandardsTest`), toda tarea pesada corre con cola serializada (`Mutex`), timeout duro, backoff exponencial y cancelación cooperativa (`TaskOrchestrator`), y la caché LRU/TTL se purga automáticamente en `onTrimMemory()`.
 
@@ -14,7 +14,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.1.0)
+## Módulos y Herramientas (v2.2.0)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias y sin saturación)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling** (`PowerManager`), mosaicos Bento 2×2 sin métricas repetidas, salud real de batería calibrada contra capacidad nominal (`PowerProfile` / `sysfs`, ciclos Android 14+, ritmo `%/h`, voltaje `mV`), gráficas y alertas colapsables, y **Chequeo Técnico Completo (7 pruebas)**.
@@ -25,15 +25,15 @@
   - **Gestor y Debloater UAD-NG (`UadSafetyCatalog`):** Clasifica paquetes por nivel de seguridad (*Recomendado / Precaución / Crítico*) con notas en español, escudo anti-bootloop, congelación Root o comandos ADB reversibles.
 - **Ficha y GPU:** Inspector nativo de **Pantalla** (DPI, Hz actuales/soportados, HDR10/Dolby Vision, Wide Color), **Códecs de hardware** (`AV1`, `HEVC`, `VP9`, `H.264`), **Widevine DRM (`L1/L3`)**, **Cámaras reales (`Camera2`)** y perfiles CPU.
 
-### 2. Herramientas (`SensorsScreen` — 3 sub-secciones limpias)
-- **Utilidades:** Linterna LED (**Fija / SOS / Estrobo**) + Quick Settings Tile, limpieza acústica de altavoz (165 Hz) con onda animada, **Sonómetro Ambiental (dB)** en RAM con espectro de 18 barras y **Regla Física DPI**.
+### 2. Herramientas (`SensorsScreen` — 3 sub-secciones limpias sin relleno)
+- **Utilidades:** Linterna LED (**Fija / SOS / Estrobo**) + Quick Settings Tile, expulsión acústica de agua/polvo (165 Hz) con onda animada, mosaicos Bento óptico/acústicos y **Sonómetro Ambiental (dB)** en RAM con espectro de 18 barras y escala OMS.
 - **Sensores:** **Detector de Metales** calibrable a `0 µT`, **Luxómetro**, **Barómetro/Altímetro**, acelerómetro con reinicio de pico, **Brújula 3D fluida** y **Nivel de Burbuja háptico**.
-- **GPS:** Coordenadas GNSS en vivo, satélites, velocidad, clima hiperlocal opcional (bloqueado en Modo Offline), Copiar y Abrir en Mapas.
+- **GPS:** Coordenadas GNSS en vivo, mosaicos Bento satelitales (`Satélites`, `Precisión`, `Altitud/Rumbo`, `Clima`), inventario deduplicado de chips físicos, Copiar y Abrir en Mapas.
 
-### 3. Internet (`NetworkScreen` — 3 sub-secciones limpias)
-- **Estado:** Conectividad reactiva (`NetworkCallback` + `Channel.CONFLATED`), **Modo 100 % Offline**, Wi-Fi 6E/7 con Sparkline RSSI, red móvil 4G/5G/dBm e IP pública manual.
-- **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM), Ping, DNS y auditoría **HTTPS TLS X.509** bajo `TaskOrchestrator` con reintento exponencial y timeout duro.
-- **Red Local:** Escáner LAN RFC 1918 cancelable con resolución de nombre y puertos comunes (`22`, `80`, `443`, `8080`).
+### 3. Internet (`NetworkScreen` — 3 sub-secciones equilibradas estilo WiFiman)
+- **Estado:** Conectividad reactiva (`NetworkCallback` + `FLAG_INCLUDE_LOCATION_INFO`), **SSID y MAC Router (BSSID) reales**, **Modo 100 % Offline**, Wi-Fi 6E/7 con Sparkline RSSI, red móvil 4G/5G/dBm e IP pública manual.
+- **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM), Ping, DNS y auditoría **HTTPS TLS X.509** con mosaicos Bento de telemetría bajo `TaskOrchestrator`.
+- **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubre nombre real, tipo de equipo (*Windows, iPhone/Mac, Smart TV, Router, Impresora, IoT*), **MAC física y fabricante OUI** combinando **NetBIOS NBSTAT (UDP 137)**, **SSDP/UPnP (UDP 1900 + XML)**, **mDNS Bonjour (UDP 5353)**, banner HTTP y 16 puertos TCP.
 
 ### 4. Historial y Exportación (`RecordsScreen`) + Integración Nativa Android
 - **SQLite v2 en modo WAL**, exportación SAF (**PDF A4**, **CSV endurecido** y **JSON**), comparador *Antes vs. Después*, **Widget Nativo Ultra-Ligero** y **App Shortcuts**.
@@ -49,8 +49,8 @@
 | **Gradle Wrapper** | `9.3.1` |
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
 | **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 |
-| **Versión de la app** | `2.1.0` (`versionCode = 9`) |
-| **Estándar inmutable** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas por archivo `.kt`) |
+| **Versión de la app** | `2.2.0` (`versionCode = 10`) |
+| **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash
 ./gradlew assembleRelease

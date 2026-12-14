@@ -83,6 +83,14 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         _deviceCapabilities.update {
           it.copy(thermalStatus = container.capabilitiesRepository.readThermalStatus())
         }
+        val cfg = container.alertPreferencesRepository.loadConfig()
+        if (cfg.alertsEnabled && hw.batteryTempCelsius >= cfg.thermalThresholdCelsius) {
+          container.notificationHelper.notifyPreventiveAlert(
+            alertKey = "thermal_high",
+            title = "Alerta térmica en ${hw.commercialName.ifBlank { "tu equipo" }}",
+            body = "Batería a ${hw.batteryTempCelsius} °C (supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C).",
+          )
+        }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastHardwareSnapshot)
 

@@ -89,7 +89,14 @@ class SensorsRepository(private val context: Context) {
     var lightLux: Float? = null
     var proximityCm: Float? = null
 
-    val summaryNames = allSensors.take(12).map { "${it.name} (${it.vendor})" }
+    val summaryNames =
+      allSensors
+        .map { s ->
+          val clean = s.name.replace(Regex("\\b(Non-wakeup|Wakeup)\\b", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim()
+          "$clean (${s.vendor})"
+        }
+        .distinct()
+        .take(16)
 
     fun emitCurrentState(force: Boolean = false) {
       val now = SystemClock.elapsedRealtime()

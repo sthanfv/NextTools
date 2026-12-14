@@ -245,3 +245,41 @@ Retroalimentación visual y técnica del usuario a partir de capturas reales en 
 - **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Artefacto Producción R8 (`assembleRelease`):** ✅ `app/build/outputs/apk/release/app-release.apk` (**`1.47 MB`**, firmado y verificado con `apksigner`).
 - **Despliegue Físico y ADB Inalámbrico (`Xiaomi Redmi Note 10 Pro` — `583dcc77` / `192.168.1.35:5555`):** ✅ Instalado `app-release.apk` (`1.47 MB` R8) vía `platform-tools/adb.exe` (`v37.0.1`), arranque en frío en `1056 ms` (`PID 17301`, `versionName=2.1.0`, `versionCode=9`, **`0` errores `AndroidRuntime`**) y canal inalámbrico `192.168.1.35:5555` + mDNS OpenScreen operativos.
+
+---
+
+## Registro de Cierre — v2.2.0 (Estándar Visual `UI_DESIGN_STANDARDS.md`, Vibración + Auto-Marcado de Chequeo, Radar LAN Estilo WiFiman con MAC/NetBIOS/UPnP/mDNS, Notificaciones Nativas Android y Cero Espacios Vacíos)
+
+### Qué cambió
+1. **Estándar Visual Oficial (`UI_DESIGN_STANDARDS.md`) y eliminación de zonas vacías / regla innecesaria:**
+   - Se creó `UI_DESIGN_STANDARDS.md` basado en *Material 3 Expressive*, *Android Adaptive Layouts* y suites técnicas de referencia (*Ubiquiti WiFiman*, *Castro* y *Fing*), imponiendo la composición en 3 bloques (Acción/Foco → Mosaicos Bento 2×2 → Panel de Detalle o Guía) para erradicar las zonas muertas inferiores en pantallas sin publicidad.
+   - Se eliminó por completo la Regla Física (`PhysicalRulerCanvas`) de *Herramientas → Utilidades* y de `SensorGauges.kt`, rediseñando *Utilidades*, *GPS*, *Internet → Pruebas* e *Internet → Red Local* con mosaicos Bento cuantitativos y tarjetas ricas.
+   - Se deduplicó el inventario de sensores en `SensorsRepository.kt` eliminando los clones `Wakeup / Non-wakeup` repetidos del kernel.
+2. **Movimiento suave de la barra flotante (`Navigation.kt`):**
+   - Se refinó el deslizamiento del dock flotante inferior a **`460 ms`** con curva cúbica desacelerada `CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)` y acumulador anti-temblor (`±32 px`) para una transición orgánica y fluida.
+3. **Reparación del motor de vibración y auto-verificación de las 7 pruebas (`ToolsSensorsViewModel.kt`, `HardwareCheckDialog.kt`, `NavigationTabPages.kt`):**
+   - Se migró la prueba de vibración a `VibrationAttributes.USAGE_ALARM` (API 33+) / `AudioAttributes.USAGE_ALARM` con triple pulso a máxima amplitud (`255`) para que Android 13–17 y HyperOS activen siempre el motor háptico físico aunque la vibración táctil esté silenciada.
+   - `HardwareCheckDialog` ahora **marca automáticamente como `Aprobado`** cada una de las 7 pruebas apenas el hardware la confirma (ciclo de 5 colores de píxeles, `>= 2` dedos multitáctiles, motor de vibración, barrido estéreo L/R, pico de micrófono `>= 42 dB`, proximidad `< 2.5 cm` y botones `Vol +` / `Vol -`).
+4. **Radar de Red Local (LAN) Profesional + SSID/BSSID Reales (`LanDeviceDiscoveryEngine.kt`, `LanVendorAndProtocolParser.kt`, `NetworkLanTab.kt`, `NetworkRepository.kt`):**
+   - `NetworkCallback` ahora solicita `FLAG_INCLUDE_LOCATION_INFO` (API 31+) con fallback a `WifiInfo` para mostrar el **SSID real de la red Wi-Fi** y la **MAC del Router (`BSSID`)**.
+   - Nuevo motor `LanDeviceDiscoveryEngine` compatible con Android 17 sin Root que combina: **NetBIOS NBSTAT (UDP 137)** (obteniendo nombre real de PCs Windows/NAS y **su dirección MAC física real de 6 bytes**), **SSDP/UPnP (UDP 1900 + XML `<friendlyName>`/`<manufacturer>`)**, **mDNS reverso (UDP 5353)**, banner HTTP por socket, catálogo OUI IEEE (incluyendo detección de MAC aleatoria privada) y barrido de **16 puertos TCP** para clasificar tipo de dispositivo, nombre, IP, MAC, fabricante y servicios.
+5. **Notificaciones Nativas Reales de Android (`SystemNotificationHelper.kt` + `POST_NOTIFICATIONS`):**
+   - Integración de `NotificationChannel` nativos en español (*Alertas de Temperatura y Salud* con enfriamiento anti-spam de 15 min, y *Reportes de Escaneo y Red* al finalizar auditorías del Escudo APK o escaneos LAN), más botón directo en *Salud → Alertas y notificaciones nativas* para activar/probar la notificación en la barra de Android.
+
+### Por qué cambió
+Revisión funcional y estética del usuario en su Xiaomi solicitando reparar la prueba de vibración y el estado `PENDIENTE` del Chequeo Técnico, eliminar la regla física, suavizar la velocidad de la barra flotante, potenciar el escáner LAN para identificar nombres, tipos de dispositivos, MAC y servicios, eliminar espacios vacíos adoptando un estándar oficial de diseño Android e integrar notificaciones nativas reales.
+
+### Archivos afectados
+- Nuevos: `UI_DESIGN_STANDARDS.md`, `app/src/main/kotlin/com/nexttools/app/core/notification/SystemNotificationHelper.kt`, `app/src/main/kotlin/com/nexttools/app/data/network/LanDeviceDiscoveryEngine.kt`, `app/src/main/kotlin/com/nexttools/app/data/network/LanVendorAndProtocolParser.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkLanTab.kt`.
+- Modificados: `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `AppContainer.kt`, `SystemModels.kt`, `Navigation.kt`, `NavigationTabPages.kt`, `HardwareCheckDialog.kt`, `SensorGauges.kt`, `ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `StorageAndSecurityViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsProbes.kt`, `SensorsRepository.kt`, `HardwareHealthTab.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `NetworkScreen.kt`, `NextToolsSecurityAndMathTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Subdivisión modular del motor LAN:** Para respetar de forma estricta el límite inmutable de `≤ 450` líneas por archivo (`CODING_STANDARDS.md`), el motor LAN se dividió en `LanDeviceDiscoveryEngine.kt` (~375 L), `LanVendorAndProtocolParser.kt` (~168 L) y `NetworkLanTab.kt` (~235 L).
+- **Extracción legítima de MAC sin Root en Android 17:** Ante la restricción SELinux sobre `/proc/net/arp`, se combinaron las respuestas de protocolo de capa de aplicación (`NetBIOS NBSTAT Unit ID` de 6 bytes y `WifiInfo.getBssid()` del router) para obtener direcciones MAC y fabricantes OUI reales respetando íntegramente el sandbox de Android.
+
+### Estado actual del sistema
+- **Guardia Arquitectónica (`ArchitectureStandardsTest`):** ✅ `5/5` aprobadas (`0` archivos `.kt` > `450` líneas; máximo `SensorsRepository.kt` con `439` líneas).
+- **Suite de Seguridad, Red y Telemetría (`NextToolsSecurityAndMathTest`):** ✅ `14/14` aprobadas (**Total: `19/19` pruebas unitarias en verde**).
+- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Artefacto Producción R8 (`assembleRelease`):** ✅ `app/build/outputs/apk/release/app-release.apk` (**`1.50 MB`**).
+- **Despliegue en Vivo (`Xiaomi Redmi Note 10 Pro` — `583dcc77` y `192.168.1.35:5555`):** ✅ Instalado (`Success`), permiso `POST_NOTIFICATIONS` habilitado, lanzado en `734 ms` (**`PID 20508`**, `versionName=2.2.0`, `versionCode=10`) con **`0` errores fatales / `0` excepciones `AndroidRuntime`** en `logcat`.

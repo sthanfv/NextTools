@@ -3,6 +3,7 @@ package com.nexttools.app.core.di
 import android.app.Application
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.TaskOrchestrator
+import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.governance.GameBoosterRepository
 import com.nexttools.app.data.governance.HardwareActuatorController
 import com.nexttools.app.data.governance.SystemGovernanceRepository
@@ -53,6 +54,7 @@ class AppContainer(val application: Application) {
   val alertPreferencesRepository: AlertPreferencesRepository by lazy {
     AlertPreferencesRepository(application)
   }
+  val notificationHelper: SystemNotificationHelper by lazy { SystemNotificationHelper(application) }
   val diagnosticDatabase: DiagnosticDatabase by lazy { DiagnosticDatabase(application) }
 
   /**

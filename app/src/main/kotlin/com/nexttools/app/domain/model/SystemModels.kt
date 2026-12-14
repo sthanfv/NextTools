@@ -269,6 +269,7 @@ data class NetworkSnapshot(
   val localIpv4: String = "No asignada",
   val localIpv6: String = "No asignada",
   val wifiSsid: String = "",
+  val wifiBssid: String = "",
   val wifiStandard: String = "",
   val wifiRssiDbm: Int = 0,
   val wifiLinkSpeedMbps: Int = 0,
@@ -312,6 +313,10 @@ data class LanHostItem(
   val roleLabel: String,
   val hostName: String = "",
   val openPorts: List<Int> = emptyList(),
+  val macAddress: String = "",
+  val vendorName: String = "",
+  val deviceType: String = "Dispositivo Wi-Fi",
+  val servicesSummary: String = "",
 )
 
 /**

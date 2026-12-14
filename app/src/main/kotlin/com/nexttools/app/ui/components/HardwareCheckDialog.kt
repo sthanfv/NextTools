@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -52,7 +54,7 @@ import com.nexttools.app.domain.model.SoundMeterSnapshot
 import java.util.Locale
 
 /**
- * Modal interactivo de Chequeo Técnico Completo (7 pruebas físicas para compra/venta o servicio técnico):
+ * Modal interactivo de Chequeo Técnico Completo (7 pruebas físicas con auto-verificación automática):
  * Píxeles muertos, Multitáctil, Vibración, Estéreo L/R, Micrófono, Proximidad y Botones de Volumen.
  */
 @Composable
@@ -68,6 +70,7 @@ fun HardwareCheckDialog(
   onSaveChecklist: () -> Unit = {},
   onDismiss: () -> Unit,
 ) {
+  val localView = LocalView.current
   var activeMode by rememberSaveable { mutableIntStateOf(0) }
   var pixelColorIndex by rememberSaveable { mutableIntStateOf(0) }
   var activeTouches by remember { mutableStateOf<Map<Long, Offset>>(emptyMap()) }
@@ -77,6 +80,28 @@ fun HardwareCheckDialog(
   var proximityTriggered by rememberSaveable { mutableStateOf(false) }
 
   if (proximityCm != null && proximityCm < 2.5f) proximityTriggered = true
+
+  // Auto-verificación inteligente en la lista apenas cada sensor/prueba supera su umbral real
+  LaunchedEffect(maxSimultaneousTouches) {
+    if (maxSimultaneousTouches >= 2 && checklist.items["Panel Multitáctil"] == HardwareCheckState.PENDIENTE) {
+      onUpdateCheckItem("Panel Multitáctil", HardwareCheckState.APROBADO)
+    }
+  }
+  LaunchedEffect(proximityTriggered) {
+    if (proximityTriggered && checklist.items["Sensor Proximidad"] == HardwareCheckState.PENDIENTE) {
+      onUpdateCheckItem("Sensor Proximidad", HardwareCheckState.APROBADO)
+    }
+  }
+  LaunchedEffect(volumeUpDetected, volumeDownDetected) {
+    if (volumeUpDetected && volumeDownDetected && checklist.items["Botones Volumen"] == HardwareCheckState.PENDIENTE) {
+      onUpdateCheckItem("Botones Volumen", HardwareCheckState.APROBADO)
+    }
+  }
+  LaunchedEffect(soundMeter.isRunning, soundMeter.peakDb) {
+    if (soundMeter.isRunning && soundMeter.peakDb >= 42f && checklist.items["Micrófono"] == HardwareCheckState.PENDIENTE) {
+      onUpdateCheckItem("Micrófono", HardwareCheckState.APROBADO)
+    }
+  }
 
   val pixelColors =
     listOf(
@@ -101,16 +126,18 @@ fun HardwareCheckDialog(
               .fillMaxSize()
               .background(bg)
               .clickable {
-                if (pixelColorIndex + 1 < pixelColors.size) pixelColorIndex += 1
-                else {
+                if (pixelColorIndex + 1 < pixelColors.size) {
+                  pixelColorIndex += 1
+                } else {
                   pixelColorIndex = 0
+                  onUpdateCheckItem("Pantalla (Píxeles)", HardwareCheckState.APROBADO)
                   activeMode = 0
                 }
               },
           contentAlignment = Alignment.BottomCenter,
         ) {
           Text(
-            text = "$desc • Toca para cambiar (${pixelColorIndex + 1}/${pixelColors.size})",
+            text = "$desc • Toca para avanzar (${pixelColorIndex + 1}/${pixelColors.size})",
             color = textCol,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
@@ -139,7 +166,7 @@ fun HardwareCheckDialog(
         ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
             val colors =
-              listOf(Color(0xFF00E5FF), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
+              listOf(Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
             activeTouches.values.forEachIndexed { idx, pos ->
               val c = colors[idx % colors.size]
               drawCircle(color = c.copy(alpha = 0.28f), radius = 48.dp.toPx(), center = pos)
@@ -154,16 +181,16 @@ fun HardwareCheckDialog(
           ) {
             Text("Prueba Multitáctil", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Text(
-              "Dedos activos: ${activeTouches.size} • Máximo detectado: $maxSimultaneousTouches",
+              "Apoya 2 o más dedos • Activos: ${activeTouches.size} • Máximo: $maxSimultaneousTouches",
               style = MaterialTheme.typography.bodyMedium,
-              color = Color(0xFF94A3B8),
+              color = if (maxSimultaneousTouches >= 2) Color(0xFF34D399) else Color(0xFF94A3B8),
             )
           }
           Button(
             onClick = { activeMode = 0 },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
           ) {
-            Text("Volver al menú de pruebas")
+            Text(if (maxSimultaneousTouches >= 2) "Aprobado ✓ • Volver" else "Volver al menú")
           }
         }
       }
@@ -196,7 +223,7 @@ fun HardwareCheckDialog(
         ) {
           GlassCard(
             title = "Proximidad, Micrófono y Botones",
-            subtitle = "Acerca tu mano arriba, presiona Volumen +/- o prueba el micrófono",
+            subtitle = "Cada prueba aprobada se marca sola automáticamente",
             modifier = Modifier.widthIn(max = 520.dp),
           ) {
             MetricKeyValueRow(
@@ -207,14 +234,16 @@ fun HardwareCheckDialog(
                 else -> "Libre (${String.format(Locale.getDefault(), "%.1f cm", proximityCm)})"
               },
             )
-            MetricKeyValueRow("Activación Proximidad", if (proximityTriggered) "Verificada ✓" else "Acerca la mano")
-            MetricKeyValueRow("Botón Volumen +", if (volumeUpDetected) "Detectado ✓" else "Presiona Vol +")
-            MetricKeyValueRow("Botón Volumen -", if (volumeDownDetected) "Detectado ✓" else "Presiona Vol -")
+            MetricKeyValueRow("Estado Proximidad", if (proximityTriggered) "Aprobado ✓" else "Acerca tu mano arriba")
+            MetricKeyValueRow("Botón Volumen +", if (volumeUpDetected) "Aprobado ✓" else "Presiona Vol +")
+            MetricKeyValueRow("Botón Volumen -", if (volumeDownDetected) "Aprobado ✓" else "Presiona Vol -")
             Spacer(modifier = Modifier.height(8.dp))
             MetricKeyValueRow(
               "Nivel Micrófono",
               if (soundMeter.isRunning) {
                 String.format(Locale.getDefault(), "%.0f dB (Pico %.0f dB)", soundMeter.currentDb, soundMeter.peakDb)
+              } else if (checklist.items["Micrófono"] == HardwareCheckState.APROBADO) {
+                "Aprobado ✓"
               } else "En pausa",
             )
             if (soundMeter.isRunning) {
@@ -238,13 +267,14 @@ fun HardwareCheckDialog(
 
       else -> {
         val scrollState = rememberScrollState()
+        val approvedCount = checklist.items.values.count { it == HardwareCheckState.APROBADO }
         Box(
           modifier = Modifier.fillMaxSize().background(Color(0xB3000000)).padding(16.dp),
           contentAlignment = Alignment.Center,
         ) {
           GlassCard(
-            title = "Chequeo Técnico de Hardware",
-            subtitle = "Revisa tu equipo o verifica un teléfono antes de comprar/vender",
+            title = "Chequeo Técnico ($approvedCount/${checklist.items.size} aprobadas)",
+            subtitle = "Ejecuta cada prueba: el sistema actualiza el estado automáticamente",
             modifier = Modifier.widthIn(max = 540.dp),
           ) {
             Column(
@@ -272,7 +302,13 @@ fun HardwareCheckDialog(
                 }
               }
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onTestVibration, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(
+                  onClick = {
+                    runCatching { localView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+                    onTestVibration()
+                  },
+                  modifier = Modifier.weight(1f),
+                ) {
                   Text("Vibración", maxLines = 1)
                 }
                 FilledTonalButton(onClick = onRunStereoTest, modifier = Modifier.weight(1f)) {
@@ -280,12 +316,12 @@ fun HardwareCheckDialog(
                 }
               }
               FilledTonalButton(onClick = { activeMode = 3 }, modifier = Modifier.fillMaxWidth()) {
-                Text("Probar Micrófono, Proximidad y Botones Vol +/-")
+                Text("Micrófono, Proximidad y Botones Vol +/-")
               }
 
               Spacer(modifier = Modifier.height(4.dp))
               Text(
-                text = "Lista de verificación (toca para cambiar estado):",
+                text = "Resultados (toca una fila si deseas cambiarla manualmente):",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
@@ -300,7 +336,7 @@ fun HardwareCheckDialog(
                   }
                 val badgeColor =
                   when (state) {
-                    HardwareCheckState.APROBADO -> Color(0xFF10B981)
+                    HardwareCheckState.APROBADO -> Color(0xFF34D399)
                     HardwareCheckState.REVISAR -> Color(0xFFEF4444)
                     HardwareCheckState.PENDIENTE -> MaterialTheme.colorScheme.onSurfaceVariant
                   }
@@ -308,10 +344,10 @@ fun HardwareCheckDialog(
                   modifier =
                     Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f))
+                      .clip(RoundedCornerShape(12.dp))
+                      .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                       .clickable { onUpdateCheckItem(itemName, nextState) }
-                      .padding(horizontal = 12.dp, vertical = 8.dp),
+                      .padding(horizontal = 12.dp, vertical = 9.dp),
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -329,7 +365,7 @@ fun HardwareCheckDialog(
                   },
                   modifier = Modifier.weight(1.3f),
                 ) {
-                  Text("Guardar Chequeo")
+                  Text("Guardar en Historial")
                 }
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cerrar") }
               }

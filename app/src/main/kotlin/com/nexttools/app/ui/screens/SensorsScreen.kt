@@ -51,7 +51,6 @@ fun SensorsScreen(
 ) {
   val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
-  var rulerInInches by rememberSaveable { mutableStateOf(false) }
 
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
@@ -70,11 +69,10 @@ fun SensorsScreen(
       when (subTab) {
         0 ->
           sensorsUtilitiesTabItems(
+            isTablet = isTablet,
             governance = governance,
             soundMeter = soundMeter,
             soundDbHistory = soundDbHistory,
-            rulerInInches = rulerInInches,
-            onRulerUnitChange = { rulerInInches = it },
             onSetFlashlightMode = onSetFlashlightMode,
             onToggleSpeakerCleaner = onToggleSpeakerCleaner,
             onToggleSoundMeter = onToggleSoundMeter,
@@ -91,6 +89,7 @@ fun SensorsScreen(
         else ->
           sensorsGpsTabItems(
             context = context,
+            isTablet = isTablet,
             sensors = sensors,
             gps = gps,
             offlineModeEnabled = offlineModeEnabled,
