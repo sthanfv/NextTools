@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Configuración de seguridad de red OWASP: bloquea tráfico HTTP en texto plano no cifrado -->
+<!-- Política OWASP Mobile: prohíbe tráfico HTTP en texto plano en toda la aplicación -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

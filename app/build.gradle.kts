@@ -12,11 +12,33 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3.0"
+    versionCode = 8
+    versionName = "2.0.0"
+  }
+
+  val customDebugKeystore = file("${rootDir}/debug.keystore")
+
+  signingConfigs {
+    // Usa debug.keystore local de la raíz solo si existe; de lo contrario, usa la firma debug estándar del Android SDK
+    if (customDebugKeystore.exists()) {
+      create("debugConfig") {
+        storeFile = customDebugKeystore
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
+    }
   }
 
   buildTypes {
+    debug {
+      signingConfig =
+        if (customDebugKeystore.exists()) {
+          signingConfigs.getByName("debugConfig")
+        } else {
+          signingConfigs.getByName("debug")
+        }
+    }
     release {
       // Optimización y ofuscación R8 habilitada para entregas de producción ligeras
       isMinifyEnabled = true
@@ -45,7 +67,10 @@ android {
 }
 
 kotlin {
-  jvmToolchain(17)
+  // Usa el JDK 21 preinstalado sin descargar JDK 17, manteniendo compatibilidad de bytecode JVM 17
+  compilerOptions {
+    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+  }
 }
 
 dependencies {

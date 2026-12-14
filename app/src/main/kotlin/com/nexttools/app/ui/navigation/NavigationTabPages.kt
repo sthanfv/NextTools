@@ -1,0 +1,256 @@
+package com.nexttools.app.ui.navigation
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexttools.app.domain.model.FlashlightMode
+import com.nexttools.app.ui.NextToolsViewModel
+import com.nexttools.app.ui.screens.HardwareScreen
+import com.nexttools.app.ui.screens.NetworkScreen
+import com.nexttools.app.ui.screens.RecordsScreen
+import com.nexttools.app.ui.screens.SensorsScreen
+import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
+import com.nexttools.app.ui.viewmodel.NetworkDiagnosticsViewModel
+import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
+import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
+import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+
+/**
+ * Página aislada para la pestaña Mi Equipo: recolecta únicamente los flujos de hardware,
+ * gobernanza, seguridad y almacenamiento sin invalidar el contenedor raíz ni otras pestañas.
+ */
+@Composable
+internal fun HardwareTabPage(
+  viewModel: NextToolsViewModel,
+  hardwareVm: HardwareMaintenanceViewModel,
+  storageSecVm: StorageAndSecurityViewModel,
+  toolsVm: ToolsSensorsViewModel,
+  recordsVm: RecordsHistoryViewModel,
+  hardwareCheckModalOpen: Boolean,
+  onToggleAudioMeterOrRequestPermission: () -> Unit,
+  haptic: () -> Unit,
+  notify: (String) -> Unit,
+) {
+  val alertConfig by viewModel.alertConfig.collectAsStateWithLifecycle()
+  val hardware by hardwareVm.hardwareState.collectAsStateWithLifecycle()
+  val governance by hardwareVm.governanceState.collectAsStateWithLifecycle()
+  val deviceCapabilities by hardwareVm.deviceCapabilities.collectAsStateWithLifecycle()
+  val batteryTempHistory by hardwareVm.batteryTempHistory.collectAsStateWithLifecycle()
+  val batteryPowerHistory by hardwareVm.batteryPowerHistory.collectAsStateWithLifecycle()
+  val installedApps by hardwareVm.installedApps.collectAsStateWithLifecycle()
+  val gameBoosterState by hardwareVm.gameBoosterState.collectAsStateWithLifecycle()
+  val hardwareChecklist by hardwareVm.hardwareChecklist.collectAsStateWithLifecycle()
+
+  val securityAuditReport by storageSecVm.securityAuditReport.collectAsStateWithLifecycle()
+  val storageCleanReport by storageSecVm.storageCleanReport.collectAsStateWithLifecycle()
+  val duplicateScanReport by storageSecVm.duplicateScanReport.collectAsStateWithLifecycle()
+
+  val isStereoTesting by toolsVm.isStereoTesting.collectAsStateWithLifecycle()
+  val soundMeter by toolsVm.soundMeterState.collectAsStateWithLifecycle()
+  val proximityFlow =
+    remember(toolsVm, hardwareCheckModalOpen) {
+      if (hardwareCheckModalOpen) toolsVm.sensorsState.map { it.proximityCm }.distinctUntilChanged()
+      else flowOf(null)
+    }
+  val proximityCm by proximityFlow.collectAsStateWithLifecycle(initialValue = null)
+
+  val effectiveGovernance = remember(governance, isStereoTesting) { governance.copy(isStereoTesting = isStereoTesting) }
+  val storageTreeLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+      if (uri != null) storageSecVm.scanAuthorizedStorageTree(uri, notify)
+    }
+
+  HardwareScreen(
+    snapshot = hardware,
+    governance = effectiveGovernance,
+    installedApps = installedApps,
+    batteryTempHistory = batteryTempHistory,
+    batteryPowerHistory = batteryPowerHistory,
+    alertConfig = alertConfig,
+    deviceCapabilities = deviceCapabilities,
+    storageCleanReport = storageCleanReport,
+    duplicateScanReport = duplicateScanReport,
+    securityAuditReport = securityAuditReport,
+    gameBoosterState = gameBoosterState,
+    proximityCm = proximityCm,
+    soundMeter = soundMeter,
+    hardwareChecklist = hardwareChecklist,
+    externalHardwareCheckOpen = hardwareCheckModalOpen,
+    onOptimizeMemoryClick = { hardwareVm.runSafeMemoryOptimization(haptic, notify) },
+    onSelectCpuProfile = { hardwareVm.applyCpuGovernorProfile(it, notify) },
+    onStopAppClick = { hardwareVm.requestStopApp(it, notify) },
+    onFreezeOrAdbAppClick = { hardwareVm.requestFreezeOrCopyAdb(it, notify) },
+    onUninstallAppClick = { hardwareVm.requestUninstallApp(it, notify) },
+    onRefreshAppsClick = hardwareVm::refreshInstalledApps,
+    onResumeRefreshApps = hardwareVm::refreshInstalledAppsIfNeeded,
+    onStartSecurityAudit = { includeSys -> storageSecVm.runSecurityAudit(includeSys, notify) },
+    onCancelSecurityAudit = { storageSecVm.cancelSecurityAudit(notify) },
+    onToggleWifiLowLatency = { enable -> hardwareVm.toggleWifiLowLatency(enable, haptic, notify) },
+    onOpenDoNotDisturb = hardwareVm::openDoNotDisturbSettings,
+    onOptimizeGamePackage = { pkg -> hardwareVm.optimizeGamePackage(pkg, notify) },
+    onPickStorageFolderClick = { storageTreeLauncher.launch(null) },
+    onCancelStorageScan = { storageSecVm.cancelStorageScan(notify) },
+    onDeleteStorageCandidate = { cand -> storageSecVm.deleteStorageCandidate(cand, haptic, notify) },
+    onCleanSafeJunkClick = { storageSecVm.cleanSafeJunkCategories(haptic, notify) },
+    onSaveSnapshotClick = {
+      recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+    },
+    onRunStereoTest = { toolsVm.runStereoSpeakerTest(notify) },
+    onTestVibration = { toolsVm.runVibrationHardwareTest(notify) },
+    onToggleMicrophoneTest = onToggleAudioMeterOrRequestPermission,
+    onHardwareCheckModalChange = viewModel::setHardwareCheckModalOpen,
+    onUpdateCheckItem = hardwareVm::updateHardwareCheckItem,
+    onSaveChecklist = { hardwareVm.saveHardwareChecklistToDb(recordsVm::refreshRecords, notify) },
+    onUpdateAlertConfig = viewModel::updateAlertConfig,
+    onNotifyMessage = notify,
+  )
+}
+
+/**
+ * Página aislada para la pestaña Herramientas: encapsula los flujos de alta frecuencia (30–60 Hz)
+ * de sensores, sonómetro y GPS dentro de su propio ámbito de recomposición.
+ */
+@Composable
+internal fun SensorsTabPage(
+  hardwareVm: HardwareMaintenanceViewModel,
+  toolsVm: ToolsSensorsViewModel,
+  recordsVm: RecordsHistoryViewModel,
+  offline: Boolean,
+  onToggleAudioMeterOrRequestPermission: () -> Unit,
+  haptic: () -> Unit,
+  notify: (String) -> Unit,
+) {
+  val governance by hardwareVm.governanceState.collectAsStateWithLifecycle()
+  val sensors by toolsVm.sensorsState.collectAsStateWithLifecycle()
+  val gps by toolsVm.gpsWeatherState.collectAsStateWithLifecycle()
+  val magneticBaseline by toolsVm.magneticBaselineMicroTesla.collectAsStateWithLifecycle()
+  val flashlightMode by toolsVm.flashlightMode.collectAsStateWithLifecycle()
+  val isSpeakerCleaning by toolsVm.isSpeakerCleaning.collectAsStateWithLifecycle()
+  val soundMeter by toolsVm.soundMeterState.collectAsStateWithLifecycle()
+  val soundDbHistory by toolsVm.soundDbHistory.collectAsStateWithLifecycle()
+
+  val effectiveGovernance =
+    remember(governance, flashlightMode, isSpeakerCleaning) {
+      governance.copy(
+        isTorchOn = flashlightMode != FlashlightMode.APAGADA,
+        flashlightMode = flashlightMode,
+        isSpeakerCleaning = isSpeakerCleaning,
+      )
+    }
+  val locationPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      toolsVm.onLocationPermissionResult()
+    }
+
+  SensorsScreen(
+    sensors = sensors,
+    gps = gps,
+    governance = effectiveGovernance,
+    soundMeter = soundMeter,
+    soundDbHistory = soundDbHistory,
+    magneticBaselineMicroTesla = magneticBaseline,
+    offlineModeEnabled = offline,
+    onSetFlashlightMode = { mode -> toolsVm.setFlashlightMode(mode, haptic, notify) },
+    onToggleSpeakerCleaner = { toolsVm.toggleSpeakerWaterCleaner(notify) },
+    onToggleSoundMeter = onToggleAudioMeterOrRequestPermission,
+    onResetVibrationPeak = { toolsVm.resetVibrationPeak(haptic, notify) },
+    onCalibrateMetalDetector = { toolsVm.calibrateMetalDetector(haptic, notify) },
+    onResetMetalCalibration = { toolsVm.resetMetalDetectorCalibration(notify) },
+    onRequestLocationPermission = {
+      locationPermissionLauncher.launch(
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+      )
+    },
+    onFetchWeatherClick = { toolsVm.fetchWeatherForCurrentGps(offline, notify) },
+    onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
+    onNotifyMessage = notify,
+  )
+}
+
+/**
+ * Página aislada para la pestaña Internet: recolecta conectividad reactiva, RSSI y sondas activas.
+ */
+@Composable
+internal fun NetworkTabPage(
+  viewModel: NextToolsViewModel,
+  networkVm: NetworkDiagnosticsViewModel,
+  recordsVm: RecordsHistoryViewModel,
+  offline: Boolean,
+  notify: (String) -> Unit,
+) {
+  val network by networkVm.networkState.collectAsStateWithLifecycle()
+  val wifiRssiHistory by networkVm.wifiRssiHistory.collectAsStateWithLifecycle()
+  val lanHosts by networkVm.lanHosts.collectAsStateWithLifecycle()
+  val isScanningLan by networkVm.isScanningLan.collectAsStateWithLifecycle()
+  val diagnosticRunning by networkVm.diagnosticRunning.collectAsStateWithLifecycle()
+  val lastDiagnostic by networkVm.lastNetworkDiagnostic.collectAsStateWithLifecycle()
+
+  NetworkScreen(
+    network = network,
+    isRunningDiagnostic = diagnosticRunning,
+    lastDiagnostic = lastDiagnostic,
+    wifiRssiHistory = wifiRssiHistory,
+    lanHosts = lanHosts,
+    isScanningLan = isScanningLan,
+    offlineModeEnabled = offline,
+    onToggleOfflineMode = viewModel::toggleOfflineMode,
+    onRunQuickCheck = { networkVm.runQuickInternetCheck(offline, notify) },
+    onRunSpeedTest = { networkVm.runSpeedTest(offline, notify) },
+    onRunLanScan = { networkVm.runLanScan(offline, notify) },
+    onSaveDiagnosticToHistory = { networkVm.saveLastNetworkDiagnosticToDb(recordsVm::refreshRecords, notify) },
+    onQueryPublicIp = { networkVm.queryPublicIp(offline, notify) },
+    onRunLatency = { host -> networkVm.runLatencyTest(host, offline, notify) },
+    onRunDns = { host -> networkVm.runDnsTest(host, offline, notify) },
+    onRunHttps = { host -> networkVm.runHttpsTest(host, offline, notify) },
+  )
+}
+
+/**
+ * Página aislada para la pestaña Historial: solo observa registros SQLite y lee estados puntuales al exportar.
+ */
+@Composable
+internal fun RecordsTabPage(
+  toolsVm: ToolsSensorsViewModel,
+  networkVm: NetworkDiagnosticsViewModel,
+  recordsVm: RecordsHistoryViewModel,
+  notify: (String) -> Unit,
+) {
+  val records by recordsVm.savedRecords.collectAsStateWithLifecycle()
+
+  val exportJsonLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+      if (uri != null) {
+        recordsVm.exportRecordsToStorageUri(uri, false, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+      }
+    }
+  val exportCsvLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+      if (uri != null) {
+        recordsVm.exportRecordsToStorageUri(uri, true, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+      }
+    }
+  val exportPdfLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+      if (uri != null) recordsVm.exportPdfReportToStorageUri(uri, networkVm.lastNetworkDiagnostic.value, notify)
+    }
+
+  RecordsScreen(
+    records = records,
+    onCaptureNewSnapshot = {
+      recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+    },
+    onExportPdfReport = { exportPdfLauncher.launch("nexttools_reporte_${System.currentTimeMillis()}.pdf") },
+    onExportJsonFile = { exportJsonLauncher.launch("nexttools_respaldo_${System.currentTimeMillis()}.json") },
+    onExportCsvFile = { exportCsvLauncher.launch("nexttools_historial_${System.currentTimeMillis()}.csv") },
+    onShareRecord = recordsVm::shareRecord,
+    onDeleteRecord = recordsVm::deleteRecord,
+    onClearAllRecords = { recordsVm.clearAllRecords(notify) },
+  )
+}

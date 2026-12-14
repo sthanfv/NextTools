@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -30,7 +32,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,51 +46,107 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
+import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.NextToolsIcons
-import com.nexttools.app.ui.screens.HardwareScreen
-import com.nexttools.app.ui.screens.NetworkScreen
-import com.nexttools.app.ui.screens.RecordsScreen
-import com.nexttools.app.ui.screens.SensorsScreen
+import com.nexttools.app.ui.navigation.HardwareTabPage
+import com.nexttools.app.ui.navigation.NetworkTabPage
+import com.nexttools.app.ui.navigation.RecordsTabPage
+import com.nexttools.app.ui.navigation.SensorsTabPage
+import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
+import com.nexttools.app.ui.viewmodel.NetworkDiagnosticsViewModel
+import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
+import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
+import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Contenedor principal Liquid Glass con transición deslizable HorizontalPager a 60/120 Hz,
- * iconos inferiores con animación elástica y adaptación ergonómica para Celular y Tablet.
+ * Contenedor principal Liquid Glass (v2.0.0) con aislamiento estricto de recolección de StateFlow
+ * por página para garantizar desplazamientos HorizontalPager a 120 FPS sin recomponer la raíz.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainNavigation(viewModel: NextToolsViewModel = viewModel()) {
+fun MainNavigation(
+  launchShortcutAction: String? = null,
+  onShortcutConsumed: () -> Unit = {},
+  viewModel: NextToolsViewModel = viewModel(),
+  hardwareVm: HardwareMaintenanceViewModel = viewModel(),
+  storageSecVm: StorageAndSecurityViewModel = viewModel(),
+  toolsVm: ToolsSensorsViewModel = viewModel(),
+  networkVm: NetworkDiagnosticsViewModel = viewModel(),
+  recordsVm: RecordsHistoryViewModel = viewModel(),
+) {
   val tabs = NextToolsTab.entries
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
-  val hardware by viewModel.hardwareState.collectAsStateWithLifecycle()
-  val governance by viewModel.governanceState.collectAsStateWithLifecycle()
-  val sensors by viewModel.sensorsState.collectAsStateWithLifecycle()
-  val gps by viewModel.gpsWeatherState.collectAsStateWithLifecycle()
-  val network by viewModel.networkState.collectAsStateWithLifecycle()
-  val diagnosticRunning by viewModel.diagnosticRunning.collectAsStateWithLifecycle()
-  val lastDiagnostic by viewModel.lastNetworkDiagnostic.collectAsStateWithLifecycle()
-  val records by viewModel.savedRecords.collectAsStateWithLifecycle()
-  val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+  val hardwareCheckModalOpen by viewModel.hardwareCheckModalOpen.collectAsStateWithLifecycle()
   val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
+
+  val offlineFlow = remember(viewModel) { viewModel.alertConfig.map { it.offlineModeEnabled }.distinctUntilChanged() }
+  val offline by offlineFlow.collectAsStateWithLifecycle(initialValue = false)
+
+  val moodFlow =
+    remember(hardwareVm) {
+      hardwareVm.hardwareState.map { HumanInsightsEngine.evaluateDevice(it).mood }.distinctUntilChanged()
+    }
+  val deviceMood by moodFlow.collectAsStateWithLifecycle(initialValue = HealthMood.OPTIMO)
 
   val snackbarHostState = remember { SnackbarHostState() }
   val coroutineScope = rememberCoroutineScope()
   val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { tabs.size }
-  val deviceMood = remember(hardware) { HumanInsightsEngine.evaluateDevice(hardware).mood }
-  val isDark = isSystemInDarkTheme()
+  val notify = viewModel::showBannerMessage
+  val haptic = viewModel::triggerSoftHaptic
 
-  // Sincroniza el deslizamiento táctil del usuario con el estado del ViewModel (para activar/apagar sensores)
+  LaunchedEffect(selectedTab, hardwareCheckModalOpen) {
+    hardwareVm.setTabActive(selectedTab == NextToolsTab.HARDWARE)
+    toolsVm.setActiveContext(
+      toolsTabOpen = selectedTab == NextToolsTab.SENSORES,
+      checkModalOpen = hardwareCheckModalOpen,
+    )
+    networkVm.setTabActive(selectedTab == NextToolsTab.RED)
+  }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_STOP) {
+        hardwareVm.onAppBackgrounded()
+        storageSecVm.onAppBackgrounded()
+        toolsVm.onAppBackgrounded()
+        networkVm.onAppBackgrounded()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  LaunchedEffect(launchShortcutAction) {
+    if (!launchShortcutAction.isNullOrBlank()) {
+      viewModel.applyLaunchShortcut(launchShortcutAction) {
+        toolsVm.setFlashlightMode(FlashlightMode.SOS, haptic, notify)
+      }
+      onShortcutConsumed()
+    }
+  }
+
+  LaunchedEffect(selectedTab) {
+    if (pagerState.currentPage != selectedTab.ordinal) {
+      pagerState.animateScrollToPage(selectedTab.ordinal)
+    }
+  }
+
   LaunchedEffect(pagerState.settledPage) {
     val settledTab = tabs[pagerState.settledPage]
-    if (settledTab != selectedTab) {
-      viewModel.selectTab(settledTab)
-    }
+    if (settledTab != selectedTab) viewModel.selectTab(settledTab)
   }
 
   LaunchedEffect(banner) {
@@ -96,182 +156,181 @@ fun MainNavigation(viewModel: NextToolsViewModel = viewModel()) {
     }
   }
 
-  val locationPermissionLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-      viewModel.onLocationPermissionResult()
+  val audioPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      toolsVm.onAudioPermissionResult(granted, notify)
     }
 
-  val exportJsonLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-      if (uri != null) viewModel.exportRecordsToStorageUri(uri, asCsv = false)
+  val onToggleAudioMeterOrRequestPermission =
+    remember(toolsVm, audioPermissionLauncher) {
+      {
+        if (toolsVm.soundMeterState.value.hasAudioPermission) toolsVm.toggleSoundMeter()
+        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+      }
     }
-
-  val exportCsvLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-      if (uri != null) viewModel.exportRecordsToStorageUri(uri, asCsv = true)
-    }
-
-  val currentHeaderTab = tabs[pagerState.currentPage]
 
   LiquidGlassBackground(mood = deviceMood) {
     Scaffold(
       containerColor = Color.Transparent,
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       topBar = {
-        CenterAlignedTopAppBar(
-          title = {
-            Text(
-              text = "${stringResource(R.string.app_name)} • ${currentHeaderTab.label}",
-              fontWeight = FontWeight.Bold,
-            )
-          },
-          colors =
-            TopAppBarDefaults.topAppBarColors(
-              containerColor = Color.Transparent,
-              titleContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
+        NextToolsTopBar(
+          pagerState = pagerState,
+          offline = offline,
+          onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
         )
       },
       bottomBar = {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .navigationBarsPadding()
-              .padding(horizontal = 14.dp, vertical = 8.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          // En Tablet limita el ancho de la cápsula flotante para verse elegante como dock de iPadOS/HyperOS Pad
-          Surface(
-            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = if (isDark) Color(0xD9131C2E) else Color(0xEBFFFFFF),
-            border =
-              BorderStroke(
-                1.dp,
-                if (isDark) Color(0x40FFFFFF) else Color(0x66CBD5E1),
-              ),
-            tonalElevation = 0.dp,
-          ) {
-            NavigationBar(
-              containerColor = Color.Transparent,
-              tonalElevation = 0.dp,
-            ) {
-              tabs.forEachIndexed { index, tab ->
-                val isSelected = pagerState.targetPage == index
-                val iconScale by animateFloatAsState(
-                  targetValue = if (isSelected) 1.15f else 1.0f,
-                  animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                  label = "EscalaIconoPestana",
-                )
-                val icon =
-                  when (tab) {
-                    NextToolsTab.HARDWARE -> NextToolsIcons.HardwareChip
-                    NextToolsTab.SENSORES -> NextToolsIcons.CompassSensors
-                    NextToolsTab.RED -> NextToolsIcons.NetworkRadar
-                    NextToolsTab.ARCHIVOS -> NextToolsIcons.StorageVault
-                  }
-                NavigationBarItem(
-                  selected = isSelected,
-                  onClick = {
-                    viewModel.selectTab(tab)
-                    coroutineScope.launch {
-                      pagerState.animateScrollToPage(
-                        page = index,
-                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-                      )
-                    }
-                  },
-                  icon = {
-                    Icon(
-                      imageVector = icon,
-                      contentDescription = tab.label,
-                      modifier = Modifier.scale(iconScale),
-                    )
-                  },
-                  label = {
-                    Text(
-                      text = tab.label,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  },
-                )
-              }
+        NextToolsBottomDock(
+          pagerState = pagerState,
+          onSelectTab = { index, tab ->
+            viewModel.selectTab(tab)
+            coroutineScope.launch {
+              pagerState.animateScrollToPage(
+                page = index,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+              )
             }
-          }
-        }
+          },
+        )
       },
     ) { innerPadding ->
       HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize().padding(innerPadding),
         beyondViewportPageCount = 1,
+        key = { tabs[it].name },
       ) { pageIndex ->
         when (tabs[pageIndex]) {
           NextToolsTab.HARDWARE ->
-            HardwareScreen(
-              snapshot = hardware,
-              governance = governance,
-              installedApps = installedApps,
-              onOptimizeMemoryClick = viewModel::runSafeMemoryOptimization,
-              onSelectCpuProfile = viewModel::applyCpuGovernorProfile,
-              onStopAppClick = viewModel::requestStopApp,
-              onUninstallAppClick = viewModel::requestUninstallApp,
-              onRefreshAppsClick = viewModel::refreshInstalledApps,
-              onSaveSnapshotClick = viewModel::saveFullSystemSnapshotToDb,
+            HardwareTabPage(
+              viewModel = viewModel,
+              hardwareVm = hardwareVm,
+              storageSecVm = storageSecVm,
+              toolsVm = toolsVm,
+              recordsVm = recordsVm,
+              hardwareCheckModalOpen = hardwareCheckModalOpen,
+              onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+              haptic = haptic,
+              notify = notify,
             )
 
           NextToolsTab.SENSORES ->
-            SensorsScreen(
-              sensors = sensors,
-              gps = gps,
-              governance = governance,
-              onToggleFlashlight = viewModel::toggleFlashlight,
-              onToggleSpeakerCleaner = viewModel::toggleSpeakerWaterCleaner,
-              onRequestLocationPermission = {
-                locationPermissionLauncher.launch(
-                  arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                  )
-                )
-              },
-              onFetchWeatherClick = viewModel::fetchWeatherForCurrentGps,
-              onSaveWaypointClick = viewModel::saveCurrentWaypointToDb,
+            SensorsTabPage(
+              hardwareVm = hardwareVm,
+              toolsVm = toolsVm,
+              recordsVm = recordsVm,
+              offline = offline,
+              onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+              haptic = haptic,
+              notify = notify,
             )
 
           NextToolsTab.RED ->
-            NetworkScreen(
-              network = network,
-              isRunningDiagnostic = diagnosticRunning,
-              lastDiagnostic = lastDiagnostic,
-              onRunQuickCheck = viewModel::runQuickInternetCheck,
-              onQueryPublicIp = viewModel::queryPublicIp,
-              onRunLatency = viewModel::runLatencyTest,
-              onRunDns = viewModel::runDnsTest,
-              onRunHttps = viewModel::runHttpsTest,
+            NetworkTabPage(
+              viewModel = viewModel,
+              networkVm = networkVm,
+              recordsVm = recordsVm,
+              offline = offline,
+              notify = notify,
             )
 
           NextToolsTab.ARCHIVOS ->
-            RecordsScreen(
-              records = records,
-              onCaptureNewSnapshot = viewModel::saveFullSystemSnapshotToDb,
-              onExportJsonFile = {
-                exportJsonLauncher.launch("nexttools_respaldo_${System.currentTimeMillis()}.json")
-              },
-              onExportCsvFile = {
-                exportCsvLauncher.launch("nexttools_historial_${System.currentTimeMillis()}.csv")
-              },
-              onDeleteRecord = viewModel::deleteRecord,
-              onClearAllRecords = viewModel::clearAllRecords,
+            RecordsTabPage(
+              toolsVm = toolsVm,
+              networkVm = networkVm,
+              recordsVm = recordsVm,
+              notify = notify,
             )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NextToolsTopBar(
+  pagerState: PagerState,
+  offline: Boolean,
+  onToggleOffline: () -> Unit,
+) {
+  val currentHeaderTab by remember(pagerState) { derivedStateOf { NextToolsTab.entries[pagerState.currentPage] } }
+  CenterAlignedTopAppBar(
+    title = {
+      Text(
+        text = "${stringResource(R.string.app_name)} • ${currentHeaderTab.label}",
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    },
+    actions = {
+      FilterChip(
+        selected = offline,
+        onClick = onToggleOffline,
+        label = {
+          Text(
+            text = if (offline) "Offline" else "Red OK",
+            style = MaterialTheme.typography.labelMedium,
+          )
+        },
+        modifier = Modifier.padding(end = 10.dp),
+      )
+    },
+    colors =
+      TopAppBarDefaults.topAppBarColors(
+        containerColor = Color.Transparent,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+      ),
+  )
+}
+
+@Composable
+private fun NextToolsBottomDock(
+  pagerState: PagerState,
+  onSelectTab: (Int, NextToolsTab) -> Unit,
+) {
+  val isDark = isSystemInDarkTheme()
+  val tabs = NextToolsTab.entries
+  val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 14.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+      shape = RoundedCornerShape(28.dp),
+      color = if (isDark) Color(0xD9131C2E) else Color(0xEBFFFFFF),
+      border = BorderStroke(1.dp, if (isDark) Color(0x40FFFFFF) else Color(0x66CBD5E1)),
+      tonalElevation = 0.dp,
+    ) {
+      NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+        tabs.forEachIndexed { index, tab ->
+          val isSelected = targetPage == index
+          val iconScale by animateFloatAsState(
+            targetValue = if (isSelected) 1.15f else 1.0f,
+            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            label = "EscalaIconoPestana",
+          )
+          val icon =
+            when (tab) {
+              NextToolsTab.HARDWARE -> NextToolsIcons.HardwareChip
+              NextToolsTab.SENSORES -> NextToolsIcons.CompassSensors
+              NextToolsTab.RED -> NextToolsIcons.NetworkRadar
+              NextToolsTab.ARCHIVOS -> NextToolsIcons.StorageVault
+            }
+          NavigationBarItem(
+            selected = isSelected,
+            onClick = { onSelectTab(index, tab) },
+            icon = { Icon(imageVector = icon, contentDescription = tab.label, modifier = Modifier.scale(iconScale)) },
+            label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          )
         }
       }
     }

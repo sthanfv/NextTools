@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reglas de respaldo automático para versiones anteriores a Android 12 (API 31) -->
+<!-- Excluye la base de datos local privada de respaldos automáticos en la nube -->
 <full-backup-content>
-    <include domain="database" path="." />
+    <exclude domain="database" path="nexttools_diagnostics.db" />
 </full-backup-content>

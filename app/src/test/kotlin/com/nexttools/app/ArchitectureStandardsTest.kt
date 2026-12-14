@@ -1,0 +1,203 @@
+package com.nexttools.app
+
+import com.nexttools.app.core.cache.TtlLruCache
+import com.nexttools.app.core.execution.TaskLane
+import com.nexttools.app.core.execution.TaskOrchestrator
+import com.nexttools.app.core.execution.runSuspendCatching
+import com.nexttools.app.data.governance.GameBoosterRepository
+import com.nexttools.app.data.governance.UadSafetyCatalog
+import com.nexttools.app.data.security.AppSecurityScannerRepository
+import com.nexttools.app.data.storage.DuplicateFileFinder
+import com.nexttools.app.domain.model.DuplicateFileGroup
+import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.domain.model.StorageCleanCandidate
+import com.nexttools.app.domain.model.StorageCleanCategory
+import com.nexttools.app.domain.model.UadSafetyTier
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Guardia automatizada del Estándar Inmutable de Arquitectura NextTools (CODING_STANDARDS.md)
+ * y pruebas unitarias del núcleo core, Antivirus Offline, Duplicados SHA-256, UAD-NG y Modo Juegos.
+ */
+class ArchitectureStandardsTest {
+
+  @Test
+  fun todosLosArchivosKotlinPrincipalesCumplenElLimiteEstrictoDe450Lineas() {
+    val sourceRoots = listOf(File("src/main/kotlin"), File("app/src/main/kotlin"))
+    val kotlinDir = sourceRoots.firstOrNull { it.exists() && it.isDirectory }
+    assertNotNull("No se encontró el directorio src/main/kotlin para auditar el estándar.", kotlinDir)
+
+    val violations = mutableListOf<String>()
+    kotlinDir!!.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .forEach { file ->
+        val lineCount = file.readLines().size
+        if (lineCount > MAX_LINES_PER_FILE) {
+          violations.add("${file.name}: $lineCount líneas (límite máximo $MAX_LINES_PER_FILE)")
+        }
+      }
+
+    assertTrue(
+      "Violación del estándar inmutable (<= $MAX_LINES_PER_FILE líneas por archivo):\n${violations.joinToString("\n")}",
+      violations.isEmpty(),
+    )
+  }
+
+  @Test
+  fun ttlLruCacheExpulsaEntradasPorCapacidadYCaducidadTtl() {
+    var fakeClock = 1_000L
+    val cache = TtlLruCache<String, Int>(maxEntries = 2, defaultTtlMs = 5_000L, clockMs = { fakeClock })
+
+    cache.put("a", 1)
+    cache.put("b", 2)
+    assertEquals(1, cache.get("a")) // Refresca 'a' como más reciente
+
+    cache.put("c", 3) // Debe expulsar 'b' por política LRU
+    assertNull(cache.get("b"))
+    assertEquals(1, cache.get("a"))
+    assertEquals(3, cache.get("c"))
+
+    fakeClock += 6_000L // Supera TTL de 5 s
+    assertNull(cache.get("a"))
+    cache.evictExpired()
+    assertEquals(0, cache.size())
+  }
+
+  @Test
+  fun taskOrchestratorSerializaCarrilReintentaYRespetaTimeoutYCancelacion() = runBlocking {
+    val orchestrator = TaskOrchestrator()
+
+    // 1. Serialización por Mutex en el mismo carril
+    val trace = mutableListOf<String>()
+    val first = async {
+      orchestrator.execute(lane = TaskLane.STORAGE, timeoutMs = 3_000L) {
+        trace.add("start-1")
+        delay(60L)
+        trace.add("end-1")
+      }
+    }
+    val second = async {
+      delay(15L)
+      orchestrator.execute(lane = TaskLane.STORAGE, timeoutMs = 3_000L) {
+        trace.add("start-2")
+        trace.add("end-2")
+      }
+    }
+    awaitAll(first, second)
+    assertEquals(listOf("start-1", "end-1", "start-2", "end-2"), trace)
+
+    // 2. Reintento con backoff exponencial hasta éxito
+    var attempts = 0
+    val recovered =
+      orchestrator.execute(lane = TaskLane.NETWORK, timeoutMs = 3_000L, maxRetries = 2, initialBackoffMs = 20L) {
+        attempts++
+        if (attempts < 3) throw IllegalStateException("Fallo transitorio simulado")
+        "OK"
+      }
+    assertEquals("OK", recovered)
+    assertEquals(3, attempts)
+
+    // 3. Timeout obligatorio impide procesos colgados
+    var timedOut = false
+    try {
+      orchestrator.execute(lane = TaskLane.SECURITY, timeoutMs = 80L) {
+        delay(2_000L)
+      }
+    } catch (_: TimeoutCancellationException) {
+      timedOut = true
+    }
+    assertTrue("TaskOrchestrator debe abortar tareas colgadas al vencer timeoutMs", timedOut)
+
+    // 4. runSuspendCatching nunca absorbe CancellationException
+    var cancellationPropagated = false
+    try {
+      runSuspendCatching { throw CancellationException("Cancelación cooperativa") }
+    } catch (_: CancellationException) {
+      cancellationPropagated = true
+    }
+    assertTrue("CancellationException debe propagarse intacta", cancellationPropagated)
+  }
+
+  @Test
+  fun antivirusEvaluaPermisosToxicosFirmaDebugYHashMalwareConUrlSoloHash() {
+    val dangerousPerms =
+      AppSecurityScannerRepository.extractSensitivePermissions(
+        listOf(
+          "android.permission.BIND_ACCESSIBILITY_SERVICE",
+          "android.permission.SYSTEM_ALERT_WINDOW",
+          "android.permission.REQUEST_INSTALL_PACKAGES",
+        )
+      )
+
+    // Caso 1: Combinación tóxica (Accesibilidad + Overlay + Sideloading + Debug Cert)
+    val suspicious =
+      AppSecurityScannerRepository.evaluateRiskProfile(
+        isSystemApp = false,
+        isSideloaded = true,
+        isDebugSigned = true,
+        dangerousPerms = dangerousPerms,
+        trackers = listOf("AppsFlyer", "Adjust"),
+        sha256 = "",
+      )
+    assertEquals(SecurityRiskLevel.ALTO, suspicious.level)
+    assertTrue(suspicious.score >= 70)
+    assertTrue(suspicious.reasons.any { it.contains("Accesibilidad", ignoreCase = true) })
+
+    // Caso 2: Firma exacta EICAR conocida en lista local offline
+    val eicarHash = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+    val eicar =
+      AppSecurityScannerRepository.evaluateRiskProfile(
+        isSystemApp = false,
+        isSideloaded = false,
+        isDebugSigned = false,
+        dangerousPerms = emptyList(),
+        trackers = emptyList(),
+        sha256 = eicarHash,
+      )
+    assertEquals(SecurityRiskLevel.ALTO, eicar.level)
+    assertEquals(100, eicar.score)
+
+    // Caso 3: URL externa a VirusTotal solo contiene el hash SHA-256 (cero subida de APKs)
+    val vtUrl = AppSecurityScannerRepository.buildHashLookupUrl(eicarHash)
+    assertEquals("https://www.virustotal.com/gui/file/$eicarHash", vtUrl)
+    assertNull(AppSecurityScannerRepository.buildHashLookupUrl("hash-invalido"))
+  }
+
+  @Test
+  fun duplicadosUadCatalogoYModoJuegosCumplenReglasDeSeguridad() {
+    val file1 =
+      StorageCleanCandidate("content://a", "foto.jpg", "DCIM", 1_000_000L, StorageCleanCategory.ARCHIVO_GRANDE)
+    val file2 =
+      StorageCleanCandidate("content://b", "foto_copia.jpg", "Download", 1_000_000L, StorageCleanCategory.ARCHIVO_GRANDE)
+    val file3 =
+      StorageCleanCandidate("content://c", "foto_copia2.jpg", "Download", 1_000_000L, StorageCleanCategory.ARCHIVO_GRANDE)
+    val group = DuplicateFileGroup("abcd1234", 1_000_000L, listOf(file1, file2, file3))
+    assertEquals(2_000_000L, DuplicateFileFinder.calculateTotalWastedBytes(listOf(group)))
+
+    val bloatTier = UadSafetyCatalog.classifySafetyTier("com.facebook.system", isSystemApp = true)
+    assertEquals(UadSafetyTier.RECOMENDADO, bloatTier)
+
+    val systemUiTier = UadSafetyCatalog.classifySafetyTier("com.android.systemui", isSystemApp = true)
+    assertEquals(UadSafetyTier.CRITICO, systemUiTier)
+
+    val gameScript = GameBoosterRepository.buildAdbGameBoostScript("com.example.game")
+    assertNotNull(gameScript)
+    assertTrue(gameScript!!.contains("cmd package compile -m speed-profile -f com.example.game"))
+    assertNull(GameBoosterRepository.buildAdbGameBoostScript("com.bad; rm -rf /"))
+  }
+
+  private companion object {
+    const val MAX_LINES_PER_FILE = 450
+  }
+}

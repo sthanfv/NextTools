@@ -1,3 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NextTools</string>
+    <string name="tile_flashlight_label">NextTools SOS</string>
+    <string name="widget_description">Muestra batería, temperatura y RAM libre sin procesos permanentes</string>
+    <string name="widget_refresh_label">Actualizar</string>
+    <string name="widget_default_metrics">Toca Actualizar para leer el estado del equipo</string>
+    <string name="shortcut_check_short">Chequeo</string>
+    <string name="shortcut_check_long">Chequeo Técnico (7 pruebas)</string>
+    <string name="shortcut_sos_short">Linterna SOS</string>
+    <string name="shortcut_sos_long">Activar Linterna SOS</string>
+    <string name="shortcut_sound_short">Sonómetro</string>
+    <string name="shortcut_sound_long">Abrir Sonómetro (dB)</string>
+    <string name="shortcut_net_short">Internet</string>
+    <string name="shortcut_net_long">Pruebas de Internet y LAN</string>
 </resources>

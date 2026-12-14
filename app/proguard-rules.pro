@@ -1,5 +1,3 @@
-# Reglas de optimización y protección R8/ProGuard para compilaciones de producción de NextTools.
--keepattributes *Annotation*
--keepclassmembers class * {
-    @kotlinx.serialization.SerialName <fields>;
-}
+# Reglas R8 / ProGuard para entregas de producción optimizadas de NextTools
+-keepattributes SourceFile,LineNumberTable
+-keep class com.nexttools.app.domain.model.** { *; }

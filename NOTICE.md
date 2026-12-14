@@ -1,15 +1,4 @@
-# Avisos de Atribución y Licencias de Código Abierto (NOTICE)
+# Aviso de Licencias y Referencias — NextTools
 
-**NextTools** es un desarrollo original en Kotlin y Jetpack Compose cuya arquitectura y módulos fueron diseñados tras auditar e inspirarse en conceptos técnicos de los siguientes proyectos de código abierto:
-
-1. **ZeroDroid** — Copyright (c) 2026 Abhishek Chandra  
-   Repositorio: https://github.com/theabhishekchandra/ZeroDroid  
-   Licencia: **MIT License**
-
-2. **CoreV SysInfo & Benchmark** — Copyright (c) CoreV Contributors  
-   Repositorio: https://github.com/devsecfahath/corev-sysinfo-benchmark  
-   Licencia: **Apache License, Version 2.0** (http://www.apache.org/licenses/LICENSE-2.0)
-
-3. **Android Open Source Project (Jetpack Compose / Material 3 Templates)**  
-   Copyright (c) The Android Open Source Project  
-   Licencia: **Apache License, Version 2.0**
+**NextTools** es código original desarrollado en Kotlin + Jetpack Compose Material 3.
+Durante la fase inicial de reconocimiento arquitectónico se estudiaron conceptos públicos de referencia de proyectos de código abierto (`ZeroDroid` bajo licencia MIT y `CoreV SysInfo & Benchmark` bajo licencia Apache 2.0), rediseñando completamente todos los repositorios para corregir limitaciones de SELinux, normalización eléctrica, matrices 3D, pruebas de red TCP/TLS reales y endurecimiento OWASP Mobile.

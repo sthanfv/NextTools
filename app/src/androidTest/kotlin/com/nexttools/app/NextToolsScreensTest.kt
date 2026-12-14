@@ -27,6 +27,7 @@ class NextToolsScreensTest {
               deviceManufacturer = "Xiaomi",
               commercialName = "Xiaomi Redmi Note 10 Pro",
               deviceModel = "M2101K6R",
+              totalCores = 8,
               batteryPercent = 85,
               batteryTempCelsius = 34f,
             ),

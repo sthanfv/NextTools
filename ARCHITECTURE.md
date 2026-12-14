@@ -1,40 +1,83 @@
-# Arquitectura del Sistema — NextTools
+# Arquitectura Técnica — NextTools v2.0.0
 
-## 1. Visión Arquitectónica
+Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
-**NextTools** implementa una arquitectura limpia reactiva (**MVVM + Repositorios de Dominio**) sobre **Kotlin 2.3**, **Corrutinas (`StateFlow` / `callbackFlow`)**, **Android Gradle Plugin 9** y **Jetpack Compose Material 3** con soporte nativo de *Dynamic Color* (Material You).
+> **Regla Inmutable de Ingeniería:** Toda contribución o evolución de NextTools debe cumplir obligatoriamente las normas establecidas en [`CODING_STANDARDS.md`](CODING_STANDARDS.md), incluyendo el límite estricto de **≤ 450 líneas por archivo `.kt`** verificado automáticamente por la prueba unitaria `ArchitectureStandardsTest`.
 
+---
+
+## 1. Principios Arquitectónicos (Estándar Oficial Android UDF)
+
+- **Separación estricta por capas (`core/` · `domain/` · `data/` · `ui/`):** Ninguna pantalla ni ViewModel instancia repositorios manualmente ni mezcla lógica de E/S o shell; todo se inyecta de forma centralizada desde `AppContainer` alojado en `NextToolsApplication`.
+- **Unidirectional Data Flow (UDF) con 6 ViewModels modulares:** El antiguo ViewModel monolítico fue desmantelado en 6 ViewModels pequeños y especializados (`NextToolsViewModel`, `HardwareMaintenanceViewModel`, `StorageAndSecurityViewModel`, `ToolsSensorsViewModel`, `NetworkDiagnosticsViewModel`, `RecordsHistoryViewModel`) con `StateFlow` inmutable (`@Immutable`).
+- **Concurrencia sin procesos colgados (`TaskOrchestrator`):** Toda tarea pesada (escaneo SAF, antivirus SHA-256, pruebas de red, LAN, comandos Root/ADB, exportación PDF/CSV/JSON) corre bajo carriles exclusivos (`TaskLane`) serializados con `Mutex`, timeout duro (`withTimeout`), reintento con backoff exponencial acotado, `runSuspendCatching` (nunca silencia `CancellationException`) y cancelación determinística por carril o en `ON_STOP`.
+- **Caché LRU acotada con TTL (`TtlLruCache`):** Evita recalcular hashes SHA-256 de APKs sin cambios (`packageName:lastUpdateTime`) y libera memoria automáticamente ante eventos de presión del sistema (`NextToolsApplication.onTrimMemory()` / `onLowMemory()`).
+- **Auditoría en desarrollo (`StrictMode`) y Privacidad 100 % Offline:** `NextToolsApplication` activa `StrictMode` en compilaciones debug; las búsquedas en VirusTotal se hacen solo por hash SHA-256 bajo clic explícito (jamás sube APKs ni abre puertos a la escucha).
+
+---
+
+## 2. Estructura Modular del Proyecto (100 % ≤ 450 líneas por archivo)
+
+```text
+/
+├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
+├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
+├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, AGP 9.1.1, Kotlin 2.3.20
+└── app/
+    ├── build.gradle.kts                          # v2.0.0 (versionCode = 8), R8 en release
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml               # NextToolsApplication, WAKE_LOCK, Shortcuts, Widget y QS Tile
+        │   └── kotlin/com/nexttools/app/
+        │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug) y onTrimMemory()
+        │       ├── MainActivity.kt               # Edge-to-Edge + App Shortcuts nativos
+        │       ├── Navigation.kt                 # Raíz ligera Liquid Glass + TopBar/BottomDock aislados + ON_STOP
+        │       ├── core/
+        │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, timeout duro, backoff y cancelación
+        │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
+        │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
+        │       ├── domain/
+        │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales
+        │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Antivirus, Duplicados y Modo Juegos
+        │       │   └── insights/HumanInsightsEngine.kt
+        │       ├── data/
+        │       │   ├── hardware/                      # HardwareRepository, BatteryTelemetryMath, DeviceCapabilitiesRepository
+        │       │   ├── security/                      # AppSecurityScannerRepository (Antivirus Offline + Trackers + SHA-256)
+        │       │   ├── storage/                       # StorageCleanerRepository, DuplicateFileFinder (3 fases), DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
+        │       │   ├── governance/                    # SystemGovernanceRepository, UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
+        │       │   ├── sensors/                       # SensorsRepository (HandlerThread), AudioMeterRepository (RAM)
+        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes
+        │       └── ui/
+        │           ├── NextToolsViewModel.kt          # Navegación global, Modo Offline, alertas y háptica
+        │           ├── navigation/NavigationTabPages.kt # Aislamiento de recolección StateFlow por página a 120 FPS
+        │           ├── viewmodel/                     # HardwareMaintenanceVM, StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM, RecordsHistoryVM
+        │           ├── components/                    # GlassPrimitives, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
+        │           └── screens/                       # HardwareScreen (+4 sub-pestañas), SensorsScreen (+Tabs/Gps), NetworkScreen, RecordsScreen
+        ├── test/kotlin/com/nexttools/app/
+        │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + pruebas core/seguridad/juegos
+        │   └── NextToolsSecurityAndMathTest.kt        # 13 pruebas unitarias de seguridad, red, CSV y telemetría
+        └── androidTest/kotlin/com/nexttools/app/NextToolsScreensTest.kt
 ```
-com.nexttools.app
-├── domain/
-│   ├── insights/          # HumanInsightsEngine (traducción semántica a lenguaje humano + puntaje 0-100)
-│   └── model/             # Modelos inmutables (HardwareSnapshot, SensorsSnapshot, GpsWeatherSnapshot, NetworkSnapshot, DiagnosticRecord)
-├── data/
-│   ├── governance/        # SystemGovernanceRepository (3 niveles: Estándar + Shizuku + Root/KernelSU, Linterna LED, Audio 165 Hz)
-│   ├── hardware/          # HardwareRepository (Nombre comercial ro.product.marketname, CPU sysfs, RAM, StatFs, BatteryManager)
-│   ├── sensors/           # SensorsRepository (SensorManager 3D, GnssStatus, LocationManager, HTTPS Open-Meteo)
-│   ├── network/           # NetworkRepository (ConnectivityManager, WifiInfo, Sockets TCP, DNS, TLS Audit)
-│   └── storage/           # DiagnosticDatabase (SQLiteOpenHelper parametrizado + serializador JSON/CSV con SAF)
-└── ui/
-    ├── components/        # Sistema visual Liquid Glass (LiquidGlassBackground, GlassCard, BentoGlassTile, HealthScoreRing, ExpandableTechnicalSection)
-    ├── screens/           # Pantallas humanizadas (Mi Equipo, Herramientas, Internet, Historial)
-    └── NextToolsViewModel # Orquestación reactiva controlada por ciclo de vida y pestaña activa
-```
 
-## 2. Hallazgos de Auditoría sobre Repositorios de Referencia y Correcciones Aplicadas
+---
 
-Durante la fase de reconocimiento se auditaron los proyectos abiertos `ZeroDroid` (MIT) y `CoreV SysInfo & Benchmark` (Apache 2.0). En lugar de copiar código vulnerable o defectuoso, se rediseñaron los motores corrigiendo **6 problemas técnicos críticos**:
+## 3. Motores Activos Integrados en v2.0.0
 
-1. **Bloqueo SELinux en `/proc/stat` (CoreV):** En Android 8+ sin root, SELinux deniega la lectura de `/proc/stat`, provocando que CoreV reporte siempre `0%` de CPU. **Solución:** `HardwareRepository` calcula el escalado real por núcleo desde `/sys/devices/system/cpu/cpuX/cpufreq/scaling_cur_freq` respecto a `min/max_freq`.
-2. **Inconsistencia de unidades eléctricas en batería (CoreV):** Distintos fabricantes (ej. Xiaomi vs. Samsung) entregan `BATTERY_PROPERTY_CURRENT_NOW` en microamperios (`µA`) o miliamperios (`mA`). **Solución:** `normalizeBatteryCurrentToMa` normaliza automáticamente ambos rangos.
-3. **Brújula sin compensación de inclinación 3D (ZeroDroid):** ZeroDroid calculaba `atan2(my, mx)` crudo desde el magnetómetro, generando lecturas erróneas al inclinar el teléfono. **Solución:** `SensorsRepository` fusiona acelerómetro + magnetómetro con `SensorManager.getRotationMatrix` y `getOrientation`, aplicando suavizado angular circular (`359° ↔ 0°`).
-4. **Falso positivo de conectividad en Modo Avión (CoreV):** `InetAddress.getByName("8.8.8.8")` solo convierte texto literal a bytes en `0 ms` sin enviar paquetes de red. **Solución:** `NetworkRepository.runLatencyProbe` abre sockets TCP reales con tiempo de espera estricto y respaldo `isReachable`.
-5. **Fuga de descriptores HTTP e inyección de argumentos (CoreV — OWASP):** Se reemplazaron llamadas sin cierre y ejecuciones de procesos externos `Runtime.exec("ping", host)` por sockets Java/TLS nativos con bloques `try/finally` + lista blanca estricta `HOST_ALLOWLIST_REGEX` que bloquea banderas `-` y caracteres de shell.
-6. **Optimización extrema del peso del APK:** Se prescindió de `material-icons-extended` (~15 MB), `OkHttp` y procesadores de anotaciones pesados, construyendo iconos vectoriales propios en `NextToolsIcons` y persistencia nativa `SQLiteOpenHelper`.
+1. **Antivirus y Auditor de Seguridad APK 100 % Offline (`AppSecurityScannerRepository`):**
+   - Calcula SHA-256 en streaming por bloques de 64 KB (bajo consumo de RAM) y lo almacena en `TtlLruCache` indexado por `packageName:lastUpdateTime`.
+   - Evalúa combinaciones tóxicas de permisos (Accesibilidad + SMS/Overlay/Instalación), origen *sideload*, certificado de depuración, firmas de rastreadores/SDKs embebidos y coincidencias locales de firmas conocidas (incluyendo EICAR).
+   - Permite consultar únicamente el hash SHA-256 en VirusTotal sin subir jamás el archivo del usuario.
+2. **Buscador de Duplicados Exactos y Mapa de Carpetas (`DuplicateFileFinder`):**
+   - Motor en 3 etapas inspirado en *SD Maid SE*: agrupa por tamaño → compara hash parcial de 8 KB → verifica igualdad exacta mediante SHA-256 completo sobre el árbol SAF autorizado, evitando lecturas innecesarias de disco.
+   - Calcula espacio recuperable real y construye el mapa de subcarpetas más pesadas.
+3. **Modo Juegos Real y Debloater UAD-NG (`GameBoosterRepository` + `UadSafetyCatalog`):**
+   - **Sin Root:** Activa `WifiLock` de baja latencia (`WIFI_MODE_FULL_LOW_LATENCY`), acceso rápido a *No Molestar* y genera scripts ADB validados (`cmd package compile -m speed-profile -f` + `cmd game mode performance`) y comandos reversibles de desactivación estilo UAD-NG.
+   - **Con Root:** Ejecuta compilación AOT real y perfiles seguros con `Process.waitFor(...)` + `destroyForcibly()` y blindaje anti-inyección / anti-bootloop.
 
-## 3. Seguridad y Privacidad por Diseño (OWASP Mobile)
+---
 
-- **Tráfico en texto plano prohibido:** `network_security_config.xml` establece `cleartextTrafficPermitted="false"`, forzando TLS/HTTPS en toda conexión externa (`api.ipify.org` y `api.open-meteo.com`).
-- **Cero telemetría oculta:** Ninguna conexión externa ocurre al abrir la app; tanto la IP pública como el clima GPS solo se consultan cuando el usuario pulsa explícitamente su botón.
-- **Consultas SQL parametrizadas y mitigación CSV Injection:** `DiagnosticDatabase` utiliza `ContentValues` / parámetros `?` y neutraliza prefijos ejecutables (`=`, `+`, `-`, `@`) al exportar archivos `.csv`.
-- **Almacenamiento sin permisos invasivos:** La exportación utiliza *Storage Access Framework (`CreateDocument`)*, evitando pedir `MANAGE_EXTERNAL_STORAGE`.
+## 4. Controles de Seguridad y Carga Cero
+
+- **Guardia automatizada de arquitectura:** `ArchitectureStandardsTest` impide que la suite de pruebas pase si cualquier archivo `.kt` en `app/src/main/kotlin` supera las 450 líneas.
+- **Blindaje anti-inyección y anti-bootloop (`UadSafetyCatalog`):** Toda operación Root o generación de script ADB valida la regex estricta de paquete Android y la lista de componentes críticos del sistema antes de construir o ejecutar comandos.
+- **Cierre determinístico en `ON_STOP` y `onCleared`:** Se cancelan los carriles activos (`STORAGE`, `SECURITY`, `NETWORK`) y se liberan `WifiLock`, `AudioRecord`, `AudioTrack`, `CameraManager` y procesos de subshell con `destroyForcibly()`.

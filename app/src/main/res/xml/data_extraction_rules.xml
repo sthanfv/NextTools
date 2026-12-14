@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reglas de extracción y respaldo de datos para Android 12+ (Privacidad por Diseño) -->
+<!-- Reglas de extracción para Android 12+: mantiene la base de diagnóstico 100% local -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="." />
+        <exclude domain="database" path="nexttools_diagnostics.db" />
     </cloud-backup>
     <device-transfer>
-        <include domain="database" path="." />
+        <exclude domain="database" path="nexttools_diagnostics.db" />
     </device-transfer>
 </data-extraction-rules>

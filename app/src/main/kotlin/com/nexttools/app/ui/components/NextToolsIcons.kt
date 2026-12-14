@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Iconos vectoriales nativos ligeros para evitar añadir 15 MB de material-icons-extended al APK.
+ * Iconografía vectorial propia ultraligera para evitar dependencias pesadas (~15 MB) en el APK.
  */
 object NextToolsIcons {
 
@@ -24,36 +24,32 @@ object NextToolsIcons {
       .apply {
         path(
           stroke = SolidColor(Color.Black),
-          strokeLineWidth = 2f,
+          strokeLineWidth = 1.9f,
           strokeLineCap = StrokeCap.Round,
           strokeLineJoin = StrokeJoin.Round,
         ) {
-          moveTo(6f, 6f)
-          lineTo(18f, 6f)
-          lineTo(18f, 18f)
-          lineTo(6f, 18f)
+          // Cuerpo central del microprocesador
+          moveTo(7f, 7f)
+          horizontalLineTo(17f)
+          verticalLineTo(17f)
+          horizontalLineTo(7f)
           close()
-          moveTo(9f, 9f)
-          lineTo(15f, 9f)
-          lineTo(15f, 15f)
-          lineTo(9f, 15f)
+          // Núcleo interno
+          moveTo(10f, 10f)
+          horizontalLineTo(14f)
+          verticalLineTo(14f)
+          horizontalLineTo(10f)
           close()
-          moveTo(9f, 2f)
-          lineTo(9f, 6f)
-          moveTo(15f, 2f)
-          lineTo(15f, 6f)
-          moveTo(9f, 18f)
-          lineTo(9f, 22f)
-          moveTo(15f, 18f)
-          lineTo(15f, 22f)
-          moveTo(2f, 9f)
-          lineTo(6f, 9f)
-          moveTo(2f, 15f)
-          lineTo(6f, 15f)
-          moveTo(18f, 9f)
-          lineTo(22f, 9f)
-          moveTo(18f, 15f)
-          lineTo(22f, 15f)
+          // Pines superiores e inferiores
+          moveTo(9.5f, 4f); verticalLineTo(7f)
+          moveTo(14.5f, 4f); verticalLineTo(7f)
+          moveTo(9.5f, 17f); verticalLineTo(20f)
+          moveTo(14.5f, 17f); verticalLineTo(20f)
+          // Pines laterales
+          moveTo(4f, 9.5f); horizontalLineTo(7f)
+          moveTo(4f, 14.5f); horizontalLineTo(7f)
+          moveTo(17f, 9.5f); horizontalLineTo(20f)
+          moveTo(17f, 14.5f); horizontalLineTo(20f)
         }
       }
       .build()
@@ -70,20 +66,18 @@ object NextToolsIcons {
       .apply {
         path(
           stroke = SolidColor(Color.Black),
-          strokeLineWidth = 2f,
+          strokeLineWidth = 1.9f,
           strokeLineCap = StrokeCap.Round,
           strokeLineJoin = StrokeJoin.Round,
         ) {
-          moveTo(12f, 2f)
-          curveTo(6.48f, 2f, 2f, 6.48f, 2f, 12f)
-          curveTo(2f, 17.52f, 6.48f, 22f, 12f, 22f)
-          curveTo(17.52f, 22f, 22f, 17.52f, 22f, 12f)
-          curveTo(22f, 6.48f, 17.52f, 2f, 12f, 2f)
-          close()
-          moveTo(16.24f, 7.76f)
-          lineTo(14.12f, 14.12f)
-          lineTo(7.76f, 16.24f)
-          lineTo(9.88f, 9.88f)
+          // Aro circular exterior de la brújula
+          moveTo(12f, 3f)
+          arcTo(9f, 9f, 0f, true, true, 11.99f, 3f)
+          // Aguja romboidal de orientación
+          moveTo(15.8f, 8.2f)
+          lineTo(13.6f, 13.6f)
+          lineTo(8.2f, 15.8f)
+          lineTo(10.4f, 10.4f)
           close()
         }
       }
@@ -101,18 +95,19 @@ object NextToolsIcons {
       .apply {
         path(
           stroke = SolidColor(Color.Black),
-          strokeLineWidth = 2f,
+          strokeLineWidth = 1.9f,
           strokeLineCap = StrokeCap.Round,
           strokeLineJoin = StrokeJoin.Round,
         ) {
-          moveTo(2f, 8.82f)
-          curveTo(7.52f, 3.73f, 16.48f, 3.73f, 22f, 8.82f)
-          moveTo(5.5f, 12.5f)
-          curveTo(9.1f, 9.17f, 14.9f, 9.17f, 18.5f, 12.5f)
-          moveTo(9f, 16.18f)
-          curveTo(10.66f, 14.61f, 13.34f, 14.61f, 15f, 16.18f)
-          moveTo(12f, 20f)
-          lineTo(12.01f, 20f)
+          // Ondas Wi-Fi progresivas
+          moveTo(3.5f, 9.5f)
+          quadTo(12f, 3.2f, 20.5f, 9.5f)
+          moveTo(6.8f, 13.2f)
+          quadTo(12f, 9.2f, 17.2f, 13.2f)
+          moveTo(10f, 16.7f)
+          quadTo(12f, 15.1f, 14f, 16.7f)
+          moveTo(12f, 19.5f)
+          lineTo(12.01f, 19.5f)
         }
       }
       .build()
@@ -129,20 +124,20 @@ object NextToolsIcons {
       .apply {
         path(
           stroke = SolidColor(Color.Black),
-          strokeLineWidth = 2f,
+          strokeLineWidth = 1.9f,
           strokeLineCap = StrokeCap.Round,
           strokeLineJoin = StrokeJoin.Round,
         ) {
-          moveTo(4f, 6f)
-          curveTo(4f, 4.34f, 7.58f, 3f, 12f, 3f)
-          curveTo(16.42f, 3f, 20f, 4.34f, 20f, 6f)
-          lineTo(20f, 18f)
-          curveTo(20f, 19.66f, 16.42f, 21f, 12f, 21f)
-          curveTo(7.58f, 21f, 4f, 19.66f, 4f, 18f)
+          // Carpeta / bitácora local privada
+          moveTo(4f, 6.5f)
+          horizontalLineTo(9.5f)
+          lineTo(11.5f, 8.5f)
+          horizontalLineTo(20f)
+          verticalLineTo(18.5f)
+          horizontalLineTo(4f)
           close()
-          moveTo(4f, 12f)
-          curveTo(4f, 13.66f, 7.58f, 15f, 12f, 15f)
-          curveTo(16.42f, 15f, 20f, 13.66f, 20f, 12f)
+          moveTo(8f, 13f); horizontalLineTo(16f)
+          moveTo(8f, 16f); horizontalLineTo(13f)
         }
       }
       .build()

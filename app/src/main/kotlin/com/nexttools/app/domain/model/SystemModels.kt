@@ -1,5 +1,7 @@
 package com.nexttools.app.domain.model
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Niveles reales de gobernanza detectados automáticamente sobre el sistema Android.
  */
@@ -19,8 +21,61 @@ enum class GovernanceTier(val title: String, val badge: String) {
 }
 
 /**
+ * Modos operativos físicos de la linterna trasera LED.
+ */
+enum class FlashlightMode(val label: String) {
+  APAGADA("Apagada"),
+  FIJA("Fija"),
+  SOS("SOS"),
+  ESTROBO("Estrobo"),
+}
+
+/**
+ * Estado de cada prueba en la lista de verificación de hardware (modo compra/venta o servicio técnico).
+ */
+enum class HardwareCheckState(val label: String) {
+  PENDIENTE("Pendiente"),
+  APROBADO("Aprobado"),
+  REVISAR("Revisar"),
+}
+
+/**
+ * Categoría de archivo detectado por el limpiador profundo de almacenamiento (SAF).
+ */
+enum class StorageCleanCategory(val label: String) {
+  APK_OBSOLETO("APK sobrante"),
+  TEMPORAL("Temporal / Log"),
+  ARCHIVO_GRANDE("Archivo grande"),
+  CARPETA_VACIA("Carpeta vacía"),
+}
+
+/**
+ * Preferencias locales y seguras de alertas térmicas, cargador lento y cortafuegos 100% Offline.
+ */
+@Immutable
+data class LocalAlertConfig(
+  val alertsEnabled: Boolean = true,
+  val thermalThresholdCelsius: Float = 42.0f,
+  val minChargerWattsThreshold: Float = 8.0f,
+  val offlineModeEnabled: Boolean = false,
+)
+
+/**
+ * Lectura en tiempo real del sonómetro (decibelímetro) procesado 100% en memoria RAM.
+ */
+@Immutable
+data class SoundMeterSnapshot(
+  val hasAudioPermission: Boolean = false,
+  val isRunning: Boolean = false,
+  val currentDb: Float = 0f,
+  val peakDb: Float = 0f,
+  val environmentLabel: String = "En pausa",
+)
+
+/**
  * Estado actual de las capacidades de acción y gobernanza sobre la máquina.
  */
+@Immutable
 data class GovernanceStatus(
   val activeTier: GovernanceTier = GovernanceTier.NIVEL_1_ESTANDAR,
   val hasRootAccess: Boolean = false,
@@ -29,14 +84,96 @@ data class GovernanceStatus(
   val activeCpuGovernor: String = "",
   val hasFlashlightHardware: Boolean = false,
   val isTorchOn: Boolean = false,
+  val flashlightMode: FlashlightMode = FlashlightMode.APAGADA,
   val isSpeakerCleaning: Boolean = false,
+  val isStereoTesting: Boolean = false,
   val isExecutingAction: Boolean = false,
   val lastActionReport: String? = null,
 )
 
 /**
- * Instantánea completa de hardware, nombre comercial, procesador, memoria, almacenamiento y batería.
+ * Estado oficial de estrangulamiento térmico (Thermal Throttling) reportado por el kernel Android.
  */
+@Immutable
+data class ThermalStatusInfo(
+  val statusCode: Int = 0,
+  val label: String = "Normal (sin freno térmico)",
+  val headroomPercent: Int? = null,
+)
+
+/**
+ * Especificación física de un lente de cámara leída mediante Camera2 sin abrir la cámara ni pedir permiso.
+ */
+@Immutable
+data class CameraLensInfo(
+  val cameraId: String,
+  val facingLabel: String,
+  val megapixels: Float,
+  val apertureLabel: String,
+  val hasOpticalStabilization: Boolean,
+  val hardwareLevelLabel: String,
+)
+
+/**
+ * Capacidades reales del hardware nativo: pantalla, Hz, HDR, códecs acelerados, Widevine DRM y cámaras.
+ */
+@Immutable
+data class DeviceCapabilitiesSnapshot(
+  val resolutionLabel: String = "",
+  val densityDpi: Int = 0,
+  val currentRefreshRateHz: Float = 60f,
+  val supportedRefreshRatesHz: List<Int> = emptyList(),
+  val hdrCapabilities: String = "Estándar (SDR)",
+  val wideColorGamutSupported: Boolean = false,
+  val hardwareVideoCodecs: List<String> = emptyList(),
+  val widevineSecurityLevel: String = "No reportado",
+  val widevineVendor: String = "",
+  val thermalStatus: ThermalStatusInfo = ThermalStatusInfo(),
+  val cameraLenses: List<CameraLensInfo> = emptyList(),
+)
+
+/**
+ * Candidato real encontrado durante el escaneo de almacenamiento autorizado por el usuario (SAF).
+ */
+@Immutable
+data class StorageCleanCandidate(
+  val uriString: String,
+  val displayName: String,
+  val relativePath: String,
+  val sizeBytes: Long,
+  val category: StorageCleanCategory,
+)
+
+/**
+ * Resumen de escaneo y limpieza profunda de almacenamiento real.
+ */
+@Immutable
+data class StorageCleanReport(
+  val folderLabel: String = "",
+  val scannedFilesCount: Int = 0,
+  val candidates: List<StorageCleanCandidate> = emptyList(),
+  val isScanning: Boolean = false,
+  val isDeleting: Boolean = false,
+  val lastDeletedSummary: String? = null,
+) {
+  val totalReclaimableBytes: Long
+    get() = candidates.sumOf { it.sizeBytes }
+}
+
+/**
+ * Par de comandos ADB seguros (desactivar sin Root + restaurar reversible) validados contra bootloop.
+ */
+@Immutable
+data class AdbDebloatCommands(
+  val packageName: String,
+  val disableCommand: String,
+  val restoreCommand: String,
+)
+
+/**
+ * Instantánea completa de hardware, nombre comercial, procesador, memoria, almacenamiento y salud profunda de batería.
+ */
+@Immutable
 data class HardwareSnapshot(
   val deviceManufacturer: String = "",
   val commercialName: String = "",
@@ -67,6 +204,12 @@ data class HardwareSnapshot(
   val batteryTempCelsius: Float = 0f,
   val batteryVoltageMv: Int = 0,
   val batteryCurrentMa: Int = 0,
+  val batteryPowerWatts: Float = 0f,
+  val batteryChargeCounterMah: Int = 0,
+  val batteryEstimatedFullMah: Int = 0,
+  val batteryCycleCount: Int? = null,
+  val batteryRatePercentPerHour: Float? = null,
+  val batteryEtaLabel: String = "",
   val batteryHealth: String = "Desconocida",
   val batteryTechnology: String = "",
 )
@@ -74,6 +217,7 @@ data class HardwareSnapshot(
 /**
  * Lecturas físicas del laboratorio de sensores con brújula 3D compensada y nivel de calibración.
  */
+@Immutable
 data class SensorsSnapshot(
   val hasCompass: Boolean = false,
   val azimuthDegrees: Float = 0f,
@@ -96,6 +240,7 @@ data class SensorsSnapshot(
 /**
  * Estado del radar GPS GNSS y consulta meteorológica hiperlocal por red.
  */
+@Immutable
 data class GpsWeatherSnapshot(
   val hasLocationPermission: Boolean = false,
   val isGpsProviderEnabled: Boolean = false,
@@ -114,8 +259,9 @@ data class GpsWeatherSnapshot(
 )
 
 /**
- * Estado de interfaces de red locales, Wi-Fi y telefonía móvil.
+ * Estado de interfaces de red locales, Wi-Fi y telefonía móvil detallada.
  */
+@Immutable
 data class NetworkSnapshot(
   val transportType: String = "Sin conexión",
   val isConnected: Boolean = false,
@@ -131,35 +277,59 @@ data class NetworkSnapshot(
   val dnsServers: String = "",
   val mobileCarrier: String = "",
   val mobileGeneration: String = "",
+  val mobileSignalDbm: Int? = null,
+  val mobileDownstreamMbps: Int = 0,
   val publicIp: String? = null,
   val isFetchingPublicIp: Boolean = false,
 )
 
 /**
- * Resultado de una prueba activa de diagnóstico de red.
+ * Resultado de una prueba activa de diagnóstico de red (latencia, jitter, pérdida, velocidad y auditoría TLS).
  */
+@Immutable
 data class NetworkDiagnosticResult(
   val toolName: String = "",
   val targetHost: String = "",
   val success: Boolean = false,
   val averageLatencyMs: Long = 0L,
+  val jitterMs: Long = 0L,
+  val packetLossPercent: Int = 0,
+  val downloadSpeedMbps: Float? = null,
+  val tlsCertDaysRemaining: Long? = null,
+  val tlsCertIssuer: String? = null,
   val reportLog: String = "",
   val timestampMs: Long = System.currentTimeMillis(),
 )
 
 /**
- * Aplicación instalada detectada en el equipo para gestión directa (Detener / Ajustes / Desinstalar).
+ * Dispositivo activo detectado en la red local (LAN) con resolución opcional de nombre y puertos comunes.
  */
+@Immutable
+data class LanHostItem(
+  val ipAddress: String,
+  val latencyMs: Long,
+  val roleLabel: String,
+  val hostName: String = "",
+  val openPorts: List<Int> = emptyList(),
+)
+
+/**
+ * Aplicación instalada detectada en el equipo para gestión directa (Detener / Congelar / ADB / Desinstalar).
+ */
+@Immutable
 data class ManagedAppItem(
   val appName: String,
   val packageName: String,
   val sizeMb: Float,
   val isSystemApp: Boolean,
+  val isBloatwareCandidate: Boolean = false,
+  val isDisabled: Boolean = false,
 )
 
 /**
  * Registro persistente almacenado en la base de datos SQLite local.
  */
+@Immutable
 data class DiagnosticRecord(
   val id: Long = 0L,
   val createdAtMs: Long,
@@ -167,4 +337,34 @@ data class DiagnosticRecord(
   val title: String,
   val summary: String,
   val payloadJson: String,
+)
+
+/**
+ * Métricas extraídas de una revisión guardada para comparar Antes vs. Después en el Historial.
+ */
+@Immutable
+data class ComparableSnapshotMetrics(
+  val recordId: Long,
+  val createdAtMs: Long,
+  val batteryPercent: Int,
+  val batteryTempCelsius: Float,
+  val ramUsagePercent: Float,
+  val freeStorageGb: Float,
+)
+
+/**
+ * Resultado del chequeo técnico de compra/venta o servicio técnico (7 pruebas físicas).
+ */
+@Immutable
+data class HardwareChecklistReport(
+  val items: Map<String, HardwareCheckState> =
+    linkedMapOf(
+      "Pantalla (Píxeles)" to HardwareCheckState.PENDIENTE,
+      "Panel Multitáctil" to HardwareCheckState.PENDIENTE,
+      "Motor de Vibración" to HardwareCheckState.PENDIENTE,
+      "Altavoces Estéreo" to HardwareCheckState.PENDIENTE,
+      "Micrófono" to HardwareCheckState.PENDIENTE,
+      "Sensor Proximidad" to HardwareCheckState.PENDIENTE,
+      "Botones Volumen" to HardwareCheckState.PENDIENTE,
+    ),
 )

@@ -1,64 +1,119 @@
 package com.nexttools.app.data.network
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.SystemClock
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
+import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import java.net.Inet4Address
 import java.net.Inet6Address
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
- * Repositorio de red y diagnóstico activo con protección OWASP contra inyección de argumentos
- * y medición real de sockets TCP/TLS (corrigiendo el falso positivo offline de 0ms en CoreV).
+ * Repositorio reactivo de conectividad (NetworkCallback + Channel.CONFLATED en Dispatchers.IO).
+ * Delega las sondas activas (Latencia, Velocidad, LAN, DNS, HTTPS TLS) a [NetworkDiagnosticsProbes].
  */
 class NetworkRepository(private val context: Context) {
 
   private val connectivityManager by lazy {
     context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   }
-
   private val wifiManager by lazy {
     context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
   }
-
   private val telephonyManager by lazy {
-    context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+    context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
   }
 
   /**
-   * Emite el estado actualizado de conectividad e interfaces locales cada 3 segundos.
+   * Observa cambios de conectividad instantáneamente vía NetworkCallback sin bloquear ConnectivityThread.
    */
-  fun observeNetwork(intervalMs: Long = 3000L): Flow<NetworkSnapshot> =
-    flow {
-        while (true) {
-          emit(captureNetworkSnapshot())
-          delay(intervalMs)
+  fun observeNetwork(signalRefreshMs: Long = 3500L): Flow<NetworkSnapshot> =
+    callbackFlow {
+        val refreshTriggers = Channel<Unit>(Channel.CONFLATED)
+        refreshTriggers.trySend(Unit)
+
+        val callback =
+          object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+              refreshTriggers.trySend(Unit)
+            }
+
+            override fun onLost(network: Network) {
+              refreshTriggers.trySend(Unit)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+              refreshTriggers.trySend(Unit)
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+              refreshTriggers.trySend(Unit)
+            }
+          }
+
+        val registered =
+          runCatching {
+              connectivityManager.registerDefaultNetworkCallback(callback)
+              true
+            }
+            .getOrDefault(false)
+
+        val processorJob =
+          launch(Dispatchers.IO) {
+            var lastEmitMs = 0L
+            for (signal in refreshTriggers) {
+              val now = SystemClock.elapsedRealtime()
+              val waitMs = MIN_NETWORK_EMIT_INTERVAL_MS - (now - lastEmitMs)
+              if (waitMs > 0L) delay(waitMs)
+              lastEmitMs = SystemClock.elapsedRealtime()
+              trySend(captureNetworkSnapshot())
+            }
+          }
+
+        val tickerJob =
+          launch(Dispatchers.IO) {
+            while (isActive) {
+              delay(signalRefreshMs)
+              refreshTriggers.trySend(Unit)
+            }
+          }
+
+        awaitClose {
+          tickerJob.cancel()
+          processorJob.cancel()
+          refreshTriggers.close()
+          if (registered) {
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+          }
         }
       }
       .flowOn(Dispatchers.IO)
 
-  /**
-   * Captura la configuración actual de las interfaces de red del teléfono.
-   */
   fun captureNetworkSnapshot(): NetworkSnapshot {
     val activeNet = connectivityManager.activeNetwork
     val caps = connectivityManager.getNetworkCapabilities(activeNet)
@@ -91,13 +146,11 @@ class NetworkRepository(private val context: Context) {
         .orEmpty()
 
     val wifiDetails = if (isWifi) extractWifiDetails(caps) else null
-
-    val carrierName =
-      try {
-        telephonyManager.networkOperatorName.orEmpty()
-      } catch (_: Exception) {
-        ""
-      }
+    val carrierName = runCatching { telephonyManager?.networkOperatorName.orEmpty() }.getOrDefault("")
+    val mobileSignal = extractMobileSignalDbm(caps, isCellular)
+    val downstreamMbps =
+      if (isCellular) (caps.linkDownstreamBandwidthKbps / 1000).coerceAtLeast(0) else 0
+    val mobileGen = if (isCellular) detectMobileGenerationSafe(downstreamMbps) else ""
 
     return NetworkSnapshot(
       transportType = transportLabel,
@@ -113,192 +166,60 @@ class NetworkRepository(private val context: Context) {
       gatewayIp = gateway.ifEmpty { wifiDetails?.dhcpGateway.orEmpty() },
       dnsServers = dnsList,
       mobileCarrier = carrierName,
-      mobileGeneration = if (isCellular) "Red Celular Activa" else "",
+      mobileGeneration = mobileGen,
+      mobileSignalDbm = mobileSignal,
+      mobileDownstreamMbps = downstreamMbps,
     )
   }
 
-  /**
-   * Obtiene la dirección IP pública real mediante conexión HTTPS cifrada bajo solicitud explícita.
-   */
-  suspend fun fetchPublicIp(): String =
-    withContext(Dispatchers.IO) {
-      val conn = (URL("https://api.ipify.org").openConnection() as HttpsURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 5000
-        readTimeout = 5000
-      }
-      try {
-        if (conn.responseCode == 200) {
-          conn.inputStream.bufferedReader().use { it.readText().trim() }
-        } else {
-          "Error HTTP ${conn.responseCode}"
-        }
-      } catch (e: Exception) {
-        "No disponible (${e.javaClass.simpleName})"
-      } finally {
-        conn.disconnect()
-      }
-    }
+  suspend fun fetchPublicIp(): String = NetworkDiagnosticsProbes.fetchPublicIp()
 
-  /**
-   * Mide la latencia TCP/ICMP real abriendo sockets reales contra el puerto 443 (o eco ICMP).
-   */
-  suspend fun runLatencyProbe(rawHost: String, attempts: Int = 4): NetworkDiagnosticResult =
-    withContext(Dispatchers.IO) {
-      val host = sanitizeHostInput(rawHost)
-      if (!isValidHost(host)) {
-        return@withContext NetworkDiagnosticResult(
-          toolName = "Latencia TCP",
-          targetHost = rawHost,
-          success = false,
-          reportLog = "Host rechazado por validación de seguridad OWASP. Usa un dominio o IP válida (ej. 1.1.1.1 o google.com).",
-        )
-      }
+  suspend fun runLatencyProbe(rawHost: String, attempts: Int = 5): NetworkDiagnosticResult =
+    NetworkDiagnosticsProbes.runLatencyProbe(rawHost, attempts)
 
-      val samples = mutableListOf<Long>()
-      val log = StringBuilder("Prueba de latencia real hacia $host (TCP:443 / ICMP)\n\n")
+  suspend fun runDownloadSpeedTest(): NetworkDiagnosticResult =
+    NetworkDiagnosticsProbes.runDownloadSpeedTest()
 
-      repeat(attempts) { index ->
-        val startNs = System.nanoTime()
-        val reached =
-          try {
-            Socket().use { socket ->
-              socket.connect(InetSocketAddress(host, 443), 2500)
-              true
-            }
-          } catch (_: Exception) {
-            try {
-              InetAddress.getByName(host).isReachable(2500)
-            } catch (_: Exception) {
-              false
-            }
-          }
-        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong()
+  suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String): List<LanHostItem> =
+    NetworkDiagnosticsProbes.scanLocalNetwork(localIpv4, gatewayIp)
 
-        if (reached) {
-          samples.add(elapsedMs)
-          log.appendLine("Intento #${index + 1}: Respuesta en ${elapsedMs} ms")
-        } else {
-          log.appendLine("Intento #${index + 1}: Tiempo agotado (>2500 ms)")
-        }
-      }
-
-      val avg = if (samples.isNotEmpty()) samples.average().roundToLong() else 0L
-      if (samples.isNotEmpty()) {
-        log.appendLine("\n--- Resumen Estadístico ---")
-        log.appendLine("Recibidos: ${samples.size}/$attempts")
-        log.appendLine("Mín: ${samples.min()} ms | Prom: $avg ms | Máx: ${samples.max()} ms")
-      }
-
-      NetworkDiagnosticResult(
-        toolName = "Latencia TCP",
-        targetHost = host,
-        success = samples.isNotEmpty(),
-        averageLatencyMs = avg,
-        reportLog = log.toString().trim(),
-      )
-    }
-
-  /**
-   * Resuelve todos los registros IPv4/IPv6 asociados a un nombre de dominio validado.
-   */
   suspend fun runDnsLookup(rawHost: String): NetworkDiagnosticResult =
-    withContext(Dispatchers.IO) {
-      val host = sanitizeHostInput(rawHost)
-      if (!isValidHost(host)) {
-        return@withContext NetworkDiagnosticResult(
-          toolName = "Resolución DNS",
-          targetHost = rawHost,
-          success = false,
-          reportLog = "Dominio inválido. Ingresa un nombre de host válido sin rutas ni símbolos especiales.",
-        )
-      }
+    NetworkDiagnosticsProbes.runDnsLookup(rawHost)
 
-      try {
-        val startNs = System.nanoTime()
-        val records = InetAddress.getAllByName(host)
-        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong()
-        val log = StringBuilder("Registros DNS resueltos para $host (${elapsedMs} ms):\n\n")
-        records.forEachIndexed { i, addr ->
-          val family = if (addr is Inet6Address) "IPv6" else "IPv4"
-          log.appendLine("${i + 1}. [$family] ${addr.hostAddress}")
-        }
-
-        NetworkDiagnosticResult(
-          toolName = "Resolución DNS",
-          targetHost = host,
-          success = records.isNotEmpty(),
-          averageLatencyMs = elapsedMs,
-          reportLog = log.toString().trim(),
-        )
-      } catch (e: Exception) {
-        NetworkDiagnosticResult(
-          toolName = "Resolución DNS",
-          targetHost = host,
-          success = false,
-          reportLog = "No fue posible resolver $host: ${e.message}",
-        )
-      }
-    }
-
-  /**
-   * Audita cabeceras y tiempos de respuesta TLS/HTTPS contra un dominio permitido.
-   */
   suspend fun runHttpsAudit(rawHost: String): NetworkDiagnosticResult =
-    withContext(Dispatchers.IO) {
-      val host = sanitizeHostInput(rawHost)
-      if (!isValidHost(host)) {
-        return@withContext NetworkDiagnosticResult(
-          toolName = "Auditoría HTTPS",
-          targetHost = rawHost,
-          success = false,
-          reportLog = "Dominio inválido para auditoría HTTPS. Usa un dominio limpio como cloudflare.com.",
-        )
-      }
+    NetworkDiagnosticsProbes.runHttpsAudit(rawHost)
 
-      val targetUrl = "https://$host"
-      var conn: HttpsURLConnection? = null
-      try {
-        val startNs = System.nanoTime()
-        conn = (URL(targetUrl).openConnection() as HttpsURLConnection).apply {
-          requestMethod = "HEAD"
-          connectTimeout = 6000
-          readTimeout = 6000
-          instanceFollowRedirects = true
-        }
-        val statusCode = conn.responseCode
-        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong()
-        val cipher = runCatching { conn.cipherSuite }.getOrDefault("TLS Activo")
-        val serverHeader = conn.getHeaderField("Server") ?: "Oculto por endurecimiento"
-        val hsts = if (conn.getHeaderField("Strict-Transport-Security") != null) "Activo (HSTS)" else "No declarado"
-
-        val log = buildString {
-          appendLine("Endpoint: $targetUrl")
-          appendLine("Estado HTTP: $statusCode ${conn.responseMessage.orEmpty()}")
-          appendLine("Tiempo TLS + Respuesta: $elapsedMs ms")
-          appendLine("Suite Cifrada: $cipher")
-          appendLine("Política HSTS: $hsts")
-          append("Servidor reportado: $serverHeader")
-        }
-
-        NetworkDiagnosticResult(
-          toolName = "Auditoría HTTPS",
-          targetHost = host,
-          success = statusCode in 200..399,
-          averageLatencyMs = elapsedMs,
-          reportLog = log,
-        )
-      } catch (e: Exception) {
-        NetworkDiagnosticResult(
-          toolName = "Auditoría HTTPS",
-          targetHost = host,
-          success = false,
-          reportLog = "Fallo en negociación HTTPS con $targetUrl: ${e.message}",
-        )
-      } finally {
-        conn?.disconnect()
-      }
+  private fun extractMobileSignalDbm(caps: NetworkCapabilities?, isCellular: Boolean): Int? {
+    if (!isCellular || caps == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    val strength = caps.signalStrength
+    return if (strength != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED && strength in -140..-40) {
+      strength
+    } else {
+      null
     }
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun detectMobileGenerationSafe(downstreamMbps: Int): String {
+    val hasPhonePermission =
+      ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+        PackageManager.PERMISSION_GRANTED
+
+    if (hasPhonePermission) {
+      val networkType =
+        runCatching { telephonyManager?.dataNetworkType ?: TelephonyManager.NETWORK_TYPE_UNKNOWN }
+          .getOrDefault(TelephonyManager.NETWORK_TYPE_UNKNOWN)
+      val exactLabel = mapTelephonyNetworkType(networkType)
+      if (exactLabel.isNotBlank()) return exactLabel
+    }
+
+    return when {
+      downstreamMbps >= 150 -> "5G NR / 4G+ Alta Velocidad"
+      downstreamMbps >= 20 -> "4G LTE Activa"
+      downstreamMbps > 0 -> "Datos Móviles Activos"
+      else -> "Red Celular Activa"
+    }
+  }
 
   private data class WifiSnapshotInternal(
     val ssid: String,
@@ -320,19 +241,20 @@ class NetworkRepository(private val context: Context) {
         }
 
       val cleanSsid =
-        info.ssid
-          ?.removePrefix("\"")
-          ?.removeSuffix("\"")
-          ?.takeIf { it != "<unknown ssid>" }
+        info.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it != "<unknown ssid>" }
           ?: "Wi-Fi Activo (SSID protegido por ubicación)"
-
+      val freqMhz = info.frequency.coerceAtLeast(0)
       val standardStr =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          when (info.wifiStandard) {
-            ScanResult.WIFI_STANDARD_11AX -> "Wi-Fi 6 (802.11ax)"
-            ScanResult.WIFI_STANDARD_11AC -> "Wi-Fi 5 (802.11ac)"
-            ScanResult.WIFI_STANDARD_11N -> "Wi-Fi 4 (802.11n)"
-            ScanResult.WIFI_STANDARD_LEGACY -> "802.11a/b/g"
+          when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+              info.wifiStandard == ScanResult.WIFI_STANDARD_11BE -> "Wi-Fi 7 (802.11be)"
+            info.wifiStandard == ScanResult.WIFI_STANDARD_11AX && freqMhz >= 5955 ->
+              "Wi-Fi 6E (6 GHz)"
+            info.wifiStandard == ScanResult.WIFI_STANDARD_11AX -> "Wi-Fi 6 (802.11ax)"
+            info.wifiStandard == ScanResult.WIFI_STANDARD_11AC -> "Wi-Fi 5 (802.11ac)"
+            info.wifiStandard == ScanResult.WIFI_STANDARD_11N -> "Wi-Fi 4 (802.11n)"
+            info.wifiStandard == ScanResult.WIFI_STANDARD_LEGACY -> "802.11a/b/g"
             else -> "Estándar Wi-Fi"
           }
         } else {
@@ -347,14 +269,7 @@ class NetworkRepository(private val context: Context) {
           ""
         }
 
-      WifiSnapshotInternal(
-        ssid = cleanSsid,
-        standard = standardStr,
-        rssi = info.rssi,
-        linkSpeedMbps = info.linkSpeed.coerceAtLeast(0),
-        frequencyMhz = info.frequency.coerceAtLeast(0),
-        dhcpGateway = gwIp,
-      )
+      WifiSnapshotInternal(cleanSsid, standardStr, info.rssi, info.linkSpeed.coerceAtLeast(0), freqMhz, gwIp)
     } catch (_: Exception) {
       null
     }
@@ -382,33 +297,78 @@ class NetworkRepository(private val context: Context) {
     }
 
   companion object {
+    private const val MIN_NETWORK_EMIT_INTERVAL_MS = 1000L
     private val HOST_ALLOWLIST_REGEX = Regex("^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$")
 
-    /**
-     * Limpia prefijos http/https y barras residuales ingresadas por el usuario.
-     */
-    fun sanitizeHostInput(input: String): String {
-      return input
+    fun sanitizeHostInput(input: String): String =
+      input
         .trim()
         .removePrefix("https://")
         .removePrefix("http://")
         .substringBefore("/")
         .substringBefore(":")
         .trim()
-    }
 
-    /**
-     * Valida estrictamente un nombre de dominio o IPv4 para prevenir inyección de comandos o SSRF malformado.
-     */
     fun isValidHost(sanitizedHost: String): Boolean {
       if (sanitizedHost.isBlank() || sanitizedHost.length > 253) return false
       if (sanitizedHost.startsWith("-") || sanitizedHost.contains("..")) return false
       return HOST_ALLOWLIST_REGEX.matches(sanitizedHost)
     }
 
-    /**
-     * Calcula el canal Wi-Fi correspondiente a la frecuencia en MHz (bandas 2.4 GHz, 5 GHz y 6 GHz).
-     */
+    fun calculateCertificateDaysRemaining(
+      expiryEpochMs: Long,
+      nowEpochMs: Long = System.currentTimeMillis(),
+    ): Long = (expiryEpochMs - nowEpochMs) / (1000L * 60L * 60L * 24L)
+
+    fun extractCommonName(x500PrincipalName: String): String {
+      val parts = x500PrincipalName.split(",")
+      parts.firstOrNull { it.trim().startsWith("CN=", ignoreCase = true) }?.let {
+        return it.trim().substringAfter("=")
+      }
+      parts.firstOrNull { it.trim().startsWith("O=", ignoreCase = true) }?.let {
+        return it.trim().substringAfter("=")
+      }
+      return x500PrincipalName.take(48)
+    }
+
+    fun mapTelephonyNetworkType(networkType: Int): String =
+      when (networkType) {
+        TelephonyManager.NETWORK_TYPE_NR -> "5G NR"
+        TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
+        TelephonyManager.NETWORK_TYPE_HSPAP,
+        TelephonyManager.NETWORK_TYPE_HSPA,
+        TelephonyManager.NETWORK_TYPE_HSDPA,
+        TelephonyManager.NETWORK_TYPE_HSUPA,
+        TelephonyManager.NETWORK_TYPE_UMTS -> "3G HSPA+"
+        TelephonyManager.NETWORK_TYPE_EDGE,
+        TelephonyManager.NETWORK_TYPE_GPRS -> "2G EDGE"
+        else -> ""
+      }
+
+    fun calculateJitterMs(samples: List<Long>): Long {
+      if (samples.size < 2) return 0L
+      var totalDiff = 0L
+      for (i in 1 until samples.size) totalDiff += abs(samples[i] - samples[i - 1])
+      return (totalDiff.toDouble() / (samples.size - 1).toDouble()).roundToLong()
+    }
+
+    fun calculatePacketLossPercent(attempts: Int, received: Int): Int {
+      if (attempts <= 0) return 0
+      return ((attempts - received).coerceIn(0, attempts) * 100) / attempts
+    }
+
+    fun extractPrivateSubnetPrefix(ipv4: String): String? {
+      val parts = ipv4.trim().split(".")
+      if (parts.size != 4) return null
+      val octets = parts.map { it.toIntOrNull() ?: return null }
+      if (octets.any { it !in 0..255 }) return null
+      val isPrivate =
+        octets[0] == 10 ||
+          (octets[0] == 192 && octets[1] == 168) ||
+          (octets[0] == 172 && octets[1] in 16..31)
+      return if (isPrivate) "${octets[0]}.${octets[1]}.${octets[2]}" else null
+    }
+
     fun frequencyToWifiChannel(freqMhz: Int): Int =
       when {
         freqMhz == 2484 -> 14

@@ -1,146 +1,204 @@
 # Memoria Persistente del Proyecto — NextTools
 
-## Registro 2026-12-13 — Creación Inicial, Auditoría y Versión Base Funcional 1.0.0
+Este archivo conserva el estado vivo, el historial de evolución y las decisiones técnicas clave de **NextTools** (`com.nexttools.app`).
+
+---
+
+## Resumen de Hitos Históricos
+
+- **v1.0.0 — Base nativa Android:** Construcción inicial en Kotlin + Jetpack Compose + Material 3 con MVVM, diagnóstico local y SQLite. Validación inicial en `Xiaomi M2101K6R`.
+- **v1.1.0 – v1.3.0 (`sthanfv/NextTools`):** Gobernanza de 3 niveles, estética Liquid Glass, `HumanInsightsEngine`, limpieza acústica del altavoz e icono adaptativo `NT`.
+- **v1.4.0:** Alineación con Gradle `9.3.1` / AGP `9.1.1` / JDK 21 → JVM 17 y firma `debug.keystore`; incorporación de Watts reales, sparklines en Canvas nativo, pruebas físicas base, SOS/Estrobo, regla física DPI, GPS interactivo, velocidad HTTPS, Wi-Fi 6E/7, escáner LAN RFC 1918 y comparador Antes vs. Después (8/8 pruebas unitarias).
+
+---
+
+## Registro de Cierre — v1.5.0 (Optimización Profunda, Nuevas Herramientas y Auditoría de Seguridad)
 
 ### Qué cambió
-- Se creó desde cero el proyecto Android nativo **NextTools** (`com.nexttools.app`) en `C:\Users\Sthan\.gemini\antigravity\scratch\NextTools`.
-- Se implementaron 4 módulos 100% funcionales con interfaz Material 3 (*Material You* Dynamic Color):
-  1. **Hardware y Energía:** Telemetría de SoC, CPU por núcleo, RAM/Swap, almacenamiento interno y batería eléctrica normalizada.
-  2. **Sensores y Campo:** Brújula 3D compensada por inclinación, nivel de burbuja 2D, detector magnético/vibración, barómetro/altímetro, inventario de sensores, radar GPS GNSS y consulta de clima hiperlocal HTTPS.
-  3. **Red y Conectividad:** Inspector Wi-Fi/Celular/IPv4/IPv6, consulta bajo demanda de IP pública por HTTPS y sondas activas de Ping TCP, Resolución DNS y Auditoría TLS/HTTPS.
-  4. **Registros y Exportación:** Base de datos local SQLite (`nexttools_diagnostics.db`) y exportación real de reportes `.json` y `.csv` al almacenamiento del teléfono vía SAF.
-- Se añadieron pruebas unitarias de seguridad/matemática (`NextToolsSecurityAndMathTest`) y de interfaz (`NextToolsScreensTest`), junto con documentación integral en español (`README.md`, `ARCHITECTURE.md`, `NOTICE.md`).
+Se evolucionó el proyecto a **NextTools v1.5.0** (`versionCode = 6`, `versionName = "1.5.0"`) integrando la totalidad de las optimizaciones internas, nuevas utilidades y endurecimiento de seguridad solicitados por el usuario:
+
+1. **Optimizaciones de rendimiento, batería y base de datos:**
+   - **Caché de hardware estático (`HardwareRepository`):** Caché `lazy` de núcleos, frecuencias mín./máx., SoC, ABIs y nombre comercial; lectura de `StatFs` espaciada cada 12 segundos.
+   - **Red reactiva (`NetworkRepository`):** Uso de `ConnectivityManager.NetworkCallback` con liberación en `awaitClose`.
+   - **Ahorro por pestaña y ciclo de vida (`NextToolsViewModel`):** Pausa automática de `hardwareState`, `sensorsState` y `networkState` fuera de su pestaña o en segundo plano (`WhileSubscribed(3000L)`).
+   - **SQLite v2 seguro (`DiagnosticDatabase`):** Migración no destructiva en `onUpgrade` (sin `DROP TABLE`), índice compuesto `(category, created_at DESC)` y consulta parametrizada por categoría.
+
+2. **Nuevas capacidades de diagnóstico e ingeniería:**
+   - **Salud profunda de batería:** Lectura de `CHARGE_COUNTER` (mAh), estimación de capacidad real al 100 % (`estimateFullBatteryCapacityMah`), ciclos en Android 14+ (`EXTRA_CYCLE_COUNT`), ritmo real (`%/h`) y ETA legible.
+   - **Alertas preventivas locales (`AlertPreferencesRepository` + `HardwareScreen`):** Umbrales editables y acotados para temperatura de batería y cargador lento, con tarjeta de aviso automático.
+   - **Sonómetro Ambiental (dB) (`AudioMeterRepository` + `SensorsScreen`):** Decibelímetro en tiempo real con Sparkline procesado 100 % en memoria RAM sin grabación de archivos.
+   - **Red avanzada:** Auditoría HTTPS con inspección de certificados TLS X.509 (emisor y días restantes), lectura segura de red móvil (generación y señal dBm vía `NetworkCapabilities` sin pedir `READ_PHONE_STATE`) y escáner LAN con resolución de nombre y puertos comunes (`22`, `80`, `443`, `8080`).
+   - **Chequeo Técnico Completo (7 pruebas — `HardwareCheckDialog`):** Ampliado con prueba de **micrófono**, **sensor de proximidad**, **botones de volumen (+/-)** y lista de verificación (*Aprobado / Revisar*) persistible en SQLite (`CHEQUEO`).
+   - **Exportación PDF nativa (`PdfReportGenerator` + `RecordsScreen`):** Generación offline de informe técnico A4 con `android.graphics.pdf.PdfDocument` vía SAF (`CreateDocument`).
+   - **Acceso rápido en barra de Android (`NextToolsSosTileService`):** `TileService` nativo para encender/apagar la linterna sincronizado con `CameraManager.TorchCallback`.
+
+3. **Auditoría y endurecimiento de seguridad aplicado:**
+   - Regex estricta de paquete Android con segmentos separados por punto y guarda `isPackageSafeToTrim` extendida también a `createUninstallIntent`.
+   - Neutralización ampliada en `escapeCsvField` contra fórmulas precedidas por espacios, `\t` o `\r`.
+   - Protección del `TileService` con `android.permission.BIND_QUICK_SETTINGS_TILE` y manejo defensivo ante ausencia de hardware o permisos.
 
 ### Por qué cambió
-- Solicitud del usuario para construir una aplicación móvil real, rápida, optimizada y funcional desde Antigravity (sin depender de Android Studio), tomando e inspeccionando referencias reales de GitHub (`ZeroDroid` y `CoreV SysInfo & Benchmark`) bajo auditoría de calidad y seguridad.
+El usuario solicitó implementar la totalidad de las optimizaciones y nuevas utilidades propuestas para **v1.5.0**, auditar el sistema completo y aplicar salvaguardas de seguridad garantizando que ninguna acción pueda romper el sistema.
 
 ### Archivos afectados
-- Configuración y recursos: `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/strings.xml`, `app/src/main/res/xml/network_security_config.xml`, `app/src/main/res/xml/backup_rules.xml`, `app/src/main/res/xml/data_extraction_rules.xml`.
-- Código fuente principal: `MainActivity.kt`, `Navigation.kt`, `domain/model/SystemModels.kt`, `data/hardware/HardwareRepository.kt`, `data/sensors/SensorsRepository.kt`, `data/network/NetworkRepository.kt`, `data/storage/DiagnosticDatabase.kt`, `ui/NextToolsViewModel.kt`, `ui/components/NextToolsIcons.kt`, `ui/components/MetricComponents.kt`, `ui/screens/HardwareScreen.kt`, `ui/screens/SensorsScreen.kt`, `ui/screens/NetworkScreen.kt`, `ui/screens/RecordsScreen.kt`, `ui/theme/Color.kt`, `ui/theme/Type.kt`, `ui/theme/Theme.kt`.
-- Pruebas y documentación: `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `NOTICE.md`.
+- Configuración y recursos: `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/strings.xml`, `app/src/main/res/drawable/ic_tile_sos.xml`.
+- Nuevos módulos: `AudioMeterRepository.kt`, `AlertPreferencesRepository.kt`, `PdfReportGenerator.kt`, `NextToolsSosTileService.kt`.
+- Módulos actualizados: `SystemModels.kt`, `HumanInsightsEngine.kt`, `HardwareRepository.kt`, `NetworkRepository.kt`, `DiagnosticDatabase.kt`, `SystemGovernanceRepository.kt`, `NextToolsViewModel.kt`, `MetricComponents.kt`, `Navigation.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`.
+- Pruebas y documentación: `NextToolsSecurityAndMathTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md` y reporte de auditoría en `walkthrough.md`.
 
 ### Decisiones técnicas tomadas
-- **Compatibilidad SDK:** `minSdk = 26` (Android 8.0) y `compileSdk / targetSdk = 36` (alineado con el SDK `android-36` instalado localmente).
-- **Corrección de 6 defectos auditados en código de referencia:** escalado de CPU compatible con SELinux, normalización `µA/mA`, brújula con matriz de rotación 3D real, ping TCP real sin falsos positivos offline, lista blanca OWASP de hosts y bloqueo de tráfico HTTP sin cifrar.
-- **APK ultraligero:** Iconografía vectorial propia en Compose y SQLite nativo para evitar inflar el binario ni introducir dependencias externas innecesarias.
+- **Privacidad sin permisos invasivos:** La información de red celular aprovecha `NetworkCapabilities` sin exigir `READ_PHONE_STATE`; el sonómetro solicita `RECORD_AUDIO` solo bajo clic del usuario y nunca toca disco; el PDF usa SAF sin requerir permisos amplios de almacenamiento.
+- **Estabilidad ante hardware heterogéneo:** Todas las lecturas de ciclos de batería, sensores de proximidad, flash LED, micrófono y certificados TLS están protegidas con comprobaciones de API y `runCatching` para no fallar en ningún modelo Android 8–16.
 
 ### Estado actual del sistema
-- **Compilación y Calidad Verificadas:** `compileDebugKotlin`, `testDebugUnitTest`, `lintDebug` y `assembleDebug` superados con código de salida `0` (0 errores, caché de configuración almacenada).
-- **Artefacto APK generado:** `app/build/outputs/apk/debug/app-debug.apk` (11.45 MB, firmado con clave de depuración, listo para instalar en dispositivos Android 8.0 a Android 16).
+- **Compilación Debug (`compile_applet` / `assembleDebug`):** ✅ EXITOSA (`app/build/outputs/apk/debug/app-debug.apk`, 12 MB).
+- **Firma APK (`apksigner verify`):** ✅ VÁLIDA (`CN=Android Debug, O=Android, C=US`).
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ 10/10 PASADAS (`0` fallos, `0` errores, `0` omitidas).
+- **Análisis Estático (`lint_applet` / `lintDebug`):** ✅ EXITOSO (`BUILD SUCCESSFUL`, 0 errores bloqueantes).
+- **Auditoría de Seguridad:** ✅ Completada con 3 mejoras preventivas aplicadas y verificadas en pruebas unitarias.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+- **Control de versiones Git:** Sin repositorio `.git` inicializado en el entorno del contenedor.
 
+---
 
-## Registro 2026-12-13 — Despliegue y Validación en Hardware Físico Real (`Xiaomi M2101K6R`)
+## Registro de Cierre — Auditoría de Cero Fugas y Carga Mínima (v1.5.0)
 
 ### Qué cambió
-- Se instaló (`adb install -r`) y ejecutó en vivo `app-debug.apk` sobre el teléfono físico conectado por USB (`583dcc77` — `Xiaomi M2101K6R / sweet_global`, Android 17 / API 37).
-- Se inspeccionó el árbol de interfaz en vivo mediante `android layout`, confirmando lecturas reales sin fallos: SoC `QTI SM7150`, batería al `39%` (`36.5 °C`, `3900 mV`, corriente normalizada `-123 mA`, `Li-poly`) y los `8 núcleos` con gobernador `schedutil` reportando frecuencias reales (`576` a `2304 MHz`).
+Se ejecutó una auditoría profunda de consumo de CPU, hilo principal, memoria, E/S y ciclo de vida en segundo plano para garantizar que **NextTools** ayude al sistema sin añadir carga innecesaria:
+
+1. **Sensores fuera del hilo principal (`SensorsRepository.kt`):** Ejecución de `SensorEventListener` sobre un `HandlerThread` de prioridad en segundo plano (`Process.THREAD_PRIORITY_BACKGROUND`) con cierre limpio (`quitSafely()`).
+2. **Red sin bloqueo de `ConnectivityThread` (`NetworkRepository.kt`):** Desacoplamiento de `NetworkCallback` con `Channel.CONFLATED` sobre `Dispatchers.IO` y mínimo de 1 s entre emisiones; cancelación cooperativa (`ensureActive()`) y timeout de 450 ms en DNS inverso durante el escaneo LAN.
+3. **Liberación garantizada al minimizar (`NextToolsViewModel.kt` + `Navigation.kt`):** Observador `Lifecycle.Event.ON_STOP` que detiene al instante el sonómetro (`AudioRecord`), las pistas de audio (`AudioTrack`), el escáner LAN (`lanScanJob`) y los modos de destello SOS/Estrobo.
+4. **Menor carga de E/S y RAM (`HardwareRepository.kt`, `HardwareScreen.kt`, `DiagnosticDatabase.kt`, `SystemGovernanceRepository.kt`):** Lectura *streaming* (`useLines` con regex precompilada) y caché de 12 s para `Swap` y `StatFs`, intervalo de muestreo a 2 s, modo SQLite WAL, eliminación de `Runtime.gc()` forzado y recarga inteligente de la lista de apps en `ON_RESUME` únicamente tras volver de Ajustes.
+5. **Limpieza de advertencia Lint (`MetricComponents.kt`):** Reemplazo de `LocalContext.current.resources` por `LocalResources.current` en `PhysicalRulerCanvas`.
 
 ### Por qué cambió
-- Solicitud del usuario para instalar y lanzar directamente la aplicación en su dispositivo conectado al PC.
+El usuario consultó cómo descargar el APK y pidió asegurar con rigor que no existieran errores, fugas de recursos ni sobrecarga al sistema.
 
 ### Archivos afectados
-- `MEMORY.md` (registro de validación en hardware real).
-
-### Decisiones técnicas tomadas
-- Se habilitó acceso directo al panel lateral `Android Device Hub` para espejado (*Mirror*) interactivo de la pantalla física desde Antigravity.
+- `SensorsRepository.kt`, `NetworkRepository.kt`, `HardwareRepository.kt`, `DiagnosticDatabase.kt`, `SystemGovernanceRepository.kt`, `MetricComponents.kt`, `NextToolsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`.
+- Documentación sincronizada: `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
 
 ### Estado actual del sistema
-- **En ejecución sobre dispositivo físico real:** `com.nexttools.app/.MainActivity` activa y verificada en `Xiaomi M2101K6R`.
+- **Compilación APK Debug (`compile_applet`):** ✅ EXITOSA (`app/build/outputs/apk/debug/app-debug.apk`, 12 MB, firma `Android Debug` verificada con `apksigner`).
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ 10/10 PASADAS.
+- **Análisis Estático (`lint_applet` / `lintDebug`):** ✅ `BUILD SUCCESSFUL` (0 errores).
+- **Arranque ultra-rápido y seguro:** Se eliminó la lectura síncrona inicial en el constructor de `NextToolsViewModel` (`HardwareSnapshot()` / `NetworkSnapshot()` iniciales no bloqueantes) y se protegió `TelephonyManager` como nullable (`as? TelephonyManager`) para tablets y emuladores sin módem celular. Nota de entorno: este proyecto es Android nativo (`ANDROID_FRAMEWORK=true`), por lo que no ejecuta un servidor web Node/Vite en el puerto 3000; la vista previa usa el emulador Android con el APK compilado.
 
+---
 
-## Registro 2026-12-13 — Actualización v1.1.0: Lenguaje Humano, Estética Liquid Glass e Icono Oficial
+## Registro de Cierre — v1.6.0 (Herramientas Activas, Limpieza Visual, Animaciones 120 Hz y Capacidades Nativas)
 
 ### Qué cambió
-- **Motor de Lenguaje Humano (`HumanInsightsEngine.kt`):** Traducción semántica de métricas crudas (`mV`, `mA`, `MHz`, `dBm`, `µT`, `lux`, `ms`) a un Puntaje de Salud General (`0–100`), veredictos cotidianos de Internet (*juegos online / llamadas / 4K*) y herramientas del hogar (*nivelar muebles/cuadros*, *detector de metales/imanes*).
-- **Estética Liquid Glass / HyperOS 4 (`MetricComponents.kt`, `Navigation.kt`):** Fondo ambiental reactivo con orbes luminosos (`LiquidGlassBackground`), tarjetas translúcidas esmeriladas con borde especular de `1dp` (`GlassCard`), mosaicos *Bento Grid* (`BentoGlassTile`), anillo animado de salud (`HealthScoreRing`), barra inferior flotante tipo cápsula de cristal y acordeones desplegables (`ExpandableTechnicalSection`) para mantener el modo experto accesible a un toque.
-- **Icono Oficial Adaptativo (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`):** Nuevo icono vectorial multicapa estilo *Liquid Glass* con soporte para iconos temáticos monocromáticos y eliminación de los iconos rasterizados genéricos antiguos.
-- **Despliegue en vivo (`versionCode = 2`, `versionName = "1.1.0"`):** Actualización instalada encima (`adb install -r`) y ejecutada en `Xiaomi M2101K6R` conservando la base de datos SQLite intacta.
+Se evolucionó el proyecto a **NextTools v1.6.0** (`versionCode = 7`, `versionName = "1.6.0"`) combinando los bloques A, B, C y D junto con herramientas activas reales de mantenimiento y limpieza:
+
+1. **A — Limpieza de interfaz sin scroll excesivo:**
+   - Nuevo `GlassSegmentedControl` para dividir `HardwareScreen` (*Salud | Limpieza y Apps | Ficha y GPU*), `SensorsScreen` (*Utilidades | Sensores | GPS*) y `NetworkScreen` (*Estado | Pruebas | Red Local*).
+2. **B — Animaciones nativas a 60/120 Hz conscientes del sistema:**
+   - `HealthScoreRing` con física `spring` y halo atmosférico, `AnimatedMetricText`, brújula `CompassDialCanvas` sin salto `359° → 0°` con clic háptico al Norte, `BubbleLevelCanvas` con física `spring` y clic háptico al quedar nivelado, `AudioSpectrumCanvas` (18 barras en vivo) y `AcousticWaveCanvas` (onda 165 Hz bajo demanda).
+3. **C — Ventajas 100 % nativas Android:**
+   - Modelos `@Immutable` en `SystemModels.kt`.
+   - Interruptor **Modo 100 % Offline** en la barra superior (`TopAppBar`) persistido en `AlertPreferencesRepository` que bloquea cualquier petición saliente.
+   - **Widget nativo ultra-ligero** (`NextToolsWidgetProvider`, sin servicios en segundo plano).
+   - **App Shortcuts nativos** (`res/xml/shortcuts.xml` + `MainActivity.kt`) para abrir directo *Chequeo Técnico*, *Linterna SOS*, *Sonómetro* o *Internet*.
+4. **D + Herramientas Activas Reales:**
+   - **Limpiador Profundo de Almacenamiento SAF (`StorageCleanerRepository`):** Escanea carpetas elegidas vía `OpenDocumentTree` buscando APKs sobrantes, temporales/logs, carpetas vacías y archivos ≥ 25 MB y permite borrarlos realmente.
+   - **Debloater Seguro con Escudo Anti-Bootloop (`SystemGovernanceRepository`):** Amplía los prefijos críticos protegidos, añade congelación/restauración reversible con Root (`pm disable-user` / `pm enable`) y genera comandos ADB seguros y reversibles sin Root.
+   - **Inspector Nativo de Hardware (`DeviceCapabilitiesRepository`):** Thermal Throttling oficial (`PowerManager`), Pantalla (Hz reales/soportados, HDR, Wide Color Gamut), Códecs por hardware (`AV1/HEVC/VP9/H.264`), Widevine DRM (`L1/L3`) y Cámaras reales (`Camera2` sin abrir cámara).
+   - **Detector de Metales calibrable a `0 µT`, Luxómetro (`TYPE_LIGHT`) y Barómetro/Altímetro (`TYPE_PRESSURE`)** en `SensorsScreen`.
 
 ### Por qué cambió
-- Solicitud del usuario para acercar la interfaz a usuarios no técnicos mediante referencias modernas (*HyperOS Security*, *iOS Liquid Glass*, *WiFiman*, *AccuBattery*), incorporar *glassmorphism* e integrar un icono propio para la aplicación.
+El usuario solicitó implementar A, B, C y D, limpiar la interfaz, añadir animaciones nativas, aprovechar el hardware real de Android y evolucionar de un monitor pasivo hacia herramientas activas de limpieza y gestión segura sin comprometer la estabilidad del sistema.
 
 ### Archivos afectados
-- Nuevos: `app/src/main/kotlin/com/nexttools/app/domain/insights/HumanInsightsEngine.kt`, `app/src/main/res/drawable/ic_launcher_monochrome.xml`.
-- Modificados: `app/build.gradle.kts`, `Navigation.kt`, `ui/NextToolsViewModel.kt`, `ui/components/MetricComponents.kt`, `ui/screens/HardwareScreen.kt`, `ui/screens/SensorsScreen.kt`, `ui/screens/NetworkScreen.kt`, `ui/screens/RecordsScreen.kt`, `ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher.xml`, `ic_launcher_round.xml`, `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
-- Eliminados: carpetas heredadas `mipmap-*dpi` con el icono rasterizado genérico de plantilla Android.
-
-### Decisiones técnicas tomadas
-- **Revelación Progresiva (*Progressive Disclosure*):** Se priorizó la prueba de comprensión en 2 segundos en la vista principal, encapsulando las métricas de ingeniería dentro de `ExpandableTechnicalSection` con `AnimatedVisibility`.
-- **Rendimiento GPU a 60/120 Hz:** El efecto *Liquid Glass* se implementó mediante gradientes radiales/lineales translúcidos y trazos especulares nativos en Canvas/Compose, evitando desenfoques pesados en tiempo real que penalicen GPUs móviles.
+- Nuevos: `DeviceCapabilitiesRepository.kt`, `StorageCleanerRepository.kt`, `NextToolsWidgetProvider.kt`, `widget_bg_glass.xml`, `widget_nexttools.xml`, `nexttools_widget_info.xml`, `shortcuts.xml`.
+- Actualizados: `app/build.gradle.kts`, `AndroidManifest.xml`, `strings.xml`, `MainActivity.kt`, `Navigation.kt`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `SystemGovernanceRepository.kt`, `NextToolsViewModel.kt`, `MetricComponents.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `NextToolsSecurityAndMathTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
 
 ### Estado actual del sistema
-- **Versión `1.1.0` (`versionCode = 2`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `Xiaomi M2101K6R`.**
+- **Compilación APK Debug (`compile_applet`):** ✅ EXITOSA (`app/build/outputs/apk/debug/app-debug.apk`, 12 MB, `versionName = 1.6.0`, `versionCode = 7`, firma `Android Debug` verificada).
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ 13/13 PASADAS (`0` fallos).
+- **Análisis Estático (`lint_applet` / `lintDebug`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
 
-## Registro 2026-12-13 — Actualización v1.2.0: Gobernanza Segura de 3 Niveles, Simetría Bento, Modo Tablet e Icono N
+## Registro de Cierre — v2.0.0 (Estándar Inmutable Android, Núcleo de Concurrencia/Caché y Suite Activa Modular)
 
 ### Qué cambió
-- **Motor de Gobernanza Adaptativa de 3 Niveles (`SystemGovernanceRepository.kt`):**
-  - *Nivel 1 (Universal sin Root):* Optimización real y segura de memoria RAM cerrando procesos secundarios no críticos (`killBackgroundProcesses` protegido por lista blanca de sistema `CRITICAL_SYSTEM_PREFIXES`), limpieza de temporales, **Linterna Física LED** (`CameraManager.setTorchMode` sin permiso invasivo de cámara) y **Expulsor Acústico de Agua/Polvo del Altavoz a `165 Hz`** (`AudioTrack` modulado estilo HyperOS).
-  - *Nivel 2 (Shizuku):* Detección automática del paquete `moe.shizuku.privileged.api`.
-  - *Nivel 3 (Root / KernelSU):* Sondeo seguro de `su -c id`, limpieza profunda (`drop_caches` + `sm fstrim`) y selector de perfil de CPU (`powersave`, `schedutil`, `performance`) validado contra `scaling_available_governors`.
-- **Nombre Comercial Real (`HardwareRepository.kt`):** Lectura de `ro.product.marketname` y `Settings.Global.DEVICE_NAME` para mostrar **`Xiaomi Redmi Note 10 Pro`** en portada y conservar `M2101K6R` dentro de la ficha técnica desplegable.
-- **Identidad Visual, Bento Simétrico y Adaptación Tablet (`Type.kt`, `MetricComponents.kt`, `Navigation.kt`):**
-  - Tipografía Sans-Serif con cifras tabulares fijas (`tnum`) para evitar vibración de texto en actualizaciones en vivo.
-  - Filas `EqualHeightBentoRow` (`IntrinsicSize.Max` + `fillMaxHeight()`) que garantizan altura idéntica al milímetro entre tarjetas hermanas, cambiando automáticamente a **4 columnas** y dock centrado en **Tablets (`>= 600dp`)**.
-  - Navegación deslizable `HorizontalPager` a 60/120 Hz con animación elástica en iconos inferiores y transición suave de color ambiental (`900 ms`).
-  - Brújula con puntos **`N · E · S · O`** dibujados dentro del dial, estado de calibración en tiempo real y cápsulas explicativas `ToolHintPill` en cada herramienta.
-  - Nuevo icono oficial adaptativo con monograma **`N` geométrico puro de 3 trazos** (eliminando la ambigüedad visual N/M).
+Se ejecutó una refactorización integral por capas a **NextTools v2.0.0** (`versionCode = 8`, `versionName = "2.0.0"`) estableciendo un estándar oficial inmutable e integrando herramientas activas reales sobre una infraestructura sólida y libre de procesos colgados:
+
+1. **Estándar Inmutable y Guardia Automatizada:**
+   - Creación de `CODING_STANDARDS.md` fijando arquitectura por capas (`core/`, `domain/`, `data/`, `ui/`), UDF por dominio, límite duro de **≤ 450 líneas por archivo `.kt`**, obligatoriedad de timeouts/cancelación cooperativa, `destroyForcibly()` en subprocesos y caché acotada con purga en `onTrimMemory()`.
+   - Creación de `ArchitectureStandardsTest.kt` que verifica automáticamente en cada compilación/prueba que **todos los archivos `.kt` de `app/src/main/kotlin/` cumplan ≤ 450 líneas** (archivo más grande actual: `SensorsRepository.kt` con 432 líneas; **0 violaciones**).
+2. **Capa `core/` y ciclo de vida nativo:**
+   - `TaskOrchestrator.kt`: carriles serializados por `Mutex` (`STORAGE`, `SECURITY`, `NETWORK`, `GOVERNANCE`, `REPORTS`), watchdog `withTimeout`, backoff exponencial acotado, `runSuspendCatching` (preserva `CancellationException`) y cancelación determinística.
+   - `TtlLruCache.kt`: caché LRU + TTL segura para hilos con `evictExpired()` y `clear()`.
+   - `AppContainer.kt` + `NextToolsApplication.kt`: contenedor central de dependencias, `StrictMode` en debug y liberación automática en `onTrimMemory()` / `onLowMemory()`.
+3. **Desmantelamiento total de monolitos (> 450 líneas):**
+   - `MetricComponents.kt` (1,479 L) → `GlassPrimitives.kt`, `MetricControls.kt`, `ChartsAndWaves.kt`, `SensorGauges.kt`, `HardwareCheckDialog.kt`.
+   - `NextToolsViewModel.kt` (1,174 L) → `NextToolsViewModel.kt` (125 L) + 5 ViewModels de dominio (`HardwareMaintenanceViewModel`, `StorageAndSecurityViewModel`, `ToolsSensorsViewModel`, `NetworkDiagnosticsViewModel`, `RecordsHistoryViewModel`).
+   - `HardwareScreen.kt` (864 L) → `HardwareScreen.kt` + `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareSpecsTab.kt`.
+   - `SensorsScreen.kt` (530 L) → `SensorsScreen.kt` + `SensorsTabsContent.kt` + `SensorsGpsTab.kt`.
+   - `NetworkRepository.kt` (796 L) → `NetworkRepository.kt` + `NetworkDiagnosticsProbes.kt`.
+   - `SystemGovernanceRepository.kt` (665 L) → `SystemGovernanceRepository.kt` + `UadSafetyCatalog.kt` + `HardwareActuatorController.kt` + `GameBoosterRepository.kt`.
+   - `HardwareRepository.kt` (464 L) → `HardwareRepository.kt` + `BatteryTelemetryMath.kt`.
+4. **Nuevas herramientas activas reales integradas sobre `core/`:**
+   - **Antivirus / Auditor APK 100 % Offline (`AppSecurityScannerRepository.kt` + `HardwareSecurityTab.kt`):** SHA-256 en streaming cacheado por `packageName:lastUpdateTime`, permisos tóxicos, detección de sideloading/firma debug, rastreadores embebidos, bloqueador local (EICAR) y consulta por hash en VirusTotal sin subir archivos.
+   - **Buscador de Duplicados Exactos + Mapa de Carpetas (`DuplicateFileFinder.kt` + `HardwareMaintenanceTab.kt`):** Algoritmo en 3 etapas (tamaño → 8 KB → SHA-256 completo) sobre SAF autorizado.
+   - **Modo Juegos Real + Catálogo UAD-NG (`GameBoosterRepository.kt` + `UadSafetyCatalog.kt`):** `WifiLock` de baja latencia liberado en `ON_STOP`, acceso a *No Molestar*, precompilación AOT (`cmd package compile -m speed-profile -f`) + `cmd game mode performance` por Root o script ADB validado, y niveles de seguridad UAD-NG con escudo anti-bootloop.
 
 ### Por qué cambió
-- Retroalimentación directa del usuario tras auditar la app en su Xiaomi: requería acciones reales sobre el dispositivo (no solo lectura), seguridad absoluta en teléfonos nuevos o tablets sin riesgo de bloqueos, tarjetas Bento del mismo tamaño, adaptación a Tablet, transiciones fluidas entre pestañas, explicación clara en brújula/herramientas, nombre comercial humano e icono inequívoco.
+El usuario exigió reestructurar el código bajo el estándar oficial de Android, eliminar archivos monolíticos imponiendo un límite inmutable de líneas por archivo e integrar limpiamente herramientas reales (Antivirus offline, limpieza de duplicados y Modo Juegos) con control real de colas, caché, reintentos y cancelación sin dejar procesos colgados.
 
 ### Archivos afectados
-- Nuevo: `app/src/main/kotlin/com/nexttools/app/data/governance/SystemGovernanceRepository.kt`.
-- Modificados: `app/build.gradle.kts`, `AndroidManifest.xml`, `SystemModels.kt`, `HardwareRepository.kt`, `SensorsRepository.kt`, `HumanInsightsEngine.kt`, `Type.kt`, `MetricComponents.kt`, `NextToolsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- Estándar y configuración: `CODING_STANDARDS.md`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`.
+- Núcleo y aplicación: `NextToolsApplication.kt`, `AppContainer.kt`, `TaskOrchestrator.kt`, `TtlLruCache.kt`.
+- Modelos y repositorios: `SecurityStorageModels.kt`, `AppSecurityScannerRepository.kt`, `DuplicateFileFinder.kt`, `GameBoosterRepository.kt`, `UadSafetyCatalog.kt`, `HardwareActuatorController.kt`, `BatteryTelemetryMath.kt`, `NetworkDiagnosticsProbes.kt`, `HardwareRepository.kt`, `NetworkRepository.kt`, `SystemGovernanceRepository.kt`.
+- ViewModels, componentes y pantallas: `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `StorageAndSecurityViewModel.kt`, `ToolsSensorsViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `RecordsHistoryViewModel.kt`, `GlassPrimitives.kt`, `MetricControls.kt`, `ChartsAndWaves.kt`, `SensorGauges.kt`, `HardwareCheckDialog.kt`, `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareSpecsTab.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `Navigation.kt` (y eliminación del antiguo `MetricComponents.kt`).
+- Pruebas y documentación: `ArchitectureStandardsTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
 
 ### Decisiones técnicas tomadas
-- **Guardas de Seguridad (`SafetyGuard`):** Toda acción de Nivel 1 excluye paquetes del sistema (`SystemUI`, telefonía, reloj, lanzadores) y toda acción de Nivel 3 verifica capacidades del kernel antes de escribir, garantizando cero congelamientos en celulares nuevos, ROMs personalizadas o tablets.
-- **Linterna sin permiso de Cámara:** Se utilizó `CameraManager.setTorchMode`, que en Android moderno opera el LED físico sin solicitar el permiso sensible `android.permission.CAMERA`, preservando máxima privacidad.
+- **Endurecimiento en `GameBoosterRepository.buildAdbGameBoostScript`:** Al ejecutar las pruebas unitarias se detectó que el método auxiliar debía validar también el paquete contra `UadSafetyCatalog.isPackageSafeToTrim` devolviendo `null` ante nombres malformados o protegidos, cerrando cualquier vector potencial de inyección shell.
+- **Límite duro ≤ 450 líneas verificado por CI/JUnit:** Se prefirió una prueba automatizada dentro de `testDebugUnitTest` para que ningún cambio futuro pueda reintroducir archivos monolíticos silenciosamente.
 
 ### Estado actual del sistema
-- **Versión `1.2.0` (`versionCode = 3`) compilada, verificada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo sobre `Xiaomi Redmi Note 10 Pro` (`583dcc77`).**
+- **Auditoría de líneas (`wc -l app/src/main/kotlin/**/*.kt`):** ✅ **0 archivos > 450 líneas** (máximo: `SensorsRepository.kt` con 432 líneas).
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ **18/18 PASADAS** (`0` fallos, `0` errores, `0` advertencias de compilación).
+- **Compilación APK Debug (`compile_applet`):** ✅ EXITOSA (`versionName = 2.0.0`, `versionCode = 8`).
+- **Análisis Estático (`lint_applet` / `lintDebug`):** ✅ `BUILD SUCCESSFUL` (`0` errores bloqueantes).
+- **Documentación (`CODING_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
 
-## Registro 2026-12-13 — Actualización v1.3.0: Auditoría ADB en Vivo, Gestor Real de Apps, Audio Multimedia e Icono NT
+## Registro de Cierre — Migración Oficial a Git, Optimización 120 FPS y Despliegue Físico v2.0.0 (`Xiaomi M2101K6R`)
 
 ### Qué cambió
-- **Auditoría ADB en vivo sobre `Xiaomi Redmi Note 10 Pro` (`583dcc77`):**
-  - Se verificó mediante `df -h /data` que el almacenamiento real es `25 GB / 107 GB` (`23%` ocupado, `82 GB` libres); se corrigió la etiqueta de progreso para mostrar primero el porcentaje (`23%`) evitando confundir `107 GB` con `107%`.
-  - Se verificó mediante `cmd media_session volume` que `STREAM_NOTIFICATION` estaba en `0/7` (timbre en vibración) mientras `STREAM_MUSIC` estaba en `9/15`; se migró el limpiador de altavoz a `AudioAttributes.USAGE_MEDIA` (`MODE_STREAM`) con onda compuesta audible (`165 Hz + 330 Hz + 495 Hz`).
-  - Se verificó mediante `/proc/meminfo` que Android 17 retiene procesos en ZRAM e ignora `killBackgroundProcesses` sin privilegios Root/Shizuku; se reemplazó el mensaje ambiguo por un reporte honesto y se integró el **Gestor Real de Aplicaciones (`Detener` / `Borrar`)** usando `PackageManager`, `ACTION_APPLICATION_DETAILS_SETTINGS`, `REQUEST_DELETE_PACKAGES` y `am force-stop` cuando hay Root.
-- **Reducción drástica de texto y restauración de sensores visibles:**
-  - Se eliminaron párrafos largos y se colocaron tarjetas *Bento* directas en *Herramientas* para **Acelerómetro (`m/s²`)**, **Sensor de Luz (`lux`)**, **Detector Magnético (`µT`)** y **Proximidad / Barómetro**.
-- **Nuevo Icono Oficial Ligadura Bicolor `NT`:** El pilar derecho de la `N` blanca forma simultáneamente el tallo y travesaño de la `T` en degradado cian/menta (`#00E5FF` → `#34D399`).
-- **Control estricto de tamaño binario:** El `.apk` completo de depuración se mantuvo en `11.51 MB` (+60 KB respecto a `v1.0.0`, cero librerías pesadas añadidas).
+1. **Migración limpia al repositorio Git oficial (`sthanfv/NextTools`):**
+   - Se sincronizó la base nativa Android `v2.0.0` hacia `C:\Users\Sthan\.gemini\antigravity\scratch\NextTools` preservando el historial `.git`, `local.properties` y cachés de compilación, descartando todos los artefactos web del contenedor de exportación (`.aistudio/`, `public/`, `.env.local`, `package.json`, `tsconfig.json`, `vite.config.ts`).
+   - Se reforzó `.gitignore` añadiendo `.kotlin`, `*.keystore` y `*.jks`.
+2. **Firma de depuración adaptable (`app/build.gradle.kts`):**
+   - `signingConfigs` verifica dinámicamente si existe `${rootDir}/debug.keystore`; en ausencia de dicho archivo utiliza la firma estándar `debug` del Android SDK local, permitiendo actualizaciones directas (`adb install -r`) sin pérdida de datos SQLite en dispositivos físicos previos.
+3. **Aislamiento de recomposición a 120 FPS por pestaña (`Navigation.kt` + `NavigationTabPages.kt`):**
+   - Se eliminaron las 30 suscripciones `collectAsStateWithLifecycle()` que residían en la raíz `MainNavigation`.
+   - `MainNavigation` ahora solo observa el estado global mínimo y un flujo deduplicado `HealthMood` (`distinctUntilChanged()`), delegando `NextToolsTopBar` y `NextToolsBottomDock` con `derivedStateOf` sobre `PagerState`.
+   - Se extrajo `ui/navigation/NavigationTabPages.kt` con `HardwareTabPage`, `SensorsTabPage`, `NetworkTabPage` y `RecordsTabPage` para que las emisiones de alta frecuencia (30–60 Hz en sensores/sonómetro, telemetría cada 2 s, RSSI Wi-Fi) solo recompongan su pestaña activa, manteniendo ambos archivos muy por debajo del límite inmutable de `450` líneas.
+4. **Independencia regional en pruebas unitarias (`NextToolsSecurityAndMathTest.kt`):**
+   - Se alinearon las aserciones decimales de Watts y Mbps con `Locale.getDefault()` para garantizar compatibilidad determinística tanto en sistemas configurados con coma decimal (`es_*`) como con punto decimal (`en_*`).
 
 ### Por qué cambió
-- Revisión crítica del usuario solicitando pruebas reales por ADB, eliminación de muros de texto, corrección de lectura visual del almacenamiento, sonido audible en el limpiador de altavoz, visibilidad inmediata del acelerómetro y sensor de luz, funciones reales para detener/borrar aplicaciones y ligadura `NT` en el icono.
+Solicitud del usuario para migrar limpiamente `NextTools v2.0.0` al repositorio oficial conectado a GitHub, adaptar la configuración de firma al entorno Android SDK local, blindar la fluidez a 120 FPS del `HorizontalPager` respetando `≤ 450` líneas por archivo, validar toda la suite de pruebas/lint/build, publicar el lanzamiento `v2.0.0` en GitHub y verificar su ejecución real en el `Xiaomi Redmi Note 10 Pro` (`583dcc77`).
 
 ### Archivos afectados
-- Modificados: `app/build.gradle.kts`, `AndroidManifest.xml`, `SystemModels.kt`, `SystemGovernanceRepository.kt`, `NextToolsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `NextToolsScreensTest.kt`, `README.md`, `MEMORY.md`.
+- Modificados tras migración: `.gitignore`, `app/build.gradle.kts`, `app/src/main/kotlin/com/nexttools/app/Navigation.kt`, `app/src/test/kotlin/com/nexttools/app/NextToolsSecurityAndMathTest.kt`, `ARCHITECTURE.md`, `MEMORY.md` (junto con el árbol completo `v2.0.0` sincronizado).
+- Nuevo submódulo de navegación aislada: `app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationTabPages.kt`.
 
 ### Decisiones técnicas tomadas
-- Uso de `USAGE_MEDIA` + `AudioTrack.MODE_STREAM` para garantizar salida acústica audible independientemente del estado de silencio/vibración del timbre de llamadas.
-- Cero inflación del binario (+60 KB totales en tres versiones) reutilizando APIs nativas del SDK de Android.
+- **Sub-composables por ruta de Pager + lectura puntual `.value` en exportaciones:** En `RecordsTabPage` y `HardwareTabPage`, las acciones puntuales de guardado/exportación leen `toolsVm.sensorsState.value`, `toolsVm.gpsWeatherState.value` y `networkVm.lastNetworkDiagnostic.value` bajo demanda en lugar de suscribirse continuamente a flujos de sensores/red.
+- **Suscripción condicional de proximidad:** `HardwareTabPage` solo observa `proximityCm` cuando `hardwareCheckModalOpen == true`, reduciendo a cero el costo de sensores en la pestaña *Mi Equipo* durante el uso normal.
 
 ### Estado actual del sistema
-- **Versión `1.3.0` (`versionCode = 4`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `583dcc77` (`PID` activo sin errores en `logcat`).**
-
-
-## Registro 2026-12-13 — Creación y Respaldo en Repositorio GitHub (`sthanfv/NextTools`)
-
-### Qué cambió
-- Se renombró la rama principal local a `main` y se creó el repositorio privado **`sthanfv/NextTools`** en GitHub (`https://github.com/sthanfv/NextTools`), subiendo el historial completo de commits y la etiqueta `v1.3.0`.
-
-### Por qué cambió
-- Solicitud directa del usuario para mantener una copia remota segura del proyecto en su cuenta de GitHub.
-
-### Archivos afectados
-- `MEMORY.md` y configuración remota `origin` en `.git/config`.
-
-### Decisiones técnicas tomadas
-- **Visibilidad privada por defecto:** Se configuró como `PRIVATE` siguiendo la convención de los demás repositorios activos de la cuenta (`sthanfv`), con exclusión verificada de `local.properties` y binarios compilados (`build/`).
-
-### Estado actual del sistema
-- **Repositorio remoto sincronizado:** `https://github.com/sthanfv/NextTools` al día con la rama `main` y versión `v1.3.0`.
+- **Guardia Inmutable (`ArchitectureStandardsTest`):** ✅ `5/5` pruebas pasadas (`0` archivos `.kt` > 450 líneas).
+- **Suite de Seguridad y Telemetría (`NextToolsSecurityAndMathTest`):** ✅ `13/13` pruebas pasadas (**Total: `18/18` pruebas unitarias en verde**).
+- **Análisis Estático (`lintDebug`) y Compilación (`assembleDebug`):** ✅ `BUILD SUCCESSFUL` (`app-debug.apk` de `11.91 MB`, firmado con `CN=Android Debug`).
+- **Despliegue Físico ADB (`Xiaomi Redmi Note 10 Pro` — `583dcc77`, Android 17 / API 37):** ✅ Instalado vía `adb install -r` (`Success`), lanzado en vivo (`PID 4361`, `versionName=2.0.0`, `versionCode=8`) con **`0` errores fatales / `0` excepciones `AndroidRuntime`** en `logcat`.
+- **Repositorio GitHub (`https://github.com/sthanfv/NextTools`):** ✅ Rama `main` y etiqueta `v2.0.0` sincronizadas en español.

@@ -1,379 +1,235 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.domain.insights.HumanInsightsEngine
+import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
+import com.nexttools.app.domain.model.DuplicateScanReport
+import com.nexttools.app.domain.model.GameBoosterState
 import com.nexttools.app.domain.model.GovernanceStatus
+import com.nexttools.app.domain.model.HardwareCheckState
+import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.SecurityAuditReport
+import com.nexttools.app.domain.model.SoundMeterSnapshot
+import com.nexttools.app.domain.model.StorageCleanCandidate
+import com.nexttools.app.domain.model.StorageCleanReport
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
-import com.nexttools.app.ui.components.BentoGlassTile
-import com.nexttools.app.ui.components.EqualHeightBentoRow
-import com.nexttools.app.ui.components.ExpandableTechnicalSection
-import com.nexttools.app.ui.components.GlassCard
-import com.nexttools.app.ui.components.HealthScoreRing
-import com.nexttools.app.ui.components.LabeledProgressMeter
+import com.nexttools.app.ui.components.GlassSegmentedControl
+import com.nexttools.app.ui.components.HardwareCheckDialog
 import com.nexttools.app.ui.components.LiquidGlassBackground
-import com.nexttools.app.ui.components.MetricKeyValueRow
-import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsTheme
-import java.util.Locale
 
 /**
- * Pestaña 1 (Mi Equipo): Interfaz visual limpia, concisa (cero exceso de texto) y orientada a
- * acciones reales (Optimización + Gestor directo para Detener o Desinstalar aplicaciones).
+ * Pestaña 1 (Mi Equipo — v2.0.0) dividida en 4 sub-secciones limpias y modulares (< 200 líneas):
+ * 0 = Salud | 1 = Escudo (Antivirus APK) | 2 = Limpieza y Juegos | 3 = Ficha y GPU.
  */
 @Composable
 fun HardwareScreen(
   snapshot: HardwareSnapshot,
   governance: GovernanceStatus,
   installedApps: List<ManagedAppItem>,
+  batteryTempHistory: List<Float> = emptyList(),
+  batteryPowerHistory: List<Float> = emptyList(),
+  alertConfig: LocalAlertConfig = LocalAlertConfig(),
+  deviceCapabilities: DeviceCapabilitiesSnapshot = DeviceCapabilitiesSnapshot(),
+  storageCleanReport: StorageCleanReport = StorageCleanReport(),
+  duplicateScanReport: DuplicateScanReport = DuplicateScanReport(),
+  securityAuditReport: SecurityAuditReport = SecurityAuditReport(),
+  gameBoosterState: GameBoosterState = GameBoosterState(),
+  proximityCm: Float? = null,
+  soundMeter: SoundMeterSnapshot = SoundMeterSnapshot(),
+  hardwareChecklist: HardwareChecklistReport = HardwareChecklistReport(),
+  externalHardwareCheckOpen: Boolean = false,
   onOptimizeMemoryClick: () -> Unit,
   onSelectCpuProfile: (String) -> Unit,
   onStopAppClick: (String) -> Unit,
+  onFreezeOrAdbAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
+  onResumeRefreshApps: () -> Unit = onRefreshAppsClick,
+  onStartSecurityAudit: (Boolean) -> Unit = {},
+  onCancelSecurityAudit: () -> Unit = {},
+  onToggleWifiLowLatency: (Boolean) -> Unit = {},
+  onOpenDoNotDisturb: () -> Unit = {},
+  onOptimizeGamePackage: (String) -> Unit = {},
+  onPickStorageFolderClick: () -> Unit = {},
+  onCancelStorageScan: () -> Unit = {},
+  onDeleteStorageCandidate: (StorageCleanCandidate) -> Unit = {},
+  onCleanSafeJunkClick: () -> Unit = {},
   onSaveSnapshotClick: () -> Unit,
+  onRunStereoTest: () -> Unit = {},
+  onTestVibration: () -> Unit = {},
+  onToggleMicrophoneTest: () -> Unit = {},
+  onHardwareCheckModalChange: (Boolean) -> Unit = {},
+  onUpdateCheckItem: (String, HardwareCheckState) -> Unit = { _, _ -> },
+  onSaveChecklist: () -> Unit = {},
+  onUpdateAlertConfig: (LocalAlertConfig) -> Unit = {},
+  onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   val summary = remember(snapshot) { HumanInsightsEngine.evaluateDevice(snapshot) }
+  val activeAlerts =
+    remember(snapshot, alertConfig) { HumanInsightsEngine.evaluateLocalAlerts(snapshot, alertConfig) }
+
+  var subTab by rememberSaveable { mutableIntStateOf(0) }
   var showAllApps by rememberSaveable { mutableStateOf(false) }
+  var appSearchQuery by rememberSaveable { mutableStateOf("") }
+  var appFilterMode by rememberSaveable { mutableIntStateOf(0) }
+  var showHardwareCheckModal by rememberSaveable { mutableStateOf(false) }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) onResumeRefreshApps()
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  val filteredApps =
+    remember(installedApps, appSearchQuery, appFilterMode) {
+      val query = appSearchQuery.trim()
+      installedApps.filter { app ->
+        val matchesType =
+          when (appFilterMode) {
+            0 -> !app.isSystemApp
+            1 -> app.isSystemApp || app.isBloatwareCandidate
+            else -> true
+          }
+        val matchesQuery =
+          query.isEmpty() ||
+            app.appName.contains(query, ignoreCase = true) ||
+            app.packageName.contains(query, ignoreCase = true)
+        matchesType && matchesQuery
+      }
+    }
 
   val friendlyDeviceName =
     snapshot.commercialName.ifBlank {
       "${snapshot.deviceManufacturer} ${snapshot.deviceModel}".trim().ifEmpty { "Mi Equipo" }
     }
 
+  if (showHardwareCheckModal || externalHardwareCheckOpen) {
+    HardwareCheckDialog(
+      isStereoTesting = governance.isStereoTesting,
+      proximityCm = proximityCm,
+      soundMeter = soundMeter,
+      checklist = hardwareChecklist,
+      onRunStereoTest = onRunStereoTest,
+      onTestVibration = onTestVibration,
+      onToggleMicrophoneTest = onToggleMicrophoneTest,
+      onUpdateCheckItem = onUpdateCheckItem,
+      onSaveChecklist = onSaveChecklist,
+      onDismiss = {
+        showHardwareCheckModal = false
+        onHardwareCheckModalChange(false)
+      },
+    )
+  }
+
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // 1. Resumen Visual Compacto + Acciones Rápidas
       item {
-        GlassCard {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            HealthScoreRing(score = summary.score, mood = summary.mood)
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = friendlyDeviceName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-              )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = summary.headline,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-              )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = governance.activeTier.title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(12.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Button(
-              onClick = onOptimizeMemoryClick,
-              enabled = !governance.isExecutingAction,
-              modifier = Modifier.weight(1.3f),
-            ) {
-              Text(if (governance.isExecutingAction) "Limpiando..." else "Limpiar Temporales")
-            }
-            FilledTonalButton(
-              onClick = onSaveSnapshotClick,
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Guardar")
-            }
-          }
-        }
-      }
-
-      // 2. Cuadrícula Bento Simétrica (4 columnas en Tablet, 2x2 de igual alto en Celular)
-      val ramFreeText = "${snapshot.availableRamMb} MB libres de ${snapshot.totalRamMb} MB"
-      val storagePctText =
-        String.format(
-          Locale.getDefault(),
-          "%.0f%% usado de %s",
-          snapshot.internalUsagePercent,
-          formatBytesReadable(snapshot.internalTotalBytes),
+        GlassSegmentedControl(
+          options = listOf("Salud", "Escudo", "Limpieza", "Ficha"),
+          selectedIndex = subTab,
+          onSelect = { subTab = it },
         )
-
-      if (isTablet) {
-        item {
-          EqualHeightBentoRow {
-            BentoGlassTile(
-              label = "Batería",
-              mainValue = "${snapshot.batteryPercent}%",
-              humanNote = summary.batteryBadge,
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Temperatura",
-              mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-              humanNote = if (snapshot.batteryTempCelsius < 38f) "Fresca" else "Templada",
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Memoria RAM",
-              mainValue = String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
-              humanNote = ramFreeText,
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Espacio Libre",
-              mainValue = formatBytesReadable(snapshot.internalFreeBytes),
-              humanNote = storagePctText,
-              modifier = Modifier.weight(1f),
-            )
-          }
-        }
-      } else {
-        item {
-          EqualHeightBentoRow {
-            BentoGlassTile(
-              label = "Batería",
-              mainValue = "${snapshot.batteryPercent}%",
-              humanNote = summary.batteryBadge,
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Temperatura",
-              mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-              humanNote = if (snapshot.batteryTempCelsius < 38f) "Fresca y normal" else "Templada en uso",
-              modifier = Modifier.weight(1f),
-            )
-          }
-        }
-        item {
-          EqualHeightBentoRow {
-            BentoGlassTile(
-              label = "Memoria RAM",
-              mainValue = String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
-              humanNote = ramFreeText,
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Espacio Libre",
-              mainValue = formatBytesReadable(snapshot.internalFreeBytes),
-              humanNote = storagePctText,
-              modifier = Modifier.weight(1f),
-            )
-          }
-        }
       }
 
-      // 3. Acción Real: Gestor Directo de Aplicaciones (Detener / Desinstalar apps pesadas)
-      item {
-        GlassCard(
-          title = "Gestor de Aplicaciones (${installedApps.size})",
-          subtitle = "Detén procesos pesados o desinstala apps que ocupan espacio",
-        ) {
-          val displayedApps = if (showAllApps) installedApps.take(25) else installedApps.take(5)
-          if (displayedApps.isEmpty()) {
-            Text(
-              text = "Cargando aplicaciones instaladas...",
-              style = MaterialTheme.typography.bodyMedium,
-            )
-          } else {
-            displayedApps.forEachIndexed { idx, app ->
-              if (idx > 0) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-              }
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                  Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                  Text(
-                    text =
-                      String.format(
-                        Locale.getDefault(),
-                        "%.1f MB • %s",
-                        app.sizeMb,
-                        if (app.isSystemApp) "Sistema" else "Instalada",
-                      ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  FilledTonalButton(
-                    onClick = { onStopAppClick(app.packageName) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                  ) {
-                    Text("Detener", style = MaterialTheme.typography.labelMedium)
-                  }
-                  if (!app.isSystemApp) {
-                    OutlinedButton(
-                      onClick = { onUninstallAppClick(app.packageName) },
-                      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                      Text("Borrar", style = MaterialTheme.typography.labelMedium)
-                    }
-                  }
-                }
-              }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              if (installedApps.size > 5) {
-                TextButton(onClick = { showAllApps = !showAllApps }) {
-                  Text(if (showAllApps) "Mostrar menos" else "Ver más apps (${installedApps.size})")
-                }
-              }
-              TextButton(onClick = onRefreshAppsClick) {
-                Text("Actualizar lista")
-              }
-            }
-          }
-        }
-      }
-
-      // 4. Barras Claras con Porcentaje Explícito + Perfiles CPU y Ficha Técnica
-      item {
-        GlassCard(title = "Uso de Recursos y Procesador") {
-          LabeledProgressMeter(
-            label = "Almacenamiento ocupado",
-            detailText =
-              String.format(
-                Locale.getDefault(),
-                "%.0f%% (%s libres)",
-                snapshot.internalUsagePercent,
-                formatBytesReadable(snapshot.internalFreeBytes),
-              ),
-            percent = snapshot.internalUsagePercent,
-          )
-          LabeledProgressMeter(
-            label = "Memoria RAM ocupada",
-            detailText =
-              String.format(
-                Locale.getDefault(),
-                "%.0f%% (%d MB libres)",
-                snapshot.ramUsagePercent,
-                snapshot.availableRamMb,
-              ),
-            percent = snapshot.ramUsagePercent,
-          )
-          LabeledProgressMeter(
-            label = "Carga del procesador",
-            detailText =
-              String.format(Locale.getDefault(), "%.0f%% (%s)", snapshot.estimatedCpuLoadPercent, snapshot.governor),
-            percent = snapshot.estimatedCpuLoadPercent,
+      when (subTab) {
+        0 ->
+          hardwareHealthItems(
+            isTablet = isTablet,
+            friendlyDeviceName = friendlyDeviceName,
+            snapshot = snapshot,
+            summary = summary,
+            activeAlerts = activeAlerts,
+            governance = governance,
+            deviceCapabilities = deviceCapabilities,
+            batteryTempHistory = batteryTempHistory,
+            batteryPowerHistory = batteryPowerHistory,
+            alertConfig = alertConfig,
+            onOptimizeMemoryClick = onOptimizeMemoryClick,
+            onSaveSnapshotClick = onSaveSnapshotClick,
+            onOpenHardwareCheck = {
+              showHardwareCheckModal = true
+              onHardwareCheckModalChange(true)
+            },
+            onUpdateAlertConfig = onUpdateAlertConfig,
           )
 
-          Spacer(modifier = Modifier.height(10.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            listOf("powersave" to "Ahorro", "schedutil" to "Normal", "performance" to "Turbo")
-              .forEach { (govKey, label) ->
-                val active = snapshot.governor.equals(govKey, ignoreCase = true)
-                if (active) {
-                  Button(
-                    onClick = { onSelectCpuProfile(govKey) },
-                    enabled = governance.hasRootAccess,
-                    modifier = Modifier.weight(1f),
-                  ) {
-                    Text(label, maxLines = 1)
-                  }
-                } else {
-                  OutlinedButton(
-                    onClick = { onSelectCpuProfile(govKey) },
-                    enabled = governance.hasRootAccess,
-                    modifier = Modifier.weight(1f),
-                  ) {
-                    Text(label, maxLines = 1)
-                  }
-                }
-              }
-          }
-          if (!governance.hasRootAccess) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = "Perfiles de CPU: se activan automáticamente en equipos con Root / KernelSU.",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
+        1 ->
+          hardwareSecurityItems(
+            context = context,
+            report = securityAuditReport,
+            offlineModeEnabled = alertConfig.offlineModeEnabled,
+            onStartSecurityAudit = onStartSecurityAudit,
+            onCancelSecurityAudit = onCancelSecurityAudit,
+            onStopAppClick = onStopAppClick,
+            onUninstallAppClick = onUninstallAppClick,
+            onNotify = onNotifyMessage,
+          )
 
-          Spacer(modifier = Modifier.height(12.dp))
-          ExpandableTechnicalSection(toggleTitle = "Ver ficha técnica (8 núcleos, modelo, voltaje)") {
-            MetricKeyValueRow("Modelo técnico", snapshot.deviceModel)
-            MetricKeyValueRow("Android / API", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
-            MetricKeyValueRow("Chip SoC", snapshot.socHardware)
-            MetricKeyValueRow("Batería eléctrica", "${snapshot.batteryVoltageMv} mV • ${snapshot.batteryCurrentMa} mA")
-            if (snapshot.swapTotalMb > 0L) {
-              MetricKeyValueRow("ZRAM / Swap", "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB")
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(6.dp))
-            snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
-              val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
-              MetricKeyValueRow(
-                label = "Núcleo #${idx + 1}",
-                value = if (maxMhz > 0L) "$curMhz / $maxMhz MHz" else "$curMhz MHz",
-              )
-            }
-          }
-        }
+        2 ->
+          hardwareMaintenanceItems(
+            governance = governance,
+            gameBoosterState = gameBoosterState,
+            storageCleanReport = storageCleanReport,
+            duplicateScanReport = duplicateScanReport,
+            installedApps = installedApps,
+            filteredApps = filteredApps,
+            appSearchQuery = appSearchQuery,
+            appFilterMode = appFilterMode,
+            showAllApps = showAllApps,
+            onAppSearchChange = { appSearchQuery = it },
+            onAppFilterChange = { appFilterMode = it },
+            onToggleShowAllApps = { showAllApps = !showAllApps },
+            onToggleWifiLowLatency = onToggleWifiLowLatency,
+            onOpenDoNotDisturb = onOpenDoNotDisturb,
+            onOptimizeGamePackage = onOptimizeGamePackage,
+            onPickStorageFolderClick = onPickStorageFolderClick,
+            onCancelStorageScan = onCancelStorageScan,
+            onDeleteStorageCandidate = onDeleteStorageCandidate,
+            onCleanSafeJunkClick = onCleanSafeJunkClick,
+            onStopAppClick = onStopAppClick,
+            onFreezeOrAdbAppClick = onFreezeOrAdbAppClick,
+            onUninstallAppClick = onUninstallAppClick,
+            onRefreshAppsClick = onRefreshAppsClick,
+          )
+
+        else ->
+          hardwareSpecsItems(
+            snapshot = snapshot,
+            governance = governance,
+            deviceCapabilities = deviceCapabilities,
+            onSelectCpuProfile = onSelectCpuProfile,
+          )
       }
     }
   }
@@ -385,29 +241,9 @@ private fun HardwareScreenPreview() {
   NextToolsTheme(dynamicColor = false) {
     LiquidGlassBackground {
       HardwareScreen(
-        snapshot =
-          HardwareSnapshot(
-            deviceManufacturer = "Xiaomi",
-            commercialName = "Xiaomi Redmi Note 10 Pro",
-            deviceModel = "M2101K6R",
-            governor = "schedutil",
-            totalRamMb = 5497,
-            usedRamMb = 5040,
-            availableRamMb = 457,
-            ramUsagePercent = 92f,
-            internalTotalBytes = 115_000_000_000L,
-            internalUsedBytes = 26_000_000_000L,
-            internalFreeBytes = 89_000_000_000L,
-            internalUsagePercent = 23f,
-            batteryPercent = 45,
-            batteryTempCelsius = 35.0f,
-          ),
+        snapshot = HardwareSnapshot(deviceManufacturer = "Xiaomi", commercialName = "Xiaomi Redmi Note 10 Pro", batteryPercent = 80),
         governance = GovernanceStatus(),
-        installedApps =
-          listOf(
-            ManagedAppItem("Brave Browser", "com.brave.browser", 164.3f, false),
-            ManagedAppItem("Telegram", "org.telegram.messenger", 88.2f, false),
-          ),
+        installedApps = emptyList(),
         onOptimizeMemoryClick = {},
         onSelectCpuProfile = {},
         onStopAppClick = {},

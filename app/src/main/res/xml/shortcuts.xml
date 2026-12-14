@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_hardware_check"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_sos"
+        android:shortcutShortLabel="@string/shortcut_check_short"
+        android:shortcutLongLabel="@string/shortcut_check_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nexttools.app"
+            android:targetClass="com.nexttools.app.MainActivity">
+            <extra
+                android:name="com.nexttools.app.SHORTCUT_ACTION"
+                android:value="shortcut_hardware_check" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_flashlight_sos"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_sos"
+        android:shortcutShortLabel="@string/shortcut_sos_short"
+        android:shortcutLongLabel="@string/shortcut_sos_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nexttools.app"
+            android:targetClass="com.nexttools.app.MainActivity">
+            <extra
+                android:name="com.nexttools.app.SHORTCUT_ACTION"
+                android:value="shortcut_flashlight_sos" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_sound_meter"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_sos"
+        android:shortcutShortLabel="@string/shortcut_sound_short"
+        android:shortcutLongLabel="@string/shortcut_sound_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nexttools.app"
+            android:targetClass="com.nexttools.app.MainActivity">
+            <extra
+                android:name="com.nexttools.app.SHORTCUT_ACTION"
+                android:value="shortcut_sound_meter" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_network_test"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_sos"
+        android:shortcutShortLabel="@string/shortcut_net_short"
+        android:shortcutLongLabel="@string/shortcut_net_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nexttools.app"
+            android:targetClass="com.nexttools.app.MainActivity">
+            <extra
+                android:name="com.nexttools.app.SHORTCUT_ACTION"
+                android:value="shortcut_network_test" />
+        </intent>
+    </shortcut>
+</shortcuts>

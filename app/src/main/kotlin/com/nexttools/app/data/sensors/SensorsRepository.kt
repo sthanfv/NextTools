@@ -12,7 +12,11 @@ import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
@@ -26,6 +30,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -33,9 +38,8 @@ import org.json.JSONObject
 /**
  * Repositorio físico de sensores, brújula 3D compensada por inclinación, GPS GNSS y clima hiperlocal.
  *
- * Corrige el defecto matemático detectado en ZeroDroid implementando matrices de rotación
- * gravitacional + geomagnética reales (SensorManager.getRotationMatrix) y desconexión estricta
- * en awaitClose para garantizar cero consumo de batería en segundo plano.
+ * Incluye limitador de frecuencia de emisión (~55 ms) para ahorro de batería y fluidez a 60/120 Hz,
+ * reinicio de pico de vibración bajo demanda y desconexión estricta en awaitClose.
  */
 class SensorsRepository(private val context: Context) {
 
@@ -50,7 +54,7 @@ class SensorsRepository(private val context: Context) {
   /**
    * Observa los sensores físicos del dispositivo únicamente mientras la vista esté suscrita.
    */
-  fun observeSensors(): Flow<SensorsSnapshot> = callbackFlow {
+  fun observeSensors(peakResetCounter: StateFlow<Int>? = null): Flow<SensorsSnapshot> = callbackFlow {
     val allSensors =
       try {
         sensorManager.getSensorList(Sensor.TYPE_ALL)
@@ -78,6 +82,8 @@ class SensorsRepository(private val context: Context) {
     var magMicroTesla = 0f
     var currentVib = 0f
     var peakVib = 0f
+    var lastResetToken = peakResetCounter?.value ?: 0
+    var lastEmitElapsedMs = 0L
     var pressureHpa: Float? = null
     var baroAltitude: Float? = null
     var lightLux: Float? = null
@@ -85,7 +91,17 @@ class SensorsRepository(private val context: Context) {
 
     val summaryNames = allSensors.take(12).map { "${it.name} (${it.vendor})" }
 
-    fun emitCurrentState() {
+    fun emitCurrentState(force: Boolean = false) {
+      val now = SystemClock.elapsedRealtime()
+      if (!force && now - lastEmitElapsedMs < MIN_EMIT_INTERVAL_MS) return
+      lastEmitElapsedMs = now
+
+      val currentResetToken = peakResetCounter?.value ?: lastResetToken
+      if (currentResetToken != lastResetToken) {
+        lastResetToken = currentResetToken
+        peakVib = currentVib
+      }
+
       trySend(
         SensorsSnapshot(
           hasCompass = accelSensor != null && magSensor != null,
@@ -109,11 +125,17 @@ class SensorsRepository(private val context: Context) {
     }
 
     // Emisión inicial inmediata con el inventario de sensores disponibles
-    emitCurrentState()
+    emitCurrentState(force = true)
 
     val listener =
       object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
+          val currentResetToken = peakResetCounter?.value ?: lastResetToken
+          if (currentResetToken != lastResetToken) {
+            lastResetToken = currentResetToken
+            peakVib = 0f
+          }
+
           when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
               // Filtro de paso bajo para estabilizar el vector gravitacional
@@ -181,19 +203,27 @@ class SensorsRepository(private val context: Context) {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
           if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
             compassAccuracy = accuracy
-            emitCurrentState()
+            emitCurrentState(force = true)
           }
         }
       }
 
+    // Hilo dedicado en baja prioridad para sacar toda la trigonometría de sensores del hilo UI
+    val sensorThread =
+      HandlerThread("NextToolsSensors", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+    val sensorHandler = Handler(sensorThread.looper)
+
     listOfNotNull(accelSensor, magSensor, pressureSensor, lightSensor, proximitySensor).forEach {
       sensor ->
       if (sensor.reportingMode != Sensor.REPORTING_MODE_ONE_SHOT) {
-        sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI, sensorHandler)
       }
     }
 
-    awaitClose { sensorManager.unregisterListener(listener) }
+    awaitClose {
+      sensorManager.unregisterListener(listener)
+      sensorThread.quitSafely()
+    }
   }
 
   /**
@@ -353,6 +383,8 @@ class SensorsRepository(private val context: Context) {
     }
 
   companion object {
+    private const val MIN_EMIT_INTERVAL_MS = 55L
+
     /**
      * Normaliza cualquier ángulo en grados al rango [0, 360).
      */

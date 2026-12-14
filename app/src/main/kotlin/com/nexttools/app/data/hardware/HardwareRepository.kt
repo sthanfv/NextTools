@@ -8,10 +8,11 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
 import android.provider.Settings
+import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.HardwareSnapshot
 import java.io.File
-import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,26 +20,52 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
 /**
- * Repositorio de telemetría real de hardware, energía, memoria y almacenamiento.
- *
- * Incluye mejoras de auditoría sobre CoreV SysInfo:
- * 1. Cálculo de carga de CPU por escalado de frecuencias (/sys/devices/system/cpu), compatible con SELinux Android 8-16.
- * 2. Normalización automática de corriente eléctrica (µA vs mA) entre fabricantes (Xiaomi, Samsung, Pixel).
+ * Repositorio optimizado de telemetría real de hardware, batería profunda (Watts, mAh, ciclos, ETA),
+ * memoria RAM y almacenamiento con caché de metadatos inmutables y lectura espaciada cada 12 s.
  */
 class HardwareRepository(private val context: Context) {
 
   private val activityManager by lazy {
     context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
   }
-
   private val batteryManager by lazy {
     context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
   }
 
+  private val cachedCores: Int by lazy { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
+  private val cachedMinFreqsMhz: List<Long> by lazy {
+    (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_min_freq") }
+  }
+  private val cachedMaxFreqsMhz: List<Long> by lazy {
+    (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_max_freq") }
+  }
+  private val cachedManufacturer: String by lazy {
+    Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+  }
+  private val cachedCommercialName: String by lazy { resolveCommercialDeviceName(cachedManufacturer) }
+  private val cachedSocHardware: String by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}".trim().ifEmpty { Build.HARDWARE }
+    } else {
+      readCpuHardwareName().ifEmpty { Build.HARDWARE }
+    }
+  }
+  private val cachedSupportedAbis: String by lazy { Build.SUPPORTED_ABIS.joinToString(", ") }
+
+  @Volatile private var lastStorageReadMs: Long = 0L
+  @Volatile private var cachedStorageTotal: Long = 0L
+  @Volatile private var cachedStorageFree: Long = 0L
+  @Volatile private var cachedSwapTotalMb: Long = 0L
+  @Volatile private var cachedSwapFreeMb: Long = 0L
+
+  private var sessionBaselinePercent: Int? = null
+  private var sessionBaselineElapsedMs: Long = 0L
+  private var sessionBaselineCharging: Boolean? = null
+
   /**
-   * Emite instantáneas periódicas de hardware mientras la pantalla esté activa en primer plano.
+   * Emite instantáneas periódicas de hardware únicamente mientras existan observadores activos.
    */
-  fun observeHardware(intervalMs: Long = 1500L): Flow<HardwareSnapshot> =
+  fun observeHardware(intervalMs: Long = 2000L): Flow<HardwareSnapshot> =
     flow {
         while (true) {
           emit(captureSnapshot())
@@ -48,14 +75,11 @@ class HardwareRepository(private val context: Context) {
       .flowOn(Dispatchers.IO)
 
   /**
-   * Captura de forma síncrona el estado físico actual del dispositivo.
+   * Captura el estado físico actual reutilizando metadatos inmutables cacheados.
    */
   fun captureSnapshot(): HardwareSnapshot {
-    val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-    val curFreqs = (0 until cores).map { readCoreFreqMhz(it, "scaling_cur_freq") }
-    val minFreqs = (0 until cores).map { readCoreFreqMhz(it, "cpuinfo_min_freq") }
-    val maxFreqs = (0 until cores).map { readCoreFreqMhz(it, "cpuinfo_max_freq") }
-    val estimatedLoad = calculateFrequencyLoadPercent(curFreqs, minFreqs, maxFreqs)
+    val curFreqs = (0 until cachedCores).map { readCoreFreqMhz(it, "scaling_cur_freq") }
+    val estimatedLoad = calculateFrequencyLoadPercent(curFreqs, cachedMinFreqsMhz, cachedMaxFreqsMhz)
 
     val memInfo = ActivityManager.MemoryInfo()
     activityManager.getMemoryInfo(memInfo)
@@ -63,11 +87,8 @@ class HardwareRepository(private val context: Context) {
     val availRamMb = memInfo.availMem / (1024L * 1024L)
     val usedRamMb = (totalRamMb - availRamMb).coerceAtLeast(0L)
     val ramPct = if (totalRamMb > 0L) (usedRamMb.toFloat() / totalRamMb.toFloat()) * 100f else 0f
-    val procMem = readProcMemInfoMb()
 
-    val statFs = StatFs(Environment.getDataDirectory().path)
-    val internalTotal = statFs.totalBytes
-    val internalFree = statFs.availableBytes
+    val (internalTotal, internalFree) = readStorageAndSwapCached()
     val internalUsed = (internalTotal - internalFree).coerceAtLeast(0L)
     val internalPct =
       if (internalTotal > 0L) (internalUsed.toFloat() / internalTotal.toFloat()) * 100f else 0f
@@ -81,9 +102,8 @@ class HardwareRepository(private val context: Context) {
       status == BatteryManager.BATTERY_STATUS_CHARGING ||
         status == BatteryManager.BATTERY_STATUS_FULL
 
-    val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
     val chargeSource =
-      when (plugged) {
+      when (batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1) {
         BatteryManager.BATTERY_PLUGGED_AC -> "Cargador CA (Pared)"
         BatteryManager.BATTERY_PLUGGED_USB -> "Puerto USB"
         BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Carga Inalámbrica"
@@ -93,11 +113,26 @@ class HardwareRepository(private val context: Context) {
     val tempRaw = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
     val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
     val rawCurrent =
-      try {
-        batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-      } catch (_: Exception) {
-        0
-      }
+      runCatching { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }
+        .getOrDefault(0)
+    val normalizedCurrentMa = normalizeBatteryCurrentToMa(rawCurrent)
+    val powerWatts = HumanInsightsEngine.calculateChargingWatts(voltageMv, normalizedCurrentMa)
+
+    val chargeCounterUah =
+      runCatching { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) }
+        .getOrDefault(0)
+    val chargeCounterMah = if (chargeCounterUah > 0) chargeCounterUah / 1000 else 0
+    val estimatedFullMah = estimateFullBatteryCapacityMah(chargeCounterMah, batteryPct)
+    val cycleCount = readBatteryCycleCountSafe(batteryIntent)
+
+    val (ratePerHour, etaLabel) =
+      updateAndComputeBatteryRate(
+        batteryPct = batteryPct,
+        isCharging = isCharging,
+        currentMa = normalizedCurrentMa,
+        chargeCounterMah = chargeCounterMah,
+        estimatedFullMah = estimatedFullMah,
+      )
 
     val healthStr =
       when (batteryIntent?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
@@ -109,35 +144,25 @@ class HardwareRepository(private val context: Context) {
         else -> "Normal"
       }
 
-    val socModel =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}".trim().ifEmpty { Build.HARDWARE }
-      } else {
-        readCpuHardwareName().ifEmpty { Build.HARDWARE }
-      }
-
-    val manufacturerClean = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-    val commercialMarketName = resolveCommercialDeviceName(manufacturerClean)
-
     return HardwareSnapshot(
-      deviceManufacturer = manufacturerClean,
-      commercialName = commercialMarketName,
+      deviceManufacturer = cachedManufacturer,
+      commercialName = cachedCommercialName,
       deviceModel = Build.MODEL,
       androidVersion = Build.VERSION.RELEASE ?: "Desconocida",
       sdkInt = Build.VERSION.SDK_INT,
       securityPatch = Build.VERSION.SECURITY_PATCH ?: "No reportado",
-      socHardware = socModel,
-      supportedAbis = Build.SUPPORTED_ABIS.joinToString(", "),
-      totalCores = cores,
+      socHardware = cachedSocHardware,
+      supportedAbis = cachedSupportedAbis,
+      totalCores = cachedCores,
       governor = readGovernor(0),
       coreFrequenciesMhz = curFreqs,
-      coreMaxFrequenciesMhz = maxFreqs,
+      coreMaxFrequenciesMhz = cachedMaxFreqsMhz,
       estimatedCpuLoadPercent = estimatedLoad,
       totalRamMb = totalRamMb,
       usedRamMb = usedRamMb,
       availableRamMb = availRamMb,
-      swapTotalMb = procMem["SwapTotal"] ?: 0L,
-      swapFreeMb = procMem["SwapFree"] ?: 0L,
+      swapTotalMb = cachedSwapTotalMb,
+      swapFreeMb = cachedSwapFreeMb,
       ramUsagePercent = ramPct,
       internalTotalBytes = internalTotal,
       internalUsedBytes = internalUsed,
@@ -148,10 +173,71 @@ class HardwareRepository(private val context: Context) {
       batteryChargeSource = chargeSource,
       batteryTempCelsius = tempRaw / 10f,
       batteryVoltageMv = voltageMv,
-      batteryCurrentMa = normalizeBatteryCurrentToMa(rawCurrent),
+      batteryCurrentMa = normalizedCurrentMa,
+      batteryPowerWatts = powerWatts,
+      batteryChargeCounterMah = chargeCounterMah,
+      batteryEstimatedFullMah = estimatedFullMah,
+      batteryCycleCount = cycleCount,
+      batteryRatePercentPerHour = ratePerHour,
+      batteryEtaLabel = etaLabel,
       batteryHealth = healthStr,
       batteryTechnology = batteryIntent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY) ?: "Li-ion",
     )
+  }
+
+  private fun readStorageAndSwapCached(): Pair<Long, Long> {
+    val now = SystemClock.elapsedRealtime()
+    if (cachedStorageTotal == 0L || now - lastStorageReadMs >= STORAGE_REFRESH_INTERVAL_MS) {
+      runCatching {
+        val statFs = StatFs(Environment.getDataDirectory().path)
+        cachedStorageTotal = statFs.totalBytes
+        cachedStorageFree = statFs.availableBytes
+      }
+      val (swapTotal, swapFree) = readSwapFromProcMemInfoMb()
+      cachedSwapTotalMb = swapTotal
+      cachedSwapFreeMb = swapFree
+      lastStorageReadMs = now
+    }
+    return cachedStorageTotal to cachedStorageFree
+  }
+
+  private fun readBatteryCycleCountSafe(batteryIntent: Intent?): Int? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && batteryIntent != null) {
+      val cycles = batteryIntent.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1)
+      if (cycles >= 0) return cycles
+    }
+    return null
+  }
+
+  private fun updateAndComputeBatteryRate(
+    batteryPct: Int,
+    isCharging: Boolean,
+    currentMa: Int,
+    chargeCounterMah: Int,
+    estimatedFullMah: Int,
+  ): Pair<Float?, String> {
+    val now = SystemClock.elapsedRealtime()
+    if (sessionBaselinePercent == null || sessionBaselineCharging != isCharging) {
+      sessionBaselinePercent = batteryPct
+      sessionBaselineElapsedMs = now
+      sessionBaselineCharging = isCharging
+    }
+
+    val elapsedMinutes = (now - sessionBaselineElapsedMs) / 60_000f
+    val baselinePct = sessionBaselinePercent ?: batteryPct
+    val observedRate =
+      if (elapsedMinutes >= 2f && batteryPct != baselinePct) {
+        ((batteryPct - baselinePct).toFloat() / elapsedMinutes) * 60f
+      } else {
+        null
+      }
+
+    val effectiveRate =
+      observedRate ?: estimateInstantBatteryRatePerHour(isCharging, currentMa, estimatedFullMah)
+
+    val etaLabel =
+      calculateBatteryEtaLabel(batteryPct, isCharging, effectiveRate, chargeCounterMah, currentMa)
+    return effectiveRate to etaLabel
   }
 
   private fun readCoreFreqMhz(coreIndex: Int, fileName: String): Long =
@@ -174,33 +260,40 @@ class HardwareRepository(private val context: Context) {
 
   private fun readCpuHardwareName(): String =
     try {
-      File("/proc/cpuinfo")
-        .readLines()
-        .firstOrNull {
-          it.startsWith("Hardware", ignoreCase = true) ||
-            it.startsWith("model name", ignoreCase = true)
-        }
-        ?.substringAfter(":")
-        ?.trim() ?: ""
+      File("/proc/cpuinfo").useLines { lines ->
+        lines
+          .firstOrNull {
+            it.startsWith("Hardware", ignoreCase = true) ||
+              it.startsWith("model name", ignoreCase = true)
+          }
+          ?.substringAfter(":")
+          ?.trim() ?: ""
+      }
     } catch (_: Exception) {
       ""
     }
 
-  private fun readProcMemInfoMb(): Map<String, Long> =
-    try {
-      File("/proc/meminfo").readLines().associate { line ->
-        val parts = line.trim().split(Regex("\\s+"))
-        val key = parts.getOrElse(0) { "" }.removeSuffix(":")
-        val valueMb = parts.getOrElse(1) { "0" }.toLongOrNull()?.div(1024L) ?: 0L
-        key to valueMb
+  private fun readSwapFromProcMemInfoMb(): Pair<Long, Long> =
+    runCatching {
+        var swapTotal = 0L
+        var swapFree = 0L
+        var found = 0
+        File("/proc/meminfo").useLines { lines ->
+          for (line in lines) {
+            if (line.startsWith("SwapTotal:")) {
+              swapTotal = line.trim().split(WHITESPACE_REGEX).getOrElse(1) { "0" }.toLongOrNull()?.div(1024L) ?: 0L
+              found++
+            } else if (line.startsWith("SwapFree:")) {
+              swapFree = line.trim().split(WHITESPACE_REGEX).getOrElse(1) { "0" }.toLongOrNull()?.div(1024L) ?: 0L
+              found++
+            }
+            if (found >= 2) break
+          }
+        }
+        swapTotal to swapFree
       }
-    } catch (_: Exception) {
-      emptyMap()
-    }
+      .getOrDefault(0L to 0L)
 
-  /**
-   * Obtiene el nombre comercial real del teléfono o tablet (ej. "Redmi Note 10 Pro" en vez de "M2101K6R").
-   */
   private fun resolveCommercialDeviceName(manufacturer: String): String {
     val propKeys =
       listOf(
@@ -212,8 +305,7 @@ class HardwareRepository(private val context: Context) {
     for (key in propKeys) {
       val value = readSystemProperty(key)
       if (value.isNotBlank()) {
-        return if (value.startsWith(manufacturer, ignoreCase = true)) value
-        else "$manufacturer $value"
+        return if (value.startsWith(manufacturer, ignoreCase = true)) value else "$manufacturer $value"
       }
     }
 
@@ -241,35 +333,41 @@ class HardwareRepository(private val context: Context) {
     }
 
   companion object {
-    /**
-     * Normaliza lecturas de corriente de BatteryManager entre microamperios (µA) y miliamperios (mA).
-     */
-    fun normalizeBatteryCurrentToMa(rawValue: Int): Int {
-      if (rawValue == Int.MIN_VALUE || rawValue == 0) return 0
-      return if (abs(rawValue) > 10_000) rawValue / 1000 else rawValue
-    }
+    private const val STORAGE_REFRESH_INTERVAL_MS = 12_000L
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
-    /**
-     * Calcula el porcentaje promedio de carga de CPU basado en el rango real de frecuencia de cada núcleo.
-     */
+    fun normalizeBatteryCurrentToMa(rawValue: Int): Int =
+      BatteryTelemetryMath.normalizeBatteryCurrentToMa(rawValue)
+
+    fun estimateFullBatteryCapacityMah(chargeCounterMah: Int, batteryPercent: Int): Int =
+      BatteryTelemetryMath.estimateFullBatteryCapacityMah(chargeCounterMah, batteryPercent)
+
+    fun estimateInstantBatteryRatePerHour(
+      isCharging: Boolean,
+      currentMa: Int,
+      estimatedFullMah: Int,
+    ): Float? =
+      BatteryTelemetryMath.estimateInstantBatteryRatePerHour(isCharging, currentMa, estimatedFullMah)
+
+    fun calculateBatteryEtaLabel(
+      batteryPercent: Int,
+      isCharging: Boolean,
+      ratePercentPerHour: Float?,
+      chargeCounterMah: Int = 0,
+      currentMa: Int = 0,
+    ): String =
+      BatteryTelemetryMath.calculateBatteryEtaLabel(
+        batteryPercent,
+        isCharging,
+        ratePercentPerHour,
+        chargeCounterMah,
+        currentMa,
+      )
+
     fun calculateFrequencyLoadPercent(
       currentMhz: List<Long>,
       minMhz: List<Long>,
       maxMhz: List<Long>,
-    ): Float {
-      if (currentMhz.isEmpty()) return 0f
-      val ratios =
-        currentMhz.indices.mapNotNull { idx ->
-          val cur = currentMhz.getOrElse(idx) { 0L }
-          val min = minMhz.getOrElse(idx) { 0L }
-          val max = maxMhz.getOrElse(idx) { 0L }
-          when {
-            max > min && cur >= min -> ((cur - min).toFloat() / (max - min).toFloat()).coerceIn(0f, 1f)
-            max > 0L -> (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
-            else -> null
-          }
-        }
-      return if (ratios.isNotEmpty()) (ratios.average().toFloat() * 100f).coerceIn(0f, 100f) else 0f
-    }
+    ): Float = BatteryTelemetryMath.calculateFrequencyLoadPercent(currentMhz, minMhz, maxMhz)
   }
 }
