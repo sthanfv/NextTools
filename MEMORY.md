@@ -550,3 +550,27 @@ Solicitud directa del usuario para distinguir el nuevo release (que agrupa las n
 ### Estado actual del sistema
 - **Compilación (`compile_applet`) y Análisis Estático (`lint_applet`):** ✅ Validado en el cierre final.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Configuración de Compilación en la Nube con Codemagic (`codemagic.yaml`, v2.3.2)
+
+### Qué cambió
+- Se creó `/codemagic.yaml` con 2 flujos nativos Android (`linux_x2`, `java: 21`):
+  1. `nexttools-android-instalable`: ejecuta pruebas unitarias (`testDebugUnitTest`), compila `app-debug.apk`, verifica firma criptográfica con `apksigner verify --verbose --print-certs`, genera `SHA256SUMS_DEBUG.txt` y `FIRMA_Y_SHA256_DEBUG.txt` y publica los 3 artefactos descargables.
+  2. `nexttools-android-release-firmado`: soporta firma oficial Release R8 leyendo el grupo de variables `nexttools_signing` con limpieza garantizada (`trap 'shred -u ...' EXIT`) del keystore temporal.
+- Se sincronizaron `README.md`, `ARCHITECTURE.md` y `MEMORY.md` en español.
+
+### Por qué cambió
+El usuario conectó el repositorio `sthanfv/NextTools` a Codemagic desde su teléfono para compilar y descargar el APK `v2.3.2` gratis en la nube mientras GitHub Actions permanece bloqueado por facturación.
+
+### Archivos afectados
+- Nuevo: `codemagic.yaml`.
+- Modificados: `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cero PII ni secretos en `codemagic.yaml`:** Sin correos personales ni credenciales incrustadas; el flujo Debug no exige secretos para pruebas inmediatas y el flujo Release usa variables cifradas de entorno + limpieza automática en `trap EXIT`.
+
+### Estado actual del sistema
+- **Compilación (`compile_applet`) y Análisis Estático (`lint_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

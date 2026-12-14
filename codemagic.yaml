@@ -1,0 +1,110 @@
+# Configuración oficial de compilación en la nube (Codemagic) para NextTools Android
+# Incluye verificación de arquitectura (<= 450 líneas), pruebas unitarias, firma criptográfica
+# (apksigner) e integridad SHA-256 lista para descargar directo al teléfono.
+workflows:
+  nexttools-android-instalable:
+    name: NextTools Android — APK Instalable Verificado
+    max_build_duration: 30
+    instance_type: linux_x2
+    environment:
+      java: 21
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+    scripts:
+      - name: Configurar Android SDK y permisos de Gradle Wrapper
+        script: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$SDK_DIR" ]; then
+            echo "sdk.dir=$SDK_DIR" > local.properties
+          fi
+          chmod +x gradlew
+
+      - name: Ejecutar pruebas unitarias y guardia de arquitectura (<= 450 líneas)
+        script: |
+          ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Compilar APK instalable (Debug firmado para pruebas en teléfono)
+        script: |
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Verificar firma criptográfica (apksigner) e integridad SHA-256
+        script: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          OUT_DIR="app/build/outputs/apk/debug"
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "Error: no se encontró apksigner en $SDK_DIR/build-tools." >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_DEBUG.txt"
+          (cd "$OUT_DIR" && sha256sum "app-debug.apk" | tee "SHA256SUMS_DEBUG.txt")
+    artifacts:
+      - app/build/outputs/apk/debug/app-debug.apk
+      - app/build/outputs/apk/debug/SHA256SUMS_DEBUG.txt
+      - app/build/outputs/apk/debug/FIRMA_Y_SHA256_DEBUG.txt
+
+  nexttools-android-release-firmado:
+    name: NextTools Android — Release R8 Firmado Oficial
+    max_build_duration: 30
+    instance_type: linux_x2
+    environment:
+      java: 21
+      groups:
+        # Grupo opcional en Codemagic -> Environment variables con:
+        # NEXTTOOLS_KEYSTORE_BASE64, NEXTTOOLS_KEYSTORE_PASSWORD, NEXTTOOLS_KEY_ALIAS y NEXTTOOLS_KEY_PASSWORD
+        - nexttools_signing
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+    scripts:
+      - name: Configurar Android SDK y permisos de Gradle Wrapper
+        script: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$SDK_DIR" ]; then
+            echo "sdk.dir=$SDK_DIR" > local.properties
+          fi
+          chmod +x gradlew
+
+      - name: Ejecutar pruebas unitarias y Lint Release
+        script: |
+          ./gradlew testDebugUnitTest lintVitalRelease --no-daemon
+
+      - name: Compilar, firmar y verificar APK Release R8 (con limpieza segura del keystore)
+        script: |
+          set -euo pipefail
+          if [ -z "${NEXTTOOLS_KEYSTORE_BASE64:-}" ] || [ -z "${NEXTTOOLS_KEYSTORE_PASSWORD:-}" ] \
+            || [ -z "${NEXTTOOLS_KEY_ALIAS:-}" ] || [ -z "${NEXTTOOLS_KEY_PASSWORD:-}" ]; then
+            echo "Faltan variables en el grupo nexttools_signing (NEXTTOOLS_KEYSTORE_BASE64, NEXTTOOLS_KEYSTORE_PASSWORD, NEXTTOOLS_KEY_ALIAS, NEXTTOOLS_KEY_PASSWORD)." >&2
+            exit 1
+          fi
+
+          KEYSTORE_TMP="$(mktemp /tmp/nexttools-release-XXXXXX.keystore)"
+          trap 'shred -u "$KEYSTORE_TMP" 2>/dev/null || rm -f "$KEYSTORE_TMP"' EXIT
+          umask 077
+          printf '%s' "$NEXTTOOLS_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_TMP"
+          chmod 600 "$KEYSTORE_TMP"
+
+          export NEXTTOOLS_KEYSTORE_PATH="$KEYSTORE_TMP"
+          ./gradlew assembleRelease --no-daemon
+
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          OUT_DIR="app/build/outputs/apk/release"
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "Error: no se encontró apksigner en $SDK_DIR/build-tools." >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_RELEASE.txt"
+          (cd "$OUT_DIR" && sha256sum "app-release.apk" | tee "SHA256SUMS_RELEASE.txt")
+    artifacts:
+      - app/build/outputs/apk/release/app-release.apk
+      - app/build/outputs/apk/release/SHA256SUMS_RELEASE.txt
+      - app/build/outputs/apk/release/FIRMA_Y_SHA256_RELEASE.txt

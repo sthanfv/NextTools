@@ -80,4 +80,6 @@ El flujo `.github/workflows/android-ci.yml` ejecuta pruebas, Lint, verificación
   - `NEXTTOOLS_KEY_ALIAS`
   - `NEXTTOOLS_KEY_PASSWORD`
 - El keystore temporal se borra siempre al terminar (`shred -u` / `rm -f`), y la pestaña **Summary** del workflow muestra el `SHA-256` del archivo `.apk` y la huella `SHA-256` del certificado firmante para verificar la integridad antes de instalar.
+- **Alternativa en la nube (Codemagic):** El archivo raíz `codemagic.yaml` incluye los flujos `nexttools-android-instalable` (Debug firmado listo para descargar al teléfono sin secretos, con verificación `apksigner` y `SHA-256`) y `nexttools-android-release-firmado` (Release R8 oficial mediante el grupo de variables `nexttools_signing` con limpieza garantizada vía `trap`).
+
 
