@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Excluye la base de datos local privada de respaldos automáticos en la nube -->
+<!-- Excluye la base de datos local privada y sus archivos WAL/SHM de respaldos en la nube -->
 <full-backup-content>
     <exclude domain="database" path="nexttools_diagnostics.db" />
+    <exclude domain="database" path="nexttools_diagnostics.db-wal" />
+    <exclude domain="database" path="nexttools_diagnostics.db-shm" />
 </full-backup-content>

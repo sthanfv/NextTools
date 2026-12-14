@@ -72,6 +72,34 @@ class NextToolsSecurityAndMathTest {
     assertEquals(0, HardwareRepository.estimateFullBatteryCapacityMah(0, 50))
     assertEquals(0, HardwareRepository.estimateFullBatteryCapacityMah(200, 2))
 
+    // Filtro físico: descarta contador descalibrado (1132 mAh al 58% = ~1952 mAh) frente a 5020 mAh nominales
+    assertEquals(
+      0,
+      com.nexttools.app.data.hardware.BatteryTelemetryMath.resolveReliableBatteryCapacityMah(
+        chargeCounterMah = 1132,
+        batteryPercent = 58,
+        kernelChargeFullMah = 0,
+        designCapacityMah = 5020,
+      ),
+    )
+    assertEquals(
+      4850,
+      com.nexttools.app.data.hardware.BatteryTelemetryMath.resolveReliableBatteryCapacityMah(
+        chargeCounterMah = 2813,
+        batteryPercent = 58,
+        kernelChargeFullMah = 0,
+        designCapacityMah = 5020,
+      ),
+    )
+    val rateWithDesignFallback =
+      com.nexttools.app.data.hardware.BatteryTelemetryMath.estimateInstantBatteryRatePerHour(
+        isCharging = false,
+        currentMa = -502,
+        estimatedFullMah = 0,
+        designCapacityMah = 5020,
+      )
+    assertEquals(-10.0f, rateWithDesignFallback ?: 0f, 0.2f)
+
     val rateCharge =
       HardwareRepository.estimateInstantBatteryRatePerHour(
         isCharging = true,

@@ -186,7 +186,15 @@ class ArchitectureStandardsTest {
     assertEquals(2_000_000L, DuplicateFileFinder.calculateTotalWastedBytes(listOf(group)))
 
     val bloatTier = UadSafetyCatalog.classifySafetyTier("com.facebook.system", isSystemApp = true)
+    assertEquals(UadSafetyCatalog.describeSpecificBloatNote("com.facebook.katana", isSystemApp = false), null)
+    assertNotNull(UadSafetyCatalog.describeSpecificBloatNote("com.facebook.services", isSystemApp = true))
+    assertTrue(UadSafetyCatalog.isPackageSafeToTrim("androidgames.ajedrez", "com.nexttools.app"))
     assertEquals(UadSafetyTier.RECOMENDADO, bloatTier)
+
+    val (manualLabel, isManualSideload) =
+      AppSecurityScannerRepository.classifyInstallerSource("com.android.packageinstaller", isSystemApp = false)
+    assertEquals("Instalación APK manual", manualLabel)
+    assertTrue(isManualSideload)
 
     val systemUiTier = UadSafetyCatalog.classifySafetyTier("com.android.systemui", isSystemApp = true)
     assertEquals(UadSafetyTier.CRITICO, systemUiTier)

@@ -81,7 +81,10 @@ class SystemGovernanceRepository(
 
         if (!isPackageSafeToTrim(pkg, context.packageName)) continue
 
-        val apkSizeBytes = runCatching { File(appInfo.sourceDir).length() }.getOrDefault(0L)
+        val baseBytes = runCatching { File(appInfo.sourceDir).length() }.getOrDefault(0L)
+        val splitBytes =
+          appInfo.splitSourceDirs?.sumOf { path -> runCatching { File(path).length() }.getOrDefault(0L) } ?: 0L
+        val apkSizeBytes = baseBytes + splitBytes
         val sizeMb = apkSizeBytes.toFloat() / (1024f * 1024f)
         val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
 

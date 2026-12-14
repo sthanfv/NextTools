@@ -202,3 +202,46 @@ Solicitud del usuario para migrar limpiamente `NextTools v2.0.0` al repositorio 
 - **Análisis Estático (`lintDebug`) y Compilación (`assembleDebug`):** ✅ `BUILD SUCCESSFUL` (`app-debug.apk` de `11.91 MB`, firmado con `CN=Android Debug`).
 - **Despliegue Físico ADB (`Xiaomi Redmi Note 10 Pro` — `583dcc77`, Android 17 / API 37):** ✅ Instalado vía `adb install -r` (`Success`), lanzado en vivo (`PID 4361`, `versionName=2.0.0`, `versionCode=8`) con **`0` errores fatales / `0` excepciones `AndroidRuntime`** en `logcat`.
 - **Repositorio GitHub (`https://github.com/sthanfv/NextTools`):** ✅ Rama `main` y etiqueta `v2.0.0` sincronizadas en español.
+
+---
+
+## Registro de Cierre — v2.1.0 (Identidad Cromática Fija, Barras Auto-Ocultables Tipo YouTube, Jerarquía sin Saturación, Precisión de Hardware, Endurecimiento MASVS y APK Release R8 de 1.47 MB)
+
+### Qué cambió
+1. **Identidad visual oficial fija y barras auto-ocultables al hacer scroll (`Color.kt`, `Theme.kt`, `Navigation.kt`):**
+   - Se fijaron los Design Tokens oficiales *Liquid Glass* (`dynamicColor = false` por defecto en `NextToolsTheme`) para impedir que el fondo de pantalla de Android altere los colores de la marca.
+   - Se limpió la barra superior dejando únicamente **`NextTools`** (sin repetir el nombre de la pestaña inferior) junto al chip de conexión.
+   - Se integró auto-ocultamiento coordinado estilo YouTube a 120 FPS: `TopAppBarDefaults.enterAlwaysScrollBehavior()` para el encabezado y `NestedScrollConnection` + `graphicsLayer` animado (`240 ms`) para ocultar suavemente el menú flotante inferior al desplazar hacia abajo y mostrarlo al deslizar hacia arriba o cambiar de pestaña.
+2. **Rediseño de jerarquía visual sin saturación ni duplicados (`HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`):**
+   - **Portada *Salud*:** Tarjeta principal reordenada en 3 niveles jerárquicos limpios (Anillo + Modelo + Estado breve con píldora de modo/térmica + 1 sola fila de 3 botones: *Optimizar*, *Chequeo (7)* y *Guardar*), eliminando el texto duplicado del modelo y la tarjeta redundante de barras *Uso de Recursos y Procesador*. Las gráficas en vivo y alertas quedaron bajo acordeones desplegables.
+   - **Pestaña *Escudo*:** Se añadieron chips de filtro rápido (**`Todas` | `Con avisos`**), metadatos limpios (`Origen • MB reales • API targetSdk`) y traducción de `com.android.packageinstaller` a **`Instalación APK manual`**.
+   - **Pestaña *Limpieza*:** Se eliminaron las frases repetitivas en cada aplicación de usuario, mostrando filas limpias con el peso real total alineado a la derecha y notas UAD-NG únicamente en paquetes de sistema/bloatware reales.
+3. **Mayor precisión en telemetría del sistema (`BatteryTelemetryMath.kt`, `HardwareRepository.kt`, `AppSecurityScannerRepository.kt`, `SystemGovernanceRepository.kt`, `UadSafetyCatalog.kt`):**
+   - **Batería calibrada:** Lectura de capacidad nominal de fábrica vía `sysfs` (`charge_full_design`) y `PowerProfile` (`5020 mAh` en `Redmi Note 10 Pro`), más filtro físico `resolveReliableBatteryCapacityMah` que descarta contadores `CHARGE_COUNTER` descalibrados (`< 45 %` o `> 115 %` del nominal) y calcula el ritmo real `%/h` y autonomía sobre la capacidad verdadera.
+   - **Soporte Split APKs y APKs hasta `1.5 GB`:** El cálculo de peso suma `base.apk` + `splitSourceDirs`; el auditor SHA-256 procesa en streaming de `64 KB` hasta `1.5 GB` (habilitando `SHA-256` y `VirusTotal` en apps grandes como Facebook y Brave), inspecciona splits buscando SDKs rastreadores y audita `FLAG_DEBUGGABLE` y `targetSdk <= 28`.
+   - **Catálogo UAD-NG exacto por segmento:** Comparación `matchesSegmentPrefix` que evita falsos positivos con el prefijo `"android"` y separa los demonios ocultos de Meta (`com.facebook.services/system/appmanager`) de las apps de usuario (`katana`/`orca`).
+4. **Hoja de ruta de Seguridad OWASP MASVS, Build `Release` R8 y CI/CD (`backup_rules.xml`, `data_extraction_rules.xml`, `NextToolsViewModel.kt`, `app/build.gradle.kts`, `proguard-rules.pro`, `.github/workflows/android-ci.yml`):**
+   - Exclusión explícita de `nexttools_diagnostics.db-wal` y `nexttools_diagnostics.db-shm` en respaldos y transferencias.
+   - Protección de `SHORTCUT_FLASHLIGHT_SOS` contra disparos físicos no confirmados desde `Intent` externos hacia `MainActivity`.
+   - Configuración `Release` (`v2.1.0`, `versionCode = 9`) con **R8 + ShrinkResources** y soporte seguro para `keystore.properties` / variables de entorno fuera de Git, reduciendo el binario final de **`11.92 MB` a `1.47 MB`** (**-87.7 %**).
+   - Creación del pipeline CI oficial en GitHub Actions (`.github/workflows/android-ci.yml`).
+
+### Por qué cambió
+Retroalimentación visual y técnica del usuario a partir de capturas reales en su `Xiaomi Redmi Note 10 Pro` solicitando fijar colores oficiales, limpiar el encabezado, auto-ocultar la barra de navegación al hacer scroll estilo YouTube, eliminar la saturación visual de la primera tarjeta, afinar la exactitud de las herramientas de sistema y aplicar la hoja de ruta recomendada de seguridad y producción.
+
+### Archivos afectados
+- Tema y navegación: `Color.kt`, `Theme.kt`, `Navigation.kt`, `NextToolsViewModel.kt`.
+- Pantallas rediseñadas: `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`.
+- Modelos y motores afinados: `SystemModels.kt`, `SecurityStorageModels.kt`, `BatteryTelemetryMath.kt`, `HardwareRepository.kt`, `AppSecurityScannerRepository.kt`, `SystemGovernanceRepository.kt`, `UadSafetyCatalog.kt`.
+- Seguridad, Build, CI/CD y pruebas: `backup_rules.xml`, `data_extraction_rules.xml`, `.gitignore`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `.github/workflows/android-ci.yml`, `ArchitectureStandardsTest.kt`, `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Streaming de 64 KB sin inflación de RAM:** Ampliar el techo de hashing APK a `1.5 GB` mantiene un consumo constante de `64 KB` de memoria y garantiza cobertura del 100 % de apps modernas y juegos pesados.
+- **Compatibilidad de firma en `assembleRelease` local:** Mientras no se defina un `keystore.properties` externo, `release` firma con el certificado local existente para permitir actualizar encima (`adb install -r`) del dispositivo físico con el binario R8 de **`1.47 MB`** sin perder el historial SQLite.
+
+### Estado actual del sistema
+- **Guardia Arquitectónica (`ArchitectureStandardsTest`):** ✅ `5/5` pasadas (`0` archivos `.kt` > `450` líneas; máximo `432` líneas).
+- **Suite de Seguridad y Telemetría (`NextToolsSecurityAndMathTest`):** ✅ `13/13` pasadas (**Total: `18/18` en verde**).
+- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Artefacto Producción R8 (`assembleRelease`):** ✅ `app/build/outputs/apk/release/app-release.apk` (**`1.47 MB`**, firmado y verificado con `apksigner`).
+- **Despliegue Remoto ADB Wi-Fi:** Pendiente de vinculación activa del puerto de *Depuración inalámbrica* en `192.168.1.35` (el dispositivo desconectó USB sin `adb tcpip 5555` previo; artefacto R8 listo para envío inmediato apenas se indique `IP:PUERTO` o se active *Depuración inalámbrica*).

@@ -1,0 +1,46 @@
+# Flujo de Integración Continua (CI) para NextTools Android
+# Verifica automáticamente el límite inmutable <= 450 líneas (ArchitectureStandardsTest),
+# las pruebas unitarias de seguridad/telemetría, el análisis estático Lint y la compilación Release R8.
+name: Validación y Compilación Android (NextTools)
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  calidad-y-compilacion:
+    name: Guardia Arquitectónica, Tests, Lint y APK R8
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Otorgar permisos de ejecución a Gradle Wrapper
+        run: chmod +x gradlew
+
+      - name: Ejecutar guardia <= 450 líneas, pruebas unitarias, Lint y compilación Release R8
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
+
+      - name: Publicar artefacto APK Release optimizado con R8
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexttools-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

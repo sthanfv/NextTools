@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val releaseKeystorePropsFile = rootProject.file("keystore.properties")
+val releaseKeystoreProps =
+  Properties().apply {
+    if (releaseKeystorePropsFile.exists()) {
+      releaseKeystorePropsFile.inputStream().use { load(it) }
+    }
+  }
 
 android {
   namespace = "com.nexttools.app"
@@ -12,11 +22,14 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 8
-    versionName = "2.0.0"
+    versionCode = 9
+    versionName = "2.1.0"
   }
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")
+  val envReleaseStorePath =
+    releaseKeystoreProps.getProperty("storeFile") ?: System.getenv("NEXTTOOLS_KEYSTORE_PATH")
+  val hasReleaseKeystore = !envReleaseStorePath.isNullOrBlank() && file(envReleaseStorePath).exists()
 
   signingConfigs {
     // Usa debug.keystore local de la raíz solo si existe; de lo contrario, usa la firma debug estándar del Android SDK
@@ -28,21 +41,33 @@ android {
         keyPassword = "android"
       }
     }
+    if (hasReleaseKeystore) {
+      create("releaseConfig") {
+        storeFile = file(envReleaseStorePath!!)
+        storePassword =
+          releaseKeystoreProps.getProperty("storePassword") ?: System.getenv("NEXTTOOLS_KEYSTORE_PASSWORD")
+        keyAlias =
+          releaseKeystoreProps.getProperty("keyAlias") ?: System.getenv("NEXTTOOLS_KEY_ALIAS")
+        keyPassword =
+          releaseKeystoreProps.getProperty("keyPassword") ?: System.getenv("NEXTTOOLS_KEY_PASSWORD")
+      }
+    }
   }
+
+  val fallbackSigning =
+    if (customDebugKeystore.exists()) signingConfigs.getByName("debugConfig")
+    else signingConfigs.getByName("debug")
 
   buildTypes {
     debug {
-      signingConfig =
-        if (customDebugKeystore.exists()) {
-          signingConfigs.getByName("debugConfig")
-        } else {
-          signingConfigs.getByName("debug")
-        }
+      signingConfig = fallbackSigning
     }
     release {
-      // Optimización y ofuscación R8 habilitada para entregas de producción ligeras
+      // Optimización R8 y reducción de recursos para un binario ultraligero (~3-4 MB) y fluido a 120 FPS
       isMinifyEnabled = true
       isShrinkResources = true
+      signingConfig =
+        if (hasReleaseKeystore) signingConfigs.getByName("releaseConfig") else fallbackSigning
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -67,7 +92,7 @@ android {
 }
 
 kotlin {
-  // Usa el JDK 21 preinstalado sin descargar JDK 17, manteniendo compatibilidad de bytecode JVM 17
+  // Usa el JDK 21 preinstalado manteniendo compatibilidad de bytecode JVM 17
   compilerOptions {
     jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
   }

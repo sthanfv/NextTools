@@ -39,8 +39,8 @@ import com.nexttools.app.ui.components.formatBytesReadable
 import java.util.Locale
 
 /**
- * Sub-pestaña 2 de Mi Equipo: Modo Juegos Real, Limpiador SAF + Duplicados SHA-256 + Mapa de Espacio
- * y Debloater Seguro con catálogo UAD-NG.
+ * Sub-pestaña 2 de Mi Equipo (v2.1.0): Modo Juegos, Limpiador SAF + Duplicados SHA-256
+ * y Gestor/Debloater UAD-NG sin textos redundantes.
  */
 fun LazyListScope.hardwareMaintenanceItems(
   governance: GovernanceStatus,
@@ -67,25 +67,19 @@ fun LazyListScope.hardwareMaintenanceItems(
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
 ) {
-  // 1. Modo Juegos Real (WifiLock baja latencia + No Molestar + Compilación AOT)
+  // 1. Modo Juegos
   item {
     GlassCard(
-      title = "Modo Juegos Real (Sin Placebo)",
-      subtitle = "Bloqueo Wi-Fi de baja latencia nativo, No Molestar y precompilación AOT (speed-profile)",
+      title = "Modo Juegos",
+      subtitle = "Wi-Fi de baja latencia nativo, No Molestar y precompilación AOT",
     ) {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (gameBoosterState.isWifiLowLatencyActive) {
-          Button(
-            onClick = { onToggleWifiLowLatency(false) },
-            modifier = Modifier.weight(1.2f),
-          ) {
-            Text("Wi-Fi Baja Latencia: ON", maxLines = 1)
+          Button(onClick = { onToggleWifiLowLatency(false) }, modifier = Modifier.weight(1.2f)) {
+            Text("Wi-Fi Gaming: ON", maxLines = 1)
           }
         } else {
-          FilledTonalButton(
-            onClick = { onToggleWifiLowLatency(true) },
-            modifier = Modifier.weight(1.2f),
-          ) {
+          FilledTonalButton(onClick = { onToggleWifiLowLatency(true) }, modifier = Modifier.weight(1.2f)) {
             Text("Activar Wi-Fi Gaming", maxLines = 1)
           }
         }
@@ -98,24 +92,24 @@ fun LazyListScope.hardwareMaintenanceItems(
         Text(
           text = msg,
           style = MaterialTheme.typography.labelMedium,
-          color = Color(0xFF10B981),
+          color = Color(0xFF34D399),
           fontWeight = FontWeight.SemiBold,
         )
       }
     }
   }
 
-  // 2. Limpiador Profundo SAF + Duplicados Exactos SHA-256 + Mapa de Carpetas
+  // 2. Limpiador SAF y Duplicados Exactos SHA-256
   item {
     GlassCard(
-      title = "Limpiador SAF y Duplicados Exactos",
-      subtitle = "Detecta APKs viejos, temporales, carpetas vacías y copias idénticas por SHA-256",
+      title = "Limpiador y Duplicados",
+      subtitle = "APKs sobrantes, temporales, carpetas vacías y copias exactas SHA-256",
     ) {
       if (storageCleanReport.isScanning || duplicateScanReport.isScanning) {
-        Text("Escaneando carpeta y calculando huellas SHA-256...", style = MaterialTheme.typography.bodyMedium)
+        Text("Analizando carpeta y calculando huellas SHA-256...", style = MaterialTheme.typography.bodyMedium)
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(onClick = onCancelStorageScan, modifier = Modifier.fillMaxWidth()) {
-          Text("Cancelar Escaneo")
+          Text("Cancelar")
         }
       } else {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,7 +118,7 @@ fun LazyListScope.hardwareMaintenanceItems(
             enabled = !storageCleanReport.isDeleting,
             modifier = Modifier.weight(1.25f),
           ) {
-            Text("Elegir Carpeta y Escanear")
+            Text("Elegir Carpeta")
           }
           val safeJunkCount =
             storageCleanReport.candidates.count { it.category != StorageCleanCategory.ARCHIVO_GRANDE }
@@ -143,32 +137,32 @@ fun LazyListScope.hardwareMaintenanceItems(
       if (storageCleanReport.folderLabel.isNotBlank()) {
         Spacer(modifier = Modifier.height(8.dp))
         MetricKeyValueRow(
-          "Carpeta analizada",
-          "${storageCleanReport.folderLabel} (${storageCleanReport.scannedFilesCount} archivos)",
+          "Carpeta",
+          "${storageCleanReport.folderLabel} (${storageCleanReport.scannedFilesCount} arch.)",
         )
-        MetricKeyValueRow("Basura / grandes", formatBytesReadable(storageCleanReport.totalReclaimableBytes))
+        MetricKeyValueRow("Recuperable", formatBytesReadable(storageCleanReport.totalReclaimableBytes))
         MetricKeyValueRow(
-          "Duplicados exactos",
-          "${duplicateScanReport.duplicateGroups.size} grupos (${formatBytesReadable(duplicateScanReport.totalWastedBytes)} ahorrables)",
+          "Duplicados",
+          "${duplicateScanReport.duplicateGroups.size} grupos (${formatBytesReadable(duplicateScanReport.totalWastedBytes)})",
         )
       }
 
       storageCleanReport.lastDeletedSummary?.let { msg ->
         Spacer(modifier = Modifier.height(4.dp))
-        Text(msg, style = MaterialTheme.typography.labelMedium, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
+        Text(msg, style = MaterialTheme.typography.labelMedium, color = Color(0xFF34D399), fontWeight = FontWeight.SemiBold)
       }
 
       if (duplicateScanReport.topFolders.isNotEmpty()) {
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Carpetas más pesadas:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text("Subcarpetas más pesadas:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         duplicateScanReport.topFolders.take(4).forEach { folder ->
-          MetricKeyValueRow("${folder.folderName} (${folder.fileCount} arch.)", formatBytesReadable(folder.totalBytes))
+          MetricKeyValueRow("${folder.folderName} (${folder.fileCount})", formatBytesReadable(folder.totalBytes))
         }
       }
 
       if (duplicateScanReport.duplicateGroups.isNotEmpty()) {
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Copias duplicadas idénticas (SHA-256):", style = MaterialTheme.typography.labelMedium, color = Color(0xFFF59E0B))
+        Text("Duplicados exactos:", style = MaterialTheme.typography.labelMedium, color = Color(0xFFF59E0B))
         duplicateScanReport.duplicateGroups.take(6).forEach { group ->
           val extraCopy = group.files.lastOrNull() ?: return@forEach
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
@@ -180,7 +174,7 @@ fun LazyListScope.hardwareMaintenanceItems(
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
               Text(extraCopy.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
               Text(
-                "${group.files.size} copias • ${formatBytesReadable(group.wastedBytes)} ahorrables (#${group.sha256Short})",
+                "${group.files.size} copias • ${formatBytesReadable(group.wastedBytes)} (#${group.sha256Short})",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -209,7 +203,7 @@ fun LazyListScope.hardwareMaintenanceItems(
               Text(item.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
               Text(
                 "${item.category.label} • ${if (item.sizeBytes > 0L) formatBytesReadable(item.sizeBytes) else "Vacía"}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
@@ -218,7 +212,7 @@ fun LazyListScope.hardwareMaintenanceItems(
               enabled = !storageCleanReport.isDeleting,
               contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
-              Text("Borrar", style = MaterialTheme.typography.labelMedium)
+              Text("Borrar", style = MaterialTheme.typography.labelSmall)
             }
           }
         }
@@ -226,87 +220,107 @@ fun LazyListScope.hardwareMaintenanceItems(
     }
   }
 
-  // 3. Debloater Seguro (UAD-NG) + Optimizador AOT por App/Juego
+  // 3. Aplicaciones, Debloater UAD-NG y Boost AOT (filas limpias sin frases repetidas)
   item {
-    GlassCard(
-      title = "Gestor, Debloater UAD-NG y Boost (${filteredApps.size})",
-      subtitle =
-        if (governance.hasRootAccess) "Root activo: congela, optimiza AOT o detén con escudo anti-bootloop"
-        else "Sin Root: detén, borra o copia comandos ADB reversibles (Debloat / Boost AOT)",
-    ) {
+    GlassCard(title = "Aplicaciones (${filteredApps.size})") {
       OutlinedTextField(
         value = appSearchQuery,
         onValueChange = onAppSearchChange,
-        label = { Text("Buscar app, juego o paquete") },
+        label = { Text("Buscar aplicación o paquete") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(modifier = Modifier.height(8.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = appFilterMode == 0, onClick = { onAppFilterChange(0) }, label = { Text("Instaladas") })
-        FilterChip(selected = appFilterMode == 1, onClick = { onAppFilterChange(1) }, label = { Text("Sistema/Bloat") })
+        FilterChip(selected = appFilterMode == 1, onClick = { onAppFilterChange(1) }, label = { Text("Sistema / Bloat") })
         FilterChip(selected = appFilterMode == 2, onClick = { onAppFilterChange(2) }, label = { Text("Todas") })
       }
       Spacer(modifier = Modifier.height(8.dp))
 
       val displayedApps = if (showAllApps) filteredApps.take(35) else filteredApps.take(6)
       if (installedApps.isEmpty()) {
-        Text("Cargando aplicaciones instaladas...", style = MaterialTheme.typography.bodyMedium)
+        Text("Cargando aplicaciones...", style = MaterialTheme.typography.bodyMedium)
       } else if (displayedApps.isEmpty()) {
-        Text("Sin resultados para este filtro.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Sin coincidencias.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
         displayedApps.forEachIndexed { idx, app ->
-          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 7.dp))
           val uadTier = UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
-          val uadNote = UadSafetyCatalog.describePackageNote(app.packageName, app.isSystemApp)
+          val specificNote = UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
           val tierColor =
             when (uadTier) {
-              UadSafetyTier.RECOMENDADO -> Color(0xFF10B981)
+              UadSafetyTier.RECOMENDADO -> Color(0xFF34D399)
               UadSafetyTier.PRECAUCION -> Color(0xFFF59E0B)
               UadSafetyTier.CRITICO -> MaterialTheme.colorScheme.error
             }
+
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(app.appName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                  String.format(Locale.getDefault(), "%.1f MB • %s", app.sizeMb, uadTier.label),
-                  style = MaterialTheme.typography.labelMedium,
-                  color = tierColor,
-                )
-                Text(uadNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-              }
+              Text(
+                text = app.appName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+              )
+              Text(
+                text = String.format(Locale.getDefault(), "%.1f MB", app.sizeMb),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+              )
             }
+
+            if (specificNote != null) {
+              Text(
+                text = "${uadTier.label} • $specificNote",
+                style = MaterialTheme.typography.labelSmall,
+                color = tierColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            } else if (app.isSystemApp) {
+              Text(
+                text = "${uadTier.label} • ${app.packageName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = tierColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               FilledTonalButton(
                 onClick = { onStopAppClick(app.packageName) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
               ) {
                 Text("Detener", style = MaterialTheme.typography.labelSmall)
               }
               OutlinedButton(
                 onClick = { onOptimizeGamePackage(app.packageName) },
                 enabled = !gameBoosterState.isOptimizingGame,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
               ) {
                 Text("Boost AOT", style = MaterialTheme.typography.labelSmall)
               }
               if (app.isSystemApp) {
                 OutlinedButton(
                   onClick = { onFreezeOrAdbAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                   Text(if (governance.hasRootAccess) "Congelar" else "ADB", style = MaterialTheme.typography.labelSmall)
                 }
               } else {
                 OutlinedButton(
                   onClick = { onUninstallAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                   Text("Borrar", style = MaterialTheme.typography.labelSmall)
                 }
@@ -318,10 +332,10 @@ fun LazyListScope.hardwareMaintenanceItems(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           if (filteredApps.size > 6) {
             TextButton(onClick = onToggleShowAllApps) {
-              Text(if (showAllApps) "Mostrar menos" else "Ver más (${filteredApps.size})")
+              Text(if (showAllApps) "Mostrar menos" else "Ver todas (${filteredApps.size})")
             }
           }
-          TextButton(onClick = onRefreshAppsClick) { Text("Actualizar lista") }
+          TextButton(onClick = onRefreshAppsClick) { Text("Actualizar") }
         }
       }
     }

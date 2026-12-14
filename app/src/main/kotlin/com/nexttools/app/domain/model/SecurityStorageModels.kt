@@ -33,6 +33,8 @@ data class AppSecurityAuditItem(
   val isSideloaded: Boolean,
   val isDebugSigned: Boolean,
   val apkSha256: String,
+  val targetSdk: Int = 0,
+  val totalApkSizeMb: Float = 0f,
   val dangerousPermissions: List<String> = emptyList(),
   val detectedTrackers: List<String> = emptyList(),
   val riskReasons: List<String> = emptyList(),

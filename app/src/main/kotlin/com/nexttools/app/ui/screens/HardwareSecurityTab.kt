@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,16 +34,18 @@ import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import java.util.Locale
 
 /**
- * Sub-pestaña 1 de Mi Equipo: Escudo y Antivirus Real 100 % Offline.
- * Audita permisos tóxicos combinados, sideloading, firmas de depuración, rastreadores embebidos
- * y huellas SHA-256 con caché inteligente y botón Cancelar real.
+ * Sub-pestaña 1 de Mi Equipo (v2.1.0): Escudo y Antivirus Offline con vista limpia,
+ * filtro de hallazgos, soporte Split APKs y consulta privada por hash SHA-256.
  */
 fun LazyListScope.hardwareSecurityItems(
   context: Context,
   report: SecurityAuditReport,
   offlineModeEnabled: Boolean,
+  onlyFindings: Boolean = false,
+  onToggleOnlyFindings: (Boolean) -> Unit = {},
   onStartSecurityAudit: (includeSystemApps: Boolean) -> Unit,
   onCancelSecurityAudit: () -> Unit,
   onStopAppClick: (String) -> Unit,
@@ -51,15 +54,15 @@ fun LazyListScope.hardwareSecurityItems(
 ) {
   item {
     GlassCard(
-      title = "Escudo y Antivirus de APKs (Offline)",
-      subtitle = "Analiza permisos tóxicos, apps fuera de tienda, SDKs rastreadores y huella SHA-256 sin subir archivos",
+      title = "Escudo de APKs (Offline)",
+      subtitle = "Permisos sensibles, origen, Split APKs, SDKs rastreadores y huella SHA-256 local",
     ) {
       if (report.isScanning) {
         val progress =
           if (report.totalToScan > 0) report.scannedCount.toFloat() / report.totalToScan.toFloat()
           else 0f
         Text(
-          text = "Auditando ${report.scannedCount}/${report.totalToScan} aplicaciones...",
+          text = "Analizando ${report.scannedCount}/${report.totalToScan} aplicaciones...",
           style = MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.SemiBold,
         )
@@ -71,151 +74,181 @@ fun LazyListScope.hardwareSecurityItems(
         )
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedButton(onClick = onCancelSecurityAudit, modifier = Modifier.fillMaxWidth()) {
-          Text("Cancelar Escaneo")
+          Text("Cancelar")
         }
       } else {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Button(
-            onClick = { onStartSecurityAudit(false) },
-            modifier = Modifier.weight(1.25f),
-          ) {
+          Button(onClick = { onStartSecurityAudit(false) }, modifier = Modifier.weight(1.2f)) {
             Text("Auditar Mis Apps")
           }
-          FilledTonalButton(
-            onClick = { onStartSecurityAudit(true) },
-            modifier = Modifier.weight(1f),
-          ) {
-            Text("Análisis Total")
+          FilledTonalButton(onClick = { onStartSecurityAudit(true) }, modifier = Modifier.weight(1f)) {
+            Text("Incluir Sistema")
           }
         }
       }
 
-      report.lastScanSummary?.let { summary ->
+      if (report.items.isNotEmpty()) {
         Spacer(modifier = Modifier.height(10.dp))
-        MetricKeyValueRow("Apps analizadas", "${report.items.size}")
-        MetricKeyValueRow("Riesgo alto / Revisar", "${report.highRiskCount} alto • ${report.reviewCount} revisar")
-        MetricKeyValueRow("Rastreadores detectados", "${report.totalTrackersDetected} SDKs")
-        Text(
-          text = summary,
-          style = MaterialTheme.typography.labelMedium,
-          color = if (report.highRiskCount > 0) MaterialTheme.colorScheme.error else Color(0xFF10B981),
-          fontWeight = FontWeight.SemiBold,
+        MetricKeyValueRow("Analizadas", "${report.items.size} apps")
+        MetricKeyValueRow(
+          "Hallazgos",
+          "${report.highRiskCount} riesgo alto • ${report.reviewCount} por revisar",
         )
+        MetricKeyValueRow("Rastreadores", "${report.totalTrackersDetected} SDKs detectados")
       }
     }
   }
 
   if (report.items.isNotEmpty()) {
+    val findingsList =
+      report.items.filter { it.riskLevel != SecurityRiskLevel.SEGURO || it.riskReasons.isNotEmpty() }
+    val visibleItems = if (onlyFindings) findingsList else report.items
+
     item {
-      GlassCard(
-        title = "Resultados del Escáner (${report.items.size})",
-        subtitle = "Ordenados de mayor a menor riesgo • Toca Copiar SHA-256 o comprobar solo el hash",
-      ) {
-        report.items.take(20).forEachIndexed { idx, app ->
-          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-          val riskColor =
-            when (app.riskLevel) {
-              SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-              SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
-              SecurityRiskLevel.SEGURO -> Color(0xFF10B981)
-            }
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = app.appName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-              )
-              Text(
-                text = "${app.riskLevel.label} (${app.riskScore})",
-                style = MaterialTheme.typography.labelMedium,
-                color = riskColor,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-            Text(
-              text = "${app.installerLabel} • ${app.packageName}",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            if (app.riskReasons.isNotEmpty()) {
-              Spacer(modifier = Modifier.height(4.dp))
-              app.riskReasons.forEach { reason ->
+      GlassCard(title = "Resultados (${visibleItems.size})") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = !onlyFindings,
+            onClick = { onToggleOnlyFindings(false) },
+            label = { Text("Todas (${report.items.size})") },
+          )
+          FilterChip(
+            selected = onlyFindings,
+            onClick = { onToggleOnlyFindings(true) },
+            label = { Text("Con avisos (${findingsList.size})") },
+          )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        if (visibleItems.isEmpty()) {
+          Text(
+            text = "Ninguna aplicación presenta alertas de riesgo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color(0xFF34D399),
+          )
+        } else {
+          visibleItems.take(30).forEachIndexed { idx, app ->
+            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            val riskColor =
+              when (app.riskLevel) {
+                SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
+                SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
+                SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+              }
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
                 Text(
-                  text = "• $reason",
-                  style = MaterialTheme.typography.bodySmall,
+                  text = app.appName,
+                  style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                Text(
+                  text =
+                    if (app.riskScore > 0) "${app.riskLevel.label} (${app.riskScore})"
+                    else app.riskLevel.label,
+                  style = MaterialTheme.typography.labelMedium,
                   color = riskColor,
+                  fontWeight = FontWeight.Bold,
                 )
               }
-            }
-            if (app.dangerousPermissions.isNotEmpty()) {
+
+              val metaLine =
+                buildString {
+                  append(app.installerLabel)
+                  if (app.totalApkSizeMb > 0f) {
+                    append(String.format(Locale.getDefault(), " • %.1f MB", app.totalApkSizeMb))
+                  }
+                  if (app.targetSdk > 0) append(" • API ${app.targetSdk}")
+                }
               Text(
-                text = "Permisos sensibles: ${app.dangerousPermissions.take(4).joinToString(", ")}",
+                text = metaLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
-            }
-            if (app.detectedTrackers.isNotEmpty()) {
-              Text(
-                text = "Rastreadores (${app.detectedTrackers.size}): ${app.detectedTrackers.take(4).joinToString(", ")}",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFA78BFA),
-              )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              if (app.apkSha256.isNotBlank()) {
-                OutlinedButton(
-                  onClick = {
-                    runCatching {
-                      val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                      cb.setPrimaryClip(ClipData.newPlainText("SHA-256 APK", app.apkSha256))
-                      onNotify("SHA-256 copiado: ${app.apkSha256.take(16)}...")
-                    }
-                  },
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                  Text("SHA-256", style = MaterialTheme.typography.labelSmall)
-                }
-                if (!offlineModeEnabled) {
-                  OutlinedButton(
-                    onClick = {
-                      val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
-                      if (url != null) {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(intent) }.onFailure {
-                          onNotify("No se encontró navegador para abrir VirusTotal.")
-                        }
-                      }
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                  ) {
-                    Text("VirusTotal", style = MaterialTheme.typography.labelSmall)
-                  }
+
+              if (app.riskReasons.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                app.riskReasons.forEach { reason ->
+                  Text(
+                    text = "• $reason",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = riskColor,
+                  )
                 }
               }
-              if (!app.isSystemApp) {
-                FilledTonalButton(
-                  onClick = { onUninstallAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                  Text("Desinstalar", style = MaterialTheme.typography.labelSmall)
+
+              if (app.riskLevel != SecurityRiskLevel.SEGURO && app.dangerousPermissions.isNotEmpty()) {
+                Text(
+                  text = "Permisos: ${app.dangerousPermissions.take(4).joinToString(", ")}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              if (app.detectedTrackers.isNotEmpty()) {
+                Text(
+                  text = "SDKs (${app.detectedTrackers.size}): ${app.detectedTrackers.take(3).joinToString(", ")}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = Color(0xFFA78BFA),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+
+              Spacer(modifier = Modifier.height(6.dp))
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (app.apkSha256.isNotBlank()) {
+                  OutlinedButton(
+                    onClick = {
+                      runCatching {
+                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cb.setPrimaryClip(ClipData.newPlainText("SHA-256 APK", app.apkSha256))
+                        onNotify("SHA-256 copiado: ${app.apkSha256.take(16)}...")
+                      }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                  ) {
+                    Text("SHA-256", style = MaterialTheme.typography.labelSmall)
+                  }
+                  if (!offlineModeEnabled) {
+                    OutlinedButton(
+                      onClick = {
+                        val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
+                        if (url != null) {
+                          val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                          runCatching { context.startActivity(intent) }.onFailure {
+                            onNotify("No se encontró navegador para abrir VirusTotal.")
+                          }
+                        }
+                      },
+                      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                      Text("VirusTotal", style = MaterialTheme.typography.labelSmall)
+                    }
+                  }
                 }
-              } else {
-                FilledTonalButton(
-                  onClick = { onStopAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                  Text("Detener", style = MaterialTheme.typography.labelSmall)
+                if (!app.isSystemApp) {
+                  FilledTonalButton(
+                    onClick = { onUninstallAppClick(app.packageName) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                  ) {
+                    Text("Desinstalar", style = MaterialTheme.typography.labelSmall)
+                  }
+                } else {
+                  FilledTonalButton(
+                    onClick = { onStopAppClick(app.packageName) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                  ) {
+                    Text("Detener", style = MaterialTheme.typography.labelSmall)
+                  }
                 }
               }
             }

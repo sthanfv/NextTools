@@ -207,6 +207,7 @@ data class HardwareSnapshot(
   val batteryPowerWatts: Float = 0f,
   val batteryChargeCounterMah: Int = 0,
   val batteryEstimatedFullMah: Int = 0,
+  val batteryDesignCapacityMah: Int = 0,
   val batteryCycleCount: Int? = null,
   val batteryRatePercentPerHour: Float? = null,
   val batteryEtaLabel: String = "",

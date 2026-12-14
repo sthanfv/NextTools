@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 
 /**
  * Funciones matemáticas puras y determinísticas para telemetría de batería y carga de CPU.
- * Separadas del repositorio de Android para mantener archivos cortos y 100 % testeables en JVM.
+ * Incluye validación física contra contadores coulombimétricos descalibrados respecto a la capacidad nominal.
  */
 object BatteryTelemetryMath {
 
@@ -19,6 +19,15 @@ object BatteryTelemetryMath {
   }
 
   /**
+   * Normaliza contadores de carga del kernel (µAh o mAh) a miliamperios-hora (mAh).
+   */
+  fun normalizeKernelCapacityToMah(rawValue: Long): Int {
+    if (rawValue <= 0L) return 0
+    val mah = if (rawValue > 100_000L) (rawValue / 1000L).toInt() else rawValue.toInt()
+    return if (mah in 800..25_000) mah else 0
+  }
+
+  /**
    * Estima la capacidad total real actual de la batería al 100 % a partir de CHARGE_COUNTER y nivel %.
    */
   fun estimateFullBatteryCapacityMah(chargeCounterMah: Int, batteryPercent: Int): Int {
@@ -28,15 +37,44 @@ object BatteryTelemetryMath {
   }
 
   /**
-   * Calcula un ritmo instantáneo aproximado en %/hora usando corriente real y capacidad estimada.
+   * Resuelve la capacidad máxima fiable combinando el nodo charge_full del kernel, CHARGE_COUNTER
+   * y la capacidad nominal de fábrica (PowerProfile), descartando lecturas físicamente imposibles (< 45 % o > 115 %).
+   */
+  fun resolveReliableBatteryCapacityMah(
+    chargeCounterMah: Int,
+    batteryPercent: Int,
+    kernelChargeFullMah: Int = 0,
+    designCapacityMah: Int = 0,
+  ): Int {
+    fun isPlausible(candidateMah: Int): Boolean {
+      if (candidateMah !in 800..25_000) return false
+      if (designCapacityMah !in 1000..25_000) return true
+      val ratio = candidateMah.toFloat() / designCapacityMah.toFloat()
+      return ratio in 0.45f..1.15f
+    }
+
+    if (isPlausible(kernelChargeFullMah)) return kernelChargeFullMah
+    val fromCounter = estimateFullBatteryCapacityMah(chargeCounterMah, batteryPercent)
+    if (isPlausible(fromCounter)) return fromCounter
+    return 0
+  }
+
+  /**
+   * Calcula un ritmo instantáneo aproximado en %/hora usando corriente real y la mejor capacidad conocida.
    */
   fun estimateInstantBatteryRatePerHour(
     isCharging: Boolean,
     currentMa: Int,
     estimatedFullMah: Int,
+    designCapacityMah: Int = 0,
   ): Float? {
     val absMa = abs(currentMa)
-    val refCapacity = if (estimatedFullMah in 1000..25_000) estimatedFullMah else 4500
+    val refCapacity =
+      when {
+        estimatedFullMah in 1000..25_000 -> estimatedFullMah
+        designCapacityMah in 1000..25_000 -> designCapacityMah
+        else -> 4500
+      }
     if (absMa < 30) return null
     val magnitude = ((absMa.toFloat() / refCapacity.toFloat()) * 100f).coerceIn(0.5f, 200f)
     return if (isCharging) magnitude else -magnitude

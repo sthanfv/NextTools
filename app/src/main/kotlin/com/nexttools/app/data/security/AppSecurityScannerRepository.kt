@@ -21,16 +21,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Antivirus y Auditor de Seguridad Real 100 % Offline para aplicaciones Android (sin Root):
- * - Caché acotada [TtlLruCache] indexada por paquete + lastUpdateTime para no re-hashear APKs sin cambios.
- * - Calcula huella SHA-256 real del APK en streaming (buffer 16 KB) y verifica firmas de malware locales.
- * - Detecta combinaciones tóxicas de permisos (Accesibilidad + SMS + Overlay + Instalación silenciosa).
- * - Detecta origen desconocido (Sideloading), certificados de depuración y SDKs rastreadores en el APK.
+ * Antivirus y Auditor de Seguridad Real 100 % Offline para aplicaciones Android (v2.1.0):
+ * - Caché acotada [TtlLruCache] indexada por paquete + lastUpdateTime.
+ * - Calcula huella SHA-256 en streaming (buffer 64 KB, soporta APKs grandes hasta 1.5 GB sin llenar RAM).
+ * - Inspecciona tanto base.apk como Split APKs (App Bundles) para detectar SDKs rastreadores reales.
+ * - Audita combinaciones tóxicas de permisos, origen Sideload, targetSdk obsoleto y FLAG_DEBUGGABLE.
  */
 class AppSecurityScannerRepository(
   private val context: Context,
   private val auditCache: TtlLruCache<String, AppSecurityAuditItem> =
-    TtlLruCache(maxEntries = 220, defaultTtlMs = 30L * 60L * 1000L),
+    TtlLruCache(maxEntries = 240, defaultTtlMs = 30L * 60L * 1000L),
 ) {
 
   /**
@@ -80,30 +80,38 @@ class AppSecurityScannerRepository(
       )
     }
 
-  private suspend fun auditSinglePackage(pm: PackageManager, pkgInfo: PackageInfo): AppSecurityAuditItem {
+  private suspend fun auditSinglePackage(pm: PackageInfoProvider, pkgInfo: PackageInfo): AppSecurityAuditItem {
     val appInfo = pkgInfo.applicationInfo
     val pkg = pkgInfo.packageName
-    val label =
-      if (appInfo != null) runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
-      else pkg
+    val label = appInfo?.let { pm.labelOf(it, pkg) } ?: pkg
     val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+    val isDebuggableFlag = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val targetSdk = appInfo?.targetSdkVersion ?: 0
 
-    val installerPkg = readInstallerPackageSafe(pm, pkg)
+    val installerPkg = pm.installerOf(pkg)
     val (installerLabel, isSideloaded) = classifyInstallerSource(installerPkg, isSystem)
     val isDebugSigned = isSignedWithDebugCert(pkgInfo)
 
     val requestedPerms = pkgInfo.requestedPermissions?.toList().orEmpty()
     val dangerousPerms = extractSensitivePermissions(requestedPerms)
 
-    val apkPath = appInfo?.sourceDir.orEmpty()
-    val sha256 = computeApkSha256Streaming(apkPath)
-    val trackers = scanApkForTrackersSafe(apkPath)
+    val baseApkPath = appInfo?.sourceDir.orEmpty()
+    val allApkPaths = buildList {
+      if (baseApkPath.isNotBlank()) add(baseApkPath)
+      appInfo?.splitSourceDirs?.filter { it.isNotBlank() }?.let { addAll(it) }
+    }
+    val totalBytes = allApkPaths.sumOf { p -> runCatching { File(p).length() }.getOrDefault(0L) }
+    val totalSizeMb = totalBytes.toFloat() / (1024f * 1024f)
+
+    val sha256 = computeApkSha256Streaming(baseApkPath)
+    val trackers = scanApkFilesForTrackersSafe(allApkPaths)
 
     val evaluation =
       evaluateRiskProfile(
         isSystemApp = isSystem,
         isSideloaded = isSideloaded,
-        isDebugSigned = isDebugSigned,
+        isDebugSigned = isDebugSigned || isDebuggableFlag,
+        targetSdk = targetSdk,
         dangerousPerms = dangerousPerms,
         trackers = trackers,
         sha256 = sha256,
@@ -115,14 +123,32 @@ class AppSecurityScannerRepository(
       isSystemApp = isSystem,
       installerLabel = installerLabel,
       isSideloaded = isSideloaded,
-      isDebugSigned = isDebugSigned,
+      isDebugSigned = isDebugSigned || isDebuggableFlag,
       apkSha256 = sha256,
+      targetSdk = targetSdk,
+      totalApkSizeMb = totalSizeMb,
       dangerousPermissions = dangerousPerms,
       detectedTrackers = trackers,
       riskReasons = evaluation.reasons,
       riskLevel = evaluation.level,
       riskScore = evaluation.score,
     )
+  }
+
+  private suspend fun auditSinglePackage(pm: PackageManager, pkgInfo: PackageInfo): AppSecurityAuditItem =
+    auditSinglePackage(
+      object : PackageInfoProvider {
+        override fun labelOf(appInfo: ApplicationInfo, fallback: String): String =
+          runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(fallback)
+
+        override fun installerOf(pkg: String): String? = readInstallerPackageSafe(pm, pkg)
+      },
+      pkgInfo,
+    )
+
+  private interface PackageInfoProvider {
+    fun labelOf(appInfo: ApplicationInfo, fallback: String): String
+    fun installerOf(pkg: String): String?
   }
 
   private fun readInstallerPackageSafe(pm: PackageManager, pkg: String): String? =
@@ -159,7 +185,7 @@ class AppSecurityScannerRepository(
     if (!file.exists() || !file.canRead() || file.length() > MAX_APK_HASH_BYTES) return ""
     return runCatching {
         val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(16 * 1024)
+        val buffer = ByteArray(64 * 1024)
         FileInputStream(file).use { input ->
           while (true) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -173,21 +199,24 @@ class AppSecurityScannerRepository(
       .getOrDefault("")
   }
 
-  private suspend fun scanApkForTrackersSafe(apkPath: String): List<String> {
-    if (apkPath.isBlank()) return emptyList()
-    val file = File(apkPath)
-    if (!file.exists() || !file.canRead()) return emptyList()
+  private suspend fun scanApkFilesForTrackersSafe(apkPaths: List<String>): List<String> {
+    if (apkPaths.isEmpty()) return emptyList()
     return runCatching {
         val found = LinkedHashSet<String>()
-        ZipFile(file).use { zip ->
-          val entries = zip.entries()
-          var inspected = 0
-          while (entries.hasMoreElements() && inspected < MAX_ZIP_ENTRIES_SCAN) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val name = entries.nextElement().name.lowercase(Locale.ROOT)
-            inspected++
-            for ((marker, trackerLabel) in TRACKER_APK_SIGNATURES) {
-              if (name.contains(marker)) found.add(trackerLabel)
+        var totalInspected = 0
+        for (path in apkPaths) {
+          if (totalInspected >= MAX_ZIP_ENTRIES_SCAN) break
+          val file = File(path)
+          if (!file.exists() || !file.canRead()) continue
+          ZipFile(file).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements() && totalInspected < MAX_ZIP_ENTRIES_SCAN) {
+              kotlinx.coroutines.currentCoroutineContext().ensureActive()
+              val name = entries.nextElement().name.lowercase(Locale.ROOT)
+              totalInspected++
+              for ((marker, trackerLabel) in TRACKER_APK_SIGNATURES) {
+                if (name.contains(marker)) found.add(trackerLabel)
+              }
             }
           }
         }
@@ -205,18 +234,27 @@ class AppSecurityScannerRepository(
   )
 
   companion object {
-    private const val MAX_APK_HASH_BYTES = 220L * 1024L * 1024L
-    private const val MAX_ZIP_ENTRIES_SCAN = 1400
+    // Streaming de 64 KB constante en RAM: permite hashear APKs grandes hasta 1.5 GB sin truncar Facebook/Brave/juegos
+    private const val MAX_APK_HASH_BYTES = 1536L * 1024L * 1024L
+    private const val MAX_ZIP_ENTRIES_SCAN = 2200
 
     private val TRUSTED_INSTALLERS =
       mapOf(
-        "com.android.vending" to "Google Play Store",
+        "com.android.vending" to "Google Play",
         "org.fdroid.fdroid" to "F-Droid",
-        "com.machiav3lli.fdroid" to "Neo Store (F-Droid)",
+        "com.machiav3lli.fdroid" to "Neo Store",
         "com.looker.droidify" to "Droid-ify",
         "com.sec.android.app.samsungapps" to "Galaxy Store",
         "com.xiaomi.mipicks" to "Xiaomi GetApps",
         "com.amazon.venezia" to "Amazon Appstore",
+      )
+
+    private val MANUAL_PACKAGE_INSTALLERS =
+      setOf(
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.samsung.android.packageinstaller",
       )
 
     private val SENSITIVE_PERMISSION_LABELS =
@@ -236,7 +274,7 @@ class AppSecurityScannerRepository(
         "appsflyer" to "AppsFlyer",
         "adjust_config" to "Adjust",
         "com.adjust.sdk" to "Adjust",
-        "facebook" to "Meta / Facebook SDK",
+        "facebook" to "Meta SDK",
         "onesignal" to "OneSignal",
         "applovin" to "AppLovin Ads",
         "ironsource" to "IronSource Ads",
@@ -248,24 +286,24 @@ class AppSecurityScannerRepository(
         "branch.io" to "Branch Tracker",
       )
 
-    // Base local offline de huellas SHA-256 de muestras conocidas (incluye firma de prueba EICAR)
     private val KNOWN_MALWARE_SHA256 =
       setOf(
         "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
       )
 
     fun classifyInstallerSource(installerPkg: String?, isSystemApp: Boolean): Pair<String, Boolean> {
-      if (isSystemApp) return "Preinstalada de fábrica" to false
-      if (installerPkg.isNullOrBlank()) return "Origen externo (Sideload)" to true
-      val known = TRUSTED_INSTALLERS[installerPkg]
-      return if (known != null) known to false else "Instalador: $installerPkg" to true
+      if (isSystemApp) return "Sistema" to false
+      if (installerPkg.isNullOrBlank()) return "APK externo (Sideload)" to true
+      TRUSTED_INSTALLERS[installerPkg]?.let { return it to false }
+      if (installerPkg in MANUAL_PACKAGE_INSTALLERS) return "Instalación APK manual" to true
+      return "Origen: $installerPkg" to true
     }
 
     fun extractSensitivePermissions(requestedPermissions: List<String>): List<String> =
       requestedPermissions.mapNotNull { SENSITIVE_PERMISSION_LABELS[it] }.distinct()
 
     /**
-     * Evalúa el puntaje de riesgo real combinando firmas, origen externo y permisos peligrosos.
+     * Evalúa el puntaje de riesgo real combinando firmas, origen externo, targetSdk y permisos peligrosos.
      */
     fun evaluateRiskProfile(
       isSystemApp: Boolean,
@@ -274,21 +312,26 @@ class AppSecurityScannerRepository(
       dangerousPerms: List<String>,
       trackers: List<String>,
       sha256: String,
+      targetSdk: Int = 0,
     ): RiskEvaluation {
       var score = 0
       val reasons = mutableListOf<String>()
 
       if (sha256.isNotBlank() && sha256.lowercase(Locale.ROOT) in KNOWN_MALWARE_SHA256) {
         score += 100
-        reasons.add("Coincidencia con firma local de amenaza conocida (SHA-256).")
+        reasons.add("Coincidencia exacta con firma local de amenaza conocida (SHA-256).")
       }
       if (!isSystemApp && isSideloaded) {
         score += 20
-        reasons.add("Instalada fuera de tiendas oficiales (Sideload).")
+        reasons.add("Instalada fuera de tienda oficial (Sideload).")
       }
       if (!isSystemApp && isDebugSigned) {
         score += 25
-        reasons.add("Firmada con certificado de depuración (no producción).")
+        reasons.add("Certificado o bandera de depuración activa (no producción).")
+      }
+      if (!isSystemApp && targetSdk in 1..28) {
+        score += 15
+        reasons.add("Apunta a API antigua (SDK $targetSdk): evade restricciones modernas de Android.")
       }
 
       val hasOverlay = dangerousPerms.any { it.contains("Dibujar") }
@@ -298,7 +341,7 @@ class AppSecurityScannerRepository(
 
       if (hasAccessibility && (hasSms || hasOverlay || hasInstall)) {
         score += 45
-        reasons.add("Combinación de alto riesgo: Accesibilidad + SMS/Overlay/Instalación.")
+        reasons.add("Combinación crítica: Accesibilidad + SMS/Overlay/Instalación.")
       } else if (hasInstall && hasOverlay && isSideloaded) {
         score += 35
         reasons.add("App externa con permiso para instalar APKs y superponerse en pantalla.")
@@ -310,7 +353,7 @@ class AppSecurityScannerRepository(
       }
       if (trackers.size >= 4) {
         score += 10
-        reasons.add("Contiene ${trackers.size} SDKs rastreadores/publicitarios embebidos.")
+        reasons.add("Integra ${trackers.size} SDKs publicitarios o de rastreo.")
       }
 
       val level =

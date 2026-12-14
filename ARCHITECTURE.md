@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.0.0
+# Arquitectura Técnica — NextTools v2.1.0
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -20,11 +20,12 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 
 ```text
 /
+├── .github/workflows/android-ci.yml              # Pipeline CI oficial (<= 450 líneas, tests, Lint y APK R8)
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
 ├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, AGP 9.1.1, Kotlin 2.3.20
 └── app/
-    ├── build.gradle.kts                          # v2.0.0 (versionCode = 8), R8 en release
+    ├── build.gradle.kts                          # v2.1.0 (versionCode = 9), R8 + ShrinkResources en release
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml               # NextToolsApplication, WAKE_LOCK, Shortcuts, Widget y QS Tile

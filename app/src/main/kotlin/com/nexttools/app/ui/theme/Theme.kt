@@ -15,10 +15,18 @@ private val DarkColorScheme =
     primary = NextCyanDark,
     onPrimary = NextOnCyanDark,
     primaryContainer = NextCyanContainerDark,
+    onPrimaryContainer = NextOnCyanContainerDark,
     secondary = NextMintDark,
+    onSecondary = NextOnMintDark,
+    secondaryContainer = NextSecondaryContainerDark,
+    onSecondaryContainer = NextOnSecondaryContainerDark,
     tertiary = NextIndigoDark,
     background = NextBackgroundDark,
     surface = NextSurfaceDark,
+    surfaceVariant = NextSurfaceVariantDark,
+    onSurface = NextOnSurfaceDark,
+    onSurfaceVariant = NextOnSurfaceVariantDark,
+    outline = NextOutlineDark,
   )
 
 private val LightColorScheme =
@@ -26,19 +34,29 @@ private val LightColorScheme =
     primary = NextCyanLight,
     onPrimary = NextOnCyanLight,
     primaryContainer = NextCyanContainerLight,
+    onPrimaryContainer = NextOnCyanContainerLight,
     secondary = NextMintLight,
+    onSecondary = NextOnMintLight,
+    secondaryContainer = NextSecondaryContainerLight,
+    onSecondaryContainer = NextOnSecondaryContainerLight,
     tertiary = NextIndigoLight,
     background = NextBackgroundLight,
     surface = NextSurfaceLight,
+    surfaceVariant = NextSurfaceVariantLight,
+    onSurface = NextOnSurfaceLight,
+    onSurfaceVariant = NextOnSurfaceVariantLight,
+    outline = NextOutlineLight,
   )
 
 /**
- * Tema Material 3 de NextTools con soporte nativo para Material You (Dynamic Color en Android 12+).
+ * Tema oficial Material 3 de NextTools.
+ * Mantiene fija la paleta Liquid Glass propia por defecto (dynamicColor = false) para preservar
+ * la identidad cromática de la marca sin verse alterada por el fondo de pantalla del sistema.
  */
 @Composable
 fun NextToolsTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
-  dynamicColor: Boolean = true,
+  dynamicColor: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val colorScheme =

@@ -51,6 +51,7 @@ class HardwareRepository(private val context: Context) {
     }
   }
   private val cachedSupportedAbis: String by lazy { Build.SUPPORTED_ABIS.joinToString(", ") }
+  private val cachedDesignBatteryMah: Int by lazy { readDesignBatteryCapacityMah() }
 
   @Volatile private var lastStorageReadMs: Long = 0L
   @Volatile private var cachedStorageTotal: Long = 0L
@@ -122,7 +123,14 @@ class HardwareRepository(private val context: Context) {
       runCatching { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) }
         .getOrDefault(0)
     val chargeCounterMah = if (chargeCounterUah > 0) chargeCounterUah / 1000 else 0
-    val estimatedFullMah = estimateFullBatteryCapacityMah(chargeCounterMah, batteryPct)
+    val kernelFullMah = readKernelBatteryNodeMah("charge_full")
+    val estimatedFullMah =
+      BatteryTelemetryMath.resolveReliableBatteryCapacityMah(
+        chargeCounterMah = chargeCounterMah,
+        batteryPercent = batteryPct,
+        kernelChargeFullMah = kernelFullMah,
+        designCapacityMah = cachedDesignBatteryMah,
+      )
     val cycleCount = readBatteryCycleCountSafe(batteryIntent)
 
     val (ratePerHour, etaLabel) =
@@ -130,8 +138,9 @@ class HardwareRepository(private val context: Context) {
         batteryPct = batteryPct,
         isCharging = isCharging,
         currentMa = normalizedCurrentMa,
-        chargeCounterMah = chargeCounterMah,
+        chargeCounterMah = if (estimatedFullMah > 0) chargeCounterMah else 0,
         estimatedFullMah = estimatedFullMah,
+        designCapacityMah = cachedDesignBatteryMah,
       )
 
     val healthStr =
@@ -177,6 +186,7 @@ class HardwareRepository(private val context: Context) {
       batteryPowerWatts = powerWatts,
       batteryChargeCounterMah = chargeCounterMah,
       batteryEstimatedFullMah = estimatedFullMah,
+      batteryDesignCapacityMah = cachedDesignBatteryMah,
       batteryCycleCount = cycleCount,
       batteryRatePercentPerHour = ratePerHour,
       batteryEtaLabel = etaLabel,
@@ -215,6 +225,7 @@ class HardwareRepository(private val context: Context) {
     currentMa: Int,
     chargeCounterMah: Int,
     estimatedFullMah: Int,
+    designCapacityMah: Int,
   ): Pair<Float?, String> {
     val now = SystemClock.elapsedRealtime()
     if (sessionBaselinePercent == null || sessionBaselineCharging != isCharging) {
@@ -233,11 +244,43 @@ class HardwareRepository(private val context: Context) {
       }
 
     val effectiveRate =
-      observedRate ?: estimateInstantBatteryRatePerHour(isCharging, currentMa, estimatedFullMah)
+      observedRate
+        ?: BatteryTelemetryMath.estimateInstantBatteryRatePerHour(
+          isCharging = isCharging,
+          currentMa = currentMa,
+          estimatedFullMah = estimatedFullMah,
+          designCapacityMah = designCapacityMah,
+        )
 
     val etaLabel =
       calculateBatteryEtaLabel(batteryPct, isCharging, effectiveRate, chargeCounterMah, currentMa)
     return effectiveRate to etaLabel
+  }
+
+  private fun readDesignBatteryCapacityMah(): Int {
+    val fromSysfs = readKernelBatteryNodeMah("charge_full_design")
+    if (fromSysfs in 1000..25_000) return fromSysfs
+    return runCatching {
+        val clazz = Class.forName("com.android.internal.os.PowerProfile")
+        val instance = clazz.getConstructor(Context::class.java).newInstance(context)
+        val cap = (clazz.getMethod("getBatteryCapacity").invoke(instance) as? Double)?.toInt() ?: 0
+        if (cap in 1000..25_000) cap else 0
+      }
+      .getOrDefault(0)
+  }
+
+  private fun readKernelBatteryNodeMah(nodeName: String): Int {
+    val paths =
+      listOf(
+        "/sys/class/power_supply/battery/$nodeName",
+        "/sys/class/power_supply/bms/$nodeName",
+      )
+    for (p in paths) {
+      val raw = runCatching { File(p).readText().trim().toLongOrNull() }.getOrNull() ?: continue
+      val mah = BatteryTelemetryMath.normalizeKernelCapacityToMah(raw)
+      if (mah > 0) return mah
+    }
+    return 0
   }
 
   private fun readCoreFreqMhz(coreIndex: Int, fileName: String): Long =

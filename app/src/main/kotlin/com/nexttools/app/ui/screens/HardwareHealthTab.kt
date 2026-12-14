@@ -2,27 +2,34 @@ package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanDeviceSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.GovernanceStatus
+import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.ui.components.BentoGlassTile
@@ -30,14 +37,14 @@ import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthScoreRing
-import com.nexttools.app.ui.components.LabeledProgressMeter
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.formatBytesReadable
 import java.util.Locale
 
 /**
- * Sub-pestaña 0 de Mi Equipo: Salud general, estado térmico oficial, Bento, batería profunda y alertas.
+ * Sub-pestaña 0 de Mi Equipo (v2.1.0): Jerarquía visual limpia en 3 niveles sin duplicar datos.
+ * 1) Tarjeta resumen ordenada · 2) Mosaicos Bento 2x2 · 3) Salud real de batería con gráficas colapsables.
  */
 fun LazyListScope.hardwareHealthItems(
   isTablet: Boolean,
@@ -57,10 +64,7 @@ fun LazyListScope.hardwareHealthItems(
 ) {
   if (activeAlerts.isNotEmpty()) {
     item {
-      GlassCard(
-        title = "Aviso Preventivo Local",
-        subtitle = "Umbrales configurados por ti en este equipo",
-      ) {
+      GlassCard(title = "Aviso Preventivo") {
         activeAlerts.forEach { msg ->
           Text(
             text = "• $msg",
@@ -74,226 +78,226 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
+  // 1. Tarjeta principal con jerarquía clara: Anillo + Modelo + Estado breve + 1 sola fila de acciones
   item {
+    val tierShort =
+      when (governance.activeTier) {
+        GovernanceTier.NIVEL_3_ROOT -> "Root activo"
+        GovernanceTier.NIVEL_2_SHIZUKU -> "Shizuku listo"
+        GovernanceTier.NIVEL_1_ESTANDAR -> "Modo Estándar"
+      }
+    val thermalShort =
+      if (deviceCapabilities.thermalStatus.statusCode == 0) "Sin freno térmico"
+      else deviceCapabilities.thermalStatus.label
+    val statusPhrase =
+      when (summary.mood) {
+        HealthMood.OPTIMO -> "Rendimiento fluido y temperatura estable"
+        HealthMood.ATENCION -> "Estable, con recursos exigidos"
+        HealthMood.ALERTA -> "Requiere atención térmica o de espacio"
+      }
+
     GlassCard {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HealthScoreRing(score = summary.score, mood = summary.mood)
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = friendlyDeviceName,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          Text(
-            text = summary.headline,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(4.dp))
           Text(
-            text = governance.activeTier.title,
-            style = MaterialTheme.typography.labelMedium,
+            text = statusPhrase,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
           )
-          Text(
-            text = "Térmica: ${deviceCapabilities.thermalStatus.label}",
-            style = MaterialTheme.typography.labelMedium,
-            color =
-              if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          ) {
+            Text(
+              text = "$tierShort • $thermalShort",
+              style = MaterialTheme.typography.labelSmall,
+              color =
+                if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+          }
         }
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(14.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
           onClick = onOptimizeMemoryClick,
           enabled = !governance.isExecutingAction,
-          modifier = Modifier.weight(1.3f),
+          modifier = Modifier.weight(1.15f),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         ) {
-          Text(if (governance.isExecutingAction) "Limpiando..." else "Limpiar RAM/Caché")
+          Text(if (governance.isExecutingAction) "Optimizando..." else "Optimizar", maxLines = 1)
         }
-        FilledTonalButton(onClick = onSaveSnapshotClick, modifier = Modifier.weight(1f)) {
-          Text("Guardar")
+        FilledTonalButton(
+          onClick = onOpenHardwareCheck,
+          modifier = Modifier.weight(1.05f),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+          Text("Chequeo (7)", maxLines = 1)
         }
-      }
-
-      Spacer(modifier = Modifier.height(8.dp))
-      OutlinedButton(onClick = onOpenHardwareCheck, modifier = Modifier.fillMaxWidth()) {
-        Text("Chequeo Técnico Completo (7 pruebas)")
+        OutlinedButton(
+          onClick = onSaveSnapshotClick,
+          modifier = Modifier.weight(0.85f),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+          Text("Guardar", maxLines = 1)
+        }
       }
     }
   }
 
-  val ramFreeText = "${snapshot.availableRamMb} MB libres de ${snapshot.totalRamMb} MB"
-  val storagePctText =
+  // 2. Cuadrícula Bento 2x2 limpia (cero cifras repetidas entre título y nota)
+  val batteryMain = "${snapshot.batteryPercent}%"
+  val wattsPart =
+    if (snapshot.batteryPowerWatts >= 0.4f) {
+      String.format(Locale.getDefault(), "%.1f W", snapshot.batteryPowerWatts)
+    } else snapshot.batteryChargeSource
+  val batteryNote =
+    if (snapshot.batteryEtaLabel.isNotBlank()) "${snapshot.batteryEtaLabel} • $wattsPart"
+    else "${snapshot.batteryChargeSource} • $wattsPart"
+
+  val tempMain = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius)
+  val cpuAndTempNote =
     String.format(
       Locale.getDefault(),
-      "%.0f%% usado de %s",
+      "CPU %.0f%% • %s",
+      snapshot.estimatedCpuLoadPercent,
+      snapshot.governor.ifBlank { "auto" },
+    )
+
+  val ramMain =
+    if (snapshot.totalRamMb > 0L) {
+      String.format(Locale.getDefault(), "%.1f / %.1f GB", snapshot.usedRamMb / 1024f, snapshot.totalRamMb / 1024f)
+    } else String.format(Locale.getDefault(), "%.0f%%", snapshot.ramUsagePercent)
+  val ramNote =
+    String.format(Locale.getDefault(), "%.0f%% en uso • %d MB libres", snapshot.ramUsagePercent, snapshot.availableRamMb)
+
+  val storageMain = formatBytesReadable(snapshot.internalFreeBytes)
+  val storageNote =
+    String.format(
+      Locale.getDefault(),
+      "%.0f%% ocupado de %s",
       snapshot.internalUsagePercent,
       formatBytesReadable(snapshot.internalTotalBytes),
     )
-  val batteryMainText =
-    if (snapshot.batteryPowerWatts >= 0.5f) {
-      String.format(Locale.getDefault(), "%d%% • %.1fW", snapshot.batteryPercent, snapshot.batteryPowerWatts)
-    } else "${snapshot.batteryPercent}%"
-  val batterySubNote =
-    if (snapshot.batteryEtaLabel.isNotBlank()) "${snapshot.batteryEtaLabel} • ${summary.batteryBadge}"
-    else summary.batteryBadge
 
   if (isTablet) {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Batería y Potencia", batteryMainText, batterySubNote, Modifier.weight(1f))
-        BentoGlassTile(
-          "Temperatura",
-          String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-          if (snapshot.batteryTempCelsius < 38f) "Fresca" else "Templada",
-          Modifier.weight(1f),
-        )
-        BentoGlassTile(
-          "Memoria RAM",
-          String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
-          ramFreeText,
-          Modifier.weight(1f),
-        )
-        BentoGlassTile(
-          "Espacio Libre",
-          formatBytesReadable(snapshot.internalFreeBytes),
-          storagePctText,
-          Modifier.weight(1f),
-        )
+        BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
+        BentoGlassTile("Térmica y CPU", tempMain, cpuAndTempNote, Modifier.weight(1f))
+        BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
+        BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
       }
     }
   } else {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Batería y Potencia", batteryMainText, batterySubNote, Modifier.weight(1f))
-        BentoGlassTile(
-          "Temperatura",
-          String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-          if (snapshot.batteryTempCelsius < 38f) "Fresca y normal" else "Templada en uso",
-          Modifier.weight(1f),
-        )
+        BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
+        BentoGlassTile("Térmica y CPU", tempMain, cpuAndTempNote, Modifier.weight(1f))
       }
     }
     item {
       EqualHeightBentoRow {
-        BentoGlassTile(
-          "Memoria RAM",
-          String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
-          ramFreeText,
-          Modifier.weight(1f),
-        )
-        BentoGlassTile(
-          "Espacio Libre",
-          formatBytesReadable(snapshot.internalFreeBytes),
-          storagePctText,
-          Modifier.weight(1f),
-        )
+        BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
+        BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
       }
     }
   }
 
+  // 3. Salud de Batería concisa con gráficas y alertas bajo revelación progresiva
   item {
-    GlassCard(title = "Uso de Recursos y Procesador") {
-      LabeledProgressMeter(
-        label = "Almacenamiento ocupado",
-        detailText =
-          String.format(
-            Locale.getDefault(),
-            "%.0f%% (%s libres)",
-            snapshot.internalUsagePercent,
-            formatBytesReadable(snapshot.internalFreeBytes),
-          ),
-        percent = snapshot.internalUsagePercent,
-      )
-      LabeledProgressMeter(
-        label = "Memoria RAM ocupada",
-        detailText =
-          String.format(
-            Locale.getDefault(),
-            "%.0f%% (%d MB libres)",
-            snapshot.ramUsagePercent,
-            snapshot.availableRamMb,
-          ),
-        percent = snapshot.ramUsagePercent,
-      )
-      LabeledProgressMeter(
-        label = "Carga del procesador",
-        detailText =
-          String.format(Locale.getDefault(), "%.0f%% (%s)", snapshot.estimatedCpuLoadPercent, snapshot.governor),
-        percent = snapshot.estimatedCpuLoadPercent,
-      )
-    }
-  }
+    GlassCard(title = "Salud de Batería") {
+      val capacityValue =
+        when {
+          snapshot.batteryEstimatedFullMah > 0 &&
+            snapshot.batteryDesignCapacityMah > 0 &&
+            snapshot.batteryEstimatedFullMah != snapshot.batteryDesignCapacityMah -> {
+            val healthPct =
+              ((snapshot.batteryEstimatedFullMah.toFloat() / snapshot.batteryDesignCapacityMah.toFloat()) * 100f)
+                .toInt()
+                .coerceIn(50, 105)
+            "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh ($healthPct%)"
+          }
+          snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (nominal)"
+          snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh"
+          else -> "No reportada por kernel"
+        }
+      MetricKeyValueRow("Capacidad", capacityValue)
 
-  item {
-    GlassCard(
-      title = "Salud de Batería y Monitor en Vivo",
-      subtitle = "Capacidad estimada, ritmo real y alertas térmicas locales",
-    ) {
-      if (snapshot.batteryEstimatedFullMah > 0) {
-        MetricKeyValueRow(
-          "Capacidad estimada (100%)",
-          "~${snapshot.batteryEstimatedFullMah} mAh (${snapshot.batteryChargeCounterMah} mAh actuales)",
-        )
-      }
-      if (snapshot.batteryCycleCount != null) {
-        MetricKeyValueRow("Ciclos de carga", "${snapshot.batteryCycleCount} ciclos")
-      }
-      if (snapshot.batteryRatePercentPerHour != null) {
-        MetricKeyValueRow(
-          if (snapshot.batteryCharging) "Ritmo de carga" else "Ritmo de descarga",
-          String.format(
-            Locale.getDefault(),
-            "%+.1f %%/h%s",
-            snapshot.batteryRatePercentPerHour,
-            if (snapshot.batteryEtaLabel.isNotBlank()) " • ${snapshot.batteryEtaLabel}" else "",
-          ),
-        )
-      }
-      MetricKeyValueRow("Salud reportada", "${snapshot.batteryHealth} (${snapshot.batteryTechnology})")
+      val healthAndCycles =
+        if (snapshot.batteryCycleCount != null) {
+          "${snapshot.batteryHealth} • ${snapshot.batteryCycleCount} ciclos (${snapshot.batteryTechnology})"
+        } else {
+          "${snapshot.batteryHealth} (${snapshot.batteryTechnology})"
+        }
+      MetricKeyValueRow("Estado físico", healthAndCycles)
+
+      val electricalInfo =
+        buildString {
+          snapshot.batteryRatePercentPerHour?.let {
+            append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it))
+          }
+          append("${snapshot.batteryVoltageMv} mV")
+        }
+      MetricKeyValueRow(" Flujo eléctrico".trim(), electricalInfo)
 
       if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
         Spacer(modifier = Modifier.height(10.dp))
-        LiveSparklineCanvas(
-          label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
-          samples = batteryPowerHistory,
-          unit = "W",
-          lineColor = Color(0xFF00D2FF),
-          minBound = 0f,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        LiveSparklineCanvas(
-          label = "Temperatura Batería",
-          samples = batteryTempHistory,
-          unit = "°C",
-          lineColor = Color(0xFFF59E0B),
-          minBound = 20f,
-          maxBound = 48f,
-        )
+        ExpandableTechnicalSection(toggleTitle = "Ver gráficas en vivo (Watts y °C)") {
+          LiveSparklineCanvas(
+            label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
+            samples = batteryPowerHistory,
+            unit = "W",
+            lineColor = Color(0xFF22D3EE),
+            minBound = 0f,
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          LiveSparklineCanvas(
+            label = "Temperatura Batería",
+            samples = batteryTempHistory,
+            unit = "°C",
+            lineColor = Color(0xFFF59E0B),
+            minBound = 20f,
+            maxBound = 48f,
+          )
+        }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
-      ExpandableTechnicalSection(toggleTitle = "Configurar alertas térmicas y de cargador") {
+      Spacer(modifier = Modifier.height(8.dp))
+      ExpandableTechnicalSection(toggleTitle = "Alertas térmicas y de cargador") {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Alertas preventivas locales", style = MaterialTheme.typography.bodyMedium)
+          Text("Avisos preventivos locales", style = MaterialTheme.typography.bodyMedium)
           Switch(
             checked = alertConfig.alertsEnabled,
             onCheckedChange = { onUpdateAlertConfig(alertConfig.copy(alertsEnabled = it)) },
           )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text("Avisar si supera temperatura:", style = MaterialTheme.typography.labelMedium)
+        Text("Umbral de temperatura:", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(39f, 42f, 45f).forEach { temp ->
             FilterChip(
@@ -304,7 +308,7 @@ fun LazyListScope.hardwareHealthItems(
           }
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text("Avisar si cargador entrega menos de:", style = MaterialTheme.typography.labelMedium)
+        Text("Mínimo de carga rápida:", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(5f, 8f, 15f).forEach { watts ->
             FilterChip(

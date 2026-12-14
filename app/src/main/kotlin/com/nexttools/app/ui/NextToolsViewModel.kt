@@ -93,13 +93,14 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   /**
-   * Resuelve accesos directos nativos (App Shortcuts) devolviendo la pestaña/acción solicitada.
+   * Resuelve accesos directos nativos (App Shortcuts) sin disparar actuadores físicos sin confirmación
+   * para impedir abusos desde Intents externos hacia MainActivity exportada (OWASP MASVS-PLATFORM).
    */
-  fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit) {
+  fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit = {}) {
     when (shortcutAction) {
       SHORTCUT_FLASHLIGHT_SOS -> {
         selectTab(NextToolsTab.SENSORES)
-        onTriggerSos()
+        showBannerMessage("Acceso rápido: toca SOS para activar la señal luminosa.")
       }
       SHORTCUT_HARDWARE_CHECK -> {
         selectTab(NextToolsTab.HARDWARE)

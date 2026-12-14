@@ -42,6 +42,6 @@ class NextToolsScreensTest {
         )
       }
     }
-    composeTestRule.onNodeWithText("Uso de Recursos y Procesador").assertExists()
+    composeTestRule.onNodeWithText("Salud de Batería").assertExists()
   }
 }

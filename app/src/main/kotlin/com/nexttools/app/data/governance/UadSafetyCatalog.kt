@@ -5,7 +5,7 @@ import com.nexttools.app.domain.model.UadSafetyTier
 
 /**
  * Catálogo de seguridad estilo Universal Android Debloater Next Generation (UAD-NG)
- * y escudo estricto anti-bootloop compartido por Root, Shizuku y generador de comandos ADB.
+ * y escudo estricto anti-bootloop con validación por límite exacto de segmento de paquete.
  */
 object UadSafetyCatalog {
 
@@ -47,17 +47,20 @@ object UadSafetyCatalog {
       "moe.shizuku",
     )
 
+  // Nota: distingue demonios ocultos de Meta respecto a las apps de usuario Facebook/Messenger
   private val RECOMMENDED_BLOAT_NOTES =
     mapOf(
-      "com.facebook." to "Servicios preinstalados de Meta/Facebook (telemetría y actualizaciones ocultas).",
-      "com.miui.analytics" to "Telemetría interna de Xiaomi/MIUI (seguro de desactivar).",
-      "com.miui.msa" to "Servicio de anuncios nativos del sistema MIUI (MSA).",
-      "com.xiaomi.mipicks" to "Tienda alternativa GetApps de Xiaomi.",
-      "com.xiaomi.glgm" to "Centro de juegos promocional preinstalado de Xiaomi.",
-      "com.xiaomi.joyose" to "Servicio de analítica y anuncios promocionales de Xiaomi.",
-      "com.samsung.android.bixby" to "Asistente Bixby de Samsung (seguro si no lo usas).",
-      "com.samsung.android.app.spage" to "Panel de noticias Samsung Free / Upday.",
-      "com.microsoft.appmanager" to "Gestor preinstalado de apps promocionales.",
+      "com.facebook.services" to "Demonio preinstalado de Meta en segundo plano.",
+      "com.facebook.system" to "Instalador silencioso preinstalado de Meta.",
+      "com.facebook.appmanager" to "Gestor preinstalado de actualizaciones de Meta.",
+      "com.miui.analytics" to "Telemetría interna de Xiaomi/MIUI.",
+      "com.miui.msa" to "Servicio de anuncios del sistema MIUI (MSA).",
+      "com.xiaomi.mipicks" to "Tienda promocional GetApps de Xiaomi.",
+      "com.xiaomi.glgm" to "Centro de juegos promocional de Xiaomi.",
+      "com.xiaomi.joyose" to "Servicio de analítica y publicidad de Xiaomi.",
+      "com.samsung.android.bixby" to "Asistente Bixby preinstalado.",
+      "com.samsung.android.app.spage" to "Panel de noticias Samsung Free.",
+      "com.microsoft.appmanager" to "Servicio socio preinstalado.",
       "com.netflix.partner" to "Servicio socio preinstalado de Netflix.",
       "com.ironsource." to "Instalador promocional AppCloud / IronSource.",
       "com.aura.oobe" to "Instalador de apps sugeridas de operadora.",
@@ -65,13 +68,21 @@ object UadSafetyCatalog {
       "com.amazon.appmanager" to "Gestor promocional preinstalado de Amazon.",
     )
 
+  private fun matchesSegmentPrefix(targetPkg: String, prefix: String): Boolean {
+    return if (prefix.endsWith(".")) {
+      targetPkg.startsWith(prefix)
+    } else {
+      targetPkg == prefix || targetPkg.startsWith("$prefix.")
+    }
+  }
+
   /**
    * Valida estrictamente que el paquete sea seguro de manipular sin riesgo de bootloop ni inyección shell.
    */
   fun isPackageSafeToTrim(targetPkg: String, ownPkg: String): Boolean {
     if (targetPkg.isBlank() || targetPkg == ownPkg) return false
     if (!PACKAGE_NAME_ALLOWLIST_REGEX.matches(targetPkg) || targetPkg.contains("..")) return false
-    return CRITICAL_SYSTEM_PREFIXES.none { prefix -> targetPkg.startsWith(prefix) }
+    return CRITICAL_SYSTEM_PREFIXES.none { prefix -> matchesSegmentPrefix(targetPkg, prefix) }
   }
 
   /**
@@ -79,7 +90,7 @@ object UadSafetyCatalog {
    */
   fun classifySafetyTier(targetPkg: String, isSystemApp: Boolean, ownPkg: String = ""): UadSafetyTier {
     if (!isPackageSafeToTrim(targetPkg, ownPkg)) return UadSafetyTier.CRITICO
-    if (RECOMMENDED_BLOAT_NOTES.keys.any { targetPkg.startsWith(it) }) {
+    if (RECOMMENDED_BLOAT_NOTES.keys.any { matchesSegmentPrefix(targetPkg, it) }) {
       return UadSafetyTier.RECOMENDADO
     }
     if (!isSystemApp) return UadSafetyTier.RECOMENDADO
@@ -95,24 +106,35 @@ object UadSafetyCatalog {
   }
 
   /**
+   * Devuelve una nota específica solo si el paquete coincide con bloatware conocido (evita texto redundante en apps de usuario).
+   */
+  fun describeSpecificBloatNote(targetPkg: String, isSystemApp: Boolean): String? {
+    RECOMMENDED_BLOAT_NOTES.entries.firstOrNull { matchesSegmentPrefix(targetPkg, it.key) }?.let {
+      return it.value
+    }
+    if (isSystemApp && isLikelyBloatwareCandidate(targetPkg, isSystemApp = true)) {
+      return "Servicio promocional o analítico no esencial."
+    }
+    return null
+  }
+
+  /**
    * Explica en español claro qué es el paquete según el catálogo UAD-NG.
    */
   fun describePackageNote(targetPkg: String, isSystemApp: Boolean): String {
-    RECOMMENDED_BLOAT_NOTES.entries.firstOrNull { targetPkg.startsWith(it.key) }?.let {
-      return it.value
-    }
+    describeSpecificBloatNote(targetPkg, isSystemApp)?.let { return it }
     return when (classifySafetyTier(targetPkg, isSystemApp)) {
       UadSafetyTier.CRITICO -> "Componente crítico de Android protegido contra bootloop."
-      UadSafetyTier.PRECAUCION -> "App preinstalada del fabricante: verifica que no la necesites."
+      UadSafetyTier.PRECAUCION -> "App preinstalada del fabricante: verifica antes de desactivar."
       UadSafetyTier.RECOMENDADO ->
         if (isSystemApp) "Candidata de bloatware no crítico (desactivación reversible)."
-        else "Aplicación de usuario gestionable libremente."
+        else "Aplicación de usuario."
     }
   }
 
   fun isLikelyBloatwareCandidate(targetPkg: String, isSystemApp: Boolean): Boolean {
     if (!isPackageSafeToTrim(targetPkg, "")) return false
-    if (RECOMMENDED_BLOAT_NOTES.keys.any { targetPkg.startsWith(it) }) return true
+    if (RECOMMENDED_BLOAT_NOTES.keys.any { matchesSegmentPrefix(targetPkg, it) }) return true
     return isSystemApp &&
       (targetPkg.contains("game", ignoreCase = true) ||
         targetPkg.contains("partner", ignoreCase = true) ||

@@ -18,7 +18,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -30,18 +29,27 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +61,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
-import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
@@ -72,9 +79,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Contenedor principal Liquid Glass (v2.0.0) con aislamiento estricto de recolección de StateFlow
- * por página para garantizar desplazamientos HorizontalPager a 120 FPS sin recomponer la raíz.
+ * Contenedor principal Liquid Glass (v2.1.0) con encabezado limpio solo de marca,
+ * barras auto-ocultables al hacer scroll vertical (estilo YouTube) y aislamiento a 120 FPS.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainNavigation(
   launchShortcutAction: String? = null,
@@ -103,10 +111,24 @@ fun MainNavigation(
   val snackbarHostState = remember { SnackbarHostState() }
   val coroutineScope = rememberCoroutineScope()
   val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { tabs.size }
+  val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+  var bottomDockVisible by remember { mutableStateOf(true) }
+
+  val bottomDockScrollConnection = remember {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y < -10f) bottomDockVisible = false
+        else if (available.y > 10f) bottomDockVisible = true
+        return Offset.Zero
+      }
+    }
+  }
+
   val notify = viewModel::showBannerMessage
   val haptic = viewModel::triggerSoftHaptic
 
   LaunchedEffect(selectedTab, hardwareCheckModalOpen) {
+    bottomDockVisible = true
     hardwareVm.setTabActive(selectedTab == NextToolsTab.HARDWARE)
     toolsVm.setActiveContext(
       toolsTabOpen = selectedTab == NextToolsTab.SENSORES,
@@ -131,9 +153,7 @@ fun MainNavigation(
 
   LaunchedEffect(launchShortcutAction) {
     if (!launchShortcutAction.isNullOrBlank()) {
-      viewModel.applyLaunchShortcut(launchShortcutAction) {
-        toolsVm.setFlashlightMode(FlashlightMode.SOS, haptic, notify)
-      }
+      viewModel.applyLaunchShortcut(launchShortcutAction)
       onShortcutConsumed()
     }
   }
@@ -145,6 +165,7 @@ fun MainNavigation(
   }
 
   LaunchedEffect(pagerState.settledPage) {
+    bottomDockVisible = true
     val settledTab = tabs[pagerState.settledPage]
     if (settledTab != selectedTab) viewModel.selectTab(settledTab)
   }
@@ -170,80 +191,95 @@ fun MainNavigation(
     }
 
   LiquidGlassBackground(mood = deviceMood) {
-    Scaffold(
-      containerColor = Color.Transparent,
-      snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-      topBar = {
-        NextToolsTopBar(
-          pagerState = pagerState,
-          offline = offline,
-          onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
-        )
-      },
-      bottomBar = {
-        NextToolsBottomDock(
-          pagerState = pagerState,
-          onSelectTab = { index, tab ->
-            viewModel.selectTab(tab)
-            coroutineScope.launch {
-              pagerState.animateScrollToPage(
-                page = index,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+          .nestedScroll(bottomDockScrollConnection),
+    ) {
+      Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = {
+          SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.navigationBarsPadding().padding(bottom = if (bottomDockVisible) 88.dp else 12.dp),
+          )
+        },
+        topBar = {
+          NextToolsTopBar(
+            offline = offline,
+            scrollBehavior = topBarScrollBehavior,
+            onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
+          )
+        },
+      ) { innerPadding ->
+        HorizontalPager(
+          state = pagerState,
+          modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+          beyondViewportPageCount = 1,
+          key = { tabs[it].name },
+        ) { pageIndex ->
+          when (tabs[pageIndex]) {
+            NextToolsTab.HARDWARE ->
+              HardwareTabPage(
+                viewModel = viewModel,
+                hardwareVm = hardwareVm,
+                storageSecVm = storageSecVm,
+                toolsVm = toolsVm,
+                recordsVm = recordsVm,
+                hardwareCheckModalOpen = hardwareCheckModalOpen,
+                onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                haptic = haptic,
+                notify = notify,
               )
-            }
-          },
-        )
-      },
-    ) { innerPadding ->
-      HorizontalPager(
-        state = pagerState,
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
-        beyondViewportPageCount = 1,
-        key = { tabs[it].name },
-      ) { pageIndex ->
-        when (tabs[pageIndex]) {
-          NextToolsTab.HARDWARE ->
-            HardwareTabPage(
-              viewModel = viewModel,
-              hardwareVm = hardwareVm,
-              storageSecVm = storageSecVm,
-              toolsVm = toolsVm,
-              recordsVm = recordsVm,
-              hardwareCheckModalOpen = hardwareCheckModalOpen,
-              onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-              haptic = haptic,
-              notify = notify,
-            )
 
-          NextToolsTab.SENSORES ->
-            SensorsTabPage(
-              hardwareVm = hardwareVm,
-              toolsVm = toolsVm,
-              recordsVm = recordsVm,
-              offline = offline,
-              onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-              haptic = haptic,
-              notify = notify,
-            )
+            NextToolsTab.SENSORES ->
+              SensorsTabPage(
+                hardwareVm = hardwareVm,
+                toolsVm = toolsVm,
+                recordsVm = recordsVm,
+                offline = offline,
+                onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                haptic = haptic,
+                notify = notify,
+              )
 
-          NextToolsTab.RED ->
-            NetworkTabPage(
-              viewModel = viewModel,
-              networkVm = networkVm,
-              recordsVm = recordsVm,
-              offline = offline,
-              notify = notify,
-            )
+            NextToolsTab.RED ->
+              NetworkTabPage(
+                viewModel = viewModel,
+                networkVm = networkVm,
+                recordsVm = recordsVm,
+                offline = offline,
+                notify = notify,
+              )
 
-          NextToolsTab.ARCHIVOS ->
-            RecordsTabPage(
-              toolsVm = toolsVm,
-              networkVm = networkVm,
-              recordsVm = recordsVm,
-              notify = notify,
-            )
+            NextToolsTab.ARCHIVOS ->
+              RecordsTabPage(
+                toolsVm = toolsVm,
+                networkVm = networkVm,
+                recordsVm = recordsVm,
+                notify = notify,
+              )
+          }
         }
       }
+
+      NextToolsBottomDock(
+        pagerState = pagerState,
+        visible = bottomDockVisible,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        onSelectTab = { index, tab ->
+          bottomDockVisible = true
+          viewModel.selectTab(tab)
+          coroutineScope.launch {
+            pagerState.animateScrollToPage(
+              page = index,
+              animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            )
+          }
+        },
+      )
     }
   }
 }
@@ -251,16 +287,17 @@ fun MainNavigation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NextToolsTopBar(
-  pagerState: PagerState,
   offline: Boolean,
+  scrollBehavior: TopAppBarScrollBehavior,
   onToggleOffline: () -> Unit,
 ) {
-  val currentHeaderTab by remember(pagerState) { derivedStateOf { NextToolsTab.entries[pagerState.currentPage] } }
-  CenterAlignedTopAppBar(
+  TopAppBar(
+    scrollBehavior = scrollBehavior,
     title = {
       Text(
-        text = "${stringResource(R.string.app_name)} • ${currentHeaderTab.label}",
-        fontWeight = FontWeight.Bold,
+        text = stringResource(R.string.app_name),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.ExtraBold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -271,16 +308,17 @@ private fun NextToolsTopBar(
         onClick = onToggleOffline,
         label = {
           Text(
-            text = if (offline) "Offline" else "Red OK",
+            text = if (offline) "Modo Offline" else "En línea",
             style = MaterialTheme.typography.labelMedium,
           )
         },
-        modifier = Modifier.padding(end = 10.dp),
+        modifier = Modifier.padding(end = 12.dp),
       )
     },
     colors =
       TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,
+        scrolledContainerColor = Color.Transparent,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
       ),
   )
@@ -289,16 +327,27 @@ private fun NextToolsTopBar(
 @Composable
 private fun NextToolsBottomDock(
   pagerState: PagerState,
+  visible: Boolean,
   onSelectTab: (Int, NextToolsTab) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val isDark = isSystemInDarkTheme()
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+  val hideProgress by animateFloatAsState(
+    targetValue = if (visible) 0f else 1f,
+    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+    label = "DeslizamientoDockInferior",
+  )
 
   Box(
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
+        .graphicsLayer {
+          translationY = hideProgress * (size.height + 36f)
+          alpha = 1f - (hideProgress * 0.25f)
+        }
         .navigationBarsPadding()
         .padding(horizontal = 14.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
@@ -306,16 +355,16 @@ private fun NextToolsBottomDock(
     Surface(
       modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
       shape = RoundedCornerShape(28.dp),
-      color = if (isDark) Color(0xD9131C2E) else Color(0xEBFFFFFF),
-      border = BorderStroke(1.dp, if (isDark) Color(0x40FFFFFF) else Color(0x66CBD5E1)),
+      color = if (isDark) Color(0xE6101827) else Color(0xF2FFFFFF),
+      border = BorderStroke(1.dp, if (isDark) Color(0x38FFFFFF) else Color(0x66CBD5E1)),
       tonalElevation = 0.dp,
     ) {
       NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
         tabs.forEachIndexed { index, tab ->
           val isSelected = targetPage == index
           val iconScale by animateFloatAsState(
-            targetValue = if (isSelected) 1.15f else 1.0f,
-            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            targetValue = if (isSelected) 1.14f else 1.0f,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
             label = "EscalaIconoPestana",
           )
           val icon =

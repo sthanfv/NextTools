@@ -96,6 +96,7 @@ fun HardwareScreen(
   var showAllApps by rememberSaveable { mutableStateOf(false) }
   var appSearchQuery by rememberSaveable { mutableStateOf("") }
   var appFilterMode by rememberSaveable { mutableIntStateOf(0) }
+  var securityOnlyFindings by rememberSaveable { mutableStateOf(false) }
   var showHardwareCheckModal by rememberSaveable { mutableStateOf(false) }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -151,7 +152,7 @@ fun HardwareScreen(
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+      contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 104.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
@@ -189,6 +190,8 @@ fun HardwareScreen(
             context = context,
             report = securityAuditReport,
             offlineModeEnabled = alertConfig.offlineModeEnabled,
+            onlyFindings = securityOnlyFindings,
+            onToggleOnlyFindings = { securityOnlyFindings = it },
             onStartSecurityAudit = onStartSecurityAudit,
             onCancelSecurityAudit = onCancelSecurityAudit,
             onStopAppClick = onStopAppClick,
