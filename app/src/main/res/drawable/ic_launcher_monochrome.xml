@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Versión monocromática limpia para iconos temáticos de Material You / HyperOS -->
+<!-- Silueta monocromática limpia de la letra N de NextTools para iconos temáticos del sistema -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,14 +8,14 @@
 
     <path
         android:fillColor="#00000000"
-        android:pathData="M42,30L66,30A12,12 0 0,1 78,42L78,66A12,12 0 0,1 66,78L42,78A12,12 0 0,1 30,66L30,42A12,12 0 0,1 42,30Z"
+        android:pathData="M41,30L67,30A12,12 0 0,1 79,42L79,66A12,12 0 0,1 67,78L41,78A12,12 0 0,1 29,66L29,42A12,12 0 0,1 41,30Z"
         android:strokeWidth="2.8"
         android:strokeColor="#FFFFFFFF" />
 
     <path
         android:fillColor="#00000000"
-        android:pathData="M39,61L45,45L54,60L63,42L69,55"
-        android:strokeWidth="4.4"
+        android:pathData="M42,66L42,42L66,66L66,42"
+        android:strokeWidth="6.2"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

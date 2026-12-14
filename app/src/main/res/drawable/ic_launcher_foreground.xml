@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Primer plano adaptativo Liquid Glass: prisma esmerilado translúcido + emblema pulso/brújula NextTools -->
+<!-- Primer plano adaptativo Liquid Glass: prisma translúcido + letra N geométrica sólida e inconfundible -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -7,73 +7,67 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Sombra ambiental suave bajo el cristal -->
+    <!-- Sombra suave de profundidad -->
     <path
-        android:fillColor="#38000614"
-        android:pathData="M42,31L66,31A13,13 0 0,1 79,44L79,68A13,13 0 0,1 66,81L42,81A13,13 0 0,1 29,68L29,44A13,13 0 0,1 42,31Z" />
+        android:fillColor="#40000614"
+        android:pathData="M41,31L67,31A13,13 0 0,1 80,44L80,68A13,13 0 0,1 67,81L41,81A13,13 0 0,1 28,68L28,44A13,13 0 0,1 41,31Z" />
 
-    <!-- Tarjeta de cristal líquido esmerilado con borde especular brillante -->
-    <path android:pathData="M42,29L66,29A13,13 0 0,1 79,42L79,66A13,13 0 0,1 66,79L42,79A13,13 0 0,1 29,66L29,42A13,13 0 0,1 42,29Z"
-        android:strokeWidth="1.4">
+    <!-- Prisma de cristal líquido esmerilado -->
+    <path
+        android:pathData="M41,29L67,29A13,13 0 0,1 80,42L80,66A13,13 0 0,1 67,79L41,79A13,13 0 0,1 28,66L28,42A13,13 0 0,1 41,29Z"
+        android:strokeWidth="1.5">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="76"
+                android:endX="78"
                 android:endY="78"
-                android:startX="30"
+                android:startX="29"
                 android:startY="29"
                 android:type="linear">
-                <item android:color="#66FFFFFF" android:offset="0.0" />
-                <item android:color="#26FFFFFF" android:offset="0.55" />
-                <item android:color="#188BE9FD" android:offset="1.0" />
+                <item android:color="#6EFFFFFF" android:offset="0.0" />
+                <item android:color="#28FFFFFF" android:offset="0.55" />
+                <item android:color="#1C38BDF8" android:offset="1.0" />
             </gradient>
         </aapt:attr>
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:endX="78"
-                android:endY="78"
-                android:startX="30"
-                android:startY="30"
+                android:endX="79"
+                android:endY="79"
+                android:startX="29"
+                android:startY="29"
                 android:type="linear">
-                <item android:color="#EEFFFFFF" android:offset="0.0" />
-                <item android:color="#44FFFFFF" android:offset="1.0" />
+                <item android:color="#F2FFFFFF" android:offset="0.0" />
+                <item android:color="#4DFFFFFF" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Brillo especular superior de lente de cristal -->
+    <!-- Reflejo superior de cristal -->
     <path
-        android:fillColor="#2AFFFFFF"
-        android:pathData="M42,30.5L66,30.5A11.5,11.5 0 0,1 77.5,42L77.5,48C64,43 44,43 30.5,48L30.5,42A11.5,11.5 0 0,1 42,30.5Z" />
+        android:fillColor="#26FFFFFF"
+        android:pathData="M41,30.5L67,30.5A11.5,11.5 0 0,1 78.5,42L78.5,47C64,42.5 44,42.5 29.5,47L29.5,42A11.5,11.5 0 0,1 41,30.5Z" />
 
-    <!-- Anillo interior sutil de radar/precisión -->
+    <!-- Monograma N geométrico puro e inequívoco de NextTools (3 trazos exactos: pilar izq, diagonal, pilar der) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,37A17,17 0 1,1 53.99,37Z"
-        android:strokeWidth="1.1"
-        android:strokeColor="#55B4F0FF" />
-
-    <!-- Aguja / Pulso luminoso NextTools (forma N dinámica de alta precisión) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M39,61L45,45L54,60L63,42L69,55"
-        android:strokeWidth="4.2"
+        android:pathData="M42,66L42,42L66,66L66,42"
+        android:strokeWidth="6.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:endX="69"
+                android:endX="66"
                 android:endY="42"
-                android:startX="39"
-                android:startY="61"
+                android:startX="42"
+                android:startY="66"
                 android:type="linear">
                 <item android:color="#FFFFFFFF" android:offset="0.0" />
-                <item android:color="#FFA5F3FC" android:offset="1.0" />
+                <item android:color="#FF7DD3FC" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Punto norte brillante -->
+    <!-- Punto indicador luminoso de estado activo -->
     <path
-        android:fillColor="#FF5EEAD4"
-        android:pathData="M63,36.5A2.4,2.4 0 1,1 62.99,36.5Z" />
+        android:fillColor="#FF34D399"
+        android:pathData="M71.5,36.5A2.5,2.5 0 1,1 71.49,36.5Z" />
 </vector>

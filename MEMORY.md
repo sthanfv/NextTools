@@ -70,3 +70,33 @@
 
 ### Estado actual del sistema
 - **Versión `1.1.0` (`versionCode = 2`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `Xiaomi M2101K6R`.**
+
+
+## Registro 2026-12-13 — Actualización v1.2.0: Gobernanza Segura de 3 Niveles, Simetría Bento, Modo Tablet e Icono N
+
+### Qué cambió
+- **Motor de Gobernanza Adaptativa de 3 Niveles (`SystemGovernanceRepository.kt`):**
+  - *Nivel 1 (Universal sin Root):* Optimización real y segura de memoria RAM cerrando procesos secundarios no críticos (`killBackgroundProcesses` protegido por lista blanca de sistema `CRITICAL_SYSTEM_PREFIXES`), limpieza de temporales, **Linterna Física LED** (`CameraManager.setTorchMode` sin permiso invasivo de cámara) y **Expulsor Acústico de Agua/Polvo del Altavoz a `165 Hz`** (`AudioTrack` modulado estilo HyperOS).
+  - *Nivel 2 (Shizuku):* Detección automática del paquete `moe.shizuku.privileged.api`.
+  - *Nivel 3 (Root / KernelSU):* Sondeo seguro de `su -c id`, limpieza profunda (`drop_caches` + `sm fstrim`) y selector de perfil de CPU (`powersave`, `schedutil`, `performance`) validado contra `scaling_available_governors`.
+- **Nombre Comercial Real (`HardwareRepository.kt`):** Lectura de `ro.product.marketname` y `Settings.Global.DEVICE_NAME` para mostrar **`Xiaomi Redmi Note 10 Pro`** en portada y conservar `M2101K6R` dentro de la ficha técnica desplegable.
+- **Identidad Visual, Bento Simétrico y Adaptación Tablet (`Type.kt`, `MetricComponents.kt`, `Navigation.kt`):**
+  - Tipografía Sans-Serif con cifras tabulares fijas (`tnum`) para evitar vibración de texto en actualizaciones en vivo.
+  - Filas `EqualHeightBentoRow` (`IntrinsicSize.Max` + `fillMaxHeight()`) que garantizan altura idéntica al milímetro entre tarjetas hermanas, cambiando automáticamente a **4 columnas** y dock centrado en **Tablets (`>= 600dp`)**.
+  - Navegación deslizable `HorizontalPager` a 60/120 Hz con animación elástica en iconos inferiores y transición suave de color ambiental (`900 ms`).
+  - Brújula con puntos **`N · E · S · O`** dibujados dentro del dial, estado de calibración en tiempo real y cápsulas explicativas `ToolHintPill` en cada herramienta.
+  - Nuevo icono oficial adaptativo con monograma **`N` geométrico puro de 3 trazos** (eliminando la ambigüedad visual N/M).
+
+### Por qué cambió
+- Retroalimentación directa del usuario tras auditar la app en su Xiaomi: requería acciones reales sobre el dispositivo (no solo lectura), seguridad absoluta en teléfonos nuevos o tablets sin riesgo de bloqueos, tarjetas Bento del mismo tamaño, adaptación a Tablet, transiciones fluidas entre pestañas, explicación clara en brújula/herramientas, nombre comercial humano e icono inequívoco.
+
+### Archivos afectados
+- Nuevo: `app/src/main/kotlin/com/nexttools/app/data/governance/SystemGovernanceRepository.kt`.
+- Modificados: `app/build.gradle.kts`, `AndroidManifest.xml`, `SystemModels.kt`, `HardwareRepository.kt`, `SensorsRepository.kt`, `HumanInsightsEngine.kt`, `Type.kt`, `MetricComponents.kt`, `NextToolsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `NextToolsSecurityAndMathTest.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Guardas de Seguridad (`SafetyGuard`):** Toda acción de Nivel 1 excluye paquetes del sistema (`SystemUI`, telefonía, reloj, lanzadores) y toda acción de Nivel 3 verifica capacidades del kernel antes de escribir, garantizando cero congelamientos en celulares nuevos, ROMs personalizadas o tablets.
+- **Linterna sin permiso de Cámara:** Se utilizó `CameraManager.setTorchMode`, que en Android moderno opera el LED físico sin solicitar el permiso sensible `android.permission.CAMERA`, preservando máxima privacidad.
+
+### Estado actual del sistema
+- **Versión `1.2.0` (`versionCode = 3`) compilada, verificada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo sobre `Xiaomi Redmi Note 10 Pro` (`583dcc77`).**

@@ -1,10 +1,45 @@
 package com.nexttools.app.domain.model
 
 /**
- * Instantánea completa de hardware, procesador, memoria, almacenamiento y batería.
+ * Niveles reales de gobernanza detectados automáticamente sobre el sistema Android.
+ */
+enum class GovernanceTier(val title: String, val badge: String) {
+  NIVEL_1_ESTANDAR(
+    title = "Nivel 1 • Modo Seguro Universal",
+    badge = "Compatible sin Root",
+  ),
+  NIVEL_2_SHIZUKU(
+    title = "Nivel 2 • Puente Depuración (Shizuku)",
+    badge = "Privilegios ADB detectados",
+  ),
+  NIVEL_3_ROOT(
+    title = "Nivel 3 • Superusuario Root / KernelSU",
+    badge = "Control total del kernel",
+  ),
+}
+
+/**
+ * Estado actual de las capacidades de acción y gobernanza sobre la máquina.
+ */
+data class GovernanceStatus(
+  val activeTier: GovernanceTier = GovernanceTier.NIVEL_1_ESTANDAR,
+  val hasRootAccess: Boolean = false,
+  val isShizukuInstalled: Boolean = false,
+  val availableCpuGovernors: List<String> = emptyList(),
+  val activeCpuGovernor: String = "",
+  val hasFlashlightHardware: Boolean = false,
+  val isTorchOn: Boolean = false,
+  val isSpeakerCleaning: Boolean = false,
+  val isExecutingAction: Boolean = false,
+  val lastActionReport: String? = null,
+)
+
+/**
+ * Instantánea completa de hardware, nombre comercial, procesador, memoria, almacenamiento y batería.
  */
 data class HardwareSnapshot(
   val deviceManufacturer: String = "",
+  val commercialName: String = "",
   val deviceModel: String = "",
   val androidVersion: String = "",
   val sdkInt: Int = 0,
@@ -28,7 +63,7 @@ data class HardwareSnapshot(
   val internalUsagePercent: Float = 0f,
   val batteryPercent: Int = 0,
   val batteryCharging: Boolean = false,
-  val batteryChargeSource: String = "Descargando",
+  val batteryChargeSource: String = "En batería",
   val batteryTempCelsius: Float = 0f,
   val batteryVoltageMv: Int = 0,
   val batteryCurrentMa: Int = 0,
@@ -37,12 +72,13 @@ data class HardwareSnapshot(
 )
 
 /**
- * Lecturas físicas en tiempo real del laboratorio de sensores con brújula 3D compensada.
+ * Lecturas físicas del laboratorio de sensores con brújula 3D compensada y nivel de calibración.
  */
 data class SensorsSnapshot(
   val hasCompass: Boolean = false,
   val azimuthDegrees: Float = 0f,
   val cardinalDirection: String = "N",
+  val compassAccuracyLevel: Int = 3,
   val pitchDegrees: Float = 0f,
   val rollDegrees: Float = 0f,
   val isSurfaceLevel: Boolean = false,
@@ -100,7 +136,7 @@ data class NetworkSnapshot(
 )
 
 /**
- * Resultado de una prueba activa de diagnóstico de red (Latencia TCP, DNS o Auditoría HTTPS).
+ * Resultado de una prueba activa de diagnóstico de red.
  */
 data class NetworkDiagnosticResult(
   val toolName: String = "",
@@ -112,7 +148,7 @@ data class NetworkDiagnosticResult(
 )
 
 /**
- * Registro persistente almacenado en la base de datos SQLite local para auditoría y exportación.
+ * Registro persistente almacenado en la base de datos SQLite local.
  */
 data class DiagnosticRecord(
   val id: Long = 0L,

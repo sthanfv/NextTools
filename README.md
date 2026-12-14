@@ -2,12 +2,14 @@
 
 Aplicación nativa Android de alto rendimiento desarrollada en **Kotlin + Jetpack Compose + Material 3 + Estética *Liquid Glass* (estilo HyperOS 4 / iOS moderno)**, compatible desde **Android 8.0 (API 26)** hasta **Android 17 (API 37)**.
 
-## Filosofía de Experiencia de Usuario (v1.1.0)
+## Filosofía de Experiencia de Usuario y Gobernanza (v1.2.0)
 
-**NextTools** combina **claridad humana en 2 segundos** con **revelación progresiva para expertos**:
-- **Vista principal amigable:** Anillo de Salud General (`0–100`), mosaicos translúcidos *Bento Grid* y traducciones cotidianas (`HumanInsightsEngine`) para batería, temperatura, calidad de Internet (juegos/4K/llamadas) y herramientas del hogar.
-- **Modo Experto desplegable:** Un toque en *"Ver detalles técnicos"* despliega frecuencias MHz por núcleo de CPU, gobernador del kernel, voltajes `mV`, corriente `mA`, coordenadas GPS, RSSI `dBm` y laboratorio activo Ping/DNS/HTTPS.
-- **Icono Oficial Adaptativo Liquid Glass:** Icono vectorial multicapa con prisma esmerilado, brillo especular y versión monocromática compatible con iconos temáticos del sistema.
+**NextTools** combina **claridad humana, diseño simétrico para Celular/Tablet y acciones físicas seguras**:
+- **Motor Adaptativo de Gobernanza en 3 Niveles (`SystemGovernanceRepository`):**
+  - *Nivel 1 (Universal sin Root):* Liberación segura de procesos secundarios en RAM con guardas que protegen el sistema, limpieza de temporales, **Linterna Física LED** (sin permiso invasivo de cámara) y **Expulsor Acústico de Agua/Polvo del Altavoz a `165 Hz`**.
+  - *Nivel 2 (Shizuku):* Detección automática del puente ADB local sin Root.
+  - *Nivel 3 (Root / KernelSU):* Desbloqueo automático de mantenimiento profundo (`drop_caches` + `sm fstrim` UFS) y selector validado de perfil del procesador (`Ahorro`, `Equilibrado`, `Potencia`).
+- **Identidad Visual y Adaptabilidad Tablet + Celular:** Tipografía Sans-Serif con números tabulares fijos (`tnum`), mosaicos *Bento* de altura 100% uniforme (`IntrinsicSize.Max`), diseño de 4 columnas en Tablets (`>= 600dp`), transiciones deslizables `HorizontalPager` a 120 Hz y monograma oficial **`N` Liquid Glass**.
 
 ## Módulos Principales
 

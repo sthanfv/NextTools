@@ -10,7 +10,8 @@ com.nexttools.app
 │   ├── insights/          # HumanInsightsEngine (traducción semántica a lenguaje humano + puntaje 0-100)
 │   └── model/             # Modelos inmutables (HardwareSnapshot, SensorsSnapshot, GpsWeatherSnapshot, NetworkSnapshot, DiagnosticRecord)
 ├── data/
-│   ├── hardware/          # HardwareRepository (CPU sysfs, RAM /proc/meminfo, StatFs, BatteryManager)
+│   ├── governance/        # SystemGovernanceRepository (3 niveles: Estándar + Shizuku + Root/KernelSU, Linterna LED, Audio 165 Hz)
+│   ├── hardware/          # HardwareRepository (Nombre comercial ro.product.marketname, CPU sysfs, RAM, StatFs, BatteryManager)
 │   ├── sensors/           # SensorsRepository (SensorManager 3D, GnssStatus, LocationManager, HTTPS Open-Meteo)
 │   ├── network/           # NetworkRepository (ConnectivityManager, WifiInfo, Sockets TCP, DNS, TLS Audit)
 │   └── storage/           # DiagnosticDatabase (SQLiteOpenHelper parametrizado + serializador JSON/CSV con SAF)

@@ -8,6 +8,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.Settings
 import com.nexttools.app.domain.model.HardwareSnapshot
 import java.io.File
 import kotlin.math.abs
@@ -115,8 +116,12 @@ class HardwareRepository(private val context: Context) {
         readCpuHardwareName().ifEmpty { Build.HARDWARE }
       }
 
+    val manufacturerClean = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+    val commercialMarketName = resolveCommercialDeviceName(manufacturerClean)
+
     return HardwareSnapshot(
-      deviceManufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
+      deviceManufacturer = manufacturerClean,
+      commercialName = commercialMarketName,
       deviceModel = Build.MODEL,
       androidVersion = Build.VERSION.RELEASE ?: "Desconocida",
       sdkInt = Build.VERSION.SDK_INT,
@@ -191,6 +196,48 @@ class HardwareRepository(private val context: Context) {
       }
     } catch (_: Exception) {
       emptyMap()
+    }
+
+  /**
+   * Obtiene el nombre comercial real del teléfono o tablet (ej. "Redmi Note 10 Pro" en vez de "M2101K6R").
+   */
+  private fun resolveCommercialDeviceName(manufacturer: String): String {
+    val propKeys =
+      listOf(
+        "ro.product.marketname",
+        "ro.vendor.oplus.market.name",
+        "ro.config.marketing_name",
+        "ro.product.vendor.marketname",
+      )
+    for (key in propKeys) {
+      val value = readSystemProperty(key)
+      if (value.isNotBlank()) {
+        return if (value.startsWith(manufacturer, ignoreCase = true)) value
+        else "$manufacturer $value"
+      }
+    }
+
+    val userDeviceName =
+      runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }
+        .getOrNull()
+        .orEmpty()
+        .trim()
+
+    if (userDeviceName.isNotBlank() && !userDeviceName.equals(Build.MODEL, ignoreCase = true)) {
+      return if (userDeviceName.startsWith(manufacturer, ignoreCase = true)) userDeviceName
+      else "$manufacturer $userDeviceName"
+    }
+
+    return "$manufacturer ${Build.MODEL}".trim()
+  }
+
+  private fun readSystemProperty(key: String): String =
+    try {
+      val clazz = Class.forName("android.os.SystemProperties")
+      val getMethod = clazz.getMethod("get", String::class.java, String::class.java)
+      (getMethod.invoke(null, key, "") as? String).orEmpty().trim()
+    } catch (_: Exception) {
+      ""
     }
 
   companion object {

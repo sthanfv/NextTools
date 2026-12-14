@@ -1,6 +1,9 @@
 package com.nexttools.app.ui.components
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -10,15 +13,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,16 +48,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
 import java.util.Locale
 
 /**
- * Fondo ambiental Liquid Glass (estilo HyperOS 4 / iOS moderno) con orbes de luz difuminada
- * que reaccionan sutilmente al estado de bienestar del teléfono.
+ * Fondo ambiental Liquid Glass con transición de color sedosa de 900 ms (evita cambios bruscos).
  */
 @Composable
 fun LiquidGlassBackground(
@@ -59,12 +70,18 @@ fun LiquidGlassBackground(
   val isDark = isSystemInDarkTheme()
   val baseColor = if (isDark) Color(0xFF080D16) else Color(0xFFEEF4FA)
 
-  val primaryOrb =
+  val targetPrimaryOrb =
     when (mood) {
       HealthMood.OPTIMO -> if (isDark) Color(0x5500C6FF) else Color(0x4438BDF8)
       HealthMood.ATENCION -> if (isDark) Color(0x55F59E0B) else Color(0x44FBBF24)
       HealthMood.ALERTA -> if (isDark) Color(0x55EF4444) else Color(0x44F87171)
     }
+
+  val animatedPrimaryOrb by animateColorAsState(
+    targetValue = targetPrimaryOrb,
+    animationSpec = tween(durationMillis = 900),
+    label = "TransicionColorAmbiental",
+  )
 
   val secondaryOrb = if (isDark) Color(0x447C4DFF) else Color(0x33818CF8)
   val tertiaryOrb = if (isDark) Color(0x3314B8A6) else Color(0x332DD4BF)
@@ -74,7 +91,7 @@ fun LiquidGlassBackground(
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(primaryOrb, Color.Transparent),
+            colors = listOf(animatedPrimaryOrb, Color.Transparent),
             center = Offset(size.width * 0.18f, size.height * 0.14f),
             radius = size.minDimension * 0.72f,
           ),
@@ -109,33 +126,69 @@ fun LiquidGlassBackground(
 }
 
 /**
- * Tarjeta translúcida Liquid Glass con brillo especular diagonal y borde luminoso fino de 1dp.
+ * Contenedor adaptativo Celular / Tablet: centra el contenido hasta 920dp en pantallas grandes
+ * e informa si el dispositivo tiene ancho de Tablet (>= 600dp) para organizar cuadrículas de 4 columnas.
+ */
+@Composable
+fun AdaptiveScreenContainer(
+  modifier: Modifier = Modifier,
+  content: @Composable (isTablet: Boolean) -> Unit,
+) {
+  BoxWithConstraints(
+    modifier = modifier.fillMaxSize(),
+    contentAlignment = Alignment.TopCenter,
+  ) {
+    val isTablet = maxWidth >= 600.dp
+    Box(modifier = Modifier.widthIn(max = 920.dp).fillMaxSize()) {
+      content(isTablet)
+    }
+  }
+}
+
+/**
+ * Fila Bento que fuerza exactamente la misma altura al milímetro en todas sus tarjetas hijas.
+ */
+@Composable
+fun EqualHeightBentoRow(
+  modifier: Modifier = Modifier,
+  content: @Composable RowScope.() -> Unit,
+) {
+  Row(
+    modifier = modifier.fillMaxWidth().height(IntrinsicSize.Max),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+  )
+}
+
+/**
+ * Tarjeta translúcida Liquid Glass con brillo especular diagonal y borde luminoso fino.
  */
 @Composable
 fun GlassCard(
   title: String? = null,
   subtitle: String? = null,
+  fillHeight: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val isDark = isSystemInDarkTheme()
-  val shape = RoundedCornerShape(26.dp)
+  val shape = RoundedCornerShape(24.dp)
 
   val glassFill =
     if (isDark) {
       Brush.linearGradient(
-        colors = listOf(Color(0xB8162032), Color(0x94101725)),
+        colors = listOf(Color(0xBD162032), Color(0x98101725)),
       )
     } else {
       Brush.linearGradient(
-        colors = listOf(Color(0xE6FFFFFF), Color(0xBFEEF5FC)),
+        colors = listOf(Color(0xEBFFFFFF), Color(0xC8EEF5FC)),
       )
     }
 
   val borderBrush =
     if (isDark) {
       Brush.linearGradient(
-        colors = listOf(Color(0x52FFFFFF), Color(0x14FFFFFF)),
+        colors = listOf(Color(0x55FFFFFF), Color(0x16FFFFFF)),
       )
     } else {
       Brush.linearGradient(
@@ -143,36 +196,42 @@ fun GlassCard(
       )
     }
 
+  val cardModifier =
+    if (fillHeight) modifier.fillMaxWidth().fillMaxHeight() else modifier.fillMaxWidth()
+
   Surface(
-    modifier = modifier.fillMaxWidth(),
+    modifier = cardModifier,
     shape = shape,
     color = Color.Transparent,
     border = BorderStroke(1.dp, borderBrush),
   ) {
     Column(
       modifier =
-        Modifier
+        (if (fillHeight) Modifier.fillMaxHeight() else Modifier)
           .background(glassFill)
-          .padding(18.dp)
+          .padding(16.dp),
+      verticalArrangement = if (fillHeight) Arrangement.SpaceBetween else Arrangement.Top,
     ) {
-      if (!title.isNullOrBlank()) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-      }
-      if (!subtitle.isNullOrBlank()) {
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
       if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) {
-        Spacer(modifier = Modifier.height(14.dp))
+        Column {
+          if (!title.isNullOrBlank()) {
+            Text(
+              text = title,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+          if (!subtitle.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = subtitle,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Spacer(modifier = Modifier.height(12.dp))
+        }
       }
       content()
     }
@@ -180,7 +239,7 @@ fun GlassCard(
 }
 
 /**
- * Mosaico compacto tipo Bento Grid (estilo Centro de Control HyperOS / iOS) para métricas clave.
+ * Mosaico Bento simétrico de altura uniforme y textos auto-ajustados sin desbordes.
  */
 @Composable
 fun BentoGlassTile(
@@ -189,23 +248,53 @@ fun BentoGlassTile(
   humanNote: String,
   modifier: Modifier = Modifier,
 ) {
-  GlassCard(modifier = modifier) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.primary,
-      fontWeight = FontWeight.SemiBold,
-    )
+  GlassCard(fillHeight = true, modifier = modifier) {
+    Column {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = mainValue,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-      text = mainValue,
-      style = MaterialTheme.typography.titleLarge,
-      fontWeight = FontWeight.Bold,
-      color = MaterialTheme.colorScheme.onSurface,
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
       text = humanNote,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      minLines = 2,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+/**
+ * Cápsula informativa breve ("¿Para qué sirve?") para explicar herramientas cotidianas.
+ */
+@Composable
+fun ToolHintPill(text: String, modifier: Modifier = Modifier) {
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
+        .padding(horizontal = 12.dp, vertical = 8.dp)
+  ) {
+    Text(
+      text = text,
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -213,7 +302,7 @@ fun BentoGlassTile(
 }
 
 /**
- * Anillo animado de Salud General (0-100) con arco luminoso degradado.
+ * Anillo animado de Salud General (0-100).
  */
 @Composable
 fun HealthScoreRing(
@@ -239,12 +328,12 @@ fun HealthScoreRing(
   Box(
     modifier =
       modifier
-        .size(96.dp)
+        .size(92.dp)
         .semantics { contentDescription = "Puntaje de salud del equipo: $score de 100" },
     contentAlignment = Alignment.Center,
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      val stroke = 10.dp.toPx()
+      val stroke = 9.5.dp.toPx()
       val diameter = size.minDimension - stroke
       val topLeft = Offset(stroke / 2f, stroke / 2f)
 
@@ -286,8 +375,7 @@ fun HealthScoreRing(
 }
 
 /**
- * Acordeón de Revelación Progresiva: oculta los números técnicos para usuarios cotidianos
- * y los despliega con suavidad para usuarios avanzados con un solo toque.
+ * Acordeón de Revelación Progresiva para detalles técnicos avanzados.
  */
 @Composable
 fun ExpandableTechnicalSection(
@@ -317,6 +405,9 @@ fun ExpandableTechnicalSection(
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
         )
         Text(
           text = if (expanded) "▲" else "▼",
@@ -333,7 +424,7 @@ fun ExpandableTechnicalSection(
 }
 
 /**
- * Fila clave-valor alineada para detalles técnicos o lecturas amigables.
+ * Fila clave-valor alineada con prevención de truncado desordenado.
  */
 @Composable
 fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
@@ -346,7 +437,7 @@ fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifie
       text = label,
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.weight(1f),
+      modifier = Modifier.weight(1f).padding(end = 8.dp),
     )
     Text(
       text = value,
@@ -358,7 +449,7 @@ fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifie
 }
 
 /**
- * Barra de progreso estilizada con esquinas redondeadas suaves.
+ * Barra de progreso estilizada con esquinas suaves.
  */
 @Composable
 fun LabeledProgressMeter(
@@ -372,7 +463,13 @@ fun LabeledProgressMeter(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(text = label, style = MaterialTheme.typography.bodyMedium)
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
       Text(
         text = detailText,
         style = MaterialTheme.typography.labelMedium,
@@ -390,7 +487,8 @@ fun LabeledProgressMeter(
 }
 
 /**
- * Brújula vectorial Liquid Glass renderizada en Canvas a 60/120 Hz.
+ * Brújula Liquid Glass con letras cardinales N, E, S, O dibujadas dentro del dial
+ * y marca fija superior de referencia para orientación inequívoca.
  */
 @Composable
 fun CompassDialCanvas(
@@ -400,17 +498,25 @@ fun CompassDialCanvas(
   val ringColor = MaterialTheme.colorScheme.outlineVariant
   val northColor = Color(0xFFEF4444)
   val southColor = MaterialTheme.colorScheme.primary
-  val centerColor = MaterialTheme.colorScheme.onSurface
+  val textColor = MaterialTheme.colorScheme.onSurface
+
+  val cardinalPaint =
+    remember(textColor) {
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      }
+    }
 
   Canvas(
     modifier =
       modifier
-        .size(144.dp)
+        .size(164.dp)
         .semantics {
           contentDescription =
             String.format(
               Locale.getDefault(),
-              "Brújula apuntando a %.0f grados",
+              "Brújula apuntando a %.0f grados, aguja roja indica el Norte",
               azimuthDegrees,
             )
         }
@@ -418,45 +524,70 @@ fun CompassDialCanvas(
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
 
-    drawCircle(
-      color = ringColor.copy(alpha = 0.5f),
-      radius = radius - 6f,
-      center = center,
-      style = Stroke(width = 5f),
+    // Indicador fijo superior (hacia donde apunta la parte alta de tu teléfono)
+    drawLine(
+      color = northColor,
+      start = Offset(center.x, 2f),
+      end = Offset(center.x, 15f),
+      strokeWidth = 6f,
+      cap = StrokeCap.Round,
     )
 
+    drawCircle(
+      color = ringColor.copy(alpha = 0.55f),
+      radius = radius - 10f,
+      center = center,
+      style = Stroke(width = 4.5f),
+    )
+
+    // Rosa de los vientos que gira con el campo magnético terrestre
     rotate(degrees = -azimuthDegrees, pivot = center) {
       for (angle in 0 until 360 step 30) {
         rotate(degrees = angle.toFloat(), pivot = center) {
-          val tickLength = if (angle % 90 == 0) 18f else 10f
+          val isCardinal = angle % 90 == 0
+          val tickLength = if (isCardinal) 14f else 8f
           drawLine(
             color = if (angle == 0) northColor else ringColor,
-            start = Offset(center.x, center.y - radius + 10f),
-            end = Offset(center.x, center.y - radius + 10f + tickLength),
-            strokeWidth = if (angle % 90 == 0) 5f else 2.5f,
+            start = Offset(center.x, center.y - radius + 14f),
+            end = Offset(center.x, center.y - radius + 14f + tickLength),
+            strokeWidth = if (isCardinal) 5f else 2.2f,
             cap = StrokeCap.Round,
           )
         }
       }
 
+      // Letras cardinales N (Rojo), E, S, O dibujadas dentro del dial
+      cardinalPaint.textSize = 13.dp.toPx()
+      val labelRadius = radius - 38f
+      val labels = listOf(0f to "N", 90f to "E", 180f to "S", 270f to "O")
+      labels.forEach { (deg, letter) ->
+        val rad = Math.toRadians((deg - 90f).toDouble())
+        val lx = center.x + (labelRadius * kotlin.math.cos(rad)).toFloat()
+        val ly = center.y + (labelRadius * kotlin.math.sin(rad)).toFloat() + (cardinalPaint.textSize * 0.35f)
+        cardinalPaint.color = if (letter == "N") northColor.toArgb() else textColor.toArgb()
+        drawContext.canvas.nativeCanvas.drawText(letter, lx, ly, cardinalPaint)
+      }
+
+      // Aguja Norte (Roja)
       drawLine(
         color = northColor,
         start = center,
-        end = Offset(center.x, center.y - radius * 0.68f),
-        strokeWidth = 9f,
+        end = Offset(center.x, center.y - radius * 0.45f),
+        strokeWidth = 8.5f,
         cap = StrokeCap.Round,
       )
 
+      // Aguja Sur
       drawLine(
         color = southColor,
         start = center,
-        end = Offset(center.x, center.y + radius * 0.55f),
-        strokeWidth = 7f,
+        end = Offset(center.x, center.y + radius * 0.38f),
+        strokeWidth = 6.5f,
         cap = StrokeCap.Round,
       )
     }
 
-    drawCircle(color = centerColor, radius = 8f, center = center)
+    drawCircle(color = textColor, radius = 7.5f, center = center)
   }
 }
 
@@ -470,10 +601,8 @@ fun BubbleLevelCanvas(
   isLevel: Boolean,
   modifier: Modifier = Modifier,
 ) {
-  val ringColor =
-    if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.outlineVariant
-  val bubbleColor =
-    if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
+  val ringColor = if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.outlineVariant
+  val bubbleColor = if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
 
   Canvas(
     modifier =

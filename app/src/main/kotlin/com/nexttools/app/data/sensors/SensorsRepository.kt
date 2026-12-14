@@ -72,6 +72,7 @@ class SensorsRepository(private val context: Context) {
     var hasMagnetic = false
 
     var smoothedAzimuth = 0f
+    var compassAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
     var pitchDeg = 0f
     var rollDeg = 0f
     var magMicroTesla = 0f
@@ -90,6 +91,7 @@ class SensorsRepository(private val context: Context) {
           hasCompass = accelSensor != null && magSensor != null,
           azimuthDegrees = smoothedAzimuth,
           cardinalDirection = azimuthToCardinal(smoothedAzimuth),
+          compassAccuracyLevel = compassAccuracy,
           pitchDegrees = pitchDeg,
           rollDegrees = rollDeg,
           isSurfaceLevel = abs(pitchDeg) < 1.5f && abs(rollDeg) < 1.5f,
@@ -135,6 +137,7 @@ class SensorsRepository(private val context: Context) {
             }
 
             Sensor.TYPE_MAGNETIC_FIELD -> {
+              compassAccuracy = event.accuracy
               val alpha = 0.85f
               geomagnetic[0] = alpha * geomagnetic[0] + (1 - alpha) * event.values[0]
               geomagnetic[1] = alpha * geomagnetic[1] + (1 - alpha) * event.values[1]
@@ -175,7 +178,12 @@ class SensorsRepository(private val context: Context) {
           emitCurrentState()
         }
 
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+          if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            compassAccuracy = accuracy
+            emitCurrentState()
+          }
+        }
       }
 
     listOfNotNull(accelSensor, magSensor, pressureSensor, lightSensor, proximitySensor).forEach {

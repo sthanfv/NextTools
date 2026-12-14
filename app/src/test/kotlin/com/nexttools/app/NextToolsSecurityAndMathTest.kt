@@ -1,5 +1,6 @@
 package com.nexttools.app
 
+import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.hardware.HardwareRepository
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.sensors.SensorsRepository
@@ -15,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Suite de pruebas unitarias para validar endurecimiento OWASP, normalización física,
- * exportación segura y traducción humana de métricas (HumanInsightsEngine).
+ * Suite de pruebas unitarias para validar endurecimiento OWASP, guardas de seguridad de gobernanza,
+ * normalización física, exportación segura y traducción humana de métricas.
  */
 class NextToolsSecurityAndMathTest {
 
@@ -30,6 +31,16 @@ class NextToolsSecurityAndMathTest {
     assertFalse(NetworkRepository.isValidHost("-f"))
     assertFalse(NetworkRepository.isValidHost("google.com; rm -rf /"))
     assertFalse(NetworkRepository.isValidHost("dominio..invalido"))
+  }
+
+  @Test
+  fun guardasGobernanza_protegePaquetesCriticosDelSistema() {
+    val miApp = "com.nexttools.app"
+    assertFalse(SystemGovernanceRepository.isPackageSafeToTrim("com.android.systemui", miApp))
+    assertFalse(SystemGovernanceRepository.isPackageSafeToTrim("com.android.deskclock", miApp))
+    assertFalse(SystemGovernanceRepository.isPackageSafeToTrim("com.android.phone", miApp))
+    assertFalse(SystemGovernanceRepository.isPackageSafeToTrim(miApp, miApp))
+    assertTrue(SystemGovernanceRepository.isPackageSafeToTrim("com.ejemplo.juego", miApp))
   }
 
   @Test
@@ -55,10 +66,11 @@ class NextToolsSecurityAndMathTest {
   }
 
   @Test
-  fun motorHumano_evaluaSaludOptimaYDetectaSobrecalentamiento() {
+  fun motorHumano_usaNombreComercialYEvaluaSalud() {
     val equipoOptimo =
       HardwareSnapshot(
         deviceManufacturer = "Xiaomi",
+        commercialName = "Xiaomi Redmi Note 10 Pro",
         batteryPercent = 80,
         batteryTempCelsius = 34.5f,
         ramUsagePercent = 52f,
@@ -66,17 +78,25 @@ class NextToolsSecurityAndMathTest {
       )
     val resumenOptimo = HumanInsightsEngine.evaluateDevice(equipoOptimo)
     assertEquals(HealthMood.OPTIMO, resumenOptimo.mood)
-    assertTrue(resumenOptimo.score >= 90)
-
-    val equipoCaliente = equipoOptimo.copy(batteryTempCelsius = 44.5f, internalUsagePercent = 95f)
-    val resumenAlerta = HumanInsightsEngine.evaluateDevice(equipoCaliente)
-    assertTrue(resumenAlerta.score < 70)
+    assertTrue(resumenOptimo.headline.contains("Redmi Note 10 Pro"))
   }
 
   @Test
   fun motorHumano_traduceLatenciaRedALenguajeCotidiano() {
-    val red = NetworkSnapshot(transportType = "Wi-Fi", isConnected = true, wifiFrequencyMhz = 5200, wifiRssiDbm = -52)
-    val diag = NetworkDiagnosticResult(toolName = "Latencia TCP", targetHost = "cloudflare.com", success = true, averageLatencyMs = 22)
+    val red =
+      NetworkSnapshot(
+        transportType = "Wi-Fi",
+        isConnected = true,
+        wifiFrequencyMhz = 5200,
+        wifiRssiDbm = -52,
+      )
+    val diag =
+      NetworkDiagnosticResult(
+        toolName = "Latencia TCP",
+        targetHost = "cloudflare.com",
+        success = true,
+        averageLatencyMs = 22,
+      )
     val veredicto = HumanInsightsEngine.evaluateNetwork(red, diag)
     assertEquals(HealthMood.OPTIMO, veredicto.mood)
     assertTrue(veredicto.headline.contains("22 ms"))

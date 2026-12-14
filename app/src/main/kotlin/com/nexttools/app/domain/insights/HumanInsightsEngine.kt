@@ -1,5 +1,6 @@
 package com.nexttools.app.domain.insights
 
+import android.hardware.SensorManager
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
@@ -82,7 +83,11 @@ object HumanInsightsEngine {
         else -> HealthMood.ALERTA
       }
 
-    val deviceName = hw.deviceManufacturer.ifBlank { "teléfono" }
+    val deviceName =
+      hw.commercialName
+        .removePrefix(hw.deviceManufacturer)
+        .trim()
+        .ifBlank { hw.deviceManufacturer.ifBlank { "teléfono" } }
     val headline =
       when {
         hw.batteryTempCelsius >= 43f -> "Tu $deviceName está caliente, déjalo reposar unos minutos"
@@ -260,5 +265,15 @@ object HumanInsightsEngine {
       "¡Superficie perfectamente recta y nivelada!"
     } else {
       "Inclina suavemente el teléfono hasta llevar la burbuja al círculo central"
+    }
+
+  /**
+   * Traduce la precisión del magnetómetro a una guía clara de calibración para el usuario.
+   */
+  fun describeCompassCalibration(accuracy: Int): String =
+    when (accuracy) {
+      SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "Precisión alta (orientación confiable)"
+      SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Precisión buena (lista para orientarte)"
+      else -> "Precisión baja: mueve el equipo dibujando un 8 en el aire para calibrar"
     }
 }

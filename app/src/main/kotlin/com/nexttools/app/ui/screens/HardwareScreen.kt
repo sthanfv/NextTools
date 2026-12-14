@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,169 +24,295 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HumanInsightsEngine
+import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LabeledProgressMeter
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.ToolHintPill
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.util.Locale
 
 /**
- * Pestaña 1 (Mi Equipo): Resumen de bienestar estilo HyperOS / iOS Liquid Glass con mosaicos Bento
- * y secciones desplegables para usuarios expertos.
+ * Pestaña 1 (Mi Equipo): Nombre comercial real, acciones de gobernanza seguras (3 niveles),
+ * mosaicos Bento de altura idéntica y soporte adaptativo para Celular y Tablet.
  */
 @Composable
 fun HardwareScreen(
   snapshot: HardwareSnapshot,
+  governance: GovernanceStatus,
+  onOptimizeMemoryClick: () -> Unit,
+  onSelectCpuProfile: (String) -> Unit,
   onSaveSnapshotClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val summary = remember(snapshot) { HumanInsightsEngine.evaluateDevice(snapshot) }
+  val friendlyDeviceName =
+    snapshot.commercialName.ifBlank {
+      "${snapshot.deviceManufacturer} ${snapshot.deviceModel}".trim().ifEmpty { "Mi Dispositivo Android" }
+    }
 
-  LazyColumn(
-    modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    // Tarjeta Hero de Salud General (Prueba de los 2 segundos)
-    item {
-      GlassCard {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
+  AdaptiveScreenContainer(modifier = modifier) { isTablet ->
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      // 1. Tarjeta Principal de Bienestar + Acción Directa de Optimización
+      item {
+        GlassCard {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            HealthScoreRing(score = summary.score, mood = summary.mood)
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = friendlyDeviceName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = summary.headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = summary.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Button(
+              onClick = onOptimizeMemoryClick,
+              enabled = !governance.isExecutingAction,
+              modifier = Modifier.weight(1.3f),
+            ) {
+              Text(
+                if (governance.isExecutingAction) "Optimizando..."
+                else "Liberar Memoria Ahora"
+              )
+            }
+            FilledTonalButton(
+              onClick = onSaveSnapshotClick,
+              modifier = Modifier.weight(1f),
+            ) {
+              Text("Guardar Estado")
+            }
+          }
+
+          if (!governance.lastActionReport.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            ToolHintPill(text = governance.lastActionReport)
+          }
+        }
+      }
+
+      // 2. Cuadrícula Bento 100% Simétrica (4 columnas en Tablet, 2x2 de igual alto en Celular)
+      if (isTablet) {
+        item {
+          EqualHeightBentoRow {
+            BentoGlassTile(
+              label = "Batería",
+              mainValue = "${snapshot.batteryPercent}%",
+              humanNote = summary.batteryBadge,
+              modifier = Modifier.weight(1f),
+            )
+            BentoGlassTile(
+              label = "Temperatura",
+              mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
+              humanNote =
+                if (snapshot.batteryTempCelsius < 38f) "Fresca y segura" else "Templada en uso",
+              modifier = Modifier.weight(1f),
+            )
+            BentoGlassTile(
+              label = "Memoria RAM",
+              mainValue = String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
+              humanNote = summary.memoryBadge,
+              modifier = Modifier.weight(1f),
+            )
+            BentoGlassTile(
+              label = "Espacio Libre",
+              mainValue = formatBytesReadable(snapshot.internalFreeBytes),
+              humanNote =
+                if (snapshot.internalUsagePercent < 85f) "Amplio para fotos y apps"
+                else "Conviene liberar espacio",
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      } else {
+        item {
+          EqualHeightBentoRow {
+            BentoGlassTile(
+              label = "Batería",
+              mainValue = "${snapshot.batteryPercent}%",
+              humanNote = summary.batteryBadge,
+              modifier = Modifier.weight(1f),
+            )
+            BentoGlassTile(
+              label = "Temperatura",
+              mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
+              humanNote =
+                if (snapshot.batteryTempCelsius < 38f) "Fresca y segura" else "Templada en uso",
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+        item {
+          EqualHeightBentoRow {
+            BentoGlassTile(
+              label = "Memoria RAM",
+              mainValue = String.format(Locale.getDefault(), "%.0f%% usada", snapshot.ramUsagePercent),
+              humanNote = summary.memoryBadge,
+              modifier = Modifier.weight(1f),
+            )
+            BentoGlassTile(
+              label = "Espacio Libre",
+              mainValue = formatBytesReadable(snapshot.internalFreeBytes),
+              humanNote =
+                if (snapshot.internalUsagePercent < 85f) "Amplio para fotos y apps"
+                else "Conviene liberar espacio",
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+
+      // 3. Centro de Gobernanza Adaptativa de 3 Niveles
+      item {
+        GlassCard(
+          title = "Centro de Control y Gobernanza",
+          subtitle = "${governance.activeTier.title} (${governance.activeTier.badge})",
         ) {
-          HealthScoreRing(score = summary.score, mood = summary.mood)
-          Spacer(modifier = Modifier.width(16.dp))
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "${snapshot.deviceManufacturer} ${snapshot.deviceModel}".trim().ifEmpty { "Mi Teléfono" },
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.primary,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = summary.headline,
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = summary.subtitle,
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+          val tierExplanation =
+            when {
+              governance.hasRootAccess ->
+                "Acceso Superusuario activo: puedes cambiar el perfil real del procesador y ejecutar mantenimiento profundo de memoria UFS."
+              governance.isShizukuInstalled ->
+                "Shizuku detectado en el equipo: listo para puente de depuración sin Root."
+              else ->
+                "Protección activa para equipos sin Root: cierra apps secundarias y limpia temporales sin riesgo de bloquear el sistema. Si instalas la app en un equipo con Root/KernelSU, desbloqueará automáticamente los perfiles del procesador."
+            }
+          ToolHintPill(text = tierExplanation)
+
+          Spacer(modifier = Modifier.height(12.dp))
+          Text(
+            text = "Perfil de Energía del Procesador (Actual: ${snapshot.governor})",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            val profiles =
+              listOf(
+                "powersave" to "Ahorro",
+                "schedutil" to "Equilibrado",
+                "performance" to "Potencia",
+              )
+            profiles.forEach { (govKey, label) ->
+              val isCurrent = snapshot.governor.equals(govKey, ignoreCase = true)
+              if (isCurrent) {
+                Button(
+                  onClick = { onSelectCpuProfile(govKey) },
+                  enabled = governance.hasRootAccess && !governance.isExecutingAction,
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Text(label, maxLines = 1)
+                }
+              } else {
+                OutlinedButton(
+                  onClick = { onSelectCpuProfile(govKey) },
+                  enabled = governance.hasRootAccess && !governance.isExecutingAction,
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Text(label, maxLines = 1)
+                }
+              }
+            }
           }
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        Button(onClick = onSaveSnapshotClick, modifier = Modifier.fillMaxWidth()) {
-          Text("Guardar Revisión en mi Historial")
-        }
       }
-    }
 
-    // Cuadrícula Bento (2x2) fácil de entender de un vistazo
-    item {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        BentoGlassTile(
-          label = "Batería",
-          mainValue = "${snapshot.batteryPercent}%",
-          humanNote = summary.batteryBadge,
-          modifier = Modifier.weight(1f),
-        )
-        BentoGlassTile(
-          label = "Temperatura",
-          mainValue = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius),
-          humanNote =
-            if (snapshot.batteryTempCelsius < 38f) "Fresca y segura" else "Templada en uso",
-          modifier = Modifier.weight(1f),
-        )
-      }
-    }
+      // 4. Capacidad y Acordeón Técnico
+      item {
+        GlassCard(
+          title = "Capacidad y Rendimiento",
+          subtitle = "Uso real de almacenamiento, memoria multitarea y procesador",
+        ) {
+          LabeledProgressMeter(
+            label = "Almacenamiento interno ocupado",
+            detailText =
+              "${formatBytesReadable(snapshot.internalUsedBytes)} / ${formatBytesReadable(snapshot.internalTotalBytes)}",
+            percent = snapshot.internalUsagePercent,
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          LabeledProgressMeter(
+            label = "Memoria multitarea activa",
+            detailText = "${snapshot.availableRamMb} MB libres",
+            percent = snapshot.ramUsagePercent,
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          LabeledProgressMeter(
+            label = "Actividad del procesador",
+            detailText = summary.cpuBadge,
+            percent = snapshot.estimatedCpuLoadPercent,
+          )
 
-    item {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        BentoGlassTile(
-          label = "Memoria Ágil",
-          mainValue = String.format(Locale.getDefault(), "%.0f%% en uso", snapshot.ramUsagePercent),
-          humanNote = summary.memoryBadge,
-          modifier = Modifier.weight(1f),
-        )
-        BentoGlassTile(
-          label = "Espacio Libre",
-          mainValue = formatBytesReadable(snapshot.internalFreeBytes),
-          humanNote =
-            if (snapshot.internalUsagePercent < 85f) "De sobra para fotos y apps" else "Conviene liberar",
-          modifier = Modifier.weight(1f),
-        )
-      }
-    }
-
-    // Almacenamiento y Memoria con barras suaves amigables
-    item {
-      GlassCard(
-        title = "Capacidad y Rendimiento",
-        subtitle = "Cómo está repartido el espacio y la agilidad de tu teléfono",
-      ) {
-        LabeledProgressMeter(
-          label = "Espacio ocupado en el teléfono",
-          detailText =
-            "${formatBytesReadable(snapshot.internalUsedBytes)} de ${formatBytesReadable(snapshot.internalTotalBytes)}",
-          percent = snapshot.internalUsagePercent,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        LabeledProgressMeter(
-          label = "Memoria de trabajo (multitarea)",
-          detailText = "${snapshot.availableRamMb} MB libres ahora",
-          percent = snapshot.ramUsagePercent,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        LabeledProgressMeter(
-          label = "Esfuerzo actual del procesador",
-          detailText = summary.cpuBadge,
-          percent = snapshot.estimatedCpuLoadPercent,
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Revelación Progresiva: Todo el poder técnico oculto a un toque
-        ExpandableTechnicalSection(toggleTitle = "Ver datos técnicos (Núcleos, Voltaje, Chip)") {
-          MetricKeyValueRow("Sistema Android", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
-          MetricKeyValueRow("Parche de Seguridad", snapshot.securityPatch)
-          MetricKeyValueRow("Procesador (SoC)", snapshot.socHardware)
-          MetricKeyValueRow("Arquitectura", snapshot.supportedAbis)
-          MetricKeyValueRow("Gobernador CPU", snapshot.governor)
-          MetricKeyValueRow("Voltaje / Corriente Batería", "${snapshot.batteryVoltageMv} mV • ${snapshot.batteryCurrentMa} mA")
-          MetricKeyValueRow("Salud / Tecnología Batería", "${snapshot.batteryHealth} (${snapshot.batteryTechnology})")
-          if (snapshot.swapTotalMb > 0L) {
+          Spacer(modifier = Modifier.height(12.dp))
+          ExpandableTechnicalSection(toggleTitle = "Ver ficha de ingeniería (Modelo técnico, Núcleos, Voltaje)") {
+            MetricKeyValueRow("Nombre Comercial", friendlyDeviceName)
+            MetricKeyValueRow("Código Técnico de Modelo", snapshot.deviceModel)
+            MetricKeyValueRow("Versión de Android", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
+            MetricKeyValueRow("Parche de Seguridad", snapshot.securityPatch)
+            MetricKeyValueRow("Chip Procesador (SoC)", snapshot.socHardware)
+            MetricKeyValueRow("Arquitecturas ABI", snapshot.supportedAbis)
+            MetricKeyValueRow("Gobernador del Kernel", snapshot.governor)
             MetricKeyValueRow(
-              "Memoria Virtual (Swap/ZRAM)",
-              "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB",
+              " telemetría Batería",
+              "${snapshot.batteryVoltageMv} mV • ${snapshot.batteryCurrentMa} mA • ${snapshot.batteryHealth}",
             )
-          }
+            if (snapshot.swapTotalMb > 0L) {
+              MetricKeyValueRow(
+                "Memoria Virtual (Swap/ZRAM)",
+                "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB",
+              )
+            }
 
-          Spacer(modifier = Modifier.height(8.dp))
-          HorizontalDivider()
-          Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(8.dp))
 
-          snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
-            val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
-            val freqText =
-              if (curMhz > 0L && maxMhz > 0L) "$curMhz / $maxMhz MHz"
-              else if (curMhz > 0L) "$curMhz MHz"
-              else "En ahorro de energía"
-            MetricKeyValueRow(label = "Núcleo CPU #${idx + 1}", value = freqText)
+            snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
+              val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
+              val freqText =
+                if (curMhz > 0L && maxMhz > 0L) "$curMhz / $maxMhz MHz"
+                else if (curMhz > 0L) "$curMhz MHz"
+                else "En ahorro de energía"
+              MetricKeyValueRow(label = "Núcleo CPU #${idx + 1}", value = freqText)
+            }
           }
         }
       }
@@ -201,17 +329,11 @@ private fun HardwareScreenPreview() {
         snapshot =
           HardwareSnapshot(
             deviceManufacturer = "Xiaomi",
+            commercialName = "Xiaomi Redmi Note 10 Pro",
             deviceModel = "M2101K6R",
             androidVersion = "17",
             sdkInt = 37,
-            securityPatch = "2026-12-01",
-            socHardware = "QTI SM7150",
-            supportedAbis = "arm64-v8a",
-            totalCores = 8,
             governor = "schedutil",
-            coreFrequenciesMhz = listOf(1804, 1804, 576, 576),
-            coreMaxFrequenciesMhz = listOf(1804, 1804, 1804, 1804),
-            estimatedCpuLoadPercent = 32f,
             totalRamMb = 7820,
             usedRamMb = 4100,
             availableRamMb = 3720,
@@ -222,11 +344,10 @@ private fun HardwareScreenPreview() {
             internalUsagePercent = 49f,
             batteryPercent = 84,
             batteryTempCelsius = 35.2f,
-            batteryVoltageMv = 4120,
-            batteryCurrentMa = -210,
-            batteryHealth = "Óptima",
-            batteryTechnology = "Li-poly",
           ),
+        governance = GovernanceStatus(),
+        onOptimizeMemoryClick = {},
+        onSelectCpuProfile = {},
         onSaveSnapshotClick = {},
       )
     }
