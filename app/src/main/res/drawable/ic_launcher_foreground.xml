@@ -6,7 +6,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-        Monograma geométrico esculpido NT (v2.3.1 — estándar Google Adaptive Icons):
+        Monograma geométrico esculpido NT (v2.3.2 — estándar Google Adaptive Icons):
         100 % contenido dentro de la zona segura circular de 66dp (x=28..80, y=36..72),
         sin recuadros interiores que choquen con la máscara del lanzador.
     -->

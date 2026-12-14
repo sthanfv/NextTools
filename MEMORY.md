@@ -527,3 +527,26 @@ El usuario solicitó rediseñar el logotipo `NT` al estándar profesional de dis
 ### Estado actual del sistema
 - **Pruebas unitarias (`testDebugUnitTest`), Lint (`lintVitalRelease` y `lint_applet`) y compilación (`assembleRelease -PallowUnsignedReleaseCheck=true` y `compile_applet`):** ✅ Validado en el cierre final.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Incremento de Versión a `v2.3.2` (`versionCode = 13`)
+
+### Qué cambió
+- Se incrementó la versión de lanzamiento en `app/build.gradle.kts` a `versionName = "2.3.2"` y `versionCode = 13` (propagándose automáticamente a `BuildConfig.VERSION_NAME`, reportes PDF y exportaciones JSON).
+- Se sincronizaron las referencias de versión en `ic_launcher_foreground.xml`, `README.md`, `ARCHITECTURE.md` y `MEMORY.md`.
+
+### Por qué cambió
+Solicitud directa del usuario para distinguir el nuevo release (que agrupa las notificaciones estándar Google Android y el logotipo adaptativo `NT` rediseñado) respecto de `v2.3.1` (`versionCode = 12`) y permitir actualización directa en el dispositivo.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `app/src/main/res/drawable/ic_launcher_foreground.xml`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Incremento conjunto de `versionCode` (`12 → 13`) y `versionName` (`2.3.1 → 2.3.2`):** Garantiza que Android reconozca el paquete como actualización válida sobre `v2.3.1` conservando los datos locales cuando se firma con el mismo certificado.
+
+### Estado actual del sistema
+- **Compilación (`compile_applet`) y Análisis Estático (`lint_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
