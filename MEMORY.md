@@ -126,3 +126,21 @@
 
 ### Estado actual del sistema
 - **Versión `1.3.0` (`versionCode = 4`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `583dcc77` (`PID` activo sin errores en `logcat`).**
+
+
+## Registro 2026-12-13 — Creación y Respaldo en Repositorio GitHub (`sthanfv/NextTools`)
+
+### Qué cambió
+- Se renombró la rama principal local a `main` y se creó el repositorio privado **`sthanfv/NextTools`** en GitHub (`https://github.com/sthanfv/NextTools`), subiendo el historial completo de commits y la etiqueta `v1.3.0`.
+
+### Por qué cambió
+- Solicitud directa del usuario para mantener una copia remota segura del proyecto en su cuenta de GitHub.
+
+### Archivos afectados
+- `MEMORY.md` y configuración remota `origin` en `.git/config`.
+
+### Decisiones técnicas tomadas
+- **Visibilidad privada por defecto:** Se configuró como `PRIVATE` siguiendo la convención de los demás repositorios activos de la cuenta (`sthanfv`), con exclusión verificada de `local.properties` y binarios compilados (`build/`).
+
+### Estado actual del sistema
+- **Repositorio remoto sincronizado:** `https://github.com/sthanfv/NextTools` al día con la rama `main` y versión `v1.3.0`.
