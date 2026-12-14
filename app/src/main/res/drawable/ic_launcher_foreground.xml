@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Primer plano adaptativo Liquid Glass: prisma translúcido + letra N geométrica sólida e inconfundible -->
+<!-- Icono oficial NextTools: Ligadura geométrica bicolor NT sobre prisma Liquid Glass.
+     El pilar derecho de la N blanca se transforma en la T cian/menta luminosa. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -7,12 +8,12 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Sombra suave de profundidad -->
+    <!-- Sombra suave bajo el cristal -->
     <path
         android:fillColor="#40000614"
         android:pathData="M41,31L67,31A13,13 0 0,1 80,44L80,68A13,13 0 0,1 67,81L41,81A13,13 0 0,1 28,68L28,44A13,13 0 0,1 41,31Z" />
 
-    <!-- Prisma de cristal líquido esmerilado -->
+    <!-- Prisma Liquid Glass esmerilado -->
     <path
         android:pathData="M41,29L67,29A13,13 0 0,1 80,42L80,66A13,13 0 0,1 67,79L41,79A13,13 0 0,1 28,66L28,42A13,13 0 0,1 41,29Z"
         android:strokeWidth="1.5">
@@ -23,8 +24,8 @@
                 android:startX="29"
                 android:startY="29"
                 android:type="linear">
-                <item android:color="#6EFFFFFF" android:offset="0.0" />
-                <item android:color="#28FFFFFF" android:offset="0.55" />
+                <item android:color="#66FFFFFF" android:offset="0.0" />
+                <item android:color="#24FFFFFF" android:offset="0.55" />
                 <item android:color="#1C38BDF8" android:offset="1.0" />
             </gradient>
         </aapt:attr>
@@ -41,33 +42,37 @@
         </aapt:attr>
     </path>
 
-    <!-- Reflejo superior de cristal -->
+    <!-- Brillo superior de cristal -->
     <path
-        android:fillColor="#26FFFFFF"
+        android:fillColor="#24FFFFFF"
         android:pathData="M41,30.5L67,30.5A11.5,11.5 0 0,1 78.5,42L78.5,47C64,42.5 44,42.5 29.5,47L29.5,42A11.5,11.5 0 0,1 41,30.5Z" />
 
-    <!-- Monograma N geométrico puro e inequívoco de NextTools (3 trazos exactos: pilar izq, diagonal, pilar der) -->
+    <!-- Tono 1 (Blanco puro): Pilar izquierdo + diagonal de la letra N -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M42,66L42,42L66,66L66,42"
-        android:strokeWidth="6.2"
+        android:pathData="M37,66L37,42L59,66"
+        android:strokeWidth="5.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Tono 2 (Cian -> Menta eléctrico): Pilar derecho de la N que nace como letra T mayúscula -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M59,66L59,42M49.5,42L70.5,42"
+        android:strokeWidth="5.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:endX="66"
+                android:endX="70.5"
                 android:endY="42"
-                android:startX="42"
+                android:startX="59"
                 android:startY="66"
                 android:type="linear">
-                <item android:color="#FFFFFFFF" android:offset="0.0" />
-                <item android:color="#FF7DD3FC" android:offset="1.0" />
+                <item android:color="#FF00E5FF" android:offset="0.0" />
+                <item android:color="#FF34D399" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-
-    <!-- Punto indicador luminoso de estado activo -->
-    <path
-        android:fillColor="#FF34D399"
-        android:pathData="M71.5,36.5A2.5,2.5 0 1,1 71.49,36.5Z" />
 </vector>

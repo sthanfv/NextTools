@@ -100,3 +100,29 @@
 
 ### Estado actual del sistema
 - **Versión `1.2.0` (`versionCode = 3`) compilada, verificada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo sobre `Xiaomi Redmi Note 10 Pro` (`583dcc77`).**
+
+
+## Registro 2026-12-13 — Actualización v1.3.0: Auditoría ADB en Vivo, Gestor Real de Apps, Audio Multimedia e Icono NT
+
+### Qué cambió
+- **Auditoría ADB en vivo sobre `Xiaomi Redmi Note 10 Pro` (`583dcc77`):**
+  - Se verificó mediante `df -h /data` que el almacenamiento real es `25 GB / 107 GB` (`23%` ocupado, `82 GB` libres); se corrigió la etiqueta de progreso para mostrar primero el porcentaje (`23%`) evitando confundir `107 GB` con `107%`.
+  - Se verificó mediante `cmd media_session volume` que `STREAM_NOTIFICATION` estaba en `0/7` (timbre en vibración) mientras `STREAM_MUSIC` estaba en `9/15`; se migró el limpiador de altavoz a `AudioAttributes.USAGE_MEDIA` (`MODE_STREAM`) con onda compuesta audible (`165 Hz + 330 Hz + 495 Hz`).
+  - Se verificó mediante `/proc/meminfo` que Android 17 retiene procesos en ZRAM e ignora `killBackgroundProcesses` sin privilegios Root/Shizuku; se reemplazó el mensaje ambiguo por un reporte honesto y se integró el **Gestor Real de Aplicaciones (`Detener` / `Borrar`)** usando `PackageManager`, `ACTION_APPLICATION_DETAILS_SETTINGS`, `REQUEST_DELETE_PACKAGES` y `am force-stop` cuando hay Root.
+- **Reducción drástica de texto y restauración de sensores visibles:**
+  - Se eliminaron párrafos largos y se colocaron tarjetas *Bento* directas en *Herramientas* para **Acelerómetro (`m/s²`)**, **Sensor de Luz (`lux`)**, **Detector Magnético (`µT`)** y **Proximidad / Barómetro**.
+- **Nuevo Icono Oficial Ligadura Bicolor `NT`:** El pilar derecho de la `N` blanca forma simultáneamente el tallo y travesaño de la `T` en degradado cian/menta (`#00E5FF` → `#34D399`).
+- **Control estricto de tamaño binario:** El `.apk` completo de depuración se mantuvo en `11.51 MB` (+60 KB respecto a `v1.0.0`, cero librerías pesadas añadidas).
+
+### Por qué cambió
+- Revisión crítica del usuario solicitando pruebas reales por ADB, eliminación de muros de texto, corrección de lectura visual del almacenamiento, sonido audible en el limpiador de altavoz, visibilidad inmediata del acelerómetro y sensor de luz, funciones reales para detener/borrar aplicaciones y ligadura `NT` en el icono.
+
+### Archivos afectados
+- Modificados: `app/build.gradle.kts`, `AndroidManifest.xml`, `SystemModels.kt`, `SystemGovernanceRepository.kt`, `NextToolsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `NextToolsScreensTest.kt`, `README.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Uso de `USAGE_MEDIA` + `AudioTrack.MODE_STREAM` para garantizar salida acústica audible independientemente del estado de silencio/vibración del timbre de llamadas.
+- Cero inflación del binario (+60 KB totales en tres versiones) reutilizando APIs nativas del SDK de Android.
+
+### Estado actual del sistema
+- **Versión `1.3.0` (`versionCode = 4`) compilada, probada (`compileDebugKotlin`, `testDebugUnitTest`, `lintDebug`, `assembleDebug` en verde) e instalada en vivo en `583dcc77` (`PID` activo sin errores en `logcat`).**

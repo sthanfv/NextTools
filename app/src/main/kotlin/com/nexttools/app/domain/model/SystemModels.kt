@@ -148,6 +148,16 @@ data class NetworkDiagnosticResult(
 )
 
 /**
+ * Aplicación instalada detectada en el equipo para gestión directa (Detener / Ajustes / Desinstalar).
+ */
+data class ManagedAppItem(
+  val appName: String,
+  val packageName: String,
+  val sizeMb: Float,
+  val isSystemApp: Boolean,
+)
+
+/**
  * Registro persistente almacenado en la base de datos SQLite local.
  */
 data class DiagnosticRecord(

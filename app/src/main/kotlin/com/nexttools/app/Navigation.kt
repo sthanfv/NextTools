@@ -72,6 +72,7 @@ fun MainNavigation(viewModel: NextToolsViewModel = viewModel()) {
   val diagnosticRunning by viewModel.diagnosticRunning.collectAsStateWithLifecycle()
   val lastDiagnostic by viewModel.lastNetworkDiagnostic.collectAsStateWithLifecycle()
   val records by viewModel.savedRecords.collectAsStateWithLifecycle()
+  val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
   val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
   val snackbarHostState = remember { SnackbarHostState() }
@@ -218,8 +219,12 @@ fun MainNavigation(viewModel: NextToolsViewModel = viewModel()) {
             HardwareScreen(
               snapshot = hardware,
               governance = governance,
+              installedApps = installedApps,
               onOptimizeMemoryClick = viewModel::runSafeMemoryOptimization,
               onSelectCpuProfile = viewModel::applyCpuGovernorProfile,
+              onStopAppClick = viewModel::requestStopApp,
+              onUninstallAppClick = viewModel::requestUninstallApp,
+              onRefreshAppsClick = viewModel::refreshInstalledApps,
               onSaveSnapshotClick = viewModel::saveFullSystemSnapshotToDb,
             )
 

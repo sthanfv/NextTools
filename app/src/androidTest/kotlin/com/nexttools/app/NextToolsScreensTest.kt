@@ -11,14 +11,14 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Pruebas instrumentadas de interfaz para verificar renderizado Liquid Glass y controles de gobernanza.
+ * Pruebas instrumentadas de interfaz para verificar renderizado limpio y Gestor de Aplicaciones.
  */
 class NextToolsScreensTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun pantallaHardware_muestraNombreComercialYBento() {
+  fun pantallaHardware_muestraGestorDeAplicacionesYRecursos() {
     composeTestRule.setContent {
       NextToolsTheme(dynamicColor = false) {
         HardwareScreen(
@@ -31,12 +31,16 @@ class NextToolsScreensTest {
               batteryTempCelsius = 34f,
             ),
           governance = GovernanceStatus(),
+          installedApps = emptyList(),
           onOptimizeMemoryClick = {},
           onSelectCpuProfile = {},
+          onStopAppClick = {},
+          onUninstallAppClick = {},
+          onRefreshAppsClick = {},
           onSaveSnapshotClick = {},
         )
       }
     }
-    composeTestRule.onNodeWithText("Centro de Control y Gobernanza").assertExists()
+    composeTestRule.onNodeWithText("Uso de Recursos y Procesador").assertExists()
   }
 }

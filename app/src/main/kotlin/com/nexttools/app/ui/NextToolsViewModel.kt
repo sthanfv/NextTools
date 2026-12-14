@@ -17,6 +17,7 @@ import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
@@ -149,9 +150,44 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   private val _savedRecords = MutableStateFlow<List<DiagnosticRecord>>(emptyList())
   val savedRecords: StateFlow<List<DiagnosticRecord>> = _savedRecords.asStateFlow()
 
+  private val _installedApps = MutableStateFlow<List<ManagedAppItem>>(emptyList())
+  val installedApps: StateFlow<List<ManagedAppItem>> = _installedApps.asStateFlow()
+
   init {
     refreshRecords()
     refreshGovernanceCapabilities()
+    refreshInstalledApps()
+  }
+
+  fun refreshInstalledApps() {
+    viewModelScope.launch {
+      _installedApps.value = governanceRepo.loadManageableApps()
+    }
+  }
+
+  /**
+   * Detiene una aplicación (instantáneo con Root, o abre ficha exacta del sistema sin Root).
+   */
+  fun requestStopApp(packageName: String) {
+    viewModelScope.launch {
+      val (stoppedByRoot, settingsIntent) =
+        governanceRepo.stopAppAction(packageName, _governanceState.value.hasRootAccess)
+      if (stoppedByRoot) {
+        _statusBanner.value = "Aplicación detenida inmediatamente por Root."
+      } else if (settingsIntent != null) {
+        runCatching { getApplication<Application>().startActivity(settingsIntent) }
+      }
+    }
+  }
+
+  /**
+   * Lanza el diálogo oficial de Android para desinstalar una aplicación seleccionada.
+   */
+  fun requestUninstallApp(packageName: String) {
+    runCatching {
+      val intent = governanceRepo.createUninstallIntent(packageName)
+      getApplication<Application>().startActivity(intent)
+    }
   }
 
   fun selectTab(tab: NextToolsTab) {

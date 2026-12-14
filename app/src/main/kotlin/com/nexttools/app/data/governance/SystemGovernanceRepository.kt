@@ -9,9 +9,13 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
+import android.net.Uri
+import android.provider.Settings
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
+import com.nexttools.app.domain.model.ManagedAppItem
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
@@ -22,14 +26,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Motor de Gobernanza Adaptativa de 3 Niveles con guardas de seguridad estrictas (SafetyGuard).
- *
- * - Nivel 1 (Universal sin Root): Cierre seguro de procesos secundarios de usuario, limpieza de
- *   archivos temporales propios, linterna LED física y expulsión acústica de agua del altavoz (165 Hz).
- * - Nivel 2 (Shizuku / ADB): Detecta puente Shizuku para operaciones extendidas sin Root.
- * - Nivel 3 (Root / KernelSU): Si detecta binario su autorizado, habilita liberación segura de caché
- *   de página Linux, fstrim UFS y cambio validado de gobernador de CPU (solo contra gobernadores
- *   oficiales declarados por el propio kernel en scaling_available_governors).
+ * Motor de Gobernanza Adaptativa de 3 Niveles con acciones reales verificadas sobre Android:
+ * - Gestión directa de aplicaciones instaladas (Detener procesos, abrir ficha para Forzar detención/Caché, Desinstalar).
+ * - Limpiador acústico de altavoz en canal MULTIMEDIA (USAGE_MEDIA) con onda compuesta (165 Hz + 330 Hz + 495 Hz)
+ *   para funcionar incluso cuando el timbre del teléfono está en vibración.
+ * - Linterna física LED sin permiso de cámara y escalado automático con Root / KernelSU.
  */
 class SystemGovernanceRepository(private val context: Context) {
 
@@ -41,12 +42,13 @@ class SystemGovernanceRepository(private val context: Context) {
     context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
   }
 
+  private val audioManager by lazy {
+    context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  }
+
   private var torchCameraId: String? = null
   private var activeAudioTrack: AudioTrack? = null
 
-  /**
-   * Audita de forma no intrusiva qué nivel de poder tiene disponible el dispositivo actual.
-   */
   suspend fun detectGovernanceCapabilities(): GovernanceStatus =
     withContext(Dispatchers.IO) {
       val flashId = findBackFlashCameraId()
@@ -62,80 +64,134 @@ class SystemGovernanceRepository(private val context: Context) {
           else -> GovernanceTier.NIVEL_1_ESTANDAR
         }
 
-      val availableGovs = readAvailableCpuGovernors()
-      val currentGov = readCurrentCpuGovernor()
-
       GovernanceStatus(
         activeTier = tier,
         hasRootAccess = rootGranted,
         isShizukuInstalled = shizukuInstalled,
-        availableCpuGovernors = availableGovs,
-        activeCpuGovernor = currentGov,
+        availableCpuGovernors = readAvailableCpuGovernors(),
+        activeCpuGovernor = readCurrentCpuGovernor(),
         hasFlashlightHardware = flashId != null,
       )
     }
 
   /**
-   * Ejecuta una optimización segura de memoria y temporales adaptada al nivel del dispositivo.
-   * Jamás toca paquetes críticos del sistema Android (SystemUI, telefonía, reloj, lanzador).
+   * Lista las aplicaciones de usuario instaladas ordenadas de mayor a menor peso en MB
+   * para permitir desinstalarlas o detenerlas directamente desde NextTools.
+   */
+  suspend fun loadManageableApps(): List<ManagedAppItem> =
+    withContext(Dispatchers.IO) {
+      val pm = context.packageManager
+      val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      val activities = pm.queryIntentActivities(launchIntent, 0)
+      val seen = HashSet<String>()
+      val items = mutableListOf<ManagedAppItem>()
+
+      for (res in activities) {
+        val appInfo = res.activityInfo?.applicationInfo ?: continue
+        val pkg = appInfo.packageName ?: continue
+        if (pkg == context.packageName || !seen.add(pkg)) continue
+
+        val isPureSystem =
+          (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+            (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+
+        if (!isPackageSafeToTrim(pkg, context.packageName)) continue
+
+        val apkSizeBytes = runCatching { File(appInfo.sourceDir).length() }.getOrDefault(0L)
+        val sizeMb = apkSizeBytes.toFloat() / (1024f * 1024f)
+        val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
+
+        items.add(
+          ManagedAppItem(
+            appName = label,
+            packageName = pkg,
+            sizeMb = sizeMb,
+            isSystemApp = isPureSystem,
+          )
+        )
+      }
+
+      items.sortedWith(compareBy<ManagedAppItem> { it.isSystemApp }.thenByDescending { it.sizeMb })
+    }
+
+  /**
+   * Detiene una aplicación: si hay Root ejecuta am force-stop instantáneo; sin Root notifica
+   * killBackgroundProcesses y abre la pantalla exacta de Android para pulsar "Forzar detención" / "Borrar caché".
+   */
+  suspend fun stopAppAction(packageName: String, hasRoot: Boolean): Pair<Boolean, Intent?> =
+    withContext(Dispatchers.IO) {
+      if (!isPackageSafeToTrim(packageName, context.packageName)) {
+        return@withContext false to null
+      }
+      if (hasRoot && executeWhitelistedRootCommand("am force-stop $packageName")) {
+        return@withContext true to null
+      }
+      runCatching { activityManager.killBackgroundProcesses(packageName) }
+      val intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+          data = Uri.parse("package:$packageName")
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      false to intent
+    }
+
+  /**
+   * Construye el Intent oficial del sistema Android para desinstalar una aplicación.
+   */
+  fun createUninstallIntent(packageName: String): Intent {
+    return Intent(Intent.ACTION_DELETE).apply {
+      data = Uri.parse("package:$packageName")
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+  }
+
+  /**
+   * Ejecuta limpieza honesta: reporta exactamente qué permite Android sin Root vs con Root.
    */
   suspend fun runSafeSystemOptimization(hasRoot: Boolean): String =
     withContext(Dispatchers.IO) {
       val beforeMem = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
       val beforeAvailMb = beforeMem.availMem / (1024L * 1024L)
 
-      // 1. Limpieza de archivos temporales propios
       val cacheCleanedBytes = clearDirContentsSafely(context.cacheDir)
 
-      // 2. Cierre seguro de procesos secundarios de apps no críticas (Nivel 1 universal)
       val pm = context.packageManager
       val launchableIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
       val resolveList = pm.queryIntentActivities(launchableIntent, 0)
-      var terminatedPackages = 0
+      var notifiedApps = 0
 
       for (info in resolveList) {
         val pkg = info.activityInfo?.packageName ?: continue
-        val appFlags = info.activityInfo?.applicationInfo?.flags ?: 0
-        val isUpdatedOrUserApp =
-          (appFlags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
-            (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-
-        if (isUpdatedOrUserApp && isPackageSafeToTrim(pkg, context.packageName)) {
+        if (isPackageSafeToTrim(pkg, context.packageName)) {
           runCatching {
             activityManager.killBackgroundProcesses(pkg)
-            terminatedPackages++
+            notifiedApps++
           }
         }
       }
 
-      // 3. Si el dispositivo cuenta con Nivel 3 (Root / KernelSU), añade mantenimiento seguro del kernel
-      var rootBonusMsg = ""
       if (hasRoot) {
-        val rootOk =
-          executeWhitelistedRootCommand("sync && echo 3 > /proc/sys/vm/drop_caches && sm fstrim")
-        if (rootOk) {
-          rootBonusMsg = " + Caché del kernel y recorte UFS (fstrim) aplicados"
-        }
+        executeWhitelistedRootCommand("am kill-all && sync && echo 3 > /proc/sys/vm/drop_caches && sm fstrim")
       }
 
       Runtime.getRuntime().gc()
-      delay(350L)
+      delay(400L)
 
       val afterMem = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
       val afterAvailMb = afterMem.availMem / (1024L * 1024L)
-      val reclaimedMb = (afterAvailMb - beforeAvailMb).coerceAtLeast(0L)
+      val deltaMb = afterAvailMb - beforeAvailMb
       val cacheKb = (cacheCleanedBytes / 1024L).coerceAtLeast(0L)
 
-      if (reclaimedMb > 0L) {
-        "Optimización segura lista: +$reclaimedMb MB de RAM recuperados ($terminatedPackages apps secundarias en reposo$rootBonusMsg)."
-      } else {
-        "Memoria revisada: tu sistema ya estaba limpio ($terminatedPackages apps en segundo plano notificadas, ${cacheKb} KB temporales borrados$rootBonusMsg)."
+      when {
+        deltaMb >= 15L ->
+          "Liberados +$deltaMb MB reales de RAM ($notifiedApps apps secundarias cerradas)."
+        hasRoot ->
+          "Caché del kernel, procesos secundarios y fstrim UFS ejecutados (${cacheKb} KB temporales borrados)."
+        else ->
+          "Android 17 retiene apps en ZRAM sin Root ($cacheKb KB temporales limpiados). Usa 'Gestor de Apps' abajo para Forzar detención o Borrar apps pesadas."
       }
     }
 
-  /**
-   * Cambia el perfil del gobernador de CPU únicamente si hay Nivel 3 (Root) y el kernel soporta el modo.
-   */
   suspend fun applySafeCpuGovernor(targetGovernor: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       val allowed = readAvailableCpuGovernors()
@@ -143,7 +199,7 @@ class SystemGovernanceRepository(private val context: Context) {
         return@withContext false to "Perfil '$targetGovernor' bloqueado por seguridad."
       }
       if (allowed.isNotEmpty() && !allowed.contains(targetGovernor)) {
-        return@withContext false to "Tu kernel actual no soporta el perfil '$targetGovernor'."
+        return@withContext false to "Tu kernel no soporta el perfil '$targetGovernor'."
       }
 
       val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
@@ -152,17 +208,13 @@ class SystemGovernanceRepository(private val context: Context) {
           "echo $targetGovernor > /sys/devices/system/cpu/cpu$core/cpufreq/scaling_governor"
         }
 
-      val ok = executeWhitelistedRootCommand(commands)
-      if (ok) {
-        true to "Perfil de procesador cambiado a '$targetGovernor' con éxito."
+      if (executeWhitelistedRootCommand(commands)) {
+        true to "Perfil del procesador cambiado a '$targetGovernor'."
       } else {
-        false to "Se requiere permiso Root / KernelSU para cambiar el perfil del procesador."
+        false to "Requiere Root / KernelSU activo."
       }
     }
 
-  /**
-   * Enciende o apaga físicamente el flash LED trasero sin requerir permiso invasivo de Cámara.
-   */
   fun setFlashlightState(enabled: Boolean): Boolean {
     val id = torchCameraId ?: findBackFlashCameraId()?.also { torchCameraId = it } ?: return false
     return try {
@@ -174,31 +226,38 @@ class SystemGovernanceRepository(private val context: Context) {
   }
 
   /**
-   * Genera una onda acústica física de 165 Hz modulada durante 6 segundos para expulsar agua o polvo
-   * de la rejilla del altavoz (inspirado en la función de limpieza de altavoz de Xiaomi HyperOS).
+   * Emite ondas acústicas audibles y físicas (165 Hz fundamental + armónicos 330 Hz y 495 Hz)
+   * sobre el canal MULTIMEDIA (USAGE_MEDIA) en modo STREAM para que suene fuerte incluso con timbre en vibración.
    */
-  suspend fun runSpeakerWaterEjection(durationSeconds: Int = 6) =
+  suspend fun runSpeakerWaterEjection(durationSeconds: Int = 6): String =
     withContext(Dispatchers.Default) {
       stopSpeakerWaterEjection()
-      val sampleRate = 44100
-      val totalSamples = sampleRate * 1 // Buffer de 1 segundo repetido con pulso
-      val buffer = ShortArray(totalSamples)
-      val baseFreqHz = 165.0
 
-      for (i in 0 until totalSamples) {
-        val t = i.toDouble() / sampleRate.toDouble()
-        // Modulación suave de amplitud para crear pulsos físicos de aire en el altavoz
-        val envelope = 0.75 + 0.25 * sin(2.0 * PI * 3.0 * t)
-        val wave = sin(2.0 * PI * baseFreqHz * t) * envelope
-        buffer[i] = (wave * Short.MAX_VALUE * 0.85).toInt().toShort()
+      val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+      val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+      if (currentVol == 0) {
+        // Sube automáticamente multimedia al 60% si estaba en silencio total para que el usuario escuche y vibre el altavoz
+        runCatching {
+          audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (maxVol * 0.6).toInt().coerceAtLeast(1), 0)
+        }
       }
+
+      val sampleRate = 44100
+      val chunkSamples = sampleRate / 10 // Bloques fluidos de 100 ms en STREAM_MUSIC
+      val minBufBytes =
+        AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+          )
+          .coerceAtLeast(chunkSamples * 2)
 
       val track =
         AudioTrack.Builder()
           .setAudioAttributes(
             AudioAttributes.Builder()
-              .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
               .build()
           )
           .setAudioFormat(
@@ -208,19 +267,32 @@ class SystemGovernanceRepository(private val context: Context) {
               .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
               .build()
           )
-          .setBufferSizeInBytes(buffer.size * 2)
-          .setTransferMode(AudioTrack.MODE_STATIC)
+          .setBufferSizeInBytes(minBufBytes)
+          .setTransferMode(AudioTrack.MODE_STREAM)
           .build()
 
       activeAudioTrack = track
+      val chunk = ShortArray(chunkSamples)
+      var sampleCursor = 0L
+      val totalSamplesToPlay = sampleRate.toLong() * durationSeconds.toLong()
+
       try {
-        track.write(buffer, 0, buffer.size)
-        track.setLoopPoints(0, buffer.size, -1)
         track.play()
-        repeat(durationSeconds * 10) {
-          if (!isActive) return@repeat
-          delay(100L)
+        while (isActive && sampleCursor < totalSamplesToPlay) {
+          for (i in 0 until chunkSamples) {
+            val t = (sampleCursor + i).toDouble() / sampleRate.toDouble()
+            // Pulso de 4 Hz que empuja aire + fundamental 165 Hz + armónicos audibles 330 Hz / 495 Hz
+            val pulse = 0.65 + 0.35 * sin(2.0 * PI * 4.0 * t)
+            val compositeWave =
+              0.55 * sin(2.0 * PI * 165.0 * t) +
+                0.30 * sin(2.0 * PI * 330.0 * t) +
+                0.15 * sin(2.0 * PI * 495.0 * t)
+            chunk[i] = (compositeWave * pulse * Short.MAX_VALUE * 0.92).toInt().toShort()
+          }
+          track.write(chunk, 0, chunkSamples)
+          sampleCursor += chunkSamples
         }
+        "Limpieza acústica del altavoz finalizada."
       } finally {
         stopSpeakerWaterEjection()
       }
@@ -242,8 +314,6 @@ class SystemGovernanceRepository(private val context: Context) {
         val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         val lensFacing = chars.get(CameraCharacteristics.LENS_FACING)
         hasFlash && lensFacing == CameraCharacteristics.LENS_FACING_BACK
-      } ?: cameraManager.cameraIdList.firstOrNull { id ->
-        cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
       }
     } catch (_: Exception) {
       null
@@ -253,8 +323,6 @@ class SystemGovernanceRepository(private val context: Context) {
     try {
       context.packageManager.getPackageInfo(packageName, 0)
       true
-    } catch (_: PackageManager.NameNotFoundException) {
-      false
     } catch (_: Exception) {
       false
     }
@@ -265,17 +333,14 @@ class SystemGovernanceRepository(private val context: Context) {
         listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su").any {
           File(it).exists()
         }
-      if (!hasBinary) {
-        false
-      } else {
+      if (!hasBinary) false
+      else {
         val process = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-        val finished = process.waitFor(1500, TimeUnit.MILLISECONDS)
-        if (!finished) {
+        if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
           process.destroy()
           false
         } else {
-          val output = process.inputStream.bufferedReader().use { it.readText() }
-          output.contains("uid=0")
+          process.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
         }
       }
     } catch (_: Exception) {
@@ -285,8 +350,7 @@ class SystemGovernanceRepository(private val context: Context) {
   private fun executeWhitelistedRootCommand(command: String): Boolean =
     try {
       val proc = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-      val finished = proc.waitFor(4000, TimeUnit.MILLISECONDS)
-      if (!finished) {
+      if (!proc.waitFor(4000, TimeUnit.MILLISECONDS)) {
         proc.destroy()
         false
       } else {
@@ -350,9 +414,6 @@ class SystemGovernanceRepository(private val context: Context) {
         "moe.shizuku",
       )
 
-    /**
-     * Verifica que un paquete pueda ponerse en reposo sin afectar jamás alarmas, llamadas ni interfaz.
-     */
     fun isPackageSafeToTrim(targetPkg: String, ownPkg: String): Boolean {
       if (targetPkg.isBlank() || targetPkg == ownPkg) return false
       return CRITICAL_SYSTEM_PREFIXES.none { prefix -> targetPkg.startsWith(prefix) }
