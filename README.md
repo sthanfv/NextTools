@@ -1,4 +1,4 @@
-# NextTools v2.3.0
+# NextTools v2.3.1
 
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md) y [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md).
 
@@ -53,7 +53,7 @@
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
 | **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 + Vectores Rounded embebidos |
 | **Cámara / Códigos** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` |
-| **Versión de la app** | `2.3.0` (`versionCode = 11`) |
+| **Versión de la app** | `2.3.1` (`versionCode = 12`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash

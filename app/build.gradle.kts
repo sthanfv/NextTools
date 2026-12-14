@@ -21,8 +21,8 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 11
-    versionName = "2.3.0"
+    versionCode = 12
+    versionName = "2.3.1"
   }
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")

@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.3.0
+# Arquitectura Técnica — NextTools v2.3.1
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -26,7 +26,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
 ├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1
 └── app/
-    ├── build.gradle.kts                          # v2.3.0 (versionCode = 11), R8 + ShrinkResources + exigencia keystore en release/bundleRelease
+    ├── build.gradle.kts                          # v2.3.1 (versionCode = 12), R8 + ShrinkResources + exigencia keystore en release/bundleRelease
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml               # allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES

@@ -465,3 +465,36 @@ El usuario solicitó dejar el pipeline listo para descargar el APK directo en su
 - **Sintaxis YAML de `.github/workflows/android-ci.yml`:** ✅ Validada.
 - **Compilación y verificación local (`apksigner verify` + `sha256sum` + `compile_applet` + `lint_applet`):** ✅ Validado en el cierre final.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+---
+
+## Registro de Cierre — Consolidación y Verificación Integral v2.3.1 (`versionCode = 12`) + Entrega Remota Firmada
+
+### Qué cambió
+1. **Auditoría cruzada ZIP del usuario vs. GitHub (`origin/main` `1b2b3b0`):**
+   - Se verificó byte por byte que los 103 archivos del paquete subido por el usuario (`nexttools-14-dic-2026-12-23-17-p-m.zip`) coinciden al **100 %** con el commit `1b2b3b0` en `origin/main` de `sthanfv/NextTools` (descartando archivos del contenedor web externo `package.json`, `tsconfig.json`, `vite.config.ts` y `public/`).
+   - Se diagnosticó la causa exacta del fallo de GitHub Actions (`conclusion: startup_failure`, `path: BuildFailed`, `0 s`, `jobs: []`): restricción de ejecución de Actions a nivel de cuenta/facturación de GitHub para repositorios privados, no error de compilación del código Android.
+2. **Elevación de versión a `v2.3.1` (`versionCode = 12`) y empaquetado instalable compatible:**
+   - Se elevó `versionCode = 12` y `versionName = "2.3.1"` en `app/build.gradle.kts` para garantizar actualización directa en caliente sobre `v2.3.0` (`versionCode = 11`) en el `Xiaomi Redmi Note 10 Pro` del usuario sin pérdida del historial SQLite.
+   - Se alineó (`zipalign -p 4`) y firmó (`apksigner`) el binario `Release` R8 con el certificado local del desarrollador (`SHA-256: 88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`), generando `NextTools-v2.3.1-R8-instalable.apk` (**`2.35 MB`**) y `NextTools-v2.3.1-debug.apk` (**`14.28 MB`**).
+
+### Por qué cambió
+El usuario solicitó verificar sus propios arreglos adjuntados en ZIP frente a lo subido a GitHub, diagnosticar qué falló al subirlo y entregarle el APK compilado por una vía accesible en remoto desde su teléfono móvil.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`
+- `ARCHITECTURE.md`
+- `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Doble canal privado de entrega remota (Google Drive `fv9316@gmail.com` + GitHub Releases `v2.3.1`):** Como el teléfono se encuentra fuera de la red local ADB y el repositorio GitHub es privado, publicar el APK R8 firmado (`2.35 MB`) tanto en `GitHub Releases` como en una carpeta privada de su propio Google Drive permite descargarlo e instalarlo con un toque desde el teléfono sin exponer enlaces públicos.
+
+### Estado actual del sistema
+- **Guardia Arquitectónica (`ArchitectureStandardsTest`):** ✅ `5/5` aprobadas (`0` archivos `.kt` > `450` líneas; máximo `SensorsRepository.kt` con `446` líneas).
+- **Suite Total de Pruebas Unitarias (`testDebugUnitTest`):** ✅ **`36/36` aprobadas (`0` fallos, `0` errores)** (`ArchitectureStandardsTest` 5 + `NextToolsSecurityAndMathTest` 14 + `NextToolsPlayStoreAndScannerTest` 4 + `ProductionSecurityHardeningTest` 6 + `CriticalAuditRegressionTest` 7).
+- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Artefactos Firmados Verificados (`apksigner verify`):**
+  - `NextTools-v2.3.1-R8-instalable.apk` (**`2.35 MB`**, `SHA-256: D7B82FC37F23681430518EEA85C52DC0F59FBC890E1876575F51E711D4FAA468`).
+  - `NextTools-v2.3.1-debug.apk` (**`14.28 MB`**, `SHA-256: 761AC4899A3D22C468F0A5F3CE0A5EB8A57D6AAB3BB6AA521A6383D24ED47A01`).
