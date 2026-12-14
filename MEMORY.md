@@ -244,4 +244,4 @@ Retroalimentación visual y técnica del usuario a partir de capturas reales en 
 - **Suite de Seguridad y Telemetría (`NextToolsSecurityAndMathTest`):** ✅ `13/13` pasadas (**Total: `18/18` en verde**).
 - **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Artefacto Producción R8 (`assembleRelease`):** ✅ `app/build/outputs/apk/release/app-release.apk` (**`1.47 MB`**, firmado y verificado con `apksigner`).
-- **Despliegue Remoto ADB Wi-Fi:** Pendiente de vinculación activa del puerto de *Depuración inalámbrica* en `192.168.1.35` (el dispositivo desconectó USB sin `adb tcpip 5555` previo; artefacto R8 listo para envío inmediato apenas se indique `IP:PUERTO` o se active *Depuración inalámbrica*).
+- **Despliegue Físico y ADB Inalámbrico (`Xiaomi Redmi Note 10 Pro` — `583dcc77` / `192.168.1.35:5555`):** ✅ Instalado `app-release.apk` (`1.47 MB` R8) vía `platform-tools/adb.exe` (`v37.0.1`), arranque en frío en `1056 ms` (`PID 17301`, `versionName=2.1.0`, `versionCode=9`, **`0` errores `AndroidRuntime`**) y canal inalámbrico `192.168.1.35:5555` + mDNS OpenScreen operativos.
