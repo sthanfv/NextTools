@@ -10,7 +10,6 @@ import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -92,18 +91,21 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         val cfg = container.alertPreferencesRepository.currentConfig
         if (cfg.alertsEnabled) {
           if (hw.batteryTempCelsius >= cfg.thermalThresholdCelsius) {
+            val tempLabel = String.format(java.util.Locale.getDefault(), "%.1f °C", hw.batteryTempCelsius)
             container.notificationHelper.notifyPreventiveAlert(
               alertKey = "thermal_high",
-              title = "Alerta térmica en ${hw.commercialName.ifBlank { "tu equipo" }}",
-              body = "Batería a ${hw.batteryTempCelsius} °C (supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C).",
+              title = "Batería sobrecalentada ($tempLabel)",
+              body = "Supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C en ${hw.commercialName.ifBlank { "tu equipo" }}. Evita carga rápida o juegos intensivos.",
+              isCritical = true,
             )
           }
           if (hw.batteryCharging && hw.batteryPowerWatts in 0.4f..cfg.minChargerWattsThreshold) {
             val wattsText = String.format(java.util.Locale.getDefault(), "%.1f W", hw.batteryPowerWatts)
             container.notificationHelper.notifyPreventiveAlert(
               alertKey = "slow_charger",
-              title = "Cargador lento detectado",
-              body = "Tu equipo está cargando a $wattsText (por debajo de tu mínimo de ${cfg.minChargerWattsThreshold.toInt()} W).",
+              title = "Cargador lento detectado ($wattsText)",
+              body = "Por debajo de tu mínimo configurado de ${cfg.minChargerWattsThreshold.toInt()} W. Revisa el cable o adaptador.",
+              isCritical = false,
             )
           }
         }
@@ -214,14 +216,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       onTimeoutOrError = { err ->
         _governanceState.update { it.copy(isExecutingAction = false) }
         val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        val msg = "Limpieza rápida interrumpida: $reason."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_OPTIMIZATION,
-          taskTitle = "Limpieza Rápida",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
-        )
-        onNotify(msg)
+        onNotify("Limpieza rápida interrumpida: $reason.")
       },
     ) {
       _governanceState.update { it.copy(isExecutingAction = true) }
@@ -229,12 +224,6 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       try {
         val report = container.governanceRepository.runSafeSystemOptimization(_governanceState.value.hasRootAccess)
         _governanceState.update { it.copy(isExecutingAction = false, lastActionReport = report) }
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_OPTIMIZATION,
-          taskTitle = "Limpieza Rápida",
-          status = TaskNotificationStatus.COMPLETADA,
-          detail = report,
-        )
         onNotify(report)
       } finally {
         _governanceState.update { it.copy(isExecutingAction = false) }

@@ -1,13 +1,18 @@
 package com.nexttools.app
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Bundle
 import android.os.StrictMode
 import com.nexttools.app.core.di.AppContainer
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Clase Application de NextTools v2.0.0:
+ * Clase Application de NextTools:
  * - Inicializa el contenedor único de dependencias ([AppContainer]).
+ * - Rastrea de forma ligera el estado primer plano / segundo plano para aplicar la regla de Google
+ *   de no emitir notificaciones ruidosas cuando el usuario ya está mirando la pantalla.
  * - Activa [StrictMode] en compilaciones debug para detectar bloqueos de disco/red en el hilo principal.
  * - Responde a presión de memoria ([onTrimMemory] / [onLowMemory]) purgando cachés acotadas en RAM.
  */
@@ -16,9 +21,12 @@ class NextToolsApplication : Application() {
   lateinit var container: AppContainer
     private set
 
+  private val startedActivities = AtomicInteger(0)
+
   override fun onCreate() {
     super.onCreate()
     container = AppContainer(this)
+    registerForegroundTracker()
 
     if (BuildConfig.DEBUG) {
       StrictMode.setThreadPolicy(
@@ -37,6 +45,36 @@ class NextToolsApplication : Application() {
           .build()
       )
     }
+  }
+
+  private fun registerForegroundTracker() {
+    registerActivityLifecycleCallbacks(
+      object : ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+          if (startedActivities.incrementAndGet() > 0) {
+            container.notificationHelper.setAppInForeground(true)
+          }
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+          val remaining = startedActivities.decrementAndGet().coerceAtLeast(0)
+          if (remaining == 0) {
+            startedActivities.set(0)
+            container.notificationHelper.setAppInForeground(false)
+          }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+      }
+    )
   }
 
   @Suppress("DEPRECATION")

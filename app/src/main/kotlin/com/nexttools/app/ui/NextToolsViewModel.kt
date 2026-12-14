@@ -119,8 +119,8 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   /**
-   * Resuelve accesos directos nativos (App Shortcuts) sin disparar actuadores físicos sin confirmación
-   * para impedir abusos desde Intents externos hacia MainActivity exportada (OWASP MASVS-PLATFORM).
+   * Resuelve accesos directos nativos (App Shortcuts) y rutas profundas de notificaciones sin disparar
+   * actuadores físicos sin confirmación para impedir abusos desde Intents externos (OWASP MASVS-PLATFORM).
    */
   fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit = {}) {
     when (shortcutAction) {
@@ -132,8 +132,13 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         selectTab(NextToolsTab.HARDWARE)
         setHardwareCheckModalOpen(true)
       }
-      SHORTCUT_NETWORK_TEST -> selectTab(NextToolsTab.RED)
-      SHORTCUT_SOUND_METER -> selectTab(NextToolsTab.SENSORES)
+      SHORTCUT_NETWORK_TEST -> navigateToTool(NextToolsTab.RED, subTab = 1)
+      SHORTCUT_SOUND_METER -> navigateToTool(NextToolsTab.SENSORES, subTab = 0)
+      ROUTE_NOTIF_HEALTH -> navigateToTool(NextToolsTab.HARDWARE, subTab = 0)
+      ROUTE_NOTIF_SECURITY_SHIELD -> navigateToTool(NextToolsTab.HARDWARE, subTab = 1)
+      ROUTE_NOTIF_MAINTENANCE -> navigateToTool(NextToolsTab.HARDWARE, subTab = 2)
+      ROUTE_NOTIF_NETWORK_LAN -> navigateToTool(NextToolsTab.RED, subTab = 2)
+      ROUTE_NOTIF_RECORDS -> navigateToTool(NextToolsTab.ARCHIVOS, subTab = 0)
     }
   }
 
@@ -148,5 +153,12 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val SHORTCUT_HARDWARE_CHECK = "shortcut_hardware_check"
     const val SHORTCUT_NETWORK_TEST = "shortcut_network_test"
     const val SHORTCUT_SOUND_METER = "shortcut_sound_meter"
+
+    // Rutas de navegación profunda al pulsar una notificación nativa de NextTools
+    const val ROUTE_NOTIF_HEALTH = "notif_route_health"
+    const val ROUTE_NOTIF_SECURITY_SHIELD = "notif_route_security_shield"
+    const val ROUTE_NOTIF_MAINTENANCE = "notif_route_maintenance"
+    const val ROUTE_NOTIF_NETWORK_LAN = "notif_route_network_lan"
+    const val ROUTE_NOTIF_RECORDS = "notif_route_records"
   }
 }

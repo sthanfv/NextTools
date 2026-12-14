@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Ícono oficial monocromo 24dp sincronizado 1:1 con el monograma geométrico NT para barra de estado y notificaciones -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2.0,18.9 L2.0,6.0 L2.9,5.1 L4.85,5.1 L8.95,12.77 L8.95,5.1 L11.8,5.1 L11.8,18.9 L8.95,18.9 L4.85,11.23 L4.85,18.9 Z M12.96,5.1 L22.0,5.1 L22.0,7.85 L18.92,7.85 L18.92,18.0 L18.0,18.9 L16.04,18.9 L16.04,7.85 L12.96,7.85 Z" />
+</vector>

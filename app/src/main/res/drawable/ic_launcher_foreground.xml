@@ -5,35 +5,43 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Cápsula esmerilada interior Liquid Glass -->
+    <!--
+        Monograma geométrico esculpido NT (v2.3.1 — estándar Google Adaptive Icons):
+        100 % contenido dentro de la zona segura circular de 66dp (x=28..80, y=36..72),
+        sin recuadros interiores que choquen con la máscara del lanzador.
+    -->
+
+    <!-- Sombra suave de elevación Material 3 bajo el monograma -->
     <path
-        android:fillColor="#18FFFFFF"
-        android:pathData="M28,22L80,22A6,6 0,0 1,86 28L86,80A6,6 0,0 1,80 86L28,86A6,6 0,0 1,22 80L22,28A6,6 0,0 1,28 22z"
-        android:strokeColor="#40FFFFFF"
-        android:strokeWidth="1.2" />
-    <!-- Trazo N blanco limpio -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M33,72 L33,36 L57,72"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="7.5" />
-    <!-- Ligadura bicolor T en degradado cian/menta (#00E5FF -> #34D399) compartiendo pilar derecho -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M57,72 L57,36 M47,36 L75,36"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="7.5">
-        <aapt:attr name="android:strokeColor">
+        android:fillColor="#40020814"
+        android:pathData="M28.0,73.8 L28.0,37.8 L35.4,37.8 L46.1,57.8 L46.1,37.8 L53.5,37.8 L53.5,73.8 L46.1,73.8 L35.4,53.8 L35.4,73.8 Z M56.5,37.8 L80.0,37.8 L80.0,45.0 L72.0,45.0 L72.0,73.8 L64.5,73.8 L64.5,45.0 L56.5,45.0 Z" />
+
+    <!-- Letra N geométrica sólida en blanco perla con simetría rotacional y bisel superior izquierdo -->
+    <path android:pathData="M28.0,72.0 L28.0,38.4 L30.4,36.0 L35.4,36.0 L46.1,56.0 L46.1,36.0 L53.5,36.0 L53.5,72.0 L46.1,72.0 L35.4,52.0 L35.4,72.0 Z">
+        <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="75"
-                android:endY="72"
-                android:startX="47"
-                android:startY="36"
+                android:endX="53.5"
+                android:endY="72.0"
+                android:startX="28.0"
+                android:startY="36.0"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE8F1FA" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Letra T geométrica sólida en degradado cian -> esmeralda separada por espacio negativo de precisión -->
+    <path android:pathData="M56.5,36.0 L80.0,36.0 L80.0,43.2 L72.0,43.2 L72.0,69.6 L69.6,72.0 L64.5,72.0 L64.5,43.2 L56.5,43.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="78.0"
+                android:endY="72.0"
+                android:startX="56.5"
+                android:startY="36.0"
                 android:type="linear">
                 <item android:color="#FF00E5FF" android:offset="0.0" />
+                <item android:color="#FF22D3EE" android:offset="0.45" />
                 <item android:color="#FF34D399" android:offset="1.0" />
             </gradient>
         </aapt:attr>

@@ -2,8 +2,9 @@ package com.nexttools.app
 
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
+import com.nexttools.app.core.notification.NotificationDeliveryDecision
+import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.data.network.LanDeviceDiscoveryEngine
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
@@ -181,7 +182,7 @@ class CriticalAuditRegressionTest {
   }
 
   @Test
-  fun notificacionesYErrores_siempreEnEspanolSinMensajesTecnicosEnIngles() {
+  fun notificacionesYErrores_cumplenEstandarGoogleYTraducenTodoAlEspanol() {
     val exceptions =
       listOf(
         SocketTimeoutException("Read timed out"),
@@ -206,22 +207,59 @@ class CriticalAuditRegressionTest {
       }
     }
 
+    // Regla oficial Google: acción limpia y rápida en primer plano NO dispara notificación del sistema
     assertEquals(
-      "Escaneo de Red Local • Completado",
-      SystemNotificationHelper.formatTaskNotificationTitle("Escaneo de Red Local", TaskNotificationStatus.COMPLETADA),
+      NotificationDeliveryDecision.SKIP_FOREGROUND,
+      SystemNotificationHelper.evaluateDeliveryPolicy(
+        hasAlerts = false,
+        isError = false,
+        appInForeground = true,
+        durationMs = 1_200L,
+      ),
+    )
+    // Tarea larga (>= 4 s) limpia en primer plano reemplaza progreso de forma silenciosa
+    assertEquals(
+      NotificationDeliveryDecision.EMIT_SILENT,
+      SystemNotificationHelper.evaluateDeliveryPolicy(
+        hasAlerts = false,
+        isError = false,
+        appInForeground = true,
+        durationMs = 6_500L,
+      ),
+    )
+    // En segundo plano o cuando hay riesgos/errores: siempre notifica normalmente
+    assertEquals(
+      NotificationDeliveryDecision.EMIT_NORMAL,
+      SystemNotificationHelper.evaluateDeliveryPolicy(
+        hasAlerts = false,
+        isError = false,
+        appInForeground = false,
+        durationMs = 800L,
+      ),
     )
     assertEquals(
-      "Auditoría de Privacidad APK • Atención requerida",
-      SystemNotificationHelper.formatTaskNotificationTitle("Auditoría de Privacidad APK", TaskNotificationStatus.CON_ALERTAS),
+      NotificationDeliveryDecision.EMIT_NORMAL,
+      SystemNotificationHelper.evaluateDeliveryPolicy(
+        hasAlerts = true,
+        isError = false,
+        appInForeground = true,
+        durationMs = 500L,
+      ),
     )
-    assertEquals(
-      "Análisis de Almacenamiento • Cancelado",
-      SystemNotificationHelper.formatTaskNotificationTitle("Análisis de Almacenamiento", TaskNotificationStatus.CANCELADA),
-    )
-    assertEquals(
-      "Exportación de Historial • Error",
-      SystemNotificationHelper.formatTaskNotificationTitle("Exportación de Historial", TaskNotificationStatus.ERROR),
-    )
+
+    // Enfriamiento 15 min y "Silenciar 1 h" bloquean duplicados hasta expirar
+    val now = 1_000_000L
+    assertTrue(SystemNotificationHelper.shouldEmitPreventiveAlert(null, null, now))
+    assertFalse(SystemNotificationHelper.shouldEmitPreventiveAlert(now - 60_000L, null, now))
+    assertFalse(SystemNotificationHelper.shouldEmitPreventiveAlert(null, now + 3_600_000L, now))
+    assertTrue(SystemNotificationHelper.shouldEmitPreventiveAlert(now - 20L * 60_000L, now - 1L, now))
+
+    // Todos los destinos de navegación profunda tienen ruta y etiqueta en español
+    assertEquals(5, NotificationDestination.entries.size)
+    NotificationDestination.entries.forEach { dest ->
+      assertTrue(dest.routeExtra.startsWith("notif_route_"))
+      assertTrue(dest.subTextEs.isNotBlank() && dest.actionLabelEs.isNotBlank())
+    }
   }
 
   @Test

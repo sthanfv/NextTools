@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanDeviceSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -302,12 +301,7 @@ fun LazyListScope.hardwareHealthItems(
         val notifLauncher =
           rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-              notifHelper.notifyTaskStatus(
-                notificationId = SystemNotificationHelper.ID_TEST_ALERT,
-                taskTitle = "Notificaciones de NextTools",
-                status = TaskNotificationStatus.COMPLETADA,
-                detail = "Canal en español activo: recibirás el estado real de tus auditorías, limpiezas, pruebas de red y alertas de batería.",
-              )
+              notifHelper.notifyTestVerification(snapshot.batteryTempCelsius, snapshot.batteryPercent)
             }
           }
 
@@ -350,12 +344,7 @@ fun LazyListScope.hardwareHealthItems(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
               notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-              notifHelper.notifyTaskStatus(
-                notificationId = SystemNotificationHelper.ID_TEST_ALERT,
-                taskTitle = "Prueba de Notificación",
-                status = TaskNotificationStatus.COMPLETADA,
-                detail = "Canal nativo en español operativo • Batería a ${snapshot.batteryTempCelsius} °C (${snapshot.batteryPercent}%).",
-              )
+              notifHelper.notifyTestVerification(snapshot.batteryTempCelsius, snapshot.batteryPercent)
             }
           },
           modifier = Modifier.fillMaxWidth(),

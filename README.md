@@ -9,7 +9,7 @@
 ## Arquitectura de Cumplimiento y APIs Públicas (Estándar Google Play Store)
 
 1. **100 % APIs públicas del SDK Android:** Sin invocación de binarios `su`, sin escritura directa en nodos CPU del kernel, sin `KILL_BACKGROUND_PROCESSES` ni reflexión a interfaces no-SDK restringidas (`SystemProperties`, `PowerProfile`). `android:allowBackup="false"` garantiza almacenamiento local estricto.
-2. **Material 3 Dynamic Color + Iconografía Rounded Embebida + Buscador Rápido:** Paleta dinámica en Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) con opción para alternar a la paleta fija Liquid Glass, 34 vectores oficiales Material 3 Rounded embebidos directamente en `NextToolsIcons.kt` (sin sobrecarga de dexing Debug) y buscador global en la `TopAppBar`.
+2. **Material 3 Dynamic Color + Identidad Vectorial Adaptativa `NT` + Buscador Rápido:** Paleta dinámica en Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) con opción para alternar a la paleta fija Liquid Glass, monograma geométrico esculpido `NT` (sin caja interior, zona segura 66 dp, halos radiales suaves, versión monocroma Material You e ícono de notificaciones 24 dp sincronizados 1:1), 34 vectores oficiales Material 3 Rounded embebidos en `NextToolsIcons.kt` y buscador global en la `TopAppBar`.
 3. **Guías ADB reversibles con escudo anti-bootloop:** Los comandos de precompilación AOT/GameManager y UAD-NG permanecen disponibles únicamente como guía educativa copiable bajo acción voluntaria del usuario (`UadSafetyCatalog`).
 
 ---
@@ -36,9 +36,9 @@
 - **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM con límite de duración y sin redirecciones automáticas), Ping, DNS y auditoría **HTTPS TLS X.509** con validación estricta IPv4 y notificaciones de estado en español bajo `TaskOrchestrator`.
 - **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubre nombre real, tipo de equipo (*Windows, iPhone/Mac, Smart TV, Router, Impresora, IoT*), **MAC física y fabricante OUI** combinando **NetBIOS NBSTAT (UDP 137)**, **SSDP/UPnP endurecido** (estrictamente limitado a la subred local activa y misma IP emisora, anti-CRLF, acotado en bytes y con límite de reloj anti *slow-drip*), **mDNS Bonjour (UDP 5353)**, banner HTTP acotado y 16 puertos TCP.
 
-### 4. Historial, Notificaciones en Español (`SystemNotificationHelper`) y Widget
+### 4. Historial, Notificaciones Nivel Google (`SystemNotificationHelper`) y Widget
 - **SQLite v2 en modo WAL** con paginación por defecto (`200`), retención transaccional automática (`500` registros), exportación completa verificada (**PDF A4**, **CSV endurecido** y **JSON** con comprobación real de flujo SAF) y techo estricto de payload tras escape (`128 KB`).
-- **Notificaciones Nativas 100 % en Español:** Informan el estado final real (*Completado / Atención requerida / Cancelado / Error*) de auditorías APK, escaneos y limpiezas SAF, pruebas de red/LAN, Limpieza Rápida y exportaciones, además de alertas preventivas de sobrecalentamiento y cargador lento, traduciendo cualquier error técnico al español.
+- **Notificaciones Nativas Estándar Google (Material 3 / Android 14–16, 100 % en español):** Ícono monocromo oficial 24 dp (`ic_stat_nexttools`), acento semántico por severidad, privacidad en pantalla bloqueada (`VISIBILITY_PRIVATE`), 3 canales calibrados (*Alertas de seguridad y batería*, *Tareas en curso* silenciosas con barra de progreso y botón *Cancelar*, y *Resultados y reportes* agrupados con expiración automática), conciencia de primer plano para evitar ruido en acciones instantáneas, `InboxStyle` en hallazgos del Escudo APK y Red Local, deep-linking directo a cada sub-pestaña y acciones en línea (**Ver**, **Abrir**, **Compartir**, **Silenciar 1 h**).
 - **Widget Nativo Ultra-Ligero** con protección anti-spam de frecuencia mínima (`2 s`) y **App Shortcuts**.
 
 ---

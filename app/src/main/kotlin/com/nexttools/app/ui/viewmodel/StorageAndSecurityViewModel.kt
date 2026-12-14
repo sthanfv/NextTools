@@ -2,14 +2,15 @@ package com.nexttools.app.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
+import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.update
 /**
  * ViewModel dedicado a Seguridad Offline (Auditor de Privacidad APK) y Almacenamiento Profundo
  * (Limpiador SAF + Buscador de Duplicados SHA-256) bajo [TaskOrchestrator] con notificaciones
- * nativas de estado 100 % en español.
+ * nativas calibradas al estándar de Google Android (progreso silencioso, InboxStyle y cero spam).
  */
 class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -43,9 +44,11 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
   val duplicateScanReport: StateFlow<DuplicateScanReport> = _duplicateScanReport.asStateFlow()
 
   /**
-   * Ejecuta el Auditor de Privacidad y Permisos 100 % offline en carril SECURITY con notificación de estado.
+   * Ejecuta el Auditor de Privacidad y Permisos 100 % offline con progreso silencioso y
+   * notificación rica (InboxStyle) en caso de hallazgos o al finalizar fuera de pantalla.
    */
   fun runSecurityAudit(includeSystemApps: Boolean, onNotify: (String) -> Unit) {
+    val startedAtMs = SystemClock.elapsedRealtime()
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.SECURITY,
@@ -53,12 +56,14 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       onTimeoutOrError = { err ->
         _securityAuditReport.update { it.copy(isScanning = false) }
         val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        val msg = "Auditoría interrumpida: $reason."
-        container.notificationHelper.notifyTaskStatus(
+        val msg = "No se pudo completar la auditoría: $reason."
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
-          taskTitle = "Auditoría de Privacidad APK",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
+          title = "Auditoría de seguridad interrumpida",
+          body = msg,
+          destination = NotificationDestination.ESCUDO,
+          isError = true,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
         onNotify(msg)
       },
@@ -66,19 +71,41 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       _securityAuditReport.update {
         it.copy(isScanning = true, scannedCount = 0, totalToScan = 0, lastScanSummary = null)
       }
+      container.notificationHelper.notifyOngoingProgress(
+        notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
+        title = "Analizando aplicaciones instaladas",
+        body = "Verificando permisos, certificados y SDKs de forma local...",
+        destination = NotificationDestination.ESCUDO,
+        cancelLane = TaskLane.SECURITY,
+      )
+      var lastNotifiedProgress = -1
       try {
         val audited =
           container.securityScannerRepository.scanInstalledApps(includeSystemApps) { done, total ->
             _securityAuditReport.update { it.copy(scannedCount = done, totalToScan = total) }
+            if (done == 1 || done == total || done - lastNotifiedProgress >= 6) {
+              lastNotifiedProgress = done
+              container.notificationHelper.notifyOngoingProgress(
+                notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
+                title = "Analizando aplicaciones ($done de $total)",
+                body = "Auditoría local 100 % sin conexión en curso",
+                destination = NotificationDestination.ESCUDO,
+                cancelLane = TaskLane.SECURITY,
+                progressCurrent = done,
+                progressMax = total,
+              )
+            }
           }
-        val high = audited.count { it.riskLevel == SecurityRiskLevel.ALTO }
-        val review = audited.count { it.riskLevel == SecurityRiskLevel.REVISION }
+        val highItems = audited.filter { it.riskLevel == SecurityRiskLevel.ALTO }
+        val reviewItems = audited.filter { it.riskLevel == SecurityRiskLevel.REVISION }
+        val high = highItems.size
+        val review = reviewItems.size
         val trackers = audited.sumOf { it.detectedTrackers.size }
         val summary =
           if (high == 0 && review == 0) {
-            "Sin alertas: ${audited.size} apps revisadas y $trackers SDKs detectados."
+            "Todo limpio: ${audited.size} apps revisadas sin riesgos graves ($trackers SDKs)."
           } else {
-            "${audited.size} apps revisadas • $high riesgo alto • $review a revisar • $trackers SDKs."
+            "${audited.size} apps revisadas: $high con riesgo alto y $review para revisar."
           }
         _securityAuditReport.value =
           SecurityAuditReport(
@@ -91,11 +118,26 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
             items = audited,
             lastScanSummary = summary,
           )
-        container.notificationHelper.notifyTaskStatus(
+        val notifTitle =
+          when {
+            high > 0 -> "$high app(s) con riesgo alto detectadas"
+            review > 0 -> "$review app(s) requieren tu revisión"
+            else -> "Auditoría finalizada sin riesgos"
+          }
+        val inboxLines =
+          (highItems + reviewItems).take(4).map { item ->
+            val tag = if (item.riskLevel == SecurityRiskLevel.ALTO) "Riesgo alto" else "Revisar"
+            "${item.appName} — $tag"
+          }
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
-          taskTitle = "Auditoría de Privacidad APK",
-          status = if (high > 0 || review > 0) TaskNotificationStatus.CON_ALERTAS else TaskNotificationStatus.COMPLETADA,
-          detail = summary,
+          title = notifTitle,
+          body = summary,
+          destination = NotificationDestination.ESCUDO,
+          hasHighRiskAlerts = high > 0,
+          hasWarnings = review > 0,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
+          inboxLines = inboxLines,
         )
         onNotify(summary)
       } finally {
@@ -107,14 +149,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
   fun cancelSecurityAudit(onNotify: (String) -> Unit) {
     orchestrator.cancelLane(TaskLane.SECURITY)
     _securityAuditReport.update { it.copy(isScanning = false) }
-    val msg = "Escaneo de privacidad cancelado por el usuario."
-    container.notificationHelper.notifyTaskStatus(
-      notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
-      taskTitle = "Auditoría de Privacidad APK",
-      status = TaskNotificationStatus.CANCELADA,
-      detail = msg,
-    )
-    onNotify(msg)
+    container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_SECURITY_SCAN)
+    onNotify("Auditoría de privacidad cancelada.")
   }
 
   /**
@@ -124,6 +160,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     val folderName =
       runCatching { treeUri.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Carpeta elegida" } }
         .getOrNull() ?: "Carpeta elegida"
+    val startedAtMs = SystemClock.elapsedRealtime()
 
     orchestrator.launchTracked(
       scope = viewModelScope,
@@ -133,12 +170,14 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
         _storageCleanReport.update { it.copy(isScanning = false) }
         _duplicateScanReport.update { it.copy(isScanning = false) }
         val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        val msg = "Escaneo de '$folderName' detenido: $reason."
-        container.notificationHelper.notifyTaskStatus(
+        val msg = "No se pudo analizar '$folderName': $reason."
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_STORAGE_SCAN,
-          taskTitle = "Análisis de Almacenamiento",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
+          title = "Análisis de almacenamiento interrumpido",
+          body = msg,
+          destination = NotificationDestination.LIMPIEZA,
+          isError = true,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
         onNotify(msg)
       },
@@ -147,6 +186,13 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
         it.copy(folderLabel = folderName, isScanning = true, lastDeletedSummary = null)
       }
       _duplicateScanReport.update { it.copy(isScanning = true) }
+      container.notificationHelper.notifyOngoingProgress(
+        notificationId = SystemNotificationHelper.ID_STORAGE_SCAN,
+        title = "Analizando '$folderName'",
+        body = "Buscando archivos temporales y duplicados exactos...",
+        destination = NotificationDestination.LIMPIEZA,
+        cancelLane = TaskLane.STORAGE,
+      )
       try {
         val (scanned, candidates) = container.storageCleanerRepository.scanAuthorizedTree(treeUri)
         val duplicates = container.duplicateFileFinder.scanDuplicatesAndFolderUsage(treeUri)
@@ -159,12 +205,13 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           )
         _duplicateScanReport.value = duplicates
         val msg =
-          "Carpeta '$folderName': $scanned archivos analizados, ${candidates.size} limpiables y ${duplicates.duplicateGroups.size} grupos duplicados."
-        container.notificationHelper.notifyTaskStatus(
+          "$scanned archivos revisados en '$folderName': ${candidates.size} limpiables y ${duplicates.duplicateGroups.size} grupos duplicados."
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_STORAGE_SCAN,
-          taskTitle = "Análisis de Almacenamiento",
-          status = TaskNotificationStatus.COMPLETADA,
-          detail = msg,
+          title = "Carpeta '$folderName' analizada",
+          body = msg,
+          destination = NotificationDestination.LIMPIEZA,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
         onNotify(msg)
       } finally {
@@ -178,14 +225,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     orchestrator.cancelLane(TaskLane.STORAGE)
     _storageCleanReport.update { it.copy(isScanning = false) }
     _duplicateScanReport.update { it.copy(isScanning = false) }
-    val msg = "Escaneo de almacenamiento cancelado por el usuario."
-    container.notificationHelper.notifyTaskStatus(
-      notificationId = SystemNotificationHelper.ID_STORAGE_SCAN,
-      taskTitle = "Análisis de Almacenamiento",
-      status = TaskNotificationStatus.CANCELADA,
-      detail = msg,
-    )
-    onNotify(msg)
+    container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_STORAGE_SCAN)
+    onNotify("Análisis de almacenamiento cancelado.")
   }
 
   fun deleteStorageCandidate(
@@ -200,14 +241,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       replaceExisting = false,
       onTimeoutOrError = { err ->
         _storageCleanReport.update { it.copy(isDeleting = false) }
-        val msg = "No se pudo eliminar '${candidate.displayName}': ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_STORAGE_CLEAN,
-          taskTitle = "Limpieza de Almacenamiento",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
-        )
-        onNotify(msg)
+        onNotify("No se pudo eliminar '${candidate.displayName}': ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
       _storageCleanReport.update { it.copy(isDeleting = true) }
@@ -228,12 +262,6 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           pruneDuplicateGroupsByDeletedUris(deletedUris)
           onHaptic()
         }
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_STORAGE_CLEAN,
-          taskTitle = "Limpieza de Almacenamiento",
-          status = if (wasDeleted) TaskNotificationStatus.COMPLETADA else TaskNotificationStatus.ERROR,
-          detail = summary,
-        )
         onNotify(summary)
       } finally {
         _storageCleanReport.update { it.copy(isDeleting = false) }
@@ -258,14 +286,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       replaceExisting = false,
       onTimeoutOrError = { err ->
         _storageCleanReport.update { it.copy(isDeleting = false) }
-        val msg = "Limpieza detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_STORAGE_CLEAN,
-          taskTitle = "Limpieza de Almacenamiento",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
-        )
-        onNotify(msg)
+        onNotify("Limpieza detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
       _storageCleanReport.update { it.copy(isDeleting = true) }
@@ -289,17 +310,6 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           pruneDuplicateGroupsByDeletedUris(deletedUris)
           onHaptic()
         }
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_STORAGE_CLEAN,
-          taskTitle = "Limpieza de Almacenamiento",
-          status =
-            when {
-              deletedCount == safeTargets.size -> TaskNotificationStatus.COMPLETADA
-              deletedCount > 0 -> TaskNotificationStatus.CON_ALERTAS
-              else -> TaskNotificationStatus.ERROR
-            },
-          detail = msg,
-        )
         onNotify(msg)
       } finally {
         _storageCleanReport.update { it.copy(isDeleting = false) }
@@ -335,6 +345,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.STORAGE)
     orchestrator.cancelLane(TaskLane.SECURITY)
+    container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_STORAGE_SCAN)
+    container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_SECURITY_SCAN)
     _storageCleanReport.update { it.copy(isScanning = false) }
     _duplicateScanReport.update { it.copy(isScanning = false) }
     _securityAuditReport.update { it.copy(isScanning = false) }

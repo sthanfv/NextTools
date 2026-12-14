@@ -7,8 +7,9 @@ import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
+import android.os.SystemClock
+import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.LanHostItem
@@ -152,28 +153,14 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       onTimeoutOrError = { err ->
         _diagnosticRunning.value = false
         val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        val msg = "$taskTitle detenida: $reason."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_NETWORK_PROBE,
-          taskTitle = taskTitle,
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
-        )
-        onNotify(msg)
+        onNotify("$taskTitle detenida: $reason.")
       },
     ) {
       _diagnosticRunning.value = true
       try {
         val result = probe()
         _lastNetworkDiagnostic.value = result
-        val detail = formatProbeStatusSummary(result)
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = SystemNotificationHelper.ID_NETWORK_PROBE,
-          taskTitle = taskTitle,
-          status = if (result.success) TaskNotificationStatus.COMPLETADA else TaskNotificationStatus.ERROR,
-          detail = detail,
-        )
-        onNotify(detail)
+        onNotify(formatProbeStatusSummary(result))
       } finally {
         _diagnosticRunning.value = false
       }
@@ -203,37 +190,53 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       onNotify("Conéctate a una red Wi-Fi privada para escanear dispositivos locales.")
       return
     }
+    val startedAtMs = SystemClock.elapsedRealtime()
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
       timeoutMs = TaskOrchestrator.SCAN_TIMEOUT_MS,
       onTimeoutOrError = { err ->
         _isScanningLan.value = false
-        val msg = "Escaneo LAN detenido: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
-        container.notificationHelper.notifyTaskStatus(
+        val msg = "No se pudo completar el escaneo LAN: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_LAN_SCAN,
-          taskTitle = "Escaneo de Red Local",
-          status = TaskNotificationStatus.ERROR,
-          detail = msg,
+          title = "Escaneo de red local interrumpido",
+          body = msg,
+          destination = NotificationDestination.RED_LOCAL,
+          isError = true,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
         onNotify(msg)
       },
     ) {
       _isScanningLan.value = true
+      container.notificationHelper.notifyOngoingProgress(
+        notificationId = SystemNotificationHelper.ID_LAN_SCAN,
+        title = "Escaneando red local Wi-Fi",
+        body = "Buscando dispositivos conectados en la subred...",
+        destination = NotificationDestination.RED_LOCAL,
+        cancelLane = TaskLane.NETWORK,
+      )
       try {
         val hosts = container.networkRepository.scanLocalNetwork(net.localIpv4, net.gatewayIp, net.wifiBssid)
         _lanHosts.value = hosts
-        val preview =
-          hosts.take(3).joinToString(" • ") { h -> h.hostName.ifBlank { h.deviceType } }
-            .ifBlank { "Sin otros equipos visibles en la subred." }
-        val msg = "Red Local analizada: ${hosts.size} dispositivos identificados ($preview)."
-        container.notificationHelper.notifyTaskStatus(
+        val inboxLines =
+          hosts.take(4).map { h ->
+            val label = h.hostName.ifBlank { h.deviceType }
+            "$label (${h.ipAddress})"
+          }
+        val body =
+          if (hosts.isEmpty()) "No se detectaron otros equipos activos en tu subred Wi-Fi."
+          else "${hosts.size} dispositivos detectados en tu red local."
+        container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_LAN_SCAN,
-          taskTitle = "Escaneo de Red Local (${hosts.size} equipos)",
-          status = TaskNotificationStatus.COMPLETADA,
-          detail = preview,
+          title = if (hosts.isEmpty()) "Escaneo de red local finalizado" else "${hosts.size} equipos encontrados en tu Wi-Fi",
+          body = body,
+          destination = NotificationDestination.RED_LOCAL,
+          durationMs = SystemClock.elapsedRealtime() - startedAtMs,
+          inboxLines = inboxLines,
         )
-        onNotify(msg)
+        onNotify(body)
       } finally {
         _isScanningLan.value = false
       }
@@ -286,6 +289,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.NETWORK)
+    container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
     _isScanningLan.value = false
     _diagnosticRunning.value = false
   }

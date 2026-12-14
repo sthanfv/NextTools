@@ -4,12 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Versión monocromática de la ligadura NT para iconos temáticos de Android 13+ -->
+    <!-- Versión monocromática exacta del monograma geométrico NT para iconos temáticos Material You (Android 13+) -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M33,72 L33,36 L57,72 L57,36 M47,36 L75,36"
-        android:strokeColor="#FF000000"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="7.5" />
+        android:fillColor="#FF000000"
+        android:pathData="M28.0,72.0 L28.0,38.4 L30.4,36.0 L35.4,36.0 L46.1,56.0 L46.1,36.0 L53.5,36.0 L53.5,72.0 L46.1,72.0 L35.4,52.0 L35.4,72.0 Z M56.5,36.0 L80.0,36.0 L80.0,43.2 L72.0,43.2 L72.0,69.6 L69.6,72.0 L64.5,72.0 L64.5,43.2 L56.5,43.2 Z" />
 </vector>

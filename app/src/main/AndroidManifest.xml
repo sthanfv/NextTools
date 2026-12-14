@@ -71,6 +71,11 @@
                 android:resource="@xml/nexttools_widget_info" />
         </receiver>
 
+        <!-- Receptor interno no exportado para acciones rápidas desde notificaciones (Silenciar 1 h / Cancelar escaneo) -->
+        <receiver
+            android:name=".core.notification.NotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Acceso rápido en la barra de Android protegido por BIND_QUICK_SETTINGS_TILE -->
         <service
             android:name=".service.NextToolsSosTileService"

@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
+import com.nexttools.app.core.notification.NotificationDestination
+import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.PdfReportGenerator
 import com.nexttools.app.domain.model.DiagnosticRecord
@@ -128,18 +130,19 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     onNotify: (String) -> Unit,
   ) {
     val formatLabel = if (asCsv) "CSV" else "JSON"
+    val mimeType = if (asCsv) "text/csv" else "application/json"
     container.taskOrchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.REPORTS,
       timeoutMs = 20_000L,
       onTimeoutOrError = { err ->
-        val msg =
-          "Exportación $formatLabel detenida: ${com.nexttools.app.core.notification.SystemNotificationHelper.translateThrowableToSpanish(err)}."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
-          taskTitle = "Exportación de Historial ($formatLabel)",
-          status = com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
-          detail = msg,
+        val msg = "Exportación $formatLabel detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyLongTaskResult(
+          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+          title = "No se pudo exportar el respaldo $formatLabel",
+          body = msg,
+          destination = NotificationDestination.HISTORIAL,
+          isError = true,
         )
         onNotify(msg)
       },
@@ -168,18 +171,26 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
             }
             .getOrDefault(false)
         }
-      val msg =
-        if (written) "Respaldo $formatLabel guardado correctamente (${currentRecords.size} registros)."
-        else "No fue posible escribir el archivo $formatLabel en la ubicación seleccionada."
-      container.notificationHelper.notifyTaskStatus(
-        notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
-        taskTitle = "Exportación de Historial ($formatLabel)",
-        status =
-          if (written) com.nexttools.app.core.notification.TaskNotificationStatus.COMPLETADA
-          else com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
-        detail = msg,
-      )
-      onNotify(msg)
+      if (written) {
+        val msg = "Respaldo $formatLabel guardado con ${currentRecords.size} registros."
+        container.notificationHelper.notifyExportedReport(
+          title = "Respaldo $formatLabel guardado",
+          body = msg,
+          fileUri = uri,
+          mimeType = mimeType,
+        )
+        onNotify(msg)
+      } else {
+        val msg = "No fue posible escribir el archivo $formatLabel en la ubicación seleccionada."
+        container.notificationHelper.notifyLongTaskResult(
+          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+          title = "Error al guardar respaldo $formatLabel",
+          body = msg,
+          destination = NotificationDestination.HISTORIAL,
+          isError = true,
+        )
+        onNotify(msg)
+      }
     }
   }
 
@@ -193,13 +204,13 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
       lane = TaskLane.REPORTS,
       timeoutMs = 25_000L,
       onTimeoutOrError = { err ->
-        val msg =
-          "Generación de PDF detenida: ${com.nexttools.app.core.notification.SystemNotificationHelper.translateThrowableToSpanish(err)}."
-        container.notificationHelper.notifyTaskStatus(
-          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
-          taskTitle = "Reporte Técnico PDF",
-          status = com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
-          detail = msg,
+        val msg = "Generación de PDF detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyLongTaskResult(
+          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+          title = "No se pudo generar el reporte PDF",
+          body = msg,
+          destination = NotificationDestination.HISTORIAL,
+          isError = true,
         )
         onNotify(msg)
       },
@@ -224,18 +235,26 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
             }
             .getOrDefault(false)
         }
-      val msg =
-        if (written) "Reporte técnico PDF generado y guardado correctamente."
-        else "No fue posible generar el reporte PDF en la ubicación seleccionada."
-      container.notificationHelper.notifyTaskStatus(
-        notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
-        taskTitle = "Reporte Técnico PDF",
-        status =
-          if (written) com.nexttools.app.core.notification.TaskNotificationStatus.COMPLETADA
-          else com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
-        detail = msg,
-      )
-      onNotify(msg)
+      if (written) {
+        val msg = "Reporte técnico PDF listo para abrir o compartir."
+        container.notificationHelper.notifyExportedReport(
+          title = "Reporte técnico PDF guardado",
+          body = msg,
+          fileUri = uri,
+          mimeType = "application/pdf",
+        )
+        onNotify(msg)
+      } else {
+        val msg = "No fue posible generar el reporte PDF en la ubicación seleccionada."
+        container.notificationHelper.notifyLongTaskResult(
+          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+          title = "Error al generar reporte PDF",
+          body = msg,
+          destination = NotificationDestination.HISTORIAL,
+          isError = true,
+        )
+        onNotify(msg)
+      }
     }
   }
 }

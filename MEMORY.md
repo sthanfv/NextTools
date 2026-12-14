@@ -498,3 +498,32 @@ El usuario solicitó verificar sus propios arreglos adjuntados en ZIP frente a l
 - **Artefactos Firmados Verificados (`apksigner verify`):**
   - `NextTools-v2.3.1-R8-instalable.apk` (**`2.35 MB`**, `SHA-256: D7B82FC37F23681430518EEA85C52DC0F59FBC890E1876575F51E711D4FAA468`).
   - `NextTools-v2.3.1-debug.apk` (**`14.28 MB`**, `SHA-256: 761AC4899A3D22C468F0A5F3CE0A5EB8A57D6AAB3BB6AA521A6383D24ED47A01`).
+
+---
+
+## Registro de Cierre — Rediseño Oficial del Logotipo Adaptativo `NT` (Estándar Google Adaptive Icons v2.3.1)
+
+### Qué cambió
+1. **Monograma Geométrico Esculpido `NT` (`ic_launcher_foreground.xml`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`, `ic_stat_nexttools.xml`):**
+   - **Fondo sin cortes duros (`ic_launcher_background.xml`):** Se reemplazaron los dos círculos planos translúcidos por un degradado azul noche profundo con dos halos **radiales** suaves (`#00E5FF` y `#34D399` fundidos a `0 %` opacidad) que se adaptan limpiamente a cualquier máscara de lanzador (círculo, squircle, gota o cuadrado redondeado).
+   - **Foreground sin caja interior (`ic_launcher_foreground.xml`):** Se eliminó el recuadro interior que chocaba con máscaras circulares y se esculpió el monograma `NT` mediante polígonos geométricos sólidos con simetría óptica, separación en espacio negativo (`3 dp`), biseles sutiles de precisión, sombra suave Material 3 y degradado cian→esmeralda en la `T`, estrictamente dentro de la zona segura de `66×66 dp` (`x = 28..80`, `y = 36..72`).
+   - **Consistencia 1:1 en Android 13+ y notificaciones (`ic_launcher_monochrome.xml` e `ic_stat_nexttools.xml`):** Ambos vectores comparten exactamente la misma silueta geométrica sólida escalada con precisión a `108 dp` (Material You temático) y `24 dp` (barra de estado y encabezados de notificaciones).
+2. **Documentación sincronizada (`README.md`, `MEMORY.md`):**
+   - Registro completo de la nueva identidad vectorial adaptativa `NT` en español.
+
+### Por qué cambió
+El usuario solicitó rediseñar el logotipo `NT` al estándar profesional de diseño Android (eligiendo la propuesta 1 de monograma geométrico esculpido) antes de subir y compilar el nuevo APK.
+
+### Archivos afectados
+- `app/src/main/res/drawable/ic_launcher_background.xml`
+- `app/src/main/res/drawable/ic_launcher_foreground.xml`
+- `app/src/main/res/drawable/ic_launcher_monochrome.xml`
+- `app/src/main/res/drawable/ic_stat_nexttools.xml`
+- `README.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Polígonos rellenos con grosor óptico calibrado en lugar de trazos `stroke` simples:** Garantiza nitidez de marca a cualquier densidad (`mdpi` hasta `xxxhdpi`), evita colisiones en la unión de la `N` y la `T` y mantiene legibilidad instantánea en el ícono monocromo de `24 dp` de la barra de estado.
+
+### Estado actual del sistema
+- **Pruebas unitarias (`testDebugUnitTest`), Lint (`lintVitalRelease` y `lint_applet`) y compilación (`assembleRelease -PallowUnsignedReleaseCheck=true` y `compile_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

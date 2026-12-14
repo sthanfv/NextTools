@@ -38,7 +38,9 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       ├── core/
         │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, registro atómico multijob (CoroutineStart.LAZY), timeout y cancelación total
         │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
-        │       │   ├── notification/SystemNotificationHelper.kt # Canales nativos en español, estado de tareas y traductor de errores
+        │       │   ├── notification/SystemNotificationHelper.kt # Estándar Google: 3 canales, ic_stat_nexttools, VISIBILITY_PRIVATE, progreso, InboxStyle y deep-link
+        │       │   ├── notification/NotificationPolicyAndModels.kt # Destinos deep-link, política de primer plano, enfriamiento/silencio y traductor al español
+        │       │   ├── notification/NotificationActionReceiver.kt # Receptor no exportado para acciones en línea ("Silenciar 1 h" y "Cancelar")
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
         │       ├── domain/
         │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales + dynamicColorEnabled
@@ -87,6 +89,6 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 
 - **Guardia automatizada de arquitectura:** `ArchitectureStandardsTest` impide que la suite de pruebas pase si cualquier archivo `.kt` en `app/src/main/kotlin` supera las 450 líneas.
 - **Protección anti-pérdida de datos y concurrencia nativa:** `StorageCleanerRepository` solo marca una carpeta como `CARPETA_VACIA` cuando el cursor SAF se abre sin errores y completa el recorrido con 0 entradas; `HardwareActuatorController` serializa el audio con `Mutex` y restringe `AudioTrack.release()` exclusivamente al hilo propietario; `TaskOrchestrator` registra múltiples trabajos por carril con `CoroutineStart.LAZY` para que `cancelLane`/`cancelAll` nunca pierdan referencias.
-- **Notificaciones 100 % en español con estado real:** `SystemNotificationHelper` emite el resultado (*Completado / Atención requerida / Cancelado / Error*) de cada tarea (Escudo APK, Escaneo/Limpieza SAF, Pruebas de Red, LAN, Limpieza Rápida, Exportaciones PDF/CSV/JSON y Alertas de Batería/Cargador Lento) y traduce toda excepción técnica al español.
+- **Notificaciones estándar Google Android (100 % en español, cero spam):** `SystemNotificationHelper` + `NotificationActionReceiver` usan el ícono monocromo oficial `ic_stat_nexttools` (24 dp), 3 canales calibrados (`HIGH` alertas críticas, `LOW` progreso silencioso con botón *Cancelar*, `DEFAULT` resultados agrupados con expiración), `VISIBILITY_PRIVATE`, conciencia de primer plano (`NextToolsApplication`) para no spammear acciones inmediatas ni cancelaciones, `InboxStyle` en Escudo APK/LAN, botones *Abrir*/*Compartir* en reportes exportados, *Silenciar 1 h* en alertas preventivas y deep-linking exacto por sub-pestaña.
 - **Blindaje de red, escáner QR y widget:** `LanDeviceDiscoveryEngine` exige la subred local activa + límite de reloj anti *slow-drip*; `BarcodeSecurityAnalyzer` + `QrPayloadParsers` bloquean URLs malformadas, barras invertidas, IPs ofuscadas y USSD directos o `%23`; `QrBarcodeScannerTab` gestiona `analysisExecutor` dentro de `DisposableEffect(lifecycleOwner)`; `NextToolsWidgetProvider` limita refrescos externos a 1 cada 2 s.
 - **Estabilidad de disco y memoria:** `AlertPreferencesRepository` mantiene `StateFlow` en RAM sin lecturas en hilo principal ni carreras de arranque; `DiagnosticDatabase` garantiza `length <= maxChars` tras escape JSON y expone exportación completa (`getAllRecordsForExport()`) verificando que `openOutputStream(uri)` no sea nulo.
