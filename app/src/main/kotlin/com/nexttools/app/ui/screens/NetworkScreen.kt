@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ fun NetworkScreen(
   lanHosts: List<LanHostItem> = emptyList(),
   isScanningLan: Boolean = false,
   offlineModeEnabled: Boolean = false,
+  requestedSubTab: Int? = null,
+  requestedSubTabNonce: Long = 0L,
   onToggleOfflineMode: (Boolean) -> Unit = {},
   onRunQuickCheck: () -> Unit,
   onRunSpeedTest: () -> Unit = {},
@@ -71,6 +74,11 @@ fun NetworkScreen(
 ) {
   val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
+  LaunchedEffect(requestedSubTabNonce) {
+    if (requestedSubTab != null && requestedSubTabNonce > 0L) {
+      subTab = requestedSubTab.coerceIn(0, 2)
+    }
+  }
   var targetHost by rememberSaveable { mutableStateOf("cloudflare.com") }
   val verdict =
     remember(network, lastDiagnostic) {

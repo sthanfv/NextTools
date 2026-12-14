@@ -27,9 +27,9 @@ En una suite técnica sin publicidad, ninguna vista puede mostrar una sola tarje
 
 ---
 
-## 3. Identidad Cromática Fija (*Design Tokens Inmutables*)
+## 3. Identidad Cromática Material You y Tokens *Liquid Glass*
 
-La paleta oficial de **NextTools** no cambia con el fondo de pantalla del usuario (`dynamicColor = false`):
+Desde **v2.3.0**, **NextTools** habilita **Material 3 Dynamic Color** (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) en **Android 12+** cuando el interruptor local `Colores dinámicos` está activo, adaptando acentos y superficies al fondo de pantalla del usuario. Como respaldo en Android < 12 o al desactivar el modo dinámico, preserva la paleta oficial **Liquid Glass**:
 - **Primario (Cian Eléctrico):** `#22D3EE` (Modo Oscuro) / `#0284C7` (Modo Claro)
 - **Secundario (Menta Esmeralda — Éxito/Seguro):** `#34D399` / `#059669`
 - **Terciario (Índigo Técnico — SDKs/Diagnóstico):** `#818CF8` / `#4F46E5`

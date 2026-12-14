@@ -46,6 +46,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private val isTabActive = MutableStateFlow(true)
   private var lastHardwareSnapshot = HardwareSnapshot()
   private var pendingAppRefreshAfterExternalAction = false
+  @Volatile private var lastThermalReadElapsedMs = 0L
 
   private val _batteryTempHistory = MutableStateFlow<List<Float>>(emptyList())
   val batteryTempHistory: StateFlow<List<Float>> = _batteryTempHistory.asStateFlow()
@@ -80,8 +81,11 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
           _batteryTempHistory.update { appendBounded(it, hw.batteryTempCelsius) }
         }
         _batteryPowerHistory.update { appendBounded(it, hw.batteryPowerWatts) }
-        _deviceCapabilities.update {
-          it.copy(thermalStatus = container.capabilitiesRepository.readThermalStatus())
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (lastThermalReadElapsedMs == 0L || nowElapsed - lastThermalReadElapsedMs >= 10_000L) {
+          lastThermalReadElapsedMs = nowElapsed
+          val thermal = withContext(Dispatchers.IO) { container.capabilitiesRepository.readThermalStatus() }
+          _deviceCapabilities.update { it.copy(thermalStatus = thermal) }
         }
         val cfg = container.alertPreferencesRepository.loadConfig()
         if (cfg.alertsEnabled && hw.batteryTempCelsius >= cfg.thermalThresholdCelsius) {

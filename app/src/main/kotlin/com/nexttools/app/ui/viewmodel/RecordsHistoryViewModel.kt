@@ -70,6 +70,19 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     }
   }
 
+  fun saveQrScanToDb(
+    title: String,
+    summary: String,
+    payloadJson: String,
+    onNotify: (String) -> Unit,
+  ) {
+    viewModelScope.launch {
+      container.diagnosticDatabase.insertRecord("ESCÁNER QR", title, summary, payloadJson)
+      refreshRecords()
+      onNotify("Código guardado en tu Historial.")
+    }
+  }
+
   fun shareRecord(record: DiagnosticRecord) {
     runCatching {
       val shareText =

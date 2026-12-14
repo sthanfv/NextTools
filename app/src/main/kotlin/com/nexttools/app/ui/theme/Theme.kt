@@ -50,13 +50,13 @@ private val LightColorScheme =
 
 /**
  * Tema oficial Material 3 de NextTools.
- * Mantiene fija la paleta Liquid Glass propia por defecto (dynamicColor = false) para preservar
- * la identidad cromática de la marca sin verse alterada por el fondo de pantalla del sistema.
+ * En Android 12+ (API 31+) adapta dinámicamente la paleta al fondo de pantalla del usuario (Material You)
+ * cuando [dynamicColor] está activo, conservando la paleta Liquid Glass como respaldo y opción manual.
  */
 @Composable
 fun NextToolsTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
-  dynamicColor: Boolean = false,
+  dynamicColor: Boolean = true,
   content: @Composable () -> Unit,
 ) {
   val colorScheme =

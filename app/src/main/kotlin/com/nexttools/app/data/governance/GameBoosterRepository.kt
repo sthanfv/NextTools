@@ -5,18 +5,17 @@ import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Motor real de Modo Juegos (sin placebos ni task-killers destructivos):
- * - En cualquier Android sin Root: activa WifiLock de baja latencia (WIFI_MODE_FULL_LOW_LATENCY)
- *   para estabilizar el ping en partidas online, liberándose de forma determinística en ON_STOP.
- * - Con Root: ejecuta compilación AOT real (cmd package compile -m speed-profile -f <pkg>) y
- *   GameManager mode performance con timeout duro y destroyForcibly().
- * - Sin Root: genera los comandos ADB exactos listos para copiar y ejecutar por PC/Shizuku.
+ * Motor nativo de Modo Juegos compatible con políticas de Google Play Store (100 % APIs públicas):
+ * - Activa WifiLock oficial de baja latencia (WIFI_MODE_FULL_LOW_LATENCY) para estabilizar el ping
+ *   en partidas online, liberándose de forma determinística en ON_STOP.
+ * - Facilita acceso directo a No Molestar oficial del sistema.
+ * - Genera comandos ADB oficiales (AOT speed-profile + GameManager) validados contra bootloop
+ *   listos para copiar por acción voluntaria del usuario.
  */
 class GameBoosterRepository(private val context: Context) {
 
@@ -69,39 +68,22 @@ class GameBoosterRepository(private val context: Context) {
   }
 
   /**
-   * Optimiza un juego o app pesada usando compilación AOT real (speed-profile) y GameManager API.
-   * Devuelve el par (éxito directo, reporte o comandos ADB listos para copiar).
+   * Prepara el script oficial ADB de precompilación AOT (speed-profile) y GameManager API
+   * validando previamente que el paquete sea seguro mediante [UadSafetyCatalog].
    */
-  suspend fun optimizeGamePackage(packageName: String, hasRoot: Boolean): Pair<Boolean, String> =
+  suspend fun optimizeGamePackage(
+    packageName: String,
+    @Suppress("UNUSED_PARAMETER") hasRoot: Boolean,
+  ): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       ensureActive()
       if (!UadSafetyCatalog.isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Paquete protegido del sistema: optimización bloqueada por seguridad."
       }
-      if (!hasRoot) {
-        val adbScript =
-          buildAdbGameBoostScript(packageName)
-            ?: return@withContext false to "Paquete inválido o protegido del sistema."
-        return@withContext false to adbScript
-      }
-
-      val compileOk = runTimedRootCommand("cmd package compile -m speed-profile -f $packageName", 12_000L)
-      ensureActive()
-      val gameModeOk =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          runTimedRootCommand("cmd game mode performance $packageName", 4_000L)
-        } else {
-          false
-        }
-
-      when {
-        compileOk && gameModeOk ->
-          true to "Compilación AOT (speed-profile) y Modo Rendimiento aplicados a $packageName."
-        compileOk ->
-          true to "Compilación AOT (speed-profile) completada para $packageName (menos micro-tirones)."
-        else ->
-          false to "El sistema rechazó la optimización privilegiada para $packageName."
-      }
+      val adbScript =
+        buildAdbGameBoostScript(packageName)
+          ?: return@withContext false to "Paquete inválido o protegido del sistema."
+      false to adbScript
     }
 
   /**
@@ -111,22 +93,6 @@ class GameBoosterRepository(private val context: Context) {
     Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-
-  private fun runTimedRootCommand(command: String, timeoutMs: Long): Boolean {
-    var proc: Process? = null
-    return try {
-      proc = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-      if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-        proc.destroyForcibly()
-        false
-      } else {
-        proc.exitValue() == 0
-      }
-    } catch (_: Exception) {
-      proc?.destroyForcibly()
-      false
-    }
-  }
 
   companion object {
     /**

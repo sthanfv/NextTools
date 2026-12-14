@@ -16,11 +16,13 @@ class AlertPreferencesRepository(context: Context) {
     val thermal = prefs.getFloat(KEY_THERMAL_C, 42.0f).coerceIn(MIN_THERMAL_C, MAX_THERMAL_C)
     val minWatts = prefs.getFloat(KEY_MIN_WATTS, 8.0f).coerceIn(MIN_CHARGER_W, MAX_CHARGER_W)
     val offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false)
+    val dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
     return LocalAlertConfig(
       alertsEnabled = enabled,
       thermalThresholdCelsius = thermal,
       minChargerWattsThreshold = minWatts,
       offlineModeEnabled = offlineMode,
+      dynamicColorEnabled = dynamicColor,
     )
   }
 
@@ -32,6 +34,7 @@ class AlertPreferencesRepository(context: Context) {
       .putFloat(KEY_THERMAL_C, sanitized.thermalThresholdCelsius)
       .putFloat(KEY_MIN_WATTS, sanitized.minChargerWattsThreshold)
       .putBoolean(KEY_OFFLINE_MODE, sanitized.offlineModeEnabled)
+      .putBoolean(KEY_DYNAMIC_COLOR, sanitized.dynamicColorEnabled)
       .apply()
     return sanitized
   }
@@ -42,6 +45,7 @@ class AlertPreferencesRepository(context: Context) {
     private const val KEY_THERMAL_C = "thermal_threshold_c"
     private const val KEY_MIN_WATTS = "min_charger_watts"
     private const val KEY_OFFLINE_MODE = "offline_mode_enabled"
+    private const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
 
     const val MIN_THERMAL_C = 36.0f
     const val MAX_THERMAL_C = 50.0f

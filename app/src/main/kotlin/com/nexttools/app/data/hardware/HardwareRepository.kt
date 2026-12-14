@@ -33,11 +33,19 @@ class HardwareRepository(private val context: Context) {
   }
 
   private val cachedCores: Int by lazy { Runtime.getRuntime().availableProcessors().coerceAtLeast(1) }
+  private val canReadCpuFreqNodes: Boolean by lazy {
+    runCatching { File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").canRead() }.getOrDefault(false)
+  }
+  private val canReadGovernorNode: Boolean by lazy {
+    runCatching { File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").canRead() }.getOrDefault(false)
+  }
   private val cachedMinFreqsMhz: List<Long> by lazy {
-    (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_min_freq") }
+    if (!canReadCpuFreqNodes) List(cachedCores) { 0L }
+    else (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_min_freq") }
   }
   private val cachedMaxFreqsMhz: List<Long> by lazy {
-    (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_max_freq") }
+    if (!canReadCpuFreqNodes) List(cachedCores) { 0L }
+    else (0 until cachedCores).map { readCoreFreqMhz(it, "cpuinfo_max_freq") }
   }
   private val cachedManufacturer: String by lazy {
     Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
@@ -79,7 +87,9 @@ class HardwareRepository(private val context: Context) {
    * Captura el estado físico actual reutilizando metadatos inmutables cacheados.
    */
   fun captureSnapshot(): HardwareSnapshot {
-    val curFreqs = (0 until cachedCores).map { readCoreFreqMhz(it, "scaling_cur_freq") }
+    val curFreqs =
+      if (canReadCpuFreqNodes) (0 until cachedCores).map { readCoreFreqMhz(it, "scaling_cur_freq") }
+      else List(cachedCores) { 0L }
     val estimatedLoad = calculateFrequencyLoadPercent(curFreqs, cachedMinFreqsMhz, cachedMaxFreqsMhz)
 
     val memInfo = ActivityManager.MemoryInfo()
@@ -258,15 +268,11 @@ class HardwareRepository(private val context: Context) {
   }
 
   private fun readDesignBatteryCapacityMah(): Int {
-    val fromSysfs = readKernelBatteryNodeMah("charge_full_design")
-    if (fromSysfs in 1000..25_000) return fromSysfs
-    return runCatching {
-        val clazz = Class.forName("com.android.internal.os.PowerProfile")
-        val instance = clazz.getConstructor(Context::class.java).newInstance(context)
-        val cap = (clazz.getMethod("getBatteryCapacity").invoke(instance) as? Double)?.toInt() ?: 0
-        if (cap in 1000..25_000) cap else 0
-      }
-      .getOrDefault(0)
+    val fromSysfs =
+      readKernelBatteryNodeMah("charge_full_design")
+        .takeIf { it in 1000..25_000 }
+        ?: readKernelBatteryNodeMah("energy_full_design").takeIf { it in 1000..25_000 }
+    return fromSysfs ?: 0
   }
 
   private fun readKernelBatteryNodeMah(nodeName: String): Int {
@@ -276,15 +282,18 @@ class HardwareRepository(private val context: Context) {
         "/sys/class/power_supply/bms/$nodeName",
       )
     for (p in paths) {
-      val raw = runCatching { File(p).readText().trim().toLongOrNull() }.getOrNull() ?: continue
+      val f = File(p)
+      if (!runCatching { f.canRead() }.getOrDefault(false)) continue
+      val raw = runCatching { f.readText().trim().toLongOrNull() }.getOrNull() ?: continue
       val mah = BatteryTelemetryMath.normalizeKernelCapacityToMah(raw)
       if (mah > 0) return mah
     }
     return 0
   }
 
-  private fun readCoreFreqMhz(coreIndex: Int, fileName: String): Long =
-    try {
+  private fun readCoreFreqMhz(coreIndex: Int, fileName: String): Long {
+    if (!canReadCpuFreqNodes) return 0L
+    return try {
       File("/sys/devices/system/cpu/cpu$coreIndex/cpufreq/$fileName")
         .readText()
         .trim()
@@ -293,13 +302,16 @@ class HardwareRepository(private val context: Context) {
     } catch (_: Exception) {
       0L
     }
+  }
 
-  private fun readGovernor(coreIndex: Int): String =
-    try {
+  private fun readGovernor(coreIndex: Int): String {
+    if (!canReadGovernorNode) return "Automático del kernel"
+    return try {
       File("/sys/devices/system/cpu/cpu$coreIndex/cpufreq/scaling_governor").readText().trim()
     } catch (_: Exception) {
       "Automático del kernel"
     }
+  }
 
   private fun readCpuHardwareName(): String =
     try {
@@ -338,20 +350,6 @@ class HardwareRepository(private val context: Context) {
       .getOrDefault(0L to 0L)
 
   private fun resolveCommercialDeviceName(manufacturer: String): String {
-    val propKeys =
-      listOf(
-        "ro.product.marketname",
-        "ro.vendor.oplus.market.name",
-        "ro.config.marketing_name",
-        "ro.product.vendor.marketname",
-      )
-    for (key in propKeys) {
-      val value = readSystemProperty(key)
-      if (value.isNotBlank()) {
-        return if (value.startsWith(manufacturer, ignoreCase = true)) value else "$manufacturer $value"
-      }
-    }
-
     val userDeviceName =
       runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }
         .getOrNull()
@@ -363,21 +361,24 @@ class HardwareRepository(private val context: Context) {
       else "$manufacturer $userDeviceName"
     }
 
+    val knownMarketing = KNOWN_MODEL_NAMES[Build.MODEL.trim().uppercase()]
+    if (knownMarketing != null) {
+      return if (knownMarketing.startsWith(manufacturer, ignoreCase = true)) knownMarketing
+      else "$manufacturer $knownMarketing"
+    }
+
     return "$manufacturer ${Build.MODEL}".trim()
   }
-
-  private fun readSystemProperty(key: String): String =
-    try {
-      val clazz = Class.forName("android.os.SystemProperties")
-      val getMethod = clazz.getMethod("get", String::class.java, String::class.java)
-      (getMethod.invoke(null, key, "") as? String).orEmpty().trim()
-    } catch (_: Exception) {
-      ""
-    }
 
   companion object {
     private const val STORAGE_REFRESH_INTERVAL_MS = 12_000L
     private val WHITESPACE_REGEX = Regex("\\s+")
+    private val KNOWN_MODEL_NAMES =
+      mapOf(
+        "M2101K6R" to "Redmi Note 10 Pro",
+        "M2101K6G" to "Redmi Note 10 Pro",
+        "M2101K6P" to "Redmi Note 10 Pro",
+      )
 
     fun normalizeBatteryCurrentToMa(rawValue: Int): Int =
       BatteryTelemetryMath.normalizeBatteryCurrentToMa(rawValue)

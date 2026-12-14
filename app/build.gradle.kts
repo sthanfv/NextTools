@@ -22,14 +22,22 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 10
-    versionName = "2.2.0"
+    versionCode = 11
+    versionName = "2.3.0"
   }
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")
   val envReleaseStorePath =
     releaseKeystoreProps.getProperty("storeFile") ?: System.getenv("NEXTTOOLS_KEYSTORE_PATH")
   val hasReleaseKeystore = !envReleaseStorePath.isNullOrBlank() && file(envReleaseStorePath).exists()
+  val isPlayStoreBundleRequested =
+    gradle.startParameter.taskNames.any { it.contains("bundleRelease", ignoreCase = true) }
+
+  if (isPlayStoreBundleRequested && !hasReleaseKeystore) {
+    throw GradleException(
+      "Para generar el paquete AAB de Google Play Store (bundleRelease) debes configurar un keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH."
+    )
+  }
 
   signingConfigs {
     // Usa debug.keystore local de la raíz solo si existe; de lo contrario, usa la firma debug estándar del Android SDK
@@ -112,10 +120,21 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-  // Interfaz gráfica nativa con Jetpack Compose y Material 3
+  // Interfaz gráfica nativa con Jetpack Compose, Material 3 e Iconos Extendidos (R8 elimina no usados)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material.icons.extended)
+
+  // Escáner nativo de códigos QR y códigos de barras (CameraX + ZXing 100 % offline)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+  implementation(libs.zxing.core)
+
+  // Baseline Profiles para precompilación AOT tras la instalación (120 FPS sin tirones JIT)
+  implementation(libs.androidx.profileinstaller)
 
   // Herramientas de inspección y vista previa en depuración
   debugImplementation(libs.androidx.compose.ui.tooling)

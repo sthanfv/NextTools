@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -220,8 +221,8 @@ fun LazyListScope.hardwareMaintenanceItems(
     }
   }
 
-  // 3. Aplicaciones, Debloater UAD-NG y Boost AOT (filas limpias sin frases repetidas)
-  item {
+  // 3. Aplicaciones, Guía UAD-NG y Comandos ADB (elementos reciclables individuales a 120 FPS)
+  item(key = "mgr_filter_header") {
     GlassCard(title = "Aplicaciones (${filteredApps.size})") {
       OutlinedTextField(
         value = appSearchQuery,
@@ -236,107 +237,110 @@ fun LazyListScope.hardwareMaintenanceItems(
         FilterChip(selected = appFilterMode == 1, onClick = { onAppFilterChange(1) }, label = { Text("Sistema / Bloat") })
         FilterChip(selected = appFilterMode == 2, onClick = { onAppFilterChange(2) }, label = { Text("Todas") })
       }
-      Spacer(modifier = Modifier.height(8.dp))
-
-      val displayedApps = if (showAllApps) filteredApps.take(35) else filteredApps.take(6)
       if (installedApps.isEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
         Text("Cargando aplicaciones...", style = MaterialTheme.typography.bodyMedium)
-      } else if (displayedApps.isEmpty()) {
+      } else if (filteredApps.isEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
         Text("Sin coincidencias.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else {
-        displayedApps.forEachIndexed { idx, app ->
-          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 7.dp))
-          val uadTier = UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
-          val specificNote = UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
-          val tierColor =
-            when (uadTier) {
-              UadSafetyTier.RECOMENDADO -> Color(0xFF34D399)
-              UadSafetyTier.PRECAUCION -> Color(0xFFF59E0B)
-              UadSafetyTier.CRITICO -> MaterialTheme.colorScheme.error
-            }
+      }
+    }
+  }
 
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = app.appName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-              )
-              Text(
-                text = String.format(Locale.getDefault(), "%.1f MB", app.sizeMb),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-              )
-            }
+  val displayedApps = if (showAllApps) filteredApps else filteredApps.take(12)
+  items(items = displayedApps, key = { "mgr_app_${it.packageName}" }) { app ->
+    val uadTier = UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
+    val specificNote = UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
+    val tierColor =
+      when (uadTier) {
+        UadSafetyTier.RECOMENDADO -> Color(0xFF34D399)
+        UadSafetyTier.PRECAUCION -> Color(0xFFF59E0B)
+        UadSafetyTier.CRITICO -> MaterialTheme.colorScheme.error
+      }
 
-            if (specificNote != null) {
-              Text(
-                text = "${uadTier.label} • $specificNote",
-                style = MaterialTheme.typography.labelSmall,
-                color = tierColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-            } else if (app.isSystemApp) {
-              Text(
-                text = "${uadTier.label} • ${app.packageName}",
-                style = MaterialTheme.typography.labelSmall,
-                color = tierColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
+    GlassCard {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = app.appName,
+          style = MaterialTheme.typography.bodyLarge,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Text(
+          text = String.format(Locale.getDefault(), "%.1f MB", app.sizeMb),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.Bold,
+        )
+      }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              FilledTonalButton(
-                onClick = { onStopAppClick(app.packageName) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              ) {
-                Text("Detener", style = MaterialTheme.typography.labelSmall)
-              }
-              OutlinedButton(
-                onClick = { onOptimizeGamePackage(app.packageName) },
-                enabled = !gameBoosterState.isOptimizingGame,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              ) {
-                Text("Boost AOT", style = MaterialTheme.typography.labelSmall)
-              }
-              if (app.isSystemApp) {
-                OutlinedButton(
-                  onClick = { onFreezeOrAdbAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                  Text(if (governance.hasRootAccess) "Congelar" else "ADB", style = MaterialTheme.typography.labelSmall)
-                }
-              } else {
-                OutlinedButton(
-                  onClick = { onUninstallAppClick(app.packageName) },
-                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                  Text("Borrar", style = MaterialTheme.typography.labelSmall)
-                }
-              }
-            }
+      if (specificNote != null) {
+        Text(
+          text = "${uadTier.label} • $specificNote",
+          style = MaterialTheme.typography.labelSmall,
+          color = tierColor,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      } else if (app.isSystemApp) {
+        Text(
+          text = "${uadTier.label} • ${app.packageName}",
+          style = MaterialTheme.typography.labelSmall,
+          color = tierColor,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilledTonalButton(
+          onClick = { onStopAppClick(app.packageName) },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+          Text("Ajustes App", style = MaterialTheme.typography.labelSmall)
+        }
+        OutlinedButton(
+          onClick = { onOptimizeGamePackage(app.packageName) },
+          enabled = !gameBoosterState.isOptimizingGame,
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+          Text("Guía AOT", style = MaterialTheme.typography.labelSmall)
+        }
+        if (app.isSystemApp) {
+          OutlinedButton(
+            onClick = { onFreezeOrAdbAppClick(app.packageName) },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Text("Guía ADB", style = MaterialTheme.typography.labelSmall)
+          }
+        } else {
+          OutlinedButton(
+            onClick = { onUninstallAppClick(app.packageName) },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Text("Desinstalar", style = MaterialTheme.typography.labelSmall)
           }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          if (filteredApps.size > 6) {
-            TextButton(onClick = onToggleShowAllApps) {
-              Text(if (showAllApps) "Mostrar menos" else "Ver todas (${filteredApps.size})")
-            }
+      }
+    }
+  }
+
+  if (installedApps.isNotEmpty()) {
+    item(key = "mgr_footer_actions") {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (filteredApps.size > 12) {
+          TextButton(onClick = onToggleShowAllApps) {
+            Text(if (showAllApps) "Mostrar menos" else "Ver todas (${filteredApps.size})")
           }
-          TextButton(onClick = onRefreshAppsClick) { Text("Actualizar") }
         }
+        TextButton(onClick = onRefreshAppsClick) { Text("Actualizar lista") }
       }
     }
   }

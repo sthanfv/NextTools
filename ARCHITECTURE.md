@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.2.0
+# Arquitectura Técnica — NextTools v2.3.0
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -24,41 +24,44 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
-├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, AGP 9.1.1, Kotlin 2.3.20
+│   ├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1
 └── app/
-    ├── build.gradle.kts                          # v2.2.0 (versionCode = 10), R8 + ShrinkResources en release
+    ├── build.gradle.kts                          # v2.3.0 (versionCode = 11), R8 + ShrinkResources + exigencia keystore en bundleRelease
     └── src/
         ├── main/
-        │   ├── AndroidManifest.xml               # NextToolsApplication, WAKE_LOCK, Shortcuts, Widget y QS Tile
+        │   ├── AndroidManifest.xml               # allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES
+        │   ├── baseline-prof.txt                 # Perfil base AOT para compilación anticipada tras instalación
         │   └── kotlin/com/nexttools/app/
         │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug) y onTrimMemory()
-        │       ├── MainActivity.kt               # Edge-to-Edge + App Shortcuts nativos
-        │       ├── Navigation.kt                 # Raíz ligera Liquid Glass + TopBar/BottomDock aislados + ON_STOP
+        │       ├── MainActivity.kt               # Edge-to-Edge + Material 3 Dynamic Color + App Shortcuts nativos
+        │       ├── Navigation.kt                 # Buscador rápido TopBar + barras auto-ocultables + ON_STOP
         │       ├── core/
         │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, timeout duro, backoff y cancelación
         │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
         │       │   ├── notification/SystemNotificationHelper.kt # Canales nativos Android + anti-spam
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
         │       ├── domain/
-        │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales
-        │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Antivirus, Duplicados y Modo Juegos
+        │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales + dynamicColorEnabled
+        │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Auditoría APK, Duplicados y Modo Juegos
         │       │   └── insights/HumanInsightsEngine.kt
         │       ├── data/
-        │       │   ├── hardware/                      # HardwareRepository, BatteryTelemetryMath, DeviceCapabilitiesRepository
-        │       │   ├── security/                      # AppSecurityScannerRepository (Antivirus Offline + Trackers + SHA-256)
-        │       │   ├── storage/                       # StorageCleanerRepository, DuplicateFileFinder (3 fases), DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
-        │       │   ├── governance/                    # SystemGovernanceRepository, UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
+        │       │   ├── hardware/                      # HardwareRepository (100% APIs públicas), BatteryTelemetryMath, DeviceCapabilitiesRepository
+        │       │   ├── scanner/                       # BarcodeSecurityAnalyzer (ZXing offline + auditor anti-phishing)
+        │       │   ├── security/                      # AppSecurityScannerRepository (Auditor Privacidad APK + Trackers + SHA-256)
+        │       │   ├── storage/                       # StorageCleanerRepository (borrado SAF por URI exacto), DuplicateFileFinder, DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
+        │       │   ├── governance/                    # SystemGovernanceRepository (sin su), UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
         │       │   ├── sensors/                       # SensorsRepository (HandlerThread), AudioMeterRepository (RAM)
-        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes, LanDeviceDiscoveryEngine, LanVendorAndProtocolParser
+        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes (sin redirección ciega), LanDeviceDiscoveryEngine, LanVendorAndProtocolParser
         │       └── ui/
-        │           ├── NextToolsViewModel.kt          # Navegación global, Modo Offline, alertas y háptica
+        │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest, Modo Offline y háptica
         │           ├── navigation/NavigationTabPages.kt # Aislamiento de recolección StateFlow por página a 120 FPS
         │           ├── viewmodel/                     # HardwareMaintenanceVM, StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM, RecordsHistoryVM
-        │           ├── components/                    # GlassPrimitives, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
-        │           └── screens/                       # HardwareScreen (+4 sub-pestañas), SensorsScreen (+Tabs/Gps), NetworkScreen, RecordsScreen
+        │           ├── components/                    # GlassPrimitives (drawWithCache), QuickToolSearchSheet, QrScannerResultCards, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons (M3 Extended)
+        │           └── screens/                       # HardwareScreen (+4 sub-pestañas LazyColumn reciclable), SensorsScreen (+Utilidades/QR/Sensores/GPS), NetworkScreen, RecordsScreen
         ├── test/kotlin/com/nexttools/app/
         │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + pruebas core/seguridad/juegos
-        │   └── NextToolsSecurityAndMathTest.kt        # 13 pruebas unitarias de seguridad, red, CSV y telemetría
+        │   ├── NextToolsSecurityAndMathTest.kt        # 14 pruebas unitarias de seguridad, red, CSV y telemetría
+        │   └── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
         └── androidTest/kotlin/com/nexttools/app/NextToolsScreensTest.kt
 ```
 

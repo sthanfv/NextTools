@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,8 +25,8 @@ import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.theme.NextToolsTheme
 
 /**
- * Pestaña 2 (Herramientas — v2.0.0) modularizada en 3 sub-secciones limpias:
- * 0 = Utilidades, 1 = Sensores, 2 = GPS y Clima.
+ * Pestaña 2 (Herramientas — v2.3.0) modularizada en 4 sub-secciones limpias:
+ * 0 = Utilidades, 1 = QR/Barras (CameraX + Anti-Phishing), 2 = Sensores, 3 = GPS.
  */
 @Composable
 fun SensorsScreen(
@@ -37,6 +37,8 @@ fun SensorsScreen(
   soundDbHistory: List<Float> = emptyList(),
   magneticBaselineMicroTesla: Float? = null,
   offlineModeEnabled: Boolean = false,
+  requestedSubTab: Int? = null,
+  requestedSubTabNonce: Long = 0L,
   onSetFlashlightMode: (FlashlightMode) -> Unit,
   onToggleSpeakerCleaner: () -> Unit,
   onToggleSoundMeter: () -> Unit = {},
@@ -46,11 +48,19 @@ fun SensorsScreen(
   onRequestLocationPermission: () -> Unit,
   onFetchWeatherClick: () -> Unit,
   onSaveWaypointClick: () -> Unit,
+  onSaveQrScanToHistory: (String, String, String) -> Unit = { _, _, _ -> },
+  onHaptic: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
+
+  LaunchedEffect(requestedSubTabNonce) {
+    if (requestedSubTab != null && requestedSubTabNonce > 0L) {
+      subTab = requestedSubTab.coerceIn(0, 3)
+    }
+  }
 
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
@@ -60,7 +70,7 @@ fun SensorsScreen(
     ) {
       item {
         GlassSegmentedControl(
-          options = listOf("Utilidades", "Sensores", "GPS"),
+          options = listOf("Utilidades", "QR/Barras", "Sensores", "GPS"),
           selectedIndex = subTab,
           onSelect = { subTab = it },
         )
@@ -78,6 +88,13 @@ fun SensorsScreen(
             onToggleSoundMeter = onToggleSoundMeter,
           )
         1 ->
+          sensorsQrScannerTabItems(
+            offlineModeEnabled = offlineModeEnabled,
+            onSaveScanToHistory = onSaveQrScanToHistory,
+            onHaptic = onHaptic,
+            onNotify = onNotifyMessage,
+          )
+        2 ->
           sensorsHardwareTabItems(
             sensors = sensors,
             isTablet = isTablet,

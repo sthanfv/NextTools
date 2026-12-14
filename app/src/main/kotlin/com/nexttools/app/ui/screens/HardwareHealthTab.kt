@@ -148,10 +148,10 @@ fun LazyListScope.hardwareHealthItems(
         Button(
           onClick = onOptimizeMemoryClick,
           enabled = !governance.isExecutingAction,
-          modifier = Modifier.weight(1.15f),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.weight(1.18f),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
         ) {
-          Text(if (governance.isExecutingAction) "Optimizando..." else "Optimizar", maxLines = 1)
+          Text(if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida", maxLines = 1)
         }
         FilledTonalButton(
           onClick = onOpenHardwareCheck,
@@ -290,7 +290,7 @@ fun LazyListScope.hardwareHealthItems(
       }
 
       Spacer(modifier = Modifier.height(8.dp))
-      ExpandableTechnicalSection(toggleTitle = "Alertas y notificaciones nativas") {
+      ExpandableTechnicalSection(toggleTitle = "Colores Material 3, alertas y notificaciones") {
         val ctx = LocalContext.current
         val notifHelper = androidx.compose.runtime.remember(ctx) { SystemNotificationHelper(ctx.applicationContext) }
         val notifLauncher =
@@ -303,6 +303,28 @@ fun LazyListScope.hardwareHealthItems(
               )
             }
           }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+              Text("Colores dinámicos (Material 3)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+              Text(
+                "Adapta la interfaz a tu fondo de pantalla en Android 12+",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = alertConfig.dynamicColorEnabled,
+              onCheckedChange = { onUpdateAlertConfig(alertConfig.copy(dynamicColorEnabled = it)) },
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+        }
 
         Row(
           modifier = Modifier.fillMaxWidth(),

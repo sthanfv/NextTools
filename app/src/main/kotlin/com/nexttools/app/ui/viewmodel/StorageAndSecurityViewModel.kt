@@ -155,30 +155,19 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     orchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.STORAGE, replaceExisting = false) {
       _storageCleanReport.update { it.copy(isDeleting = true) }
       try {
-        val (deleted, freedBytes) = container.storageCleanerRepository.deleteCandidates(listOf(candidate))
+        val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(listOf(candidate))
+        val wasDeleted = candidate.uriString in deletedUris
         _storageCleanReport.update { cur ->
-          val rem =
-            if (deleted > 0) cur.candidates.filterNot { it.uriString == candidate.uriString }
-            else cur.candidates
           cur.copy(
-            candidates = rem,
+            candidates = filterRemainingCandidates(cur.candidates, deletedUris),
             isDeleting = false,
             lastDeletedSummary =
-              if (deleted > 0) "Eliminado '${candidate.displayName}' (${formatBytesReadable(freedBytes)} liberados)."
+              if (wasDeleted) "Eliminado '${candidate.displayName}' (${formatBytesReadable(freedBytes)} liberados)."
               else "Android impidió eliminar '${candidate.displayName}'.",
           )
         }
-        if (deleted > 0) {
-          _duplicateScanReport.update { dup ->
-            val updatedGroups =
-              dup.duplicateGroups
-                .map { g -> g.copy(files = g.files.filterNot { it.uriString == candidate.uriString }) }
-                .filter { it.files.size > 1 }
-            dup.copy(
-              duplicateGroups = updatedGroups,
-              totalWastedBytes = updatedGroups.sumOf { it.wastedBytes },
-            )
-          }
+        if (wasDeleted) {
+          pruneDuplicateGroupsByDeletedUris(deletedUris)
           onHaptic()
           onNotify("Eliminado (${formatBytesReadable(freedBytes)} liberados).")
         } else {
@@ -204,22 +193,55 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     orchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.STORAGE, replaceExisting = false) {
       _storageCleanReport.update { it.copy(isDeleting = true) }
       try {
-        val (deleted, freedBytes) = container.storageCleanerRepository.deleteCandidates(safeTargets)
-        val uris = safeTargets.map { it.uriString }.toSet()
-        val msg = "Limpieza completada: $deleted elementos (${formatBytesReadable(freedBytes)} liberados)."
+        val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(safeTargets)
+        val deletedCount = deletedUris.size
+        val msg =
+          if (deletedCount == safeTargets.size) {
+            "Limpieza completada: $deletedCount elementos (${formatBytesReadable(freedBytes)} liberados)."
+          } else {
+            "Limpieza parcial: $deletedCount/${safeTargets.size} eliminados (${formatBytesReadable(freedBytes)} liberados)."
+          }
         _storageCleanReport.update { s ->
           s.copy(
-            candidates = if (deleted > 0) s.candidates.filterNot { it.uriString in uris } else s.candidates,
+            candidates = filterRemainingCandidates(s.candidates, deletedUris),
             isDeleting = false,
             lastDeletedSummary = msg,
           )
         }
-        onHaptic()
+        if (deletedUris.isNotEmpty()) {
+          pruneDuplicateGroupsByDeletedUris(deletedUris)
+          onHaptic()
+        }
         onNotify(msg)
       } finally {
         _storageCleanReport.update { it.copy(isDeleting = false) }
       }
     }
+  }
+
+  private fun pruneDuplicateGroupsByDeletedUris(deletedUris: Set<String>) {
+    if (deletedUris.isEmpty()) return
+    _duplicateScanReport.update { dup ->
+      val updatedGroups =
+        dup.duplicateGroups
+          .map { g -> g.copy(files = g.files.filterNot { it.uriString in deletedUris }) }
+          .filter { it.files.size > 1 }
+      dup.copy(
+        duplicateGroups = updatedGroups,
+        totalWastedBytes = updatedGroups.sumOf { it.wastedBytes },
+      )
+    }
+  }
+
+  companion object {
+    /**
+     * Filtra únicamente los candidatos cuyas URIs fueron eliminadas con éxito por Android SAF.
+     */
+    fun filterRemainingCandidates(
+      candidates: List<StorageCleanCandidate>,
+      deletedUris: Set<String>,
+    ): List<StorageCleanCandidate> =
+      if (deletedUris.isEmpty()) candidates else candidates.filterNot { it.uriString in deletedUris }
   }
 
   fun onAppBackgrounded() {

@@ -50,7 +50,7 @@ enum class StorageCleanCategory(val label: String) {
 }
 
 /**
- * Preferencias locales y seguras de alertas térmicas, cargador lento y cortafuegos 100% Offline.
+ * Preferencias locales y seguras de alertas térmicas, cargador lento, cortafuegos 100% Offline y Material You.
  */
 @Immutable
 data class LocalAlertConfig(
@@ -58,6 +58,7 @@ data class LocalAlertConfig(
   val thermalThresholdCelsius: Float = 42.0f,
   val minChargerWattsThreshold: Float = 8.0f,
   val offlineModeEnabled: Boolean = false,
+  val dynamicColorEnabled: Boolean = true,
 )
 
 /**

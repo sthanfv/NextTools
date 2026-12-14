@@ -1,0 +1,383 @@
+package com.nexttools.app.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.ImageDecoder
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
+import com.nexttools.app.data.scanner.QrBarcodeAuditResult
+import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.EqualHeightBentoRow
+import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.NextToolsIcons
+import com.nexttools.app.ui.components.QrAuditResultCard
+import com.nexttools.app.ui.components.QrRecentSessionCard
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Sub-pestaña dedicada del Escáner Mejorado de QR y Códigos de Barras (CameraX + ZXing 100 % offline):
+ * - Cámara en vivo con linterna y escaneo desde imagen de galería.
+ * - Auditoría instantánea anti-phishing de URLs, redes Wi-Fi y productos EAN/UPC/Code128.
+ */
+fun LazyListScope.sensorsQrScannerTabItems(
+  offlineModeEnabled: Boolean,
+  onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
+  onHaptic: () -> Unit,
+  onNotify: (String) -> Unit,
+) {
+  item(key = "qr_scanner_workspace") {
+    QrBarcodeScannerWorkspace(
+      offlineModeEnabled = offlineModeEnabled,
+      onSaveScanToHistory = onSaveScanToHistory,
+      onHaptic = onHaptic,
+      onNotify = onNotify,
+    )
+  }
+}
+
+@Composable
+private fun QrBarcodeScannerWorkspace(
+  offlineModeEnabled: Boolean,
+  onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
+  onHaptic: () -> Unit,
+  onNotify: (String) -> Unit,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val coroutineScope = rememberCoroutineScope()
+
+  var hasCameraPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+    )
+  }
+  var scannerPaused by remember { mutableStateOf(false) }
+  var torchEnabled by remember { mutableStateOf(false) }
+  var boundCamera by remember { mutableStateOf<Camera?>(null) }
+  var activeResult by remember { mutableStateOf<QrBarcodeAuditResult?>(null) }
+  val recentResults = remember { mutableStateListOf<QrBarcodeAuditResult>() }
+
+  val recordDetection: (QrBarcodeAuditResult) -> Unit = { detected ->
+    if (activeResult?.rawValue != detected.rawValue || activeResult?.formatLabel != detected.formatLabel) {
+      onHaptic()
+    }
+    activeResult = detected
+    scannerPaused = true
+    torchEnabled = false
+    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+    recentResults.removeAll { it.rawValue == detected.rawValue }
+    recentResults.add(0, detected)
+    if (recentResults.size > 6) recentResults.removeAt(recentResults.lastIndex)
+  }
+
+  val cameraPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      hasCameraPermission = granted
+      if (!granted) onNotify("Permiso de cámara requerido para escanear en vivo.")
+    }
+
+  val galleryPickerLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      coroutineScope.launch {
+        val decoded =
+          withContext(Dispatchers.IO) {
+            runCatching {
+              val bmp =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                  val src = ImageDecoder.createSource(context.contentResolver, uri)
+                  ImageDecoder.decodeBitmap(src) { decoder, _, _ -> decoder.isMutableRequired = false }
+                } else {
+                  @Suppress("DEPRECATION")
+                  MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                }
+              val argb = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+              BarcodeSecurityAnalyzer.decodeBitmap(argb).also { if (argb !== bmp) argb.recycle() }
+            }.getOrNull()
+          }
+        if (decoded != null) recordDetection(decoded)
+        else onNotify("No se detectó ningún código QR ni de barras legible en la imagen.")
+      }
+    }
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    GlassCard(
+      title = "Escáner QR y Códigos de Barras",
+      subtitle = "Decodificación 100 % offline con auditoría anti-phishing de enlaces y Wi-Fi",
+    ) {
+      if (hasCameraPermission && !scannerPaused) {
+        CameraLivePreviewBox(
+          lifecycleOwner = lifecycleOwner,
+          torchEnabled = torchEnabled,
+          onCameraBound = { boundCamera = it },
+          onToggleTorch = {
+            val next = !torchEnabled
+            torchEnabled = next
+            runCatching { boundCamera?.cameraControl?.enableTorch(next) }
+          },
+          onCodeDetected = recordDetection,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+      } else if (!hasCameraPermission) {
+        Surface(
+          shape = RoundedCornerShape(18.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+              imageVector = NextToolsIcons.QrScanner,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(38.dp),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+              text = "Activa la cámara para leer códigos QR, Wi-Fi o productos en vivo.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+              onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Activar Cámara")
+            }
+          }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+      }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (hasCameraPermission && scannerPaused) {
+          Button(onClick = { scannerPaused = false }, modifier = Modifier.weight(1.1f)) {
+            Icon(NextToolsIcons.QrScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Escanear Otro", maxLines = 1)
+          }
+        }
+        FilledTonalButton(
+          onClick = {
+            galleryPickerLauncher.launch(
+              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+          },
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(NextToolsIcons.PhotoGallery, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Desde Imagen", maxLines = 1)
+        }
+      }
+    }
+
+    val current = activeResult
+    EqualHeightBentoRow {
+      BentoGlassTile(
+        label = "Formato",
+        mainValue = current?.formatLabel ?: "Listo",
+        humanNote = current?.semanticCategory ?: "QR, EAN-13, Code-128",
+        modifier = Modifier.weight(1f),
+      )
+      BentoGlassTile(
+        label = "Auditoría Local",
+        mainValue =
+          when (current?.securityRisk) {
+            SecurityRiskLevel.SEGURO -> "Seguro"
+            SecurityRiskLevel.REVISION -> "Precaución"
+            SecurityRiskLevel.ALTO -> "Riesgo Alto"
+            null -> "Anti-Phishing"
+          },
+        humanNote =
+          if (current == null) "Detecta HTTP, IP y Punycode"
+          else "${current.securityWarnings.size} advertencias",
+        modifier = Modifier.weight(1f),
+      )
+    }
+
+    if (current != null) {
+      QrAuditResultCard(
+        context = context,
+        current = current,
+        offlineModeEnabled = offlineModeEnabled,
+        onSaveScanToHistory = onSaveScanToHistory,
+        onNotify = onNotify,
+      )
+    }
+
+    QrRecentSessionCard(
+      recentResults = recentResults,
+      onSelectPastResult = { past ->
+        activeResult = past
+        scannerPaused = true
+      },
+    )
+  }
+}
+
+@Composable
+private fun CameraLivePreviewBox(
+  lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+  torchEnabled: Boolean,
+  onCameraBound: (Camera) -> Unit,
+  onToggleTorch: () -> Unit,
+  onCodeDetected: (QrBarcodeAuditResult) -> Unit,
+) {
+  val context = LocalContext.current
+  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+  val previewView = remember { PreviewView(context) }
+
+  DisposableEffect(lifecycleOwner) {
+    val providerFuture = ProcessCameraProvider.getInstance(context)
+    val mainExecutor = ContextCompat.getMainExecutor(context)
+    val runnable = Runnable {
+      runCatching {
+        val provider = providerFuture.get()
+        val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+        val resolutionSelector =
+          ResolutionSelector.Builder()
+            .setResolutionStrategy(
+              ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+            )
+            .build()
+        val analysis =
+          ImageAnalysis.Builder()
+            .setResolutionSelector(resolutionSelector)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        var lastAnalyzedMs = 0L
+        analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+          try {
+            val now = System.currentTimeMillis()
+            if (now - lastAnalyzedMs >= 160L) {
+              lastAnalyzedMs = now
+              val plane = imageProxy.planes.firstOrNull()
+              if (plane != null) {
+                val buf = plane.buffer
+                val bytes = ByteArray(buf.remaining())
+                buf.get(bytes)
+                val result =
+                  BarcodeSecurityAnalyzer.decodeYuvFrame(
+                    yBytes = bytes,
+                    width = imageProxy.width,
+                    height = imageProxy.height,
+                    rowStride = plane.rowStride,
+                    rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                  )
+                if (result != null) mainExecutor.execute { onCodeDetected(result) }
+              }
+            }
+          } finally {
+            imageProxy.close()
+          }
+        }
+        provider.unbindAll()
+        onCameraBound(provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis))
+      }
+    }
+    providerFuture.addListener(runnable, mainExecutor)
+
+    onDispose {
+      runCatching { providerFuture.get().unbindAll() }
+      analysisExecutor.shutdownNow()
+    }
+  }
+
+  val frameColor = MaterialTheme.colorScheme.primary
+  Box(modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(18.dp))) {
+    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val boxSize = minOf(size.width, size.height) * 0.62f
+      val left = (size.width - boxSize) / 2f
+      val top = (size.height - boxSize) / 2f
+      val right = left + boxSize
+      val bottom = top + boxSize
+      val corner = 24.dp.toPx()
+      val stroke = 3.5.dp.toPx()
+
+      drawLine(frameColor, Offset(left, top), Offset(left + corner, top), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(left, top), Offset(left, top + corner), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(right, top), Offset(right - corner, top), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(right, top), Offset(right, top + corner), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(left, bottom), Offset(left + corner, bottom), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(left, bottom), Offset(left, bottom - corner), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(right, bottom), Offset(right - corner, bottom), stroke, StrokeCap.Round)
+      drawLine(frameColor, Offset(right, bottom), Offset(right, bottom - corner), stroke, StrokeCap.Round)
+    }
+
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = Color(0x99080D16),
+      modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+    ) {
+      IconButton(onClick = onToggleTorch, modifier = Modifier.size(40.dp)) {
+        Icon(
+          imageVector = if (torchEnabled) NextToolsIcons.FlashlightOn else NextToolsIcons.FlashlightOff,
+          contentDescription = "Linterna del escáner",
+          tint = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.White,
+        )
+      }
+    }
+  }
+}

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -66,6 +67,7 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.NextToolsIcons
+import com.nexttools.app.ui.components.QuickToolSearchSheet
 import com.nexttools.app.ui.navigation.HardwareTabPage
 import com.nexttools.app.ui.navigation.NetworkTabPage
 import com.nexttools.app.ui.navigation.RecordsTabPage
@@ -97,8 +99,10 @@ fun MainNavigation(
 ) {
   val tabs = NextToolsTab.entries
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+  val subTabRequest by viewModel.subTabRequest.collectAsStateWithLifecycle()
   val hardwareCheckModalOpen by viewModel.hardwareCheckModalOpen.collectAsStateWithLifecycle()
   val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
+  var quickSearchOpen by remember { mutableStateOf(false) }
 
   val offlineFlow = remember(viewModel) { viewModel.alertConfig.map { it.offlineModeEnabled }.distinctUntilChanged() }
   val offline by offlineFlow.collectAsStateWithLifecycle(initialValue = false)
@@ -222,6 +226,7 @@ fun MainNavigation(
           NextToolsTopBar(
             offline = offline,
             scrollBehavior = topBarScrollBehavior,
+            onOpenQuickSearch = { quickSearchOpen = true },
             onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
           )
         },
@@ -241,6 +246,7 @@ fun MainNavigation(
                 toolsVm = toolsVm,
                 recordsVm = recordsVm,
                 hardwareCheckModalOpen = hardwareCheckModalOpen,
+                subTabRequest = subTabRequest,
                 onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
                 haptic = haptic,
                 notify = notify,
@@ -252,6 +258,7 @@ fun MainNavigation(
                 toolsVm = toolsVm,
                 recordsVm = recordsVm,
                 offline = offline,
+                subTabRequest = subTabRequest,
                 onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
                 haptic = haptic,
                 notify = notify,
@@ -263,6 +270,7 @@ fun MainNavigation(
                 networkVm = networkVm,
                 recordsVm = recordsVm,
                 offline = offline,
+                subTabRequest = subTabRequest,
                 notify = notify,
               )
 
@@ -292,6 +300,20 @@ fun MainNavigation(
           }
         },
       )
+
+      if (quickSearchOpen) {
+        QuickToolSearchSheet(
+          onDismiss = { quickSearchOpen = false },
+          onSelectTool = { tool ->
+            bottomDockVisible = true
+            viewModel.navigateToTool(
+              tab = tool.targetTab,
+              subTab = tool.targetSubTab,
+              opensHardwareCheck = tool.opensHardwareCheck,
+            )
+          },
+        )
+      }
     }
   }
 }
@@ -301,6 +323,7 @@ fun MainNavigation(
 private fun NextToolsTopBar(
   offline: Boolean,
   scrollBehavior: TopAppBarScrollBehavior,
+  onOpenQuickSearch: () -> Unit,
   onToggleOffline: () -> Unit,
 ) {
   TopAppBar(
@@ -315,12 +338,20 @@ private fun NextToolsTopBar(
       )
     },
     actions = {
+      IconButton(onClick = onOpenQuickSearch) {
+        Icon(
+          imageVector = NextToolsIcons.Search,
+          contentDescription = stringResource(R.string.action_search_tools),
+        )
+      }
       FilterChip(
         selected = offline,
         onClick = onToggleOffline,
         label = {
           Text(
-            text = if (offline) "Modo Offline" else "En línea",
+            text =
+              if (offline) stringResource(R.string.mode_offline_chip)
+              else stringResource(R.string.mode_online_chip),
             style = MaterialTheme.typography.labelMedium,
           )
         },
@@ -352,6 +383,8 @@ private fun NextToolsBottomDock(
     animationSpec = tween(durationMillis = 460, easing = smoothDockEasing),
     label = "DeslizamientoDockInferior",
   )
+
+  if (hideProgress >= 0.98f && !visible) return
 
   Box(
     modifier =
@@ -387,11 +420,18 @@ private fun NextToolsBottomDock(
               NextToolsTab.RED -> NextToolsIcons.NetworkRadar
               NextToolsTab.ARCHIVOS -> NextToolsIcons.StorageVault
             }
+          val labelText =
+            when (tab) {
+              NextToolsTab.HARDWARE -> stringResource(R.string.nav_hardware)
+              NextToolsTab.SENSORES -> stringResource(R.string.nav_tools)
+              NextToolsTab.RED -> stringResource(R.string.nav_network)
+              NextToolsTab.ARCHIVOS -> stringResource(R.string.nav_records)
+            }
           NavigationBarItem(
             selected = isSelected,
             onClick = { onSelectTab(index, tab) },
-            icon = { Icon(imageVector = icon, contentDescription = tab.label, modifier = Modifier.scale(iconScale)) },
-            label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            icon = { Icon(imageVector = icon, contentDescription = labelText, modifier = Modifier.scale(iconScale)) },
+            label = { Text(labelText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           )
         }
       }

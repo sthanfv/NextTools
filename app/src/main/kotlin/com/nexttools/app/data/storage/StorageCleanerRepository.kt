@@ -113,11 +113,11 @@ class StorageCleanerRepository(private val context: Context) {
 
   /**
    * Elimina de forma real y segura los documentos seleccionados dentro del árbol autorizado por SAF.
-   * Devuelve el par (cantidad eliminada, bytes reales liberados).
+   * Devuelve el par (conjunto exacto de URIs eliminadas, bytes reales liberados).
    */
-  suspend fun deleteCandidates(items: List<StorageCleanCandidate>): Pair<Int, Long> =
+  suspend fun deleteCandidates(items: List<StorageCleanCandidate>): Pair<Set<String>, Long> =
     withContext(Dispatchers.IO) {
-      var deletedCount = 0
+      val deletedUris = LinkedHashSet<String>()
       var freedBytes = 0L
       for (item in items) {
         ensureActive()
@@ -128,11 +128,11 @@ class StorageCleanerRepository(private val context: Context) {
             }
             .getOrDefault(false)
         if (deleted) {
-          deletedCount++
+          deletedUris.add(item.uriString)
           freedBytes += item.sizeBytes
         }
       }
-      deletedCount to freedBytes
+      deletedUris to freedBytes
     }
 
   companion object {

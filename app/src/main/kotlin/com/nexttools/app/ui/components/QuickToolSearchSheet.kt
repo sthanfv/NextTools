@@ -1,0 +1,331 @@
+package com.nexttools.app.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.NextToolsTab
+
+/**
+ * Entrada indexada de una utilidad o herramienta de NextTools para el buscador rápido superior.
+ */
+data class QuickToolCatalogItem(
+  val id: String,
+  val title: String,
+  val subtitle: String,
+  val keywords: String,
+  val targetTab: NextToolsTab,
+  val targetSubTab: Int = 0,
+  val opensHardwareCheck: Boolean = false,
+)
+
+/**
+ * Índice maestro de todas las utilidades y herramientas de NextTools (~19 herramientas)
+ * para navegación instantánea desde la barra superior.
+ */
+object QuickToolSearchCatalog {
+  val items: List<QuickToolCatalogItem> =
+    listOf(
+      QuickToolCatalogItem(
+        id = "health",
+        title = "Salud de Equipo y Batería",
+        subtitle = "Mi Equipo → Salud • Watts, °C, ciclos y Material 3 dinámico",
+        keywords = "salud bateria temperatura ram watts material you dinamico alertas",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "hw_check",
+        title = "Chequeo Técnico (7 pruebas)",
+        subtitle = "Mi Equipo → Salud • Pantalla, táctil, vibración, audio, micrófono, botones",
+        keywords = "chequeo hardware vibracion pantalla altavoces microfono proximidad botones",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 0,
+        opensHardwareCheck = true,
+      ),
+      QuickToolCatalogItem(
+        id = "apk_auditor",
+        title = "Auditor de Privacidad y Permisos APK",
+        subtitle = "Mi Equipo → Escudo • SHA-256, Split APKs y rastreadores offline",
+        keywords = "escudo auditor privacidad apk permisos sha256 rastreadores sideload",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 1,
+      ),
+      QuickToolCatalogItem(
+        id = "game_mode",
+        title = "Modo Juegos (Wi-Fi Gaming y AOT)",
+        subtitle = "Mi Equipo → Limpieza • Baja latencia, No Molestar y scripts ADB",
+        keywords = "juegos gamer wifi gaming baja latencia no molestar aot adb",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
+        id = "saf_cleaner",
+        title = "Limpiador SAF y Duplicados Exactos",
+        subtitle = "Mi Equipo → Limpieza • APKs sobrantes, temporales y copias SHA-256",
+        keywords = "limpiador limpieza duplicados saf carpetas espacio basura",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
+        id = "app_manager",
+        title = "Gestor de Apps y Guía UAD-NG",
+        subtitle = "Mi Equipo → Limpieza • Peso real, bloatware y comandos ADB reversibles",
+        keywords = "apps aplicaciones desinstalar bloatware uad adb",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
+        id = "specs_drm",
+        title = "Ficha Técnica, Códecs, Widevine y Cámaras",
+        subtitle = "Mi Equipo → Ficha • Hz pantalla, HDR, AV1/HEVC, Camera2 y ZRAM",
+        keywords = "ficha pantalla hz hdr codecs widevine drm camaras camera2 zram cpu",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 3,
+      ),
+      QuickToolCatalogItem(
+        id = "flashlight",
+        title = "Linterna LED (Fija, SOS y Estrobo)",
+        subtitle = "Herramientas → Utilidades • Señal luminosa trasera",
+        keywords = "linterna flash sos estrobo luz",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "speaker_eject",
+        title = "Limpiador Acústico de Altavoz (165 Hz)",
+        subtitle = "Herramientas → Utilidades • Expulsión de polvo y humedad por onda",
+        keywords = "altavoz bocina agua polvo limpiar 165 hz sonido",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "sound_meter",
+        title = "Sonómetro Ambiental (dB) en RAM",
+        subtitle = "Herramientas → Utilidades • Espectro de 18 barras en vivo",
+        keywords = "sonometro decibelios microfono ruido db audio",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "qr_scanner",
+        title = "Escáner QR y Códigos de Barras (Anti-Phishing)",
+        subtitle = "Herramientas → QR/Barras • Cámara, galería, Wi-Fi y EAN/UPC",
+        keywords = "qr codigo barras camara escaner phishing ean upc wifi url",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 1,
+      ),
+      QuickToolCatalogItem(
+        id = "sensors_lab",
+        title = "Brújula 3D, Nivel y Detector de Metales",
+        subtitle = "Herramientas → Sensores • Magnetómetro calibrable, luxómetro y barómetro",
+        keywords = "sensores brujula nivel burbuja metales iman luxometro luz barometro altitud",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
+        id = "gps_weather",
+        title = "GPS GNSS Satelital y Clima Hiperlocal",
+        subtitle = "Herramientas → GPS • Coordenadas, precisión, satélites y chips",
+        keywords = "gps gnss satelites mapa coordenadas clima altitud",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 3,
+      ),
+      QuickToolCatalogItem(
+        id = "wifi_state",
+        title = "Estado Wi-Fi, BSSID, DNS e IP Pública",
+        subtitle = "Internet → Estado • Sparkline RSSI en vivo, banda 5/6 GHz y señal móvil",
+        keywords = "wifi bssid ssid rssi ip publica dns router puerta enlace",
+        targetTab = NextToolsTab.RED,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "net_probes",
+        title = "Pruebas de Velocidad, Ping, DNS y TLS",
+        subtitle = "Internet → Pruebas • Latencia, jitter, 2 MB Cloudflare y certificado X.509",
+        keywords = "velocidad mbps ping latencia jitter dns https tls certificado",
+        targetTab = NextToolsTab.RED,
+        targetSubTab = 1,
+      ),
+      QuickToolCatalogItem(
+        id = "lan_scanner",
+        title = "Radar de Red Local (LAN)",
+        subtitle = "Internet → Red Local • Nombres NetBIOS/UPnP/mDNS, MAC OUI y puertos",
+        keywords = "lan red local dispositivos mac oui router puertos netbios upnp mdns",
+        targetTab = NextToolsTab.RED,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
+        id = "history_export",
+        title = "Historial SQLite, Comparador y Exportar PDF/CSV",
+        subtitle = "Historial • Guardados, Antes vs. Después y reporte técnico A4",
+        keywords = "historial sqlite pdf csv json exportar reporte comparar",
+        targetTab = NextToolsTab.ARCHIVOS,
+        targetSubTab = 0,
+      ),
+    )
+
+  fun filter(query: String): List<QuickToolCatalogItem> {
+    val clean = query.trim().lowercase()
+    if (clean.isEmpty()) return items
+    return items.filter { item ->
+      item.title.lowercase().contains(clean) ||
+        item.subtitle.lowercase().contains(clean) ||
+        item.keywords.lowercase().contains(clean)
+    }
+  }
+
+  fun iconFor(item: QuickToolCatalogItem): ImageVector =
+    when (item.id) {
+      "health", "hw_check" -> NextToolsIcons.Battery
+      "apk_auditor" -> NextToolsIcons.Shield
+      "game_mode" -> NextToolsIcons.GameMode
+      "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner
+      "specs_drm" -> NextToolsIcons.HardwareChip
+      "flashlight" -> NextToolsIcons.FlashlightOn
+      "speaker_eject", "sound_meter" -> NextToolsIcons.SoundWave
+      "qr_scanner" -> NextToolsIcons.QrScanner
+      "sensors_lab" -> NextToolsIcons.CompassSensors
+      "gps_weather" -> NextToolsIcons.GpsSatellite
+      "wifi_state" -> NextToolsIcons.NetworkRadar
+      "net_probes" -> NextToolsIcons.SpeedTest
+      "lan_scanner" -> NextToolsIcons.RouterDevice
+      else -> NextToolsIcons.PdfExport
+    }
+}
+
+/**
+ * Paleta modal Liquid Glass para buscar cualquier utilidad de NextTools desde la barra superior.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickToolSearchSheet(
+  onDismiss: () -> Unit,
+  onSelectTool: (QuickToolCatalogItem) -> Unit,
+) {
+  var query by rememberSaveable { mutableStateOf("") }
+  val filtered = remember(query) { QuickToolSearchCatalog.filter(query) }
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+    ) {
+      Text(
+        text = "Buscar herramienta o utilidad",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+      OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text("Ej: QR, batería, Wi-Fi, duplicados, LAN, PDF...") },
+        leadingIcon = { Icon(NextToolsIcons.Search, contentDescription = null) },
+        trailingIcon = {
+          if (query.isNotEmpty()) {
+            IconButton(onClick = { query = "" }) {
+              Icon(NextToolsIcons.Close, contentDescription = "Limpiar búsqueda")
+            }
+          }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+
+      LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        contentPadding = PaddingValues(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        items(items = filtered, key = { it.id }) { tool ->
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clickable {
+                  onSelectTool(tool)
+                  onDismiss()
+                }
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+              modifier = Modifier.size(38.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+              ) {
+                Icon(
+                  imageVector = QuickToolSearchCatalog.iconFor(tool),
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(20.dp),
+                )
+              }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = tool.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = tool.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        }
+      }
+    }
+  }
+}

@@ -14,6 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -44,6 +45,7 @@ object NetworkDiagnosticsProbes {
           "Error HTTP ${conn.responseCode}"
         }
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         "No disponible (${e.javaClass.simpleName})"
       } finally {
         conn.disconnect()
@@ -75,10 +77,12 @@ object NetworkDiagnosticsProbes {
               socket.connect(InetSocketAddress(host, 443), 2500)
               true
             }
-          } catch (_: Exception) {
+          } catch (e: Exception) {
+            if (e is CancellationException) throw e
             try {
               InetAddress.getByName(host).isReachable(2500)
-            } catch (_: Exception) {
+            } catch (inner: Exception) {
+              if (inner is CancellationException) throw inner
               false
             }
           }
@@ -171,6 +175,7 @@ object NetworkDiagnosticsProbes {
           reportLog = log,
         )
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         NetworkDiagnosticResult(
           toolName = "Velocidad HTTPS",
           targetHost = "speed.cloudflare.com",
@@ -219,6 +224,7 @@ object NetworkDiagnosticsProbes {
           reportLog = log.toString().trim(),
         )
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         NetworkDiagnosticResult(
           toolName = "Resolución DNS",
           targetHost = host,
@@ -249,9 +255,10 @@ object NetworkDiagnosticsProbes {
             requestMethod = "HEAD"
             connectTimeout = 6000
             readTimeout = 6000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
           }
         val statusCode = conn.responseCode
+        val redirectLocation = conn.getHeaderField("Location")?.trim()
         val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong()
         val cipher = runCatching { conn.cipherSuite }.getOrDefault("TLS Activo")
         val serverHeader = conn.getHeaderField("Server") ?: "Oculto por endurecimiento"
@@ -272,6 +279,9 @@ object NetworkDiagnosticsProbes {
         val log = buildString {
           appendLine("Endpoint: $targetUrl")
           appendLine("Estado HTTP: $statusCode ${conn.responseMessage.orEmpty()}")
+          if (statusCode in 300..399 && !redirectLocation.isNullOrBlank()) {
+            appendLine("Redirección HTTP: $statusCode → $redirectLocation")
+          }
           appendLine("Tiempo TLS + Respuesta: $elapsedMs ms")
           appendLine("Suite Cifrada: $cipher")
           appendLine("Política HSTS: $hsts")
@@ -298,6 +308,7 @@ object NetworkDiagnosticsProbes {
           reportLog = log,
         )
       } catch (e: Exception) {
+        if (e is CancellationException) throw e
         NetworkDiagnosticResult(
           toolName = "Auditoría HTTPS",
           targetHost = host,

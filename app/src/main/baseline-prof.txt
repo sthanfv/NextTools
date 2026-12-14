@@ -1,0 +1,10 @@
+# Perfil base de compilación anticipada AOT (Baseline Profile) para arranque instantáneo y scroll a 120 FPS
+HSPLcom/nexttools/app/NextToolsApplication;->**(**)**
+HSPLcom/nexttools/app/MainActivity;->**(**)**
+HSPLcom/nexttools/app/NavigationKt;->**(**)**
+HSPLcom/nexttools/app/core/**->**(**)**
+HSPLcom/nexttools/app/domain/**->**(**)**
+HSPLcom/nexttools/app/ui/navigation/**->**(**)**
+HSPLcom/nexttools/app/ui/components/**->**(**)**
+HSPLcom/nexttools/app/ui/screens/**->**(**)**
+HSPLcom/nexttools/app/ui/viewmodel/**->**(**)**

@@ -24,7 +24,16 @@ enum class NextToolsTab(val label: String) {
 }
 
 /**
- * ViewModel ligero de navegación global, Modo 100 % Offline, notificaciones y accesos directos.
+ * Solicitud puntual para enfocar una sub-pestaña específica desde el buscador global superior.
+ */
+data class SubTabRequest(
+  val tab: NextToolsTab,
+  val subTab: Int,
+  val nonce: Long,
+)
+
+/**
+ * ViewModel ligero de navegación global, buscador rápido, Modo 100 % Offline y accesos directos.
  * Toda la lógica de dominio reside en ViewModels dedicados por pestaña (estándar Android UDF).
  */
 class NextToolsViewModel(application: Application) : AndroidViewModel(application) {
@@ -34,6 +43,9 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val _selectedTab = MutableStateFlow(NextToolsTab.HARDWARE)
   val selectedTab: StateFlow<NextToolsTab> = _selectedTab.asStateFlow()
+
+  private val _subTabRequest = MutableStateFlow<SubTabRequest?>(null)
+  val subTabRequest: StateFlow<SubTabRequest?> = _subTabRequest.asStateFlow()
 
   private val _hardwareCheckModalOpen = MutableStateFlow(false)
   val hardwareCheckModalOpen: StateFlow<Boolean> = _hardwareCheckModalOpen.asStateFlow()
@@ -47,6 +59,14 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   fun selectTab(tab: NextToolsTab) {
     if (_selectedTab.value != tab) {
       _selectedTab.value = tab
+    }
+  }
+
+  fun navigateToTool(tab: NextToolsTab, subTab: Int, opensHardwareCheck: Boolean = false) {
+    _selectedTab.value = tab
+    _subTabRequest.value = SubTabRequest(tab = tab, subTab = subTab, nonce = System.nanoTime())
+    if (opensHardwareCheck) {
+      setHardwareCheckModalOpen(true)
     }
   }
 

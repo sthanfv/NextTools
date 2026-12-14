@@ -283,3 +283,40 @@ Revisión funcional y estética del usuario en su Xiaomi solicitando reparar la 
 - **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Artefacto Producción R8 (`assembleRelease`):** ✅ `app/build/outputs/apk/release/app-release.apk` (**`1.50 MB`**).
 - **Despliegue en Vivo (`Xiaomi Redmi Note 10 Pro` — `583dcc77` y `192.168.1.35:5555`):** ✅ Instalado (`Success`), permiso `POST_NOTIFICATIONS` habilitado, lanzado en `734 ms` (**`PID 20508`**, `versionName=2.2.0`, `versionCode=10`) con **`0` errores fatales / `0` excepciones `AndroidRuntime`** en `logcat`.
+
+---
+
+## Registro de Cierre — v2.3.0 (Estándar Google Play Store, Material You Android 12+, Extended Icons, Buscador Rápido y Escáner QR/Barras Anti-Phishing)
+
+### Qué cambió
+1. **Material 3 Dynamic Color (Android 12+), Iconos Extendidos y Fluidez 120 FPS + Baseline Profiles:**
+   - Se activó compatibilidad con colores dinámicos Material You (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) en `Theme.kt` y `MainActivity.kt`, controlada por el campo persistido `dynamicColorEnabled` en `LocalAlertConfig` / `AlertPreferencesRepository` con interruptor en *Salud → Colores Material 3, alertas y notificaciones*.
+   - Se integró `androidx.compose.material:material-icons-extended` en `NextToolsIcons.kt` aprovechando el *tree-shaking* de R8 (`app-release.apk` de **`2.34 MB`**).
+   - Se optimizó `LiquidGlassBackground` con `Modifier.drawWithCache` y `GlassCard` con `remember(isDark)` en `GlassPrimitives.kt`, se desactivó la barra flotante al ocultarse (`hideProgress >= 0.98f` en `Navigation.kt`), se migraron `HardwareSecurityTab.kt` y `HardwareMaintenanceTab.kt` a `items(key = ...)` reciclables en `LazyColumn`, y se empaquetó `androidx.profileinstaller:profileinstaller` + `baseline-prof.txt` con compilación AOT (`compileReleaseArtProfile`).
+2. **Buscador Rápido Superior y Recursos en Español (`QuickToolSearchSheet.kt`, `Navigation.kt`, `NextToolsViewModel.kt`, `strings.xml`):**
+   - Se añadió el botón de búsqueda (`NextToolsIcons.Search`) en `NextToolsTopBar` abriendo `QuickToolSearchSheet` con las herramientas indexadas de NextTools para saltar directo a la pestaña y sub-pestaña (`SubTabRequest`) correspondiente.
+   - Se centralizaron etiquetas principales de navegación, búsqueda y sub-pestañas en `app/src/main/res/values/strings.xml`.
+3. **Escáner Mejorado de Códigos QR y Códigos de Barras 100 % Offline (`BarcodeSecurityAnalyzer.kt`, `QrBarcodeScannerTab.kt`, `QrScannerResultCards.kt`):**
+   - Implementación nativa con **CameraX `1.4.2` + ZXing `3.5.3` 100 % offline** (sin Play Services ni telemetría), linterna integrada en visor, decodificación desde galería (`PickVisualMedia`), parser `WIFI:S:...` (SSID, tipo de seguridad y copia directa de clave), soporte de códigos comerciales (`EAN-13`, `UPC-A`, `Code-128`, `DataMatrix`, `PDF-417`), guardado en SQLite (`ESCÁNER QR`) y **auditoría anti-phishing** (`http://`, IP cruda, Punycode `xn--`, `@`, acortadores y `.apk`) en la nueva sub-pestaña `QR/Barras` de `Herramientas`.
+4. **Cumplimiento Estricto Google Play Store, Concurrencia y SAF Exacto:**
+   - Retiro completo de binarios `su`, escritura directa en nodos CPU del kernel, `KILL_BACKGROUND_PROCESSES` y reflexión no-SDK (`android.os.SystemProperties`, `PowerProfile`) en `SystemGovernanceRepository.kt`, `GameBoosterRepository.kt`, `HardwareRepository.kt`, `AndroidManifest.xml` (`allowBackup="false"`) y `proguard-rules.pro`.
+   - Renombrado honesto a **"Auditor de Privacidad y Permisos APK"** y **"Limpieza Rápida"**; exigencia de keystore real al invocar `bundleRelease`.
+   - Propagación obligatoria de `CancellationException` y desactivación de redirecciones ciegas (`instanceFollowRedirects = false`) en `NetworkDiagnosticsProbes.kt`; detección única de legibilidad `cpufreq` y lectura térmica cada `10 s` en `Dispatchers.IO`; y devolución exacta de `Set<String>` de URIs eliminadas en `StorageCleanerRepository.kt` + `StorageAndSecurityViewModel.kt`.
+
+### Por qué cambió
+Solicitud directa del usuario para integrar buscador superior de herramientas, Material 3 Dynamic Color (Android 12+), Material 3 Extended Icons, escáner mejorado de QR/códigos de barras con cámara y ejecutar íntegramente el plan de evolución al estándar Google Play Store a 120 FPS.
+
+### Archivos afectados
+- Nuevos: `app/src/main/baseline-prof.txt`, `app/src/main/kotlin/com/nexttools/app/data/scanner/BarcodeSecurityAnalyzer.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/QrBarcodeScannerTab.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/QrScannerResultCards.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/QuickToolSearchSheet.kt`, `app/src/test/kotlin/com/nexttools/app/NextToolsPlayStoreAndScannerTest.kt`.
+- Modificados: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/strings.xml`, `MainActivity.kt`, `Navigation.kt`, `NavigationTabPages.kt`, `NextToolsViewModel.kt`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `Theme.kt`, `GlassPrimitives.kt`, `NextToolsIcons.kt`, `SystemGovernanceRepository.kt`, `GameBoosterRepository.kt`, `HardwareRepository.kt`, `HardwareMaintenanceViewModel.kt`, `StorageAndSecurityViewModel.kt`, `RecordsHistoryViewModel.kt`, `NetworkDiagnosticsProbes.kt`, `StorageCleanerRepository.kt`, `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareSpecsTab.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `README.md`, `ARCHITECTURE.md`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **CameraX + ZXing `core` frente a ML Kit:** Elegido ZXing offline (`~250 KB` en R8) para evitar dependencias de Google Play Services en dispositivos con custom ROMs Android 17 y mantener la arquitectura 100 % local.
+- **`java.net.URI` en analizador QR y exigencia de firma en `bundleRelease`:** Permite validar la auditoría anti-phishing en JUnit JVM puro sin Robolectric y blinda lanzamientos AAB de Play Store conservando intacto el flujo `assembleRelease` para ADB en el Xiaomi.
+
+### Estado actual del sistema
+- **Guardia Arquitectónica (`ArchitectureStandardsTest`):** ✅ `5/5` aprobadas (`0` archivos `.kt` > `450` líneas; máximo `Navigation.kt` con `440` líneas).
+- **Suite de Seguridad, Escáner QR, SAF y Play Store (`NextToolsSecurityAndMathTest` + `NextToolsPlayStoreAndScannerTest`):** ✅ `18/18` aprobadas (**Total: `23/23` pruebas unitarias en verde**).
+- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Artefactos (`assembleDebug` y `assembleRelease` R8 + Baseline Profile):** ✅ `app-release.apk` (**`2.34 MB`**, firmado y verificado con `apksigner` SHA-256 `88dd95...`) y `app-debug.apk` (**`21.16 MB`**).
+- **Despliegue en Vivo (`Xiaomi Redmi Note 10 Pro` — `192.168.1.35:5555`):** ✅ Instalado (`Success`), arranque en frío en `1084 ms` (**`PID 22367`**, `versionName=2.3.0`, `versionCode=11`, `targetSdk=36`) con **`0` errores fatales (`AndroidRuntime:E`)** en `logcat`.

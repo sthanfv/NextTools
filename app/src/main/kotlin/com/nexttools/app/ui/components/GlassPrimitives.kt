@@ -3,7 +3,6 @@ package com.nexttools.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,7 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
 
 /**
- * Fondo ambiental Liquid Glass con transición de color sedosa de 900 ms.
+ * Fondo ambiental Liquid Glass optimizado a 120 FPS con caché de brochas (drawWithCache)
+ * y adaptación suave a los colores dinámicos Material 3 (Android 12+).
  */
 @Composable
 fun LiquidGlassBackground(
@@ -47,11 +49,12 @@ fun LiquidGlassBackground(
   content: @Composable () -> Unit,
 ) {
   val isDark = isSystemInDarkTheme()
+  val scheme = MaterialTheme.colorScheme
   val baseColor = if (isDark) Color(0xFF080D16) else Color(0xFFEEF4FA)
 
   val targetPrimaryOrb =
     when (mood) {
-      HealthMood.OPTIMO -> if (isDark) Color(0x5500C6FF) else Color(0x4438BDF8)
+      HealthMood.OPTIMO -> scheme.primary.copy(alpha = if (isDark) 0.30f else 0.24f)
       HealthMood.ATENCION -> if (isDark) Color(0x55F59E0B) else Color(0x44FBBF24)
       HealthMood.ALERTA -> if (isDark) Color(0x55EF4444) else Color(0x44F87171)
     }
@@ -62,42 +65,34 @@ fun LiquidGlassBackground(
     label = "TransicionColorAmbiental",
   )
 
-  val secondaryOrb = if (isDark) Color(0x447C4DFF) else Color(0x33818CF8)
-  val tertiaryOrb = if (isDark) Color(0x3314B8A6) else Color(0x332DD4BF)
+  val secondaryOrb = scheme.tertiary.copy(alpha = if (isDark) 0.24f else 0.18f)
+  val tertiaryOrb = scheme.secondary.copy(alpha = if (isDark) 0.20f else 0.18f)
 
-  Box(modifier = modifier.fillMaxSize().background(baseColor)) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colors = listOf(animatedPrimaryOrb, Color.Transparent),
-            center = Offset(size.width * 0.18f, size.height * 0.14f),
-            radius = size.minDimension * 0.72f,
-          ),
-        radius = size.minDimension * 0.72f,
-        center = Offset(size.width * 0.18f, size.height * 0.14f),
-      )
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colors = listOf(secondaryOrb, Color.Transparent),
-            center = Offset(size.width * 0.88f, size.height * 0.45f),
-            radius = size.minDimension * 0.65f,
-          ),
-        radius = size.minDimension * 0.65f,
-        center = Offset(size.width * 0.88f, size.height * 0.45f),
-      )
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colors = listOf(tertiaryOrb, Color.Transparent),
-            center = Offset(size.width * 0.3f, size.height * 0.88f),
-            radius = size.minDimension * 0.68f,
-          ),
-        radius = size.minDimension * 0.68f,
-        center = Offset(size.width * 0.3f, size.height * 0.88f),
-      )
-    }
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .background(baseColor)
+        .drawWithCache {
+          val c1 = Offset(size.width * 0.18f, size.height * 0.14f)
+          val r1 = size.minDimension * 0.72f
+          val b1 = Brush.radialGradient(listOf(animatedPrimaryOrb, Color.Transparent), center = c1, radius = r1)
+
+          val c2 = Offset(size.width * 0.88f, size.height * 0.45f)
+          val r2 = size.minDimension * 0.65f
+          val b2 = Brush.radialGradient(listOf(secondaryOrb, Color.Transparent), center = c2, radius = r2)
+
+          val c3 = Offset(size.width * 0.3f, size.height * 0.88f)
+          val r3 = size.minDimension * 0.68f
+          val b3 = Brush.radialGradient(listOf(tertiaryOrb, Color.Transparent), center = c3, radius = r3)
+
+          onDrawBehind {
+            drawCircle(brush = b1, radius = r1, center = c1)
+            drawCircle(brush = b2, radius = r2, center = c2)
+            drawCircle(brush = b3, radius = r3, center = c3)
+          }
+        },
+  ) {
     content()
   }
 }
@@ -146,15 +141,19 @@ fun GlassCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val isDark = isSystemInDarkTheme()
-  val shape = RoundedCornerShape(24.dp)
+  val shape = remember { RoundedCornerShape(24.dp) }
 
   val glassFill =
-    if (isDark) Brush.linearGradient(listOf(Color(0xBD162032), Color(0x98101725)))
-    else Brush.linearGradient(listOf(Color(0xEBFFFFFF), Color(0xC8EEF5FC)))
+    remember(isDark) {
+      if (isDark) Brush.linearGradient(listOf(Color(0xBD162032), Color(0x98101725)))
+      else Brush.linearGradient(listOf(Color(0xEBFFFFFF), Color(0xC8EEF5FC)))
+    }
 
   val borderBrush =
-    if (isDark) Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x16FFFFFF)))
-    else Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0x5594A3B8)))
+    remember(isDark) {
+      if (isDark) Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x16FFFFFF)))
+      else Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0x5594A3B8)))
+    }
 
   val cardModifier =
     if (fillHeight) modifier.fillMaxWidth().fillMaxHeight() else modifier.fillMaxWidth()

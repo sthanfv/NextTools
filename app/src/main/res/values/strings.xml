@@ -13,4 +13,21 @@
     <string name="shortcut_sound_long">Abrir Sonómetro (dB)</string>
     <string name="shortcut_net_short">Internet</string>
     <string name="shortcut_net_long">Pruebas de Internet y LAN</string>
+
+    <!-- Navegación, barra superior y búsqueda rápida (v2.3.0) -->
+    <string name="nav_hardware">Mi Equipo</string>
+    <string name="nav_tools">Herramientas</string>
+    <string name="nav_network">Internet</string>
+    <string name="nav_records">Historial</string>
+    <string name="action_search_tools">Buscar herramienta</string>
+    <string name="mode_offline_chip">Modo Offline</string>
+    <string name="mode_online_chip">En línea</string>
+    <string name="subtab_health">Salud</string>
+    <string name="subtab_shield">Escudo</string>
+    <string name="subtab_clean">Limpieza</string>
+    <string name="subtab_specs">Ficha</string>
+    <string name="subtab_utilities">Utilidades</string>
+    <string name="subtab_qr_scanner">QR/Barras</string>
+    <string name="subtab_sensors">Sensores</string>
+    <string name="subtab_gps">GPS</string>
 </resources>

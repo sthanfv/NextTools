@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,8 @@ fun HardwareScreen(
   soundMeter: SoundMeterSnapshot = SoundMeterSnapshot(),
   hardwareChecklist: HardwareChecklistReport = HardwareChecklistReport(),
   externalHardwareCheckOpen: Boolean = false,
+  requestedSubTab: Int? = null,
+  requestedSubTabNonce: Long = 0L,
   onOptimizeMemoryClick: () -> Unit,
   onSelectCpuProfile: (String) -> Unit,
   onStopAppClick: (String) -> Unit,
@@ -93,6 +96,11 @@ fun HardwareScreen(
     remember(snapshot, alertConfig) { HumanInsightsEngine.evaluateLocalAlerts(snapshot, alertConfig) }
 
   var subTab by rememberSaveable { mutableIntStateOf(0) }
+  LaunchedEffect(requestedSubTabNonce) {
+    if (requestedSubTab != null && requestedSubTabNonce > 0L) {
+      subTab = requestedSubTab.coerceIn(0, 3)
+    }
+  }
   var showAllApps by rememberSaveable { mutableStateOf(false) }
   var appSearchQuery by rememberSaveable { mutableStateOf("") }
   var appFilterMode by rememberSaveable { mutableIntStateOf(0) }

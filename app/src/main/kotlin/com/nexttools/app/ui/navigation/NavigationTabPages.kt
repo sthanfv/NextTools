@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.domain.model.FlashlightMode
+import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
+import com.nexttools.app.ui.SubTabRequest
 import com.nexttools.app.ui.screens.HardwareScreen
 import com.nexttools.app.ui.screens.NetworkScreen
 import com.nexttools.app.ui.screens.RecordsScreen
@@ -34,6 +36,7 @@ internal fun HardwareTabPage(
   toolsVm: ToolsSensorsViewModel,
   recordsVm: RecordsHistoryViewModel,
   hardwareCheckModalOpen: Boolean,
+  subTabRequest: SubTabRequest?,
   onToggleAudioMeterOrRequestPermission: () -> Unit,
   haptic: () -> Unit,
   notify: (String) -> Unit,
@@ -83,6 +86,8 @@ internal fun HardwareTabPage(
     soundMeter = soundMeter,
     hardwareChecklist = hardwareChecklist,
     externalHardwareCheckOpen = hardwareCheckModalOpen,
+    requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.subTab,
+    requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.nonce ?: 0L,
     onOptimizeMemoryClick = { hardwareVm.runSafeMemoryOptimization(haptic, notify) },
     onSelectCpuProfile = { hardwareVm.applyCpuGovernorProfile(it, notify) },
     onStopAppClick = { hardwareVm.requestStopApp(it, notify) },
@@ -135,6 +140,7 @@ internal fun SensorsTabPage(
   toolsVm: ToolsSensorsViewModel,
   recordsVm: RecordsHistoryViewModel,
   offline: Boolean,
+  subTabRequest: SubTabRequest?,
   onToggleAudioMeterOrRequestPermission: () -> Unit,
   haptic: () -> Unit,
   notify: (String) -> Unit,
@@ -169,6 +175,8 @@ internal fun SensorsTabPage(
     soundDbHistory = soundDbHistory,
     magneticBaselineMicroTesla = magneticBaseline,
     offlineModeEnabled = offline,
+    requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.SENSORES }?.subTab,
+    requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.SENSORES }?.nonce ?: 0L,
     onSetFlashlightMode = { mode -> toolsVm.setFlashlightMode(mode, haptic, notify) },
     onToggleSpeakerCleaner = { toolsVm.toggleSpeakerWaterCleaner(notify) },
     onToggleSoundMeter = onToggleAudioMeterOrRequestPermission,
@@ -182,6 +190,10 @@ internal fun SensorsTabPage(
     },
     onFetchWeatherClick = { toolsVm.fetchWeatherForCurrentGps(offline, notify) },
     onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
+    onSaveQrScanToHistory = { title, summary, json ->
+      recordsVm.saveQrScanToDb(title, summary, json, notify)
+    },
+    onHaptic = haptic,
     onNotifyMessage = notify,
   )
 }
@@ -195,6 +207,7 @@ internal fun NetworkTabPage(
   networkVm: NetworkDiagnosticsViewModel,
   recordsVm: RecordsHistoryViewModel,
   offline: Boolean,
+  subTabRequest: SubTabRequest?,
   notify: (String) -> Unit,
 ) {
   val network by networkVm.networkState.collectAsStateWithLifecycle()
@@ -212,6 +225,8 @@ internal fun NetworkTabPage(
     lanHosts = lanHosts,
     isScanningLan = isScanningLan,
     offlineModeEnabled = offline,
+    requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.RED }?.subTab,
+    requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.RED }?.nonce ?: 0L,
     onToggleOfflineMode = viewModel::toggleOfflineMode,
     onRunQuickCheck = { networkVm.runQuickInternetCheck(offline, notify) },
     onRunSpeedTest = { networkVm.runSpeedTest(offline, notify) },

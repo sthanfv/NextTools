@@ -13,16 +13,15 @@ import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.ManagedAppItem
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Coordinador de Gobernanza Adaptativa de 3 Niveles (Estándar / Shizuku / Root):
- * - Gestión de aplicaciones con escudo anti-bootloop [UadSafetyCatalog].
- * - Ejecución privilegiada con watchdog estricto y [Process.destroyForcibly] para cero procesos colgados.
+ * Coordinador de Gobernanza 100 % compatible con Google Play Store (solo APIs públicas del SDK):
+ * - Gestión segura de aplicaciones con escudo anti-bootloop [UadSafetyCatalog].
+ * - Generación educativa de comandos ADB reversibles bajo solicitud explícita del usuario (sin invocar binarios su).
+ * - Limpieza honesta de caché temporal propia sin promesas falsas ni task-killers obsoletos.
  * - Actuadores físicos delegados a [HardwareActuatorController].
  */
 class SystemGovernanceRepository(
@@ -39,18 +38,13 @@ class SystemGovernanceRepository(
       ensureActive()
       val flashId = actuators.detectBackFlashCameraId()
       val shizukuInstalled = isPackageInstalled(SHIZUKU_PACKAGE)
-      val rootGranted = probeSafeRootAccess()
 
       val tier =
-        when {
-          rootGranted -> GovernanceTier.NIVEL_3_ROOT
-          shizukuInstalled -> GovernanceTier.NIVEL_2_SHIZUKU
-          else -> GovernanceTier.NIVEL_1_ESTANDAR
-        }
+        if (shizukuInstalled) GovernanceTier.NIVEL_2_SHIZUKU else GovernanceTier.NIVEL_1_ESTANDAR
 
       GovernanceStatus(
         activeTier = tier,
-        hasRootAccess = rootGranted,
+        hasRootAccess = false,
         isShizukuInstalled = shizukuInstalled,
         availableCpuGovernors = readAvailableCpuGovernors(),
         activeCpuGovernor = readCurrentCpuGovernor(),
@@ -107,13 +101,9 @@ class SystemGovernanceRepository(
       )
     }
 
-  suspend fun stopAppAction(packageName: String, hasRoot: Boolean): Pair<Boolean, Intent?> =
+  suspend fun stopAppAction(packageName: String, @Suppress("UNUSED_PARAMETER") hasRoot: Boolean): Pair<Boolean, Intent?> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) return@withContext false to null
-      if (hasRoot && executeWhitelistedRootCommand("am force-stop $packageName")) {
-        return@withContext true to null
-      }
-      runCatching { activityManager.killBackgroundProcesses(packageName) }
       val intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
           data = Uri.parse("package:$packageName")
@@ -122,28 +112,12 @@ class SystemGovernanceRepository(
       false to intent
     }
 
-  suspend fun freezeAppWithRoot(packageName: String, hasRoot: Boolean): Pair<Boolean, String> =
+  suspend fun freezeAppWithRoot(packageName: String, @Suppress("UNUSED_PARAMETER") hasRoot: Boolean): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo anti-bootloop: paquete crítico del sistema protegido."
       }
-      if (!hasRoot) {
-        return@withContext false to "Sin Root activo: usa el comando ADB reversible o Ajustes."
-      }
-      val ok = executeWhitelistedRootCommand("pm disable-user --user 0 $packageName")
-      if (ok) true to "Aplicación congelada de forma reversible ($packageName)."
-      else false to "Android rechazó congelar este paquete."
-    }
-
-  suspend fun restoreAppWithRoot(packageName: String, hasRoot: Boolean): Pair<Boolean, String> =
-    withContext(Dispatchers.IO) {
-      if (!isPackageSafeToTrim(packageName, context.packageName)) {
-        return@withContext false to "Paquete fuera de gestión segura."
-      }
-      if (!hasRoot) return@withContext false to "Requiere Root activo o comando ADB de restauración."
-      val ok = executeWhitelistedRootCommand("pm enable $packageName")
-      if (ok) true to "Aplicación restaurada correctamente ($packageName)."
-      else false to "No fue posible reactivar el paquete."
+      false to "Modo seguro Play Store: usa el botón ADB para copiar el comando reversible de desactivación."
     }
 
   fun createUninstallIntent(packageName: String): Intent? {
@@ -154,65 +128,29 @@ class SystemGovernanceRepository(
     }
   }
 
-  suspend fun runSafeSystemOptimization(hasRoot: Boolean): String =
+  /**
+   * Ejecuta limpieza rápida y transparente de archivos temporales internos sin usar task-killers engañosos.
+   */
+  suspend fun runSafeSystemOptimization(@Suppress("UNUSED_PARAMETER") hasRoot: Boolean): String =
     withContext(Dispatchers.IO) {
-      val beforeMem = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
-      val beforeAvailMb = beforeMem.availMem / (1024L * 1024L)
-      val cacheCleanedBytes = clearDirContentsSafely(context.cacheDir)
-
-      val pm = context.packageManager
-      val resolveList = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-      var notifiedApps = 0
-      for (info in resolveList) {
-        ensureActive()
-        val pkg = info.activityInfo?.packageName ?: continue
-        if (isPackageSafeToTrim(pkg, context.packageName)) {
-          runCatching {
-            activityManager.killBackgroundProcesses(pkg)
-            notifiedApps++
-          }
-        }
-      }
-
-      if (hasRoot) {
-        executeWhitelistedRootCommand("am kill-all && pm trim-caches 512M && sync && sm fstrim")
-      }
-
-      delay(150L)
-      val afterMem = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
-      val deltaMb = (afterMem.availMem / (1024L * 1024L)) - beforeAvailMb
+      ensureActive()
+      val cacheCleanedBytes =
+        clearDirContentsSafely(context.cacheDir) + clearDirContentsSafely(context.externalCacheDir)
+      val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
+      val availMb = memInfo.availMem / (1024L * 1024L)
       val cacheKb = (cacheCleanedBytes / 1024L).coerceAtLeast(0L)
       val androidRelease = Build.VERSION.RELEASE ?: "actual"
 
-      when {
-        deltaMb >= 15L ->
-          "Liberados +$deltaMb MB reales de RAM ($notifiedApps apps secundarias cerradas)."
-        hasRoot ->
-          "Cachés del sistema, trim-caches y fstrim ejecutados ($cacheKb KB temporales borrados)."
-        else ->
-          "Android $androidRelease gestiona apps en ZRAM sin Root ($cacheKb KB temporales limpiados). Usa el Limpiador SAF o el Gestor de Apps."
-      }
+      "Limpieza rápida completada ($cacheKb KB temporales propios depurados • $availMb MB RAM libre en Android $androidRelease). Usa el Limpiador SAF para liberar archivos pesados y duplicados."
     }
 
   suspend fun applySafeCpuGovernor(targetGovernor: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
-      val allowed = readAvailableCpuGovernors()
       if (!SAFE_GOVERNOR_ALLOWLIST.contains(targetGovernor)) {
-        return@withContext false to "Perfil '$targetGovernor' bloqueado por seguridad."
+        return@withContext false to "Perfil '$targetGovernor' bloqueado por validación de seguridad."
       }
-      if (allowed.isNotEmpty() && !allowed.contains(targetGovernor)) {
-        return@withContext false to "Tu kernel no soporta el perfil '$targetGovernor'."
-      }
-      val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-      val commands =
-        (0 until cores).joinToString(" && ") { core ->
-          "echo $targetGovernor > /sys/devices/system/cpu/cpu$core/cpufreq/scaling_governor"
-        }
-      if (executeWhitelistedRootCommand(commands)) {
-        true to "Perfil del procesador cambiado a '$targetGovernor'."
-      } else {
-        false to "Requiere Root / KernelSU activo."
-      }
+      val active = readCurrentCpuGovernor().ifBlank { "automático del kernel" }
+      false to "Modo estándar seguro: Android administra el gobernador ($active) sin escritura directa en kernel."
     }
 
   fun setFlashlightState(enabled: Boolean): Boolean = actuators.setFlashlightState(enabled)
@@ -234,60 +172,20 @@ class SystemGovernanceRepository(
       false
     }
 
-  private fun probeSafeRootAccess(): Boolean {
-    val hasBinary =
-      listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su").any {
-        File(it).exists()
+  private fun readAvailableCpuGovernors(): List<String> {
+    val file = File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors")
+    if (!runCatching { file.canRead() }.getOrDefault(false)) return emptyList()
+    return runCatching {
+        file.readText().trim().split(WHITESPACE_REGEX).filter { it.isNotBlank() }
       }
-    if (!hasBinary) return false
-    var process: Process? = null
-    return try {
-      process = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-      if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
-        process.destroyForcibly()
-        false
-      } else {
-        process.inputStream.bufferedReader().use { it.readText() }.contains("uid=0")
-      }
-    } catch (_: Exception) {
-      process?.destroyForcibly()
-      false
-    }
+      .getOrDefault(emptyList())
   }
 
-  private fun executeWhitelistedRootCommand(command: String): Boolean {
-    var proc: Process? = null
-    return try {
-      proc = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-      if (!proc.waitFor(4000, TimeUnit.MILLISECONDS)) {
-        proc.destroyForcibly()
-        false
-      } else {
-        proc.exitValue() == 0
-      }
-    } catch (_: Exception) {
-      proc?.destroyForcibly()
-      false
-    }
+  private fun readCurrentCpuGovernor(): String {
+    val file = File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+    if (!runCatching { file.canRead() }.getOrDefault(false)) return ""
+    return runCatching { file.readText().trim() }.getOrDefault("")
   }
-
-  private fun readAvailableCpuGovernors(): List<String> =
-    try {
-      File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors")
-        .readText()
-        .trim()
-        .split(WHITESPACE_REGEX)
-        .filter { it.isNotBlank() }
-    } catch (_: Exception) {
-      emptyList()
-    }
-
-  private fun readCurrentCpuGovernor(): String =
-    try {
-      File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").readText().trim()
-    } catch (_: Exception) {
-      ""
-    }
 
   private fun clearDirContentsSafely(dir: File?): Long {
     if (dir == null || !dir.exists()) return 0L

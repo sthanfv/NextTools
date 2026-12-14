@@ -1,17 +1,10 @@
 package com.nexttools.app.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -93,39 +86,7 @@ fun LazyListScope.hardwareSpecsItems(
       if (snapshot.swapTotalMb > 0L) {
         MetricKeyValueRow("ZRAM / Swap", "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB")
       }
-
-      Spacer(modifier = Modifier.height(10.dp))
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("powersave" to "Ahorro", "schedutil" to "Normal", "performance" to "Turbo")
-          .forEach { (govKey, label) ->
-            val active = snapshot.governor.equals(govKey, ignoreCase = true)
-            if (active) {
-              Button(
-                onClick = { onSelectCpuProfile(govKey) },
-                enabled = governance.hasRootAccess,
-                modifier = Modifier.weight(1f),
-              ) {
-                Text(label, maxLines = 1)
-              }
-            } else {
-              OutlinedButton(
-                onClick = { onSelectCpuProfile(govKey) },
-                enabled = governance.hasRootAccess,
-                modifier = Modifier.weight(1f),
-              ) {
-                Text(label, maxLines = 1)
-              }
-            }
-          }
-      }
-      if (!governance.hasRootAccess) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = "Perfiles de CPU: requieren Root / KernelSU activo.",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      MetricKeyValueRow("Gobernador del kernel", snapshot.governor.ifBlank { "Automático del kernel" })
 
       Spacer(modifier = Modifier.height(10.dp))
       ExpandableTechnicalSection(toggleTitle = "Frecuencias por núcleo (${snapshot.totalCores})") {
