@@ -2,14 +2,67 @@ package com.nexttools.app.data.storage
 
 import android.content.Context
 import com.nexttools.app.domain.model.LocalAlertConfig
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * Almacén privado local (SharedPreferences MODE_PRIVATE) para alertas térmicas, cargador lento
  * y el interruptor de Modo 100 % Offline (cortafuegos interno).
+ *
+ * Mantiene un StateFlow reactivo en memoria como única fuente de verdad para evitar lecturas
+ * repetidas en disco sobre el hilo principal y prevenir carreras entre la carga inicial y cambios del usuario.
  */
 class AlertPreferencesRepository(context: Context) {
 
-  private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  private val appContext = context.applicationContext
+  private val prefs by lazy { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+
+  private val stateLock = Any()
+  private val userMutatedBeforeInitialLoad = AtomicBoolean(false)
+  private val initialLoadCompleted = AtomicBoolean(false)
+
+  private val _configFlow = MutableStateFlow(LocalAlertConfig())
+  val configFlow: StateFlow<LocalAlertConfig> = _configFlow.asStateFlow()
+
+  /** Lectura instantánea en RAM sin tocar disco (segura desde cualquier hilo). */
+  val currentConfig: LocalAlertConfig
+    get() = _configFlow.value
+
+  /**
+   * Hidrata la configuración desde disco en Dispatchers.IO sin pisar cambios hechos por el usuario
+   * durante la ventana de arranque.
+   */
+  suspend fun ensureLoaded(): LocalAlertConfig =
+    withContext(Dispatchers.IO) {
+      if (initialLoadCompleted.get()) return@withContext _configFlow.value
+      val diskConfig = loadConfig()
+      synchronized(stateLock) {
+        if (!userMutatedBeforeInitialLoad.get()) {
+          _configFlow.value = diskConfig
+        }
+        initialLoadCompleted.set(true)
+        _configFlow.value
+      }
+    }
+
+  /**
+   * Aplica una actualización atómica en memoria y la persiste en Dispatchers.IO.
+   */
+  suspend fun updateAndSave(transform: (LocalAlertConfig) -> LocalAlertConfig): LocalAlertConfig {
+    val sanitized =
+      synchronized(stateLock) {
+        userMutatedBeforeInitialLoad.set(true)
+        val next = sanitizeConfig(transform(_configFlow.value))
+        _configFlow.value = next
+        next
+      }
+    withContext(Dispatchers.IO) { saveConfig(sanitized) }
+    return sanitized
+  }
 
   fun loadConfig(): LocalAlertConfig {
     val enabled = prefs.getBoolean(KEY_ENABLED, true)

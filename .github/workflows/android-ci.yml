@@ -1,7 +1,8 @@
-# Flujo de Integración Continua (CI) para NextTools Android
+# Flujo de Integración Continua (CI) y Entrega Verificada para NextTools Android
 # Verifica automáticamente el límite inmutable <= 450 líneas (ArchitectureStandardsTest),
-# las pruebas unitarias de seguridad/telemetría, el análisis estático Lint y la compilación Release R8.
-name: Validación y Compilación Android (NextTools)
+# las pruebas unitarias, el análisis estático Lint, la firma criptográfica (apksigner)
+# y la integridad SHA-256 de los paquetes APK listos para instalar.
+name: Validación, Firma e Integridad Android (NextTools)
 
 on:
   push:
@@ -9,13 +10,14 @@ on:
     tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   calidad-y-compilacion:
-    name: Guardia Arquitectónica, Tests, Lint y APK R8
+    name: Guardia Arquitectónica, Tests, Lint, Firma y SHA-256
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -29,18 +31,162 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Validar integridad del Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
       - name: Configurar caché de Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Otorgar permisos de ejecución a Gradle Wrapper
         run: chmod +x gradlew
 
-      - name: Ejecutar guardia <= 450 líneas, pruebas unitarias, Lint y compilación Release R8
-        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
+      - name: Ejecutar guardia <= 450 líneas, pruebas unitarias y Lint (Debug + Release)
+        run: ./gradlew testDebugUnitTest lintDebug lintVitalRelease --no-daemon
 
-      - name: Publicar artefacto APK Release optimizado con R8
+      - name: Compilar APK Debug instalable (firmado para pruebas en teléfono)
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Verificar firma criptográfica e integridad SHA-256 del APK Debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          OUT_DIR="app/build/outputs/apk/debug"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "Error: no se encontró apksigner en el Android SDK." >&2
+            exit 1
+          fi
+
+          # Comprueba firma v1/v2/v3 y extrae huellas digitales del certificado firmante
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_DEBUG.txt"
+          (cd "$OUT_DIR" && sha256sum "app-debug.apk" | tee "SHA256SUMS_DEBUG.txt")
+
+          APK_SHA256="$(awk '{print $1}' "$OUT_DIR/SHA256SUMS_DEBUG.txt")"
+          CERT_SHA256="$(grep -m1 'certificate SHA-256 digest:' "$OUT_DIR/FIRMA_Y_SHA256_DEBUG.txt" | awk -F': ' '{print $2}')"
+          {
+            echo "### APK Debug instalable (verificado)"
+            echo "- **Archivo:** \`app-debug.apk\`"
+            echo "- **SHA-256 del archivo APK:** \`$APK_SHA256\`"
+            echo "- **Huella SHA-256 del certificado firmante:** \`$CERT_SHA256\`"
+            echo "- **Estado de firma (\`apksigner\`):** ✅ Válida"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar artefacto APK Debug instalable + SHA-256 + certificado
         uses: actions/upload-artifact@v4
         with:
-          name: nexttools-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: nexttools-debug-instalable-apk
+          retention-days: 14
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS_DEBUG.txt
+            app/build/outputs/apk/debug/FIRMA_Y_SHA256_DEBUG.txt
+          if-no-files-found: error
+
+      - name: Comprobar disponibilidad de secretos de firma Release
+        id: verificar_secretos_firma
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXTTOOLS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.NEXTTOOLS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_VAL: ${{ secrets.NEXTTOOLS_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.NEXTTOOLS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ] \
+            && [ -n "$KEYSTORE_B64" ] \
+            && [ -n "$KEYSTORE_PASS" ] \
+            && [ -n "$KEY_ALIAS_VAL" ] \
+            && [ -n "$KEY_PASS" ]; then
+            echo "tiene_keystore_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tiene_keystore_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compilar, firmar y verificar APK Release R8 oficial (con GitHub Secrets)
+        if: steps.verificar_secretos_firma.outputs.tiene_keystore_release == 'true'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXTTOOLS_KEYSTORE_BASE64 }}
+          NEXTTOOLS_KEYSTORE_PATH: ${{ runner.temp }}/nexttools-release.keystore
+          NEXTTOOLS_KEYSTORE_PASSWORD: ${{ secrets.NEXTTOOLS_KEYSTORE_PASSWORD }}
+          NEXTTOOLS_KEY_ALIAS: ${{ secrets.NEXTTOOLS_KEY_ALIAS }}
+          NEXTTOOLS_KEY_PASSWORD: ${{ secrets.NEXTTOOLS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$NEXTTOOLS_KEYSTORE_PATH"
+          chmod 600 "$NEXTTOOLS_KEYSTORE_PATH"
+
+          ./gradlew assembleRelease --no-daemon
+
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          OUT_DIR="app/build/outputs/apk/release"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "Error: no se encontró apksigner en el Android SDK." >&2
+            exit 1
+          fi
+
+          # Exige firma válida y publica la huella SHA-256 oficial del APK y del certificado
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee "$OUT_DIR/FIRMA_Y_SHA256_RELEASE.txt"
+          (cd "$OUT_DIR" && sha256sum "app-release.apk" | tee "SHA256SUMS_RELEASE.txt")
+
+          APK_SHA256="$(awk '{print $1}' "$OUT_DIR/SHA256SUMS_RELEASE.txt")"
+          CERT_SHA256="$(grep -m1 'certificate SHA-256 digest:' "$OUT_DIR/FIRMA_Y_SHA256_RELEASE.txt" | awk -F': ' '{print $2}')"
+          {
+            echo "### APK Release R8 oficial firmado (listo para teléfono)"
+            echo "- **Archivo:** \`app-release.apk\`"
+            echo "- **SHA-256 del archivo APK:** \`$APK_SHA256\`"
+            echo "- **Huella SHA-256 del certificado firmante:** \`$CERT_SHA256\`"
+            echo "- **Estado de firma (\`apksigner\`):** ✅ Válida (keystore oficial)"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Limpiar keystore temporal del runner
+        if: always()
+        shell: bash
+        run: |
+          KEYSTORE_FILE="${{ runner.temp }}/nexttools-release.keystore"
+          if [ -f "$KEYSTORE_FILE" ]; then
+            shred -u "$KEYSTORE_FILE" 2>/dev/null || rm -f "$KEYSTORE_FILE"
+          fi
+
+      - name: Publicar artefacto APK Release R8 firmado + SHA-256 + certificado
+        if: steps.verificar_secretos_firma.outputs.tiene_keystore_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexttools-release-firmado-apk
+          retention-days: 30
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/SHA256SUMS_RELEASE.txt
+            app/build/outputs/apk/release/FIRMA_Y_SHA256_RELEASE.txt
+          if-no-files-found: error
+
+      - name: Verificar compilación Release R8 sin firma (cuando faltan secretos de producción)
+        if: steps.verificar_secretos_firma.outputs.tiene_keystore_release != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew assembleRelease -PallowUnsignedReleaseCheck=true --no-daemon
+          OUT_DIR="app/build/outputs/apk/release"
+          (cd "$OUT_DIR" && sha256sum app-release-unsigned.apk | tee "SHA256SUMS_R8_SIN_FIRMA.txt")
+          {
+            echo "### Verificación Release R8 (sin keystore de producción configurado)"
+            echo "- Para generar y firmar \`app-release.apk\` automáticamente en GitHub Actions, configura los 4 secretos en **Settings -> Secrets and variables -> Actions**: \`NEXTTOOLS_KEYSTORE_BASE64\`, \`NEXTTOOLS_KEYSTORE_PASSWORD\`, \`NEXTTOOLS_KEY_ALIAS\` y \`NEXTTOOLS_KEY_PASSWORD\`."
+            echo "- Mientras tanto, puedes descargar e instalar \`nexttools-debug-instalable-apk\` en tu teléfono."
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar artefacto de verificación R8 sin firma (solo auditoría)
+        if: steps.verificar_secretos_firma.outputs.tiene_keystore_release != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexttools-r8-ci-check-sin-firma
+          retention-days: 7
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/SHA256SUMS_R8_SIN_FIRMA.txt
           if-no-files-found: error

@@ -6,12 +6,14 @@ import com.nexttools.app.domain.model.LanHostItem
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.URI
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,7 +53,7 @@ object LanDeviceDiscoveryEngine {
         arpTable[gatewayIp] = cleanBssid
       }
 
-      val ssdpMap = discoverSsdpDevicesSafe()
+      val ssdpMap = discoverSsdpDevicesSafe(prefix)
       val localMac = readOwnInterfaceMac(localIpv4)
       val discovered = mutableListOf<LanHostItem>()
 
@@ -233,7 +235,7 @@ object LanDeviceDiscoveryEngine {
       }
       .orEmpty()
 
-  private fun discoverSsdpDevicesSafe(): Map<String, SsdpMetadata> =
+  private fun discoverSsdpDevicesSafe(expectedSubnetPrefix: String): Map<String, SsdpMetadata> =
     runCatching {
         val result = mutableMapOf<String, SsdpMetadata>()
         val msg =
@@ -244,7 +246,7 @@ object LanDeviceDiscoveryEngine {
           sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName("239.255.255.250"), 1900))
           val deadline = System.currentTimeMillis() + 900L
           val buf = ByteArray(2048)
-          while (System.currentTimeMillis() < deadline) {
+          while (System.currentTimeMillis() < deadline && result.size < MAX_SSDP_DEVICES) {
             val pkt = DatagramPacket(buf, buf.size)
             try {
               sock.receive(pkt)
@@ -252,6 +254,7 @@ object LanDeviceDiscoveryEngine {
               break
             }
             val senderIp = pkt.address?.hostAddress ?: continue
+            if (NetworkRepository.extractPrivateSubnetPrefix(senderIp) != expectedSubnetPrefix) continue
             val text = String(buf, 0, pkt.length, Charsets.UTF_8)
             val server =
               Regex("^SERVER:\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
@@ -267,7 +270,10 @@ object LanDeviceDiscoveryEngine {
                 ?.get(1)
                 ?.trim()
                 .orEmpty()
-            val (friendly, maker) = if (location.startsWith("http://")) fetchUpnpXmlOverSocket(location) else "" to ""
+            val (friendly, maker) =
+              if (location.startsWith("http://", ignoreCase = true)) {
+                fetchUpnpXmlOverSocket(location, senderIp)
+              } else "" to ""
             val prev = result[senderIp]
             result[senderIp] =
               SsdpMetadata(
@@ -281,18 +287,61 @@ object LanDeviceDiscoveryEngine {
       }
       .getOrDefault(emptyMap())
 
-  private fun fetchUpnpXmlOverSocket(locationUrl: String): Pair<String, String> =
+  /**
+   * Valida que la URL LOCATION de SSDP apunte estrictamente a la misma IP privada del emisor,
+   * sin credenciales incrustadas ni caracteres de control (inyección CRLF).
+   */
+  internal fun parseSafeSsdpLocation(locationUrl: String, expectedSenderIp: String): Triple<String, Int, String>? {
+    if (locationUrl.length > 512) return null
+    if (locationUrl.any { it == '\r' || it == '\n' || it == '\u0000' || it.isWhitespace() }) return null
+    if (NetworkRepository.extractPrivateSubnetPrefix(expectedSenderIp) == null) return null
+    val uri = runCatching { URI(locationUrl) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("http", ignoreCase = true)) return null
+    if (!uri.rawUserInfo.isNullOrEmpty()) return null
+    val host = uri.host?.trim().orEmpty()
+    if (host != expectedSenderIp) return null
+    val port = if (uri.port == -1) 80 else uri.port
+    if (port !in 1..65535) return null
+    val rawPath = uri.rawPath.orEmpty().ifBlank { "/" }
+    if (!rawPath.startsWith("/") || rawPath.length > 256) return null
+    val rawQuery = uri.rawQuery?.takeIf { it.isNotBlank() && it.length <= 128 }
+    val requestTarget = if (rawQuery != null) "$rawPath?$rawQuery" else rawPath
+    if (requestTarget.any { it.code < 0x21 || it.code > 0x7E }) return null
+    return Triple(host, port, requestTarget)
+  }
+
+  /**
+   * Lee como máximo [maxBytes] y como máximo durante [maxDurationMs] milisegundos de reloj,
+   * bloqueando tanto respuestas infinitas como envíos lentos byte a byte (slow-drip).
+   */
+  internal fun readBoundedUtf8(
+    input: InputStream,
+    maxBytes: Int,
+    maxDurationMs: Long = MAX_SOCKET_READ_DURATION_MS,
+  ): String {
+    if (maxBytes <= 0) return ""
+    val out = ByteArrayOutputStream(minOf(maxBytes, 4096))
+    val buffer = ByteArray(1024)
+    var remaining = maxBytes
+    val deadlineNs = System.nanoTime() + maxDurationMs.coerceAtLeast(100L) * 1_000_000L
+    while (remaining > 0 && System.nanoTime() < deadlineNs) {
+      val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+      if (read <= 0) break
+      out.write(buffer, 0, read)
+      remaining -= read
+    }
+    return out.toString(Charsets.UTF_8.name())
+  }
+
+  private fun fetchUpnpXmlOverSocket(locationUrl: String, expectedSenderIp: String): Pair<String, String> =
     runCatching {
-        val clean = locationUrl.removePrefix("http://")
-        val hostPort = clean.substringBefore("/")
-        val path = "/" + clean.substringAfter("/", "")
-        val host = hostPort.substringBefore(":")
-        val port = hostPort.substringAfter(":", "80").toIntOrNull() ?: 80
+        val (host, port, path) = parseSafeSsdpLocation(locationUrl, expectedSenderIp) ?: return "" to ""
         Socket().use { s ->
           s.soTimeout = 450
           s.connect(InetSocketAddress(host, port), 350)
-          s.getOutputStream().write("GET $path HTTP/1.0\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
-          val body = s.getInputStream().bufferedReader().readText().take(8192)
+          val request = "GET $path HTTP/1.0\r\nHost: $host:$port\r\nConnection: close\r\n\r\n"
+          s.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+          val body = readBoundedUtf8(s.getInputStream(), MAX_UPNP_XML_BYTES)
           val friendly =
             Regex("<friendlyName>([^<]{2,60})</friendlyName>", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)?.trim().orEmpty()
           val maker =
@@ -304,11 +353,13 @@ object LanDeviceDiscoveryEngine {
 
   private fun readHttpTitleOrServer(ip: String, port: Int): String =
     runCatching {
+        if (NetworkRepository.extractPrivateSubnetPrefix(ip) == null) return ""
         Socket().use { s ->
           s.soTimeout = 350
           s.connect(InetSocketAddress(ip, port), 260)
-          s.getOutputStream().write("GET / HTTP/1.0\r\nHost: $ip\r\nConnection: close\r\n\r\n".toByteArray())
-          val raw = s.getInputStream().bufferedReader().readText().take(4096)
+          val request = "GET / HTTP/1.0\r\nHost: $ip\r\nConnection: close\r\n\r\n"
+          s.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+          val raw = readBoundedUtf8(s.getInputStream(), MAX_HTTP_BANNER_BYTES)
           val title =
             Regex("<title>([^<]{2,48})</title>", RegexOption.IGNORE_CASE)
               .find(raw)
@@ -328,6 +379,11 @@ object LanDeviceDiscoveryEngine {
         }
       }
       .getOrDefault("")
+
+  private const val MAX_SSDP_DEVICES = 128
+  private const val MAX_UPNP_XML_BYTES = 8_192
+  private const val MAX_HTTP_BANNER_BYTES = 4_096
+  private const val MAX_SOCKET_READ_DURATION_MS = 900L
 
   private fun readSystemNeighborMacs(): Map<String, String> =
     runCatching {

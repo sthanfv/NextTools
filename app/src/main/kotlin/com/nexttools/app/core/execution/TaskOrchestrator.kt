@@ -3,6 +3,7 @@ package com.nexttools.app.core.execution
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -43,15 +44,17 @@ suspend inline fun <T> runSuspendCatching(crossinline block: suspend () -> T): R
 
 /**
  * Motor central de concurrencia estructurada de NextTools:
- * - Serializa colas por carril ([Mutex]) para impedir colisiones de disco, red o shell.
+ * - Serializa colas por carril ([Mutex]) para impedir colisiones de disco, red o hardware.
  * - Aplica watchdog de timeout obligatorio ([withTimeout]) para que nada quede colgado.
  * - Implementa reintentos con backoff exponencial acotado para fallos transitorios.
- * - Expone estado reactivo de carriles activos y cancelación determinística por carril o global.
+ * - Rastrea todos los trabajos por carril (incluso en modo cola `replaceExisting = false`) con
+ *   registro atómico previo al arranque (`CoroutineStart.LAZY`) para impedir fugas de `Job`.
  */
 class TaskOrchestrator {
 
   private val laneMutexes = ConcurrentHashMap<TaskLane, Mutex>()
-  private val activeJobs = ConcurrentHashMap<TaskLane, Job>()
+  private val activeJobsByLane = ConcurrentHashMap<TaskLane, MutableSet<Job>>()
+  private val registryLock = Any()
 
   private val _activeLanes = MutableStateFlow<Set<TaskLane>>(emptySet())
   val activeLanes: StateFlow<Set<TaskLane>> = _activeLanes.asStateFlow()
@@ -101,8 +104,10 @@ class TaskOrchestrator {
   }
 
   /**
-   * Lanza una tarea rastreada en [scope] asociada a [lane]. Si [replaceExisting] es verdadero,
-   * cancela limpiamente el trabajo previo del mismo carril antes de encolar el nuevo.
+   * Lanza una tarea rastreada en [scope] asociada a [lane].
+   * - Si [replaceExisting] es verdadero, cancela todos los trabajos previos del mismo carril.
+   * - Si [replaceExisting] es falso, conserva la referencia de todos los trabajos en cola para que
+   *   [cancelLane] y [cancelAll] siempre puedan detenerlos.
    */
   fun launchTracked(
     scope: CoroutineScope,
@@ -113,12 +118,9 @@ class TaskOrchestrator {
     onTimeoutOrError: ((Throwable) -> Unit)? = null,
     block: suspend () -> Unit,
   ): Job {
-    if (replaceExisting) {
-      activeJobs.remove(lane)?.cancel()
-    }
-    lateinit var trackedJob: Job
-    trackedJob =
-      scope.launch {
+    val jobsToCancel = mutableListOf<Job>()
+    val trackedJob =
+      scope.launch(start = CoroutineStart.LAZY) {
         try {
           execute(
             lane = lane,
@@ -131,31 +133,63 @@ class TaskOrchestrator {
           throw cancelled
         } catch (error: Throwable) {
           onTimeoutOrError?.invoke(error)
-        } finally {
-          activeJobs.remove(lane, trackedJob)
         }
       }
-    activeJobs[lane] = trackedJob
+
+    synchronized(registryLock) {
+      val laneSet = activeJobsByLane.computeIfAbsent(lane) { ConcurrentHashMap.newKeySet() }
+      if (replaceExisting) {
+        jobsToCancel.addAll(laneSet)
+        laneSet.clear()
+      }
+      laneSet.add(trackedJob)
+    }
+
+    trackedJob.invokeOnCompletion {
+      synchronized(registryLock) {
+        val laneSet = activeJobsByLane[lane]
+        laneSet?.remove(trackedJob)
+        if (laneSet != null && laneSet.isEmpty()) {
+          activeJobsByLane.remove(lane, laneSet)
+        }
+      }
+    }
+
+    jobsToCancel.forEach { it.cancel() }
+    trackedJob.start()
     return trackedJob
   }
 
   /**
-   * Cancela inmediatamente cualquier tarea en ejecución dentro del carril indicado.
+   * Cancela inmediatamente todas las tareas en ejecución o en cola dentro del carril indicado.
    */
   fun cancelLane(lane: TaskLane) {
-    activeJobs.remove(lane)?.cancel()
-    _activeLanes.update { it - lane }
+    val toCancel =
+      synchronized(registryLock) {
+        val laneSet = activeJobsByLane.remove(lane) ?: return
+        laneSet.toList().also { laneSet.clear() }
+      }
+    toCancel.forEach { it.cancel() }
   }
 
   /**
-   * Cancela todos los trabajos rastreados (por ejemplo en ON_STOP o cierre del ViewModel).
+   * Cancela todos los trabajos rastreados en todos los carriles (por ejemplo en ON_STOP o cierre).
    */
   fun cancelAll() {
-    val snapshot = activeJobs.values.toList()
-    activeJobs.clear()
+    val snapshot =
+      synchronized(registryLock) {
+        val all = activeJobsByLane.values.flatten()
+        activeJobsByLane.clear()
+        all
+      }
     snapshot.forEach { it.cancel() }
-    _activeLanes.value = emptySet()
   }
+
+  /**
+   * Devuelve el número de trabajos actualmente registrados en [lane] (útil para auditoría y pruebas).
+   */
+  internal fun trackedJobCount(lane: TaskLane): Int =
+    synchronized(registryLock) { activeJobsByLane[lane]?.size ?: 0 }
 
   companion object {
     const val DEFAULT_TIMEOUT_MS = 25_000L

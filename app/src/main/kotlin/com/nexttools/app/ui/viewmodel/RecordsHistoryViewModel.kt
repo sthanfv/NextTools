@@ -127,8 +127,24 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     gps: GpsWeatherSnapshot,
     onNotify: (String) -> Unit,
   ) {
-    container.taskOrchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.REPORTS, timeoutMs = 20_000L) {
-      val currentRecords = container.diagnosticDatabase.getAllRecords()
+    val formatLabel = if (asCsv) "CSV" else "JSON"
+    container.taskOrchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.REPORTS,
+      timeoutMs = 20_000L,
+      onTimeoutOrError = { err ->
+        val msg =
+          "Exportación $formatLabel detenida: ${com.nexttools.app.core.notification.SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
+          taskTitle = "Exportación de Historial ($formatLabel)",
+          status = com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
+          detail = msg,
+        )
+        onNotify(msg)
+      },
+    ) {
+      val currentRecords = container.diagnosticDatabase.getAllRecordsForExport()
       val content =
         if (asCsv) {
           DiagnosticDatabase.exportRecordsAsCsv(currentRecords)
@@ -143,18 +159,27 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
       val written =
         withContext(Dispatchers.IO) {
           runCatching {
-              getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(content.toByteArray(Charsets.UTF_8))
-                stream.flush()
+              val stream = getApplication<Application>().contentResolver.openOutputStream(uri) ?: return@runCatching false
+              stream.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
               }
               true
             }
             .getOrDefault(false)
         }
-      onNotify(
-        if (written) "Reporte exportado exitosamente al almacenamiento del dispositivo."
-        else "No fue posible escribir el archivo en la ubicación seleccionada."
+      val msg =
+        if (written) "Respaldo $formatLabel guardado correctamente (${currentRecords.size} registros)."
+        else "No fue posible escribir el archivo $formatLabel en la ubicación seleccionada."
+      container.notificationHelper.notifyTaskStatus(
+        notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
+        taskTitle = "Exportación de Historial ($formatLabel)",
+        status =
+          if (written) com.nexttools.app.core.notification.TaskNotificationStatus.COMPLETADA
+          else com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
+        detail = msg,
       )
+      onNotify(msg)
     }
   }
 
@@ -163,16 +188,32 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     lastNetworkDiagnostic: NetworkDiagnosticResult?,
     onNotify: (String) -> Unit,
   ) {
-    container.taskOrchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.REPORTS, timeoutMs = 25_000L) {
+    container.taskOrchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.REPORTS,
+      timeoutMs = 25_000L,
+      onTimeoutOrError = { err ->
+        val msg =
+          "Generación de PDF detenida: ${com.nexttools.app.core.notification.SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
+          taskTitle = "Reporte Técnico PDF",
+          status = com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
+          detail = msg,
+        )
+        onNotify(msg)
+      },
+    ) {
       val written =
         withContext(Dispatchers.IO) {
           val hw = container.hardwareRepository.captureSnapshot()
           val net = container.networkRepository.captureNetworkSnapshot()
-          val currentRecords = container.diagnosticDatabase.getAllRecords()
+          val currentRecords = container.diagnosticDatabase.getAllRecordsForExport()
           runCatching {
-              getApplication<Application>().contentResolver.openOutputStream(uri)?.use { stream ->
+              val stream = getApplication<Application>().contentResolver.openOutputStream(uri) ?: return@runCatching false
+              stream.use { out ->
                 PdfReportGenerator.writeTechnicalReportPdf(
-                  outputStream = stream,
+                  outputStream = out,
                   hardware = hw,
                   network = net,
                   lastNetworkDiagnostic = lastNetworkDiagnostic,
@@ -183,10 +224,18 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
             }
             .getOrDefault(false)
         }
-      onNotify(
+      val msg =
         if (written) "Reporte técnico PDF generado y guardado correctamente."
         else "No fue posible generar el reporte PDF en la ubicación seleccionada."
+      container.notificationHelper.notifyTaskStatus(
+        notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_REPORT_EXPORT,
+        taskTitle = "Reporte Técnico PDF",
+        status =
+          if (written) com.nexttools.app.core.notification.TaskNotificationStatus.COMPLETADA
+          else com.nexttools.app.core.notification.TaskNotificationStatus.ERROR,
+        detail = msg,
       )
+      onNotify(msg)
     }
   }
 }

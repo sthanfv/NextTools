@@ -320,3 +320,148 @@ Solicitud directa del usuario para integrar buscador superior de herramientas, M
 - **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Artefactos (`assembleDebug` y `assembleRelease` R8 + Baseline Profile):** ✅ `app-release.apk` (**`2.34 MB`**, firmado y verificado con `apksigner` SHA-256 `88dd95...`) y `app-debug.apk` (**`21.16 MB`**).
 - **Despliegue en Vivo (`Xiaomi Redmi Note 10 Pro` — `192.168.1.35:5555`):** ✅ Instalado (`Success`), arranque en frío en `1084 ms` (**`PID 22367`**, `versionName=2.3.0`, `versionCode=11`, `targetSdk=36`) con **`0` errores fatales (`AndroidRuntime:E`)** en `logcat`.
+
+---
+
+## Registro de Cierre — Corrección de Arranque del Entorno de Desarrollo Android (v2.3.0)
+
+### Qué cambió
+1. **Eliminación del cuello de botella de dexing en frío (`NextToolsIcons.kt`, `app/build.gradle.kts`, `gradle/libs.versions.toml`):**
+   - Se diagnosticó que el arranque inicial (`./gradlew assembleDebug`) excedía el tiempo límite del entorno (~5 minutos en frío) porque `androidx.compose.material:material-icons-extended` introducía más de 10 000 clases de iconos y ~67.8 MB de DEX sin comprimir en compilaciones Debug (donde R8 está desactivado).
+   - Se extrajeron directamente los trazos vectoriales oficiales 24×24 Material 3 Rounded de los 34 iconos usados por la aplicación y se embebieron con carga perezosa (`by lazy` + `addPathNodes`) en `NextToolsIcons.kt` (`260` líneas, cumpliendo estrictamente el límite `≤ 450` líneas), retirando la dependencia pesada `material-icons-extended` sin alterar un solo píxel ni firma pública de la interfaz.
+2. **Aceleración del demonio Gradle (`gradle.properties`):**
+   - Se amplió el heap JVM de Gradle a `-Xmx4096m -XX:MaxMetaspaceSize=1024m` y se habilitó `org.gradle.parallel=true` para eliminar la presión de GC durante compilación y empaquetado.
+
+### Por qué cambió
+El usuario reportó que el servidor de desarrollo no arrancó (`The dev server didn't start, please fix it`). La investigación de procesos en vivo confirmó que `./gradlew assembleDebug` quedaba atascado >3 minutos en D8 dexing sobre `material-icons-extended` bajo un heap reducido de 2 GB.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/ui/components/NextToolsIcons.kt`
+- `app/build.gradle.kts`
+- `gradle/libs.versions.toml`
+- `gradle.properties`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Vectores oficiales Material 3 embebidos en lugar de dependencia `material-icons-extended`:** Mantiene fidelidad visual 100 % idéntica (`autoMirror = true` en `OpenExternal`, mismos trazos `Rounded`), reduce el DEX Debug a la mitad (de `67.8 MB` a `35.1 MB`), baja `app-debug.apk` de `22 MB` a `15 MB` y garantiza arranques y reinicios rápidos del servidor de desarrollo.
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ **23/23 PASADAS** (incluyendo guardia `≤ 450` líneas de `ArchitectureStandardsTest`, `NextToolsIcons.kt` = `260` líneas).
+- **Compilación APK Debug (`compile_applet` / `assembleDebug`):** ✅ EXITOSA (`app/build/outputs/apk/debug/app-debug.apk`, `15 MB`, firma `CN=Android Debug` verificada con `apksigner`).
+- **Análisis Estático (`lint_applet`) y Reinicio (`restart_dev_server`):** ✅ Validado en el cierre de la entrega.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Remediación Integral de Estándares de Producción y Seguridad (v2.3.0)
+
+### Qué cambió
+Se ejecutó el plan completo en 3 fases para cerrar vulnerabilidades de red/QR, riesgos de estabilidad en dispositivos reales y brechas de entrega Release/CI:
+
+1. **Fase 1 — Endurecimiento de seguridad (Red, Escáner QR y Privacidad):**
+   - **SSDP/UPnP y sockets LAN (`LanDeviceDiscoveryEngine.kt`):** Nueva validación `parseSafeSsdpLocation` que exige `http://`, IP privada RFC 1918 idéntica al emisor UDP, puerto `1..65535`, ausencia de credenciales incrustadas y bloqueo de inyección CRLF; límite máximo de `128` dispositivos SSDP y nueva lectura acotada `readBoundedUtf8` (`8 KB` UPnP / `4 KB` banner HTTP) en lugar de `readText()` sin techo.
+   - **Sondas HTTPS y clima (`NetworkDiagnosticsProbes.kt`, `SensorsRepository.kt`):** Desactivación de redirecciones automáticas (`instanceFollowRedirects = false`) en IP pública, test de velocidad y Open-Meteo; lectura acotada en bytes (`readBoundedStreamText`), validación estricta IPv4/IPv6 en `isValidPublicIpResponse` y validación de rango de coordenadas GPS.
+   - **Escáner QR anti-phishing y secretos Wi-Fi (`BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`):** Bloqueo como riesgo `ALTO` (no accionable) de `data:`, `content:`, `vbscript:` y códigos telefónicos USSD/MMI (`tel:*#...`); aviso `REVISION` en `smsto:`/`sms:` con texto prellenado; detección de dominios Unicode no ASCII e IPv6 literales; parser Wi-Fi con soporte completo de escapes RFC (`\;`, `\:`, `\\`); `isWebUrl()` insensible a mayúsculas corrigiendo el bypass de Modo Offline; diálogo `AlertDialog` obligatorio antes de abrir enlaces de riesgo `ALTO`; ocultamiento visual de contraseñas Wi-Fi, bandera `ClipDescription.EXTRA_IS_SENSITIVE = true` en Android 13+ al copiar y redacción obligatoria (`sanitizeQrForHistoryPersistence`) antes de guardar en SQLite.
+
+2. **Fase 2 — Estabilidad, memoria, SQLite y `StrictMode`:**
+   - **Galería QR anti-OOM (`QrImageDecodeSupport.kt`, `QrBarcodeScannerTab.kt`):** Nuevo módulo dedicado que aplica submuestreo previo (`ImageDecoder.setTargetSize` + `ALLOCATOR_SOFTWARE` en API 28+, y doble pasada `BitmapFactory` con `calculateSampleSize` en API 26–27) y reciclado garantizado en `finally`.
+   - **CameraX no bloqueante (`QrBarcodeScannerTab.kt`):** Eliminación del bloqueo `providerFuture.get()` en `onDispose` usando referencia `resolvedProvider`, bandera `disposed` y limpieza `onCameraBound(null)`.
+   - **SQLite acotado (`DiagnosticDatabase.kt`):** Límite por defecto en consultas (`DEFAULT_QUERY_LIMIT = 200`), retención transaccional automática (`MAX_RETAINED_RECORDS = 500`) y truncado seguro en JSON válido (`sanitizePayloadForStorage`, techo `128 KB`) para prevenir `SQLiteBlobTooBigException`.
+   - **Cero E/S de disco en hilo principal (`NextToolsViewModel.kt`):** Carga y guardado de `AlertPreferencesRepository` trasladados a `Dispatchers.IO`, eliminando violaciones de `StrictMode`.
+   - **Transparencia Play Store Android 11+ (`HardwareSecurityTab.kt`):** Subtítulo actualizado para comunicar con honestidad la auditoría de aplicaciones visibles sin requerir `QUERY_ALL_PACKAGES`.
+
+3. **Fase 3 — Estándar Release, ProGuard, CI y nueva suite de pruebas:**
+   - **Build y firma segura (`build.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`):** Retiro del plugin sin uso `kotlin.serialization`; `assembleRelease` ahora falla por seguridad si no hay keystore real (salvo bandera explícita `-PallowUnsignedReleaseCheck=true` para verificación R8 en CI, generando APK explícitamente sin firma en lugar de firmar silenciosamente en debug).
+   - **ProGuard / R8 (`app/proguard-rules.pro`):** Eliminación de `android.util.Log` (`v/d/i`) en release con `-assumenosideeffects` y retiro del `-keep` amplio innecesario sobre `domain.model.**`.
+   - **Pipeline CI (`.github/workflows/android-ci.yml`):** Incorporación de `gradle/actions/wrapper-validation@v4`, ejecución de `lintVitalRelease` y verificación R8 honesta con `-PallowUnsignedReleaseCheck=true`.
+   - **Pruebas nuevas (`ProductionSecurityHardeningTest.kt`):** 6 pruebas exhaustivas cubriendo SSDP/SSRF/CRLF, lectura acotada anti-OOM, validación IP pública, QR peligrosos/USSD/Unicode/Offline, Wi-Fi escapado + redacción SQLite, y submuestreo galería + recorte de payload SQLite.
+
+### Por qué cambió
+El usuario solicitó iniciar y ejecutar la remediación integral de seguridad, estabilidad, datos y pruebas adicionales tras la auditoría completa del sistema, con objetivo de llevar NextTools a estándares reales de producción.
+
+### Archivos afectados
+- Nuevos: `app/src/main/kotlin/com/nexttools/app/data/scanner/QrImageDecodeSupport.kt`, `app/src/test/kotlin/com/nexttools/app/ProductionSecurityHardeningTest.kt`.
+- Modificados: `LanDeviceDiscoveryEngine.kt`, `NetworkDiagnosticsProbes.kt`, `SensorsRepository.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrBarcodeScannerTab.kt`, `DiagnosticDatabase.kt`, `NextToolsViewModel.kt`, `HardwareSecurityTab.kt`, `build.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/proguard-rules.pro`, `.github/workflows/android-ci.yml`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Serialización JSON pura en utilidades de seguridad (`BarcodeSecurityAnalyzer` y `DiagnosticDatabase`):** Evita depender de `org.json.JSONObject` (stubbed en `android.jar` de pruebas JVM locales), permitiendo ejecutar pruebas unitarias rápidas en JVM pura sin Robolectric y manteniendo 100 % validez JSON en Android.
+- **Extracción de `QrImageDecodeSupport.kt`:** Separa el procesamiento binario/YUV y submuestreo de galería de la lógica anti-phishing de `BarcodeSecurityAnalyzer.kt`, manteniendo todos los archivos estrictamente bajo el estándar `≤ 450` líneas.
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ **29/29 PASADAS** (`ArchitectureStandardsTest` 5/5 con `0` archivos > 450 líneas + `NextToolsSecurityAndMathTest` 14/14 + `NextToolsPlayStoreAndScannerTest` 4/4 + `ProductionSecurityHardeningTest` 6/6).
+- **Análisis Estático Release (`lintVitalRelease`) y Debug (`lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores bloqueantes).
+- **Compilación Release R8 (`assembleRelease -PallowUnsignedReleaseCheck=true`):** ✅ `app-release-unsigned.apk` (`2.4 MB`, R8 + ShrinkResources + Baseline Profile compilado y logs stripped).
+- **Compilación Debug (`compile_applet`):** ✅ Validada en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Corrección de Fallas Críticas P0/P1 y Notificaciones Nativas 100 % en Español (v2.3.0)
+
+### Qué cambió
+A partir de la auditoría adversarial del código completo y la exigencia de notificaciones 100 % en español con reporte real de estado de cada tarea, se corrigieron de raíz todas las fallas críticas detectadas:
+
+1. **Bloque P0 — Integridad de datos, estabilidad nativa y bypasses QR:**
+   - **Anti-pérdida de datos en limpiador SAF (`StorageCleanerRepository.kt`):** `walkDirectory` ahora devuelve `WALK_INCOMPLETE_OR_UNREADABLE (-1)` ante cursor nulo, `SecurityException` o tope de profundidad/archivos, y usa `isDirectoryVerifiedEmpty(...)` para que jamás se marque como `CARPETA_VACIA` una carpeta no legible o truncada.
+   - **Ciclo de vida seguro de `AudioTrack` (`HardwareActuatorController.kt`):** Serialización mediante `Mutex`, control por generación atómica y propiedad exclusiva de `track.release()` en el `finally` del hilo reproductor (`stopSpeakerAudio()` solo pausa y vacía de forma sincronizada), eliminando el riesgo de crash nativo en `ON_STOP`.
+   - **Cierre de bypasses anti-phishing QR (`BarcodeSecurityAnalyzer.kt`, `QrPayloadParsers.kt`):** Las URLs malformadas que rompen `java.net.URI(...)` o emplean barras invertidas `\` ahora se marcan siempre como `ALTO` (no accionables) manteniendo la inspección de `http://`, `@` y `.apk`; se bloquean códigos USSD codificados en porcentaje (`tel:*%2306%23`), se advierten pausas DTMF (`,` / `;`) y se detectan IPs ofuscadas (decimal, hexadecimal y abreviada).
+   - **Cero lecturas de disco en hilo principal y sin carreras de arranque (`AlertPreferencesRepository.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`):** `AlertPreferencesRepository` expone un único `StateFlow` (`configFlow` + `currentConfig` en RAM) con `ensureLoaded()` protegido contra sobreescritura de cambios del usuario y lectura lazy de `SharedPreferences`.
+
+2. **Bloque P1 — Notificaciones nativas 100 % en español, concurrencia, SQLite, LAN, APK y cámara:**
+   - **Notificaciones de estado de tareas y traductor al español (`SystemNotificationHelper.kt` + los 5 ViewModels + `HardwareHealthTab.kt` + `NetworkDiagnosticsProbes.kt`):** Nuevo enum `TaskNotificationStatus` (*Completado / Atención requerida / Cancelado / Error*), método `notifyTaskStatus(...)` y traductor `translateThrowableToSpanish(...)` para impedir que excepciones técnicas en inglés (*Timed out waiting for...*, *UnknownHostException*, *Connection refused*, etc.) lleguen al usuario. Se cablearon notificaciones nativas reales en español al finalizar Auditoría APK, Escaneo/Limpieza SAF, Pruebas de Red (Latencia/Velocidad/DNS/HTTPS), Escaneo LAN, Limpieza Rápida, Exportaciones PDF/CSV/JSON y Alertas Preventivas de Temperatura + Cargador Lento; `HardwareHealthTab` reutiliza el singleton de `AppContainer`.
+   - **Concurrencia sin fugas (`TaskOrchestrator.kt`):** Registro multijob por carril (`activeJobsByLane`) con `CoroutineStart.LAZY` e `invokeOnCompletion` para que `replaceExisting = false` nunca pierda referencias ni deje `Job` completados atascados.
+   - **SQLite y exportación fiel (`DiagnosticDatabase.kt`, `RecordsHistoryViewModel.kt`):** `sanitizePayloadForStorage` mide la longitud final *ya escapada* garantizando `length <= maxChars`; nuevo `getAllRecordsForExport()` exporta hasta los `500` registros retenidos y verifica que `openOutputStream(uri)` no sea nulo antes de reportar éxito.
+   - **Red, Escáner APK, CameraX y Widget (`LanDeviceDiscoveryEngine.kt`, `NetworkRepository.kt`, `AppSecurityScannerRepository.kt`, `QrBarcodeScannerTab.kt`, `NextToolsWidgetProvider.kt`):** SSDP restringido a la subred local activa (`expectedSubnetPrefix`) + deadline de reloj en `readBoundedUtf8` anti *slow-drip*; validación IPv4 `0..255` en `isValidHost`; firmas precisas de rutas SDK (`matchTrackerInApkEntry`) que descartan recursos `res/` + revisión del historial completo de certificados de firma; creación de `analysisExecutor` dentro de `DisposableEffect(lifecycleOwner)`; y rate-limit de `2 s` en `NextToolsWidgetProvider`.
+
+3. **Bloque P2 — Suite adversarial de regresión (`CriticalAuditRegressionTest.kt`):**
+   - 7 nuevas pruebas unitarias enfocadas directamente en reproducir y bloquear cada falla corregida (SAF, bypasses QR, concurrencia `TaskOrchestrator`, peor caso de escape SQLite, traducción 100 % español de notificaciones/errores, falsos positivos SDK APK, *slow-drip* LAN, IPv4 inválida y anti-spam del widget).
+
+### Por qué cambió
+Respuesta directa a la auditoría crítica del código solicitada por el usuario para erradicar fallas reales de pérdida de datos, cierres nativos, bypasses de seguridad, fugas de concurrencia y notificaciones incompletas o con textos técnicos en inglés antes de instalar en el teléfono.
+
+### Archivos afectados
+- Nuevos: `app/src/main/kotlin/com/nexttools/app/data/scanner/QrPayloadParsers.kt`, `app/src/test/kotlin/com/nexttools/app/CriticalAuditRegressionTest.kt`.
+- Modificados: `StorageCleanerRepository.kt`, `HardwareActuatorController.kt`, `BarcodeSecurityAnalyzer.kt`, `AlertPreferencesRepository.kt`, `SystemNotificationHelper.kt`, `TaskOrchestrator.kt`, `DiagnosticDatabase.kt`, `LanDeviceDiscoveryEngine.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsProbes.kt`, `AppSecurityScannerRepository.kt`, `QrBarcodeScannerTab.kt`, `NextToolsWidgetProvider.kt`, `HardwareHealthTab.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `StorageAndSecurityViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `RecordsHistoryViewModel.kt`, `ToolsSensorsViewModel.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Propiedad única de `AudioTrack.release()`:** Evita carreras nativas entre `ON_STOP` (hilo principal) y el bucle de escritura PCM (`Dispatchers.Default`), ya que `pause()/flush()` son seguros para desbloquear `write()` mientras la liberación nativa se confina al bloque `finally`.
+- **Extracción de `QrPayloadParsers.kt`:** Mantiene todos los archivos de `app/src/main/kotlin/` estrictamente por debajo de `450` líneas (verificado automáticamente por `ArchitectureStandardsTest`).
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`./gradlew testDebugUnitTest --no-daemon`):** ✅ **36/36 PASADAS** (`ArchitectureStandardsTest` 5/5 + `NextToolsSecurityAndMathTest` 14/14 + `NextToolsPlayStoreAndScannerTest` 4/4 + `ProductionSecurityHardeningTest` 6/6 + `CriticalAuditRegressionTest` 7/7).
+- **Análisis Estático (`lintVitalRelease` y `lint_applet`):** ✅ Validado en el cierre final.
+- **Compilación Release R8 (`assembleRelease -PallowUnsignedReleaseCheck=true`) y Debug (`compile_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+
+---
+
+## Registro de Cierre — Pipeline CI con Verificación de Firma (`apksigner`), Integridad SHA-256 y Entrega Instalable (v2.3.0)
+
+### Qué cambió
+1. **Entrega verificada en GitHub Actions (`.github/workflows/android-ci.yml`):**
+   - Se incorporó disparo manual (`workflow_dispatch`) además de `push` a `main`, etiquetas `v*` y `pull_request`.
+   - Se agregó compilación automática de `app-debug.apk` instalable en teléfono, verificación obligatoria de firma criptográfica mediante `apksigner verify --verbose --print-certs`, generación de `SHA256SUMS_DEBUG.txt` + `FIRMA_Y_SHA256_DEBUG.txt` y publicación del resumen de huellas en `$GITHUB_STEP_SUMMARY` bajo el artefacto `nexttools-debug-instalable-apk`.
+   - Se añadió soporte seguro de firma oficial `Release` R8 mediante los 4 *GitHub Secrets* (`NEXTTOOLS_KEYSTORE_BASE64`, `NEXTTOOLS_KEYSTORE_PASSWORD`, `NEXTTOOLS_KEY_ALIAS`, `NEXTTOOLS_KEY_PASSWORD`) bloqueado en `pull_request`, con permisos `0600` (`umask 077`), validación obligatoria de `apksigner`, `SHA256SUMS_RELEASE.txt` y borrado garantizado (`if: always()` con `shred -u` / `rm -f`) del keystore temporal al finalizar.
+   - Si los secretos de producción aún no están configurados, el pipeline mantiene la verificación R8 sin firma (`nexttools-r8-ci-check-sin-firma`) con suma `SHA-256` y guía en el resumen de ejecución.
+2. **Documentación sincronizada (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):**
+   - Documentación completa en español sobre descarga de artefactos verificados, huellas `SHA-256` y configuración de los 4 secretos de firma Release en GitHub Actions.
+
+### Por qué cambió
+El usuario solicitó dejar el pipeline listo para descargar el APK directo en su teléfono desde su repositorio original priorizando la integridad del archivo (`SHA-256`) y la verificación de su firma criptográfica.
+
+### Archivos afectados
+- `.github/workflows/android-ci.yml`
+- `README.md`
+- `ARCHITECTURE.md`
+- `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Limpieza garantizada y mínimo privilegio en CI:** El flujo mantiene `permissions: contents: read`, impide acceso a secretos de firma en `pull_request` y elimina siempre el archivo temporal de keystore en un paso `if: always()`.
+- **Verificación estricta con `apksigner` + `sha256sum`:** Cualquier fallo de firma o integridad detiene el flujo antes de publicar el artefacto, garantizando que el usuario pueda cotejar el hash `SHA-256` del APK y del certificado firmante directamente desde el navegador del teléfono.
+
+### Estado actual del sistema
+- **Sintaxis YAML de `.github/workflows/android-ci.yml`:** ✅ Validada.
+- **Compilación y verificación local (`apksigner verify` + `sha256sum` + `compile_applet` + `lint_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

@@ -20,13 +20,13 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 
 ```text
 /
-├── .github/workflows/android-ci.yml              # Pipeline CI oficial (<= 450 líneas, tests, Lint y APK R8)
+├── .github/workflows/android-ci.yml              # Pipeline CI oficial (wrapper-validation, <= 450 líneas, tests, Lint, firma apksigner, SHA-256 y entrega Release/Debug)
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
-│   ├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1
+├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1
 └── app/
-    ├── build.gradle.kts                          # v2.3.0 (versionCode = 11), R8 + ShrinkResources + exigencia keystore en bundleRelease
+    ├── build.gradle.kts                          # v2.3.0 (versionCode = 11), R8 + ShrinkResources + exigencia keystore en release/bundleRelease
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml               # allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES
@@ -36,9 +36,9 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       ├── MainActivity.kt               # Edge-to-Edge + Material 3 Dynamic Color + App Shortcuts nativos
         │       ├── Navigation.kt                 # Buscador rápido TopBar + barras auto-ocultables + ON_STOP
         │       ├── core/
-        │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, timeout duro, backoff y cancelación
+        │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, registro atómico multijob (CoroutineStart.LAZY), timeout y cancelación total
         │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
-        │       │   ├── notification/SystemNotificationHelper.kt # Canales nativos Android + anti-spam
+        │       │   ├── notification/SystemNotificationHelper.kt # Canales nativos en español, estado de tareas y traductor de errores
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
         │       ├── domain/
         │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales + dynamicColorEnabled
@@ -46,44 +46,47 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   └── insights/HumanInsightsEngine.kt
         │       ├── data/
         │       │   ├── hardware/                      # HardwareRepository (100% APIs públicas), BatteryTelemetryMath, DeviceCapabilitiesRepository
-        │       │   ├── scanner/                       # BarcodeSecurityAnalyzer (ZXing offline + auditor anti-phishing)
-        │       │   ├── security/                      # AppSecurityScannerRepository (Auditor Privacidad APK + Trackers + SHA-256)
-        │       │   ├── storage/                       # StorageCleanerRepository (borrado SAF por URI exacto), DuplicateFileFinder, DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
-        │       │   ├── governance/                    # SystemGovernanceRepository (sin su), UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
-        │       │   ├── sensors/                       # SensorsRepository (HandlerThread), AudioMeterRepository (RAM)
-        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes (sin redirección ciega), LanDeviceDiscoveryEngine, LanVendorAndProtocolParser
+        │       │   ├── scanner/                       # BarcodeSecurityAnalyzer, QrPayloadParsers (Wi-Fi/IP ofuscada/porcentaje) y QrImageDecodeSupport
+        │       │   ├── security/                      # AppSecurityScannerRepository (firmas SDK precisas sin falsos positivos + historial de firmas)
+        │       │   ├── storage/                       # StorageCleanerRepository (anti-pérdida de datos SAF), DuplicateFileFinder, DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository (StateFlow en RAM)
+        │       │   ├── governance/                    # SystemGovernanceRepository (sin su), UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController (AudioTrack sincronizado)
+        │       │   ├── sensors/                       # SensorsRepository (HandlerThread + clima acotado), AudioMeterRepository (RAM)
+        │       │   └── network/                       # NetworkRepository (validación IPv4), NetworkDiagnosticsProbes (errores en español + deadline), LanDeviceDiscoveryEngine (SSDP por subred + anti slow-drip), LanVendorAndProtocolParser
         │       └── ui/
-        │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest, Modo Offline y háptica
+        │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest y configFlow reactivo sin carreras
         │           ├── navigation/NavigationTabPages.kt # Aislamiento de recolección StateFlow por página a 120 FPS
         │           ├── viewmodel/                     # HardwareMaintenanceVM, StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM, RecordsHistoryVM
-        │           ├── components/                    # GlassPrimitives (drawWithCache), QuickToolSearchSheet, QrScannerResultCards, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons (M3 Extended)
+        │           ├── components/                    # GlassPrimitives (drawWithCache), QuickToolSearchSheet, QrScannerResultCards, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
         │           └── screens/                       # HardwareScreen (+4 sub-pestañas LazyColumn reciclable), SensorsScreen (+Utilidades/QR/Sensores/GPS), NetworkScreen, RecordsScreen
         ├── test/kotlin/com/nexttools/app/
         │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + pruebas core/seguridad/juegos
         │   ├── NextToolsSecurityAndMathTest.kt        # 14 pruebas unitarias de seguridad, red, CSV y telemetría
-        │   └── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
+        │   ├── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
+        │   ├── ProductionSecurityHardeningTest.kt     # 6 pruebas de endurecimiento SSDP, lectura acotada, QR/USSD/Wi-Fi, galería anti-OOM y SQLite
+        │   └── CriticalAuditRegressionTest.kt         # 7 pruebas adversariales de SAF, QR bypasses, concurrencia TaskOrchestrator, SQLite escape, notificaciones en español, SDKs y slow-drip
         └── androidTest/kotlin/com/nexttools/app/NextToolsScreensTest.kt
 ```
 
 ---
 
-## 3. Motores Activos Integrados en v2.0.0
+## 3. Motores Activos Integrados
 
-1. **Antivirus y Auditor de Seguridad APK 100 % Offline (`AppSecurityScannerRepository`):**
+1. **Auditor de Privacidad, Permisos y Firmas APK 100 % Offline (`AppSecurityScannerRepository`):**
    - Calcula SHA-256 en streaming por bloques de 64 KB (bajo consumo de RAM) y lo almacena en `TtlLruCache` indexado por `packageName:lastUpdateTime`.
-   - Evalúa combinaciones tóxicas de permisos (Accesibilidad + SMS/Overlay/Instalación), origen *sideload*, certificado de depuración, firmas de rastreadores/SDKs embebidos y coincidencias locales de firmas conocidas (incluyendo EICAR).
+   - Evalúa combinaciones tóxicas de permisos (Accesibilidad + SMS/Overlay/Instalación), origen *sideload*, historial completo de certificados de depuración, rutas reales de SDKs rastreadores (descartando recursos `res/`) y coincidencias locales SHA-256.
    - Permite consultar únicamente el hash SHA-256 en VirusTotal sin subir jamás el archivo del usuario.
 2. **Buscador de Duplicados Exactos y Mapa de Carpetas (`DuplicateFileFinder`):**
    - Motor en 3 etapas inspirado en *SD Maid SE*: agrupa por tamaño → compara hash parcial de 8 KB → verifica igualdad exacta mediante SHA-256 completo sobre el árbol SAF autorizado, evitando lecturas innecesarias de disco.
    - Calcula espacio recuperable real y construye el mapa de subcarpetas más pesadas.
-3. **Modo Juegos Real y Debloater UAD-NG (`GameBoosterRepository` + `UadSafetyCatalog`):**
-   - **Sin Root:** Activa `WifiLock` de baja latencia (`WIFI_MODE_FULL_LOW_LATENCY`), acceso rápido a *No Molestar* y genera scripts ADB validados (`cmd package compile -m speed-profile -f` + `cmd game mode performance`) y comandos reversibles de desactivación estilo UAD-NG.
-   - **Con Root:** Ejecuta compilación AOT real y perfiles seguros con `Process.waitFor(...)` + `destroyForcibly()` y blindaje anti-inyección / anti-bootloop.
+3. **Modo Juegos Nativo y Guía UAD-NG (`GameBoosterRepository` + `UadSafetyCatalog`):**
+   - Activa `WifiLock` de baja latencia (`WIFI_MODE_FULL_LOW_LATENCY`), acceso rápido a *No Molestar* y genera scripts ADB validados (`cmd package compile -m speed-profile -f` + `cmd game mode performance`) y comandos reversibles de desactivación estilo UAD-NG con escudo anti-bootloop.
 
 ---
 
-## 4. Controles de Seguridad y Carga Cero
+## 4. Controles de Seguridad, Integridad y Carga Cero
 
 - **Guardia automatizada de arquitectura:** `ArchitectureStandardsTest` impide que la suite de pruebas pase si cualquier archivo `.kt` en `app/src/main/kotlin` supera las 450 líneas.
-- **Blindaje anti-inyección y anti-bootloop (`UadSafetyCatalog`):** Toda operación Root o generación de script ADB valida la regex estricta de paquete Android y la lista de componentes críticos del sistema antes de construir o ejecutar comandos.
-- **Cierre determinístico en `ON_STOP` y `onCleared`:** Se cancelan los carriles activos (`STORAGE`, `SECURITY`, `NETWORK`) y se liberan `WifiLock`, `AudioRecord`, `AudioTrack`, `CameraManager` y procesos de subshell con `destroyForcibly()`.
+- **Protección anti-pérdida de datos y concurrencia nativa:** `StorageCleanerRepository` solo marca una carpeta como `CARPETA_VACIA` cuando el cursor SAF se abre sin errores y completa el recorrido con 0 entradas; `HardwareActuatorController` serializa el audio con `Mutex` y restringe `AudioTrack.release()` exclusivamente al hilo propietario; `TaskOrchestrator` registra múltiples trabajos por carril con `CoroutineStart.LAZY` para que `cancelLane`/`cancelAll` nunca pierdan referencias.
+- **Notificaciones 100 % en español con estado real:** `SystemNotificationHelper` emite el resultado (*Completado / Atención requerida / Cancelado / Error*) de cada tarea (Escudo APK, Escaneo/Limpieza SAF, Pruebas de Red, LAN, Limpieza Rápida, Exportaciones PDF/CSV/JSON y Alertas de Batería/Cargador Lento) y traduce toda excepción técnica al español.
+- **Blindaje de red, escáner QR y widget:** `LanDeviceDiscoveryEngine` exige la subred local activa + límite de reloj anti *slow-drip*; `BarcodeSecurityAnalyzer` + `QrPayloadParsers` bloquean URLs malformadas, barras invertidas, IPs ofuscadas y USSD directos o `%23`; `QrBarcodeScannerTab` gestiona `analysisExecutor` dentro de `DisposableEffect(lifecycleOwner)`; `NextToolsWidgetProvider` limita refrescos externos a 1 cada 2 s.
+- **Estabilidad de disco y memoria:** `AlertPreferencesRepository` mantiene `StateFlow` en RAM sin lecturas en hilo principal ni carreras de arranque; `DiagnosticDatabase` garantiza `length <= maxChars` tras escape JSON y expone exportación completa (`getAllRecordsForExport()`) verificando que `openOutputStream(uri)` no sea nulo.

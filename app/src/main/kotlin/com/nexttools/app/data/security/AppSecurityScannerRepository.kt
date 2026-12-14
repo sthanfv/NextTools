@@ -21,10 +21,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Antivirus y Auditor de Seguridad Real 100 % Offline para aplicaciones Android (v2.1.0):
+ * Auditor de Privacidad, Permisos y Firmas APK 100 % Offline para aplicaciones Android (v2.3.0):
  * - Caché acotada [TtlLruCache] indexada por paquete + lastUpdateTime.
  * - Calcula huella SHA-256 en streaming (buffer 64 KB, soporta APKs grandes hasta 1.5 GB sin llenar RAM).
- * - Inspecciona tanto base.apk como Split APKs (App Bundles) para detectar SDKs rastreadores reales.
+ * - Inspecciona base.apk y Split APKs con firmas precisas de rutas SDK (sin falsos positivos por iconos).
  * - Audita combinaciones tóxicas de permisos, origen Sideload, targetSdk obsoleto y FLAG_DEBUGGABLE.
  */
 class AppSecurityScannerRepository(
@@ -164,18 +164,25 @@ class AppSecurityScannerRepository(
 
   private fun isSignedWithDebugCert(pkgInfo: PackageInfo): Boolean =
     runCatching {
-        val rawCertBytes =
+        val certBytesList =
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+            val info = pkgInfo.signingInfo ?: return false
+            buildList {
+              info.apkContentsSigners?.forEach { add(it.toByteArray()) }
+              info.signingCertificateHistory?.forEach { add(it.toByteArray()) }
+            }
           } else {
             @Suppress("DEPRECATION")
-            pkgInfo.signatures?.firstOrNull()?.toByteArray()
-          } ?: return false
-        val cert =
-          CertificateFactory.getInstance("X.509")
-            .generateCertificate(ByteArrayInputStream(rawCertBytes)) as? X509Certificate
-        val subject = cert?.subjectX500Principal?.name.orEmpty()
-        subject.contains("CN=Android Debug", ignoreCase = true)
+            pkgInfo.signatures?.map { it.toByteArray() }.orEmpty()
+          }
+        if (certBytesList.isEmpty()) return false
+        val factory = CertificateFactory.getInstance("X.509")
+        certBytesList.any { rawCertBytes ->
+          val cert =
+            factory.generateCertificate(ByteArrayInputStream(rawCertBytes)) as? X509Certificate
+          val subject = cert?.subjectX500Principal?.name.orEmpty()
+          subject.contains("CN=Android Debug", ignoreCase = true)
+        }
       }
       .getOrDefault(false)
 
@@ -212,11 +219,9 @@ class AppSecurityScannerRepository(
             val entries = zip.entries()
             while (entries.hasMoreElements() && totalInspected < MAX_ZIP_ENTRIES_SCAN) {
               kotlinx.coroutines.currentCoroutineContext().ensureActive()
-              val name = entries.nextElement().name.lowercase(Locale.ROOT)
+              val name = entries.nextElement().name
               totalInspected++
-              for ((marker, trackerLabel) in TRACKER_APK_SIGNATURES) {
-                if (name.contains(marker)) found.add(trackerLabel)
-              }
+              matchTrackerInApkEntry(name)?.let { found.add(it) }
             }
           }
         }
@@ -271,20 +276,38 @@ class AppSecurityScannerRepository(
 
     private val TRACKER_APK_SIGNATURES =
       listOf(
-        "appsflyer" to "AppsFlyer",
-        "adjust_config" to "Adjust",
-        "com.adjust.sdk" to "Adjust",
-        "facebook" to "Meta SDK",
-        "onesignal" to "OneSignal",
-        "applovin" to "AppLovin Ads",
-        "ironsource" to "IronSource Ads",
-        "unityads" to "Unity Ads",
-        "pangle" to "ByteDance Pangle",
-        "firebase-analytics" to "Firebase Analytics",
-        "crashlytics" to "Crashlytics",
-        "mixpanel" to "Mixpanel",
-        "branch.io" to "Branch Tracker",
+        "com/appsflyer/" to "AppsFlyer",
+        "appsflyer.properties" to "AppsFlyer",
+        "adjust_config.properties" to "Adjust",
+        "com/adjust/sdk/" to "Adjust",
+        "com/facebook/appevents/" to "Meta SDK",
+        "com/facebook/ads/" to "Meta Ads SDK",
+        "facebook-core.properties" to "Meta SDK",
+        "facebook-android-sdk.properties" to "Meta SDK",
+        "meta-inf/com.facebook.android_" to "Meta SDK",
+        "com/onesignal/" to "OneSignal",
+        "onesignal.properties" to "OneSignal",
+        "com/applovin/" to "AppLovin Ads",
+        "applovin.properties" to "AppLovin Ads",
+        "com/ironsource/" to "IronSource Ads",
+        "com/unity3d/ads/" to "Unity Ads",
+        "com/bytedance/sdk/" to "ByteDance Pangle",
+        "firebase-analytics.properties" to "Firebase Analytics",
+        "firebase-crashlytics.properties" to "Crashlytics",
+        "com/google/firebase/crashlytics/" to "Crashlytics",
+        "com/mixpanel/android/" to "Mixpanel",
+        "io/branch/referral/" to "Branch Tracker",
       )
+
+    /**
+     * Evalúa una ruta interna de entrada ZIP de un APK y devuelve el SDK rastreador solo cuando
+     * coincide con artefactos reales del SDK (descarta recursos visuales como ic_facebook.png).
+     */
+    fun matchTrackerInApkEntry(entryPath: String): String? {
+      val normalized = entryPath.trim().lowercase(Locale.ROOT)
+      if (normalized.isBlank() || normalized.startsWith("res/")) return null
+      return TRACKER_APK_SIGNATURES.firstOrNull { (marker, _) -> normalized.contains(marker) }?.second
+    }
 
     private val KNOWN_MALWARE_SHA256 =
       setOf(

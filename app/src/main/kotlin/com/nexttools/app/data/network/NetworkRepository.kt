@@ -340,7 +340,12 @@ class NetworkRepository(private val context: Context) {
     fun isValidHost(sanitizedHost: String): Boolean {
       if (sanitizedHost.isBlank() || sanitizedHost.length > 253) return false
       if (sanitizedHost.startsWith("-") || sanitizedHost.contains("..")) return false
-      return HOST_ALLOWLIST_REGEX.matches(sanitizedHost)
+      if (!HOST_ALLOWLIST_REGEX.matches(sanitizedHost)) return false
+      val labels = sanitizedHost.split('.')
+      if (labels.all { label -> label.isNotEmpty() && label.all { it.isDigit() } }) {
+        return labels.size == 4 && labels.all { it.toIntOrNull() in 0..255 }
+      }
+      return true
     }
 
     fun calculateCertificateDaysRemaining(

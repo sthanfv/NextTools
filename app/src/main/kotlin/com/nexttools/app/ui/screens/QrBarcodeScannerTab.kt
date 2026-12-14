@@ -2,9 +2,6 @@ package com.nexttools.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.ImageDecoder
-import android.os.Build
-import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -60,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
+import com.nexttools.app.data.scanner.QrImageDecodeSupport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.EqualHeightBentoRow
@@ -142,16 +140,12 @@ private fun QrBarcodeScannerWorkspace(
         val decoded =
           withContext(Dispatchers.IO) {
             runCatching {
-              val bmp =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                  val src = ImageDecoder.createSource(context.contentResolver, uri)
-                  ImageDecoder.decodeBitmap(src) { decoder, _, _ -> decoder.isMutableRequired = false }
-                } else {
-                  @Suppress("DEPRECATION")
-                  MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-                }
-              val argb = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-              BarcodeSecurityAnalyzer.decodeBitmap(argb).also { if (argb !== bmp) argb.recycle() }
+              val bmp = QrImageDecodeSupport.decodeGalleryBitmapSafely(context.contentResolver, uri) ?: return@runCatching null
+              try {
+                BarcodeSecurityAnalyzer.decodeBitmap(bmp)
+              } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+              }
             }.getOrNull()
           }
         if (decoded != null) recordDetection(decoded)
@@ -280,20 +274,28 @@ private fun QrBarcodeScannerWorkspace(
 private fun CameraLivePreviewBox(
   lifecycleOwner: androidx.lifecycle.LifecycleOwner,
   torchEnabled: Boolean,
-  onCameraBound: (Camera) -> Unit,
+  onCameraBound: (Camera?) -> Unit,
   onToggleTorch: () -> Unit,
   onCodeDetected: (QrBarcodeAuditResult) -> Unit,
 ) {
   val context = LocalContext.current
-  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
   val previewView = remember { PreviewView(context) }
 
   DisposableEffect(lifecycleOwner) {
+    val analysisExecutor = Executors.newSingleThreadExecutor()
     val providerFuture = ProcessCameraProvider.getInstance(context)
     val mainExecutor = ContextCompat.getMainExecutor(context)
+    var resolvedProvider: ProcessCameraProvider? = null
+    var disposed = false
+
     val runnable = Runnable {
       runCatching {
         val provider = providerFuture.get()
+        if (disposed) {
+          provider.unbindAll()
+          return@Runnable
+        }
+        resolvedProvider = provider
         val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
         val resolutionSelector =
           ResolutionSelector.Builder()
@@ -325,7 +327,7 @@ private fun CameraLivePreviewBox(
                     rowStride = plane.rowStride,
                     rotationDegrees = imageProxy.imageInfo.rotationDegrees,
                   )
-                if (result != null) mainExecutor.execute { onCodeDetected(result) }
+                if (result != null && !disposed) mainExecutor.execute { onCodeDetected(result) }
               }
             }
           } finally {
@@ -339,7 +341,9 @@ private fun CameraLivePreviewBox(
     providerFuture.addListener(runnable, mainExecutor)
 
     onDispose {
-      runCatching { providerFuture.get().unbindAll() }
+      disposed = true
+      onCameraBound(null)
+      runCatching { resolvedProvider?.unbindAll() }
       analysisExecutor.shutdownNow()
     }
   }

@@ -358,6 +358,9 @@ class SensorsRepository(private val context: Context) {
     longitude: Double,
   ): Triple<String, Double?, Double?> =
     withContext(Dispatchers.IO) {
+      if (latitude.isNaN() || longitude.isNaN() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+        return@withContext Triple("Coordenadas GPS fuera de rango válido", null, null)
+      }
       val latStr = String.format(Locale.US, "%.4f", latitude)
       val lonStr = String.format(Locale.US, "%.4f", longitude)
       val endpoint =
@@ -367,6 +370,7 @@ class SensorsRepository(private val context: Context) {
         requestMethod = "GET"
         connectTimeout = 6000
         readTimeout = 6000
+        instanceFollowRedirects = false
         setRequestProperty("Accept", "application/json")
       }
 
@@ -375,7 +379,10 @@ class SensorsRepository(private val context: Context) {
         if (code != 200) {
           return@withContext Triple("Error HTTP $code al consultar clima", null, null)
         }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val body =
+          conn.inputStream.use {
+            com.nexttools.app.data.network.NetworkDiagnosticsProbes.readBoundedStreamText(it, 16_384)
+          }
         val current = JSONObject(body).optJSONObject("current_weather")
           ?: return@withContext Triple("Respuesta meteorológica sin datos actuales", null, null)
 

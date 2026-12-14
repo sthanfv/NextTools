@@ -1,89 +1,260 @@
 package com.nexttools.app.ui.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.FlashlightOff
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.SatelliteAlt
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
 
 /**
- * Catálogo centralizado de iconografía Material 3 Extended Icons (estilo Rounded).
- * Al compilar en Release con R8 (isMinifyEnabled = true), solo los vectores referenciados
- * se empaquetan en el APK final manteniendo el peso ultraligero (~2 MB).
+ * Catálogo centralizado de iconografía Material 3 Rounded (vectores oficiales 24×24 embebidos).
+ * Evita arrastrar las más de 10 000 clases de `material-icons-extended` en compilaciones Debug,
+ * reduciendo el tiempo de arranque/dexing en frío de ~5 minutos a segundos y manteniendo
+ * fidelidad visual exacta en Debug y Release.
  */
 object NextToolsIcons {
   // Navegación principal
-  val HardwareChip: ImageVector get() = Icons.Rounded.Memory
-  val CompassSensors: ImageVector get() = Icons.Rounded.Explore
-  val NetworkRadar: ImageVector get() = Icons.Rounded.Wifi
-  val StorageVault: ImageVector get() = Icons.Rounded.FolderSpecial
+  val HardwareChip: ImageVector by lazy {
+    materialIcon(
+      "HardwareChip",
+      "M14,9 h-4 c-0.55,0 -1,0.45 -1,1 v4 c0,0.55 0.45,1 1,1 h4 c0.55,0 1,-0.45 1,-1 v-4 c0,-0.55 -0.45,-1 -1,-1 Z M13,13 h-2 v-2 h2 v2 Z M21,10 c0,-0.55 -0.45,-1 -1,-1 h-1 L19,7 c0,-1.1 -0.9,-2 -2,-2 h-2 L15,4 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v1 h-2 L11,4 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v1 L7,5 c-1.1,0 -2,0.9 -2,2 v2 L4,9 c-0.55,0 -1,0.45 -1,1 s0.45,1 1,1 h1 v2 L4,13 c-0.55,0 -1,0.45 -1,1 s0.45,1 1,1 h1 v2 c0,1.1 0.9,2 2,2 h2 v1 c0,0.55 0.45,1 1,1 s1,-0.45 1,-1 v-1 h2 v1 c0,0.55 0.45,1 1,1 s1,-0.45 1,-1 v-1 h2 c1.1,0 2,-0.9 2,-2 v-2 h1 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 h-1 v-2 h1 c0.55,0 1,-0.45 1,-1 Z M16,17 L8,17 c-0.55,0 -1,-0.45 -1,-1 L7,8 c0,-0.55 0.45,-1 1,-1 h8 c0.55,0 1,0.45 1,1 v8 c0,0.55 -0.45,1 -1,1 Z",
+    )
+  }
+  val CompassSensors: ImageVector by lazy {
+    materialIcon(
+      "CompassSensors",
+      "M12,10.9 c-0.61,0 -1.1,0.49 -1.1,1.1 s0.49,1.1 1.1,1.1 c0.61,0 1.1,-0.49 1.1,-1.1 s-0.49,-1.1 -1.1,-1.1 Z M12,2 C6.48,2 2,6.48 2,12 s4.48,10 10,10 s10,-4.48 10,-10 S17.52,2 12,2 Z M14.19,14.19 L6,18 l3.81,-8.19 L18,6 l-3.81,8.19 Z",
+    )
+  }
+  val NetworkRadar: ImageVector by lazy {
+    materialIcon(
+      "NetworkRadar",
+      "M2.06,10.06 c0.51,0.51 1.32,0.56 1.87,0.1 c4.67,-3.84 11.45,-3.84 16.13,-0.01 c0.56,0.46 1.38,0.42 1.89,-0.09 c0.59,-0.59 0.55,-1.57 -0.1,-2.1 c-5.71,-4.67 -13.97,-4.67 -19.69,0 c-0.65,0.52 -0.7,1.5 -0.1,2.1 Z M9.82,17.82 l1.47,1.47 c0.39,0.39 1.02,0.39 1.41,0 l1.47,-1.47 c0.47,-0.47 0.37,-1.28 -0.23,-1.59 c-1.22,-0.63 -2.68,-0.63 -3.91,0 c-0.57,0.31 -0.68,1.12 -0.21,1.59 Z M6.09,14.09 c0.49,0.49 1.26,0.54 1.83,0.13 c2.44,-1.73 5.72,-1.73 8.16,0 c0.57,0.4 1.34,0.36 1.83,-0.13 l0.01,-0.01 c0.6,-0.6 0.56,-1.62 -0.13,-2.11 c-3.44,-2.49 -8.13,-2.49 -11.58,0 c-0.69,0.5 -0.73,1.51 -0.12,2.12 Z",
+    )
+  }
+  val StorageVault: ImageVector by lazy {
+    materialIcon(
+      "StorageVault",
+      "M20,6 h-8 l-1.41,-1.41 C10.21,4.21 9.7,4 9.17,4 L4,4 c-1.1,0 -2,0.9 -2,2 v12 c0,1.1 0.9,2 2,2 h16 c1.1,0 2,-0.9 2,-2 L22,8 c0,-1.1 -0.9,-2 -2,-2 Z M16.94,16.41 L15,15.28 l-1.94,1.13 c-0.38,0.22 -0.84,-0.12 -0.74,-0.55 l0.51,-2.2 l-1.69,-1.46 c-0.33,-0.29 -0.16,-0.84 0.28,-0.88 l2.23,-0.19 l0.88,-2.06 c0.17,-0.4 0.75,-0.4 0.92,0 l0.88,2.06 l2.23,0.19 c0.44,0.04 0.62,0.59 0.28,0.88 l-1.69,1.46 l0.51,2.2 c0.11,0.43 -0.35,0.77 -0.72,0.55 Z",
+    )
+  }
 
   // Acciones superiores y búsqueda global
-  val Search: ImageVector get() = Icons.Rounded.Search
-  val Close: ImageVector get() = Icons.Rounded.Close
-  val Palette: ImageVector get() = Icons.Rounded.Palette
+  val Search: ImageVector by lazy {
+    materialIcon(
+      "Search",
+      "M15.5,14 h-0.79 l-0.28,-0.27 c1.2,-1.4 1.82,-3.31 1.48,-5.34 c-0.47,-2.78 -2.79,-5 -5.59,-5.34 c-4.23,-0.52 -7.79,3.04 -7.27,7.27 c0.34,2.8 2.56,5.12 5.34,5.59 c2.03,0.34 3.94,-0.28 5.34,-1.48 l0.27,0.28 v0.79 l4.25,4.25 c0.41,0.41 1.08,0.41 1.49,0 c0.41,-0.41 0.41,-1.08 0,-1.49 L15.5,14 Z M9.5,14 C7.01,14 5,11.99 5,9.5 S7.01,5 9.5,5 S14,7.01 14,9.5 S11.99,14 9.5,14 Z",
+    )
+  }
+  val Close: ImageVector by lazy {
+    materialIcon(
+      "Close",
+      "M18.3,5.71 c-0.39,-0.39 -1.02,-0.39 -1.41,0 L12,10.59 L7.11,5.7 c-0.39,-0.39 -1.02,-0.39 -1.41,0 c-0.39,0.39 -0.39,1.02 0,1.41 L10.59,12 L5.7,16.89 c-0.39,0.39 -0.39,1.02 0,1.41 c0.39,0.39 1.02,0.39 1.41,0 L12,13.41 l4.89,4.89 c0.39,0.39 1.02,0.39 1.41,0 c0.39,-0.39 0.39,-1.02 0,-1.41 L13.41,12 l4.89,-4.89 c0.38,-0.38 0.38,-1.02 0,-1.4 Z",
+    )
+  }
+  val Palette: ImageVector by lazy {
+    materialIcon(
+      "Palette",
+      "M12,2 C6.49,2 2,6.49 2,12 s4.49,10 10,10 c1.38,0 2.5,-1.12 2.5,-2.5 c0,-0.61 -0.23,-1.2 -0.64,-1.67 c-0.08,-0.1 -0.13,-0.21 -0.13,-0.33 c0,-0.28 0.22,-0.5 0.5,-0.5 H16 c3.31,0 6,-2.69 6,-6 C22,6.04 17.51,2 12,2 Z M17.5,13 c-0.83,0 -1.5,-0.67 -1.5,-1.5 c0,-0.83 0.67,-1.5 1.5,-1.5 s1.5,0.67 1.5,1.5 C19,12.33 18.33,13 17.5,13 Z M14.5,9 C13.67,9 13,8.33 13,7.5 C13,6.67 13.67,6 14.5,6 S16,6.67 16,7.5 C16,8.33 15.33,9 14.5,9 Z M5,11.5 C5,10.67 5.67,10 6.5,10 S8,10.67 8,11.5 C8,12.33 7.33,13 6.5,13 S5,12.33 5,11.5 Z M11,7.5 C11,8.33 10.33,9 9.5,9 S8,8.33 8,7.5 C8,6.67 8.67,6 9.5,6 S11,6.67 11,7.5 Z",
+    )
+  }
 
   // Escáner QR / Códigos de barras y acciones rápidas
-  val QrScanner: ImageVector get() = Icons.Rounded.QrCodeScanner
-  val PhotoGallery: ImageVector get() = Icons.Rounded.PhotoLibrary
-  val FlashlightOn: ImageVector get() = Icons.Rounded.FlashlightOn
-  val FlashlightOff: ImageVector get() = Icons.Rounded.FlashlightOff
-  val Copy: ImageVector get() = Icons.Rounded.ContentCopy
-  val OpenExternal: ImageVector get() = Icons.AutoMirrored.Rounded.OpenInNew
-  val SaveRecord: ImageVector get() = Icons.Rounded.Save
+  val QrScanner: ImageVector by lazy {
+    materialIcon(
+      "QrScanner",
+      "M9.5,6.5 v3 h-3 v-3 H9.5 M11,5 H5 v6 h6 V5 L11,5 Z M9.5,14.5 v3 h-3 v-3 H9.5 M11,13 H5 v6 h6 V13 L11,13 Z M17.5,6.5 v3 h-3 v-3 H17.5 M19,5 h-6 v6 h6 V5 L19,5 Z M13,13 h1.5 v1.5 H13 V13 Z M14.5,14.5 H16 V16 h-1.5 V14.5 Z M16,13 h1.5 v1.5 H16 V13 Z M13,16 h1.5 v1.5 H13 V16 Z M14.5,17.5 H16 V19 h-1.5 V17.5 Z M16,16 h1.5 v1.5 H16 V16 Z M17.5,14.5 H19 V16 h-1.5 V14.5 Z M17.5,17.5 H19 V19 h-1.5 V17.5 Z M21,7 L21,7 c-0.55,0 -1,-0.45 -1,-1 V4 h-2 c-0.55,0 -1,-0.45 -1,-1 v0 c0,-0.55 0.45,-1 1,-1 h3 c0.55,0 1,0.45 1,1 v3 C22,6.55 21.55,7 21,7 Z M22,21 v-3 c0,-0.55 -0.45,-1 -1,-1 h0 c-0.55,0 -1,0.45 -1,1 v2 h-2 c-0.55,0 -1,0.45 -1,1 v0 c0,0.55 0.45,1 1,1 h3 C21.55,22 22,21.55 22,21 Z M3,22 h3 c0.55,0 1,-0.45 1,-1 v0 c0,-0.55 -0.45,-1 -1,-1 H4 v-2 c0,-0.55 -0.45,-1 -1,-1 h0 c-0.55,0 -1,0.45 -1,1 v3 C2,21.55 2.45,22 3,22 Z M2,3 v3 c0,0.55 0.45,1 1,1 h0 c0.55,0 1,-0.45 1,-1 V4 h2 c0.55,0 1,-0.45 1,-1 v0 c0,-0.55 -0.45,-1 -1,-1 H3 C2.45,2 2,2.45 2,3 Z",
+    )
+  }
+  val PhotoGallery: ImageVector by lazy {
+    materialIcon(
+      "PhotoGallery",
+      "M22,16 L22,4 c0,-1.1 -0.9,-2 -2,-2 L8,2 c-1.1,0 -2,0.9 -2,2 v12 c0,1.1 0.9,2 2,2 h12 c1.1,0 2,-0.9 2,-2 Z M11.4,12.53 l1.63,2.18 l2.58,-3.22 c0.2,-0.25 0.58,-0.25 0.78,0 l2.96,3.7 c0.26,0.33 0.03,0.81 -0.39,0.81 L9,16 c-0.41,0 -0.65,-0.47 -0.4,-0.8 l2,-2.67 c0.2,-0.26 0.6,-0.26 0.8,0 Z M2,7 v13 c0,1.1 0.9,2 2,2 h13 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 L5,20 c-0.55,0 -1,-0.45 -1,-1 L4,7 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 Z",
+    )
+  }
+  val FlashlightOn: ImageVector by lazy {
+    materialIcon(
+      "FlashlightOn",
+      "M6,4 v1 h12 V4 c0,-1.1 -0.9,-2 -2,-2 H8 C6.9,2 6,2.9 6,4 Z",
+      "M6,7 v1 l2,3 v9 c0,1.1 0.9,2 2,2 h4 c1.1,0 2,-0.9 2,-2 v-9 l2,-3 V7 H6 Z M12,15.5 c-0.83,0 -1.5,-0.67 -1.5,-1.5 s0.67,-1.5 1.5,-1.5 s1.5,0.67 1.5,1.5 S12.83,15.5 12,15.5 Z",
+    )
+  }
+  val FlashlightOff: ImageVector by lazy {
+    materialIcon(
+      "FlashlightOff",
+      "M18,5 V4 c0,-1.1 -0.9,-2 -2,-2 H8 C7.14,2 6.42,2.54 6.13,3.3 L7.83,5 H18 Z",
+      "M16,11 l2,-3 l0,-1 l-8.17,0 l6.17,6.17 Z",
+      "M2.1,3.51 L2.1,3.51 c-0.39,0.39 -0.39,1.02 0,1.41 l5.9,5.9 L8,20 c0,1.1 0.9,2 2,2 h4 c1.1,0 2,-0.9 2,-2 v-1.17 l3.07,3.07 c0.39,0.39 1.02,0.39 1.41,0 l0,0 c0.39,-0.39 0.39,-1.02 0,-1.41 L3.51,3.51 C3.12,3.12 2.49,3.12 2.1,3.51 Z",
+    )
+  }
+  val Copy: ImageVector by lazy {
+    materialIcon(
+      "Copy",
+      "M15,20 H5 V7 c0,-0.55 -0.45,-1 -1,-1 h0 C3.45,6 3,6.45 3,7 v13 c0,1.1 0.9,2 2,2 h10 c0.55,0 1,-0.45 1,-1 v0 C16,20.45 15.55,20 15,20 Z M20,16 V4 c0,-1.1 -0.9,-2 -2,-2 H9 C7.9,2 7,2.9 7,4 v12 c0,1.1 0.9,2 2,2 h9 C19.1,18 20,17.1 20,16 Z M18,16 H9 V4 h9 V16 Z",
+    )
+  }
+  val OpenExternal: ImageVector by lazy {
+    materialIcon(
+      "OpenExternal",
+      "M18,19 H6 c-0.55,0 -1,-0.45 -1,-1 V6 c0,-0.55 0.45,-1 1,-1 h5 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 H5 c-1.11,0 -2,0.9 -2,2 v14 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 v-6 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v5 c0,0.55 -0.45,1 -1,1 Z M14,4 c0,0.55 0.45,1 1,1 h2.59 l-9.13,9.13 c-0.39,0.39 -0.39,1.02 0,1.41 c0.39,0.39 1.02,0.39 1.41,0 L19,6.41 V9 c0,0.55 0.45,1 1,1 s1,-0.45 1,-1 V4 c0,-0.55 -0.45,-1 -1,-1 h-5 c-0.55,0 -1,0.45 -1,1 Z",
+      autoMirror = true,
+    )
+  }
+  val SaveRecord: ImageVector by lazy {
+    materialIcon(
+      "SaveRecord",
+      "M17.59,3.59 c-0.38,-0.38 -0.89,-0.59 -1.42,-0.59 L5,3 c-1.11,0 -2,0.9 -2,2 v14 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 L21,7.83 c0,-0.53 -0.21,-1.04 -0.59,-1.41 l-2.82,-2.83 Z M12,19 c-1.66,0 -3,-1.34 -3,-3 s1.34,-3 3,-3 s3,1.34 3,3 s-1.34,3 -3,3 Z M13,9 L7,9 c-1.1,0 -2,-0.9 -2,-2 s0.9,-2 2,-2 h6 c1.1,0 2,0.9 2,2 s-0.9,2 -2,2 Z",
+    )
+  }
 
   // Seguridad, hardware y mantenimiento
-  val Shield: ImageVector get() = Icons.Rounded.Shield
-  val Verified: ImageVector get() = Icons.Rounded.VerifiedUser
-  val SecurityAudit: ImageVector get() = Icons.Rounded.Security
-  val Warning: ImageVector get() = Icons.Rounded.WarningAmber
-  val Cleaner: ImageVector get() = Icons.Rounded.CleaningServices
-  val GameMode: ImageVector get() = Icons.Rounded.SportsEsports
-  val Battery: ImageVector get() = Icons.Rounded.BatteryChargingFull
-  val Thermal: ImageVector get() = Icons.Rounded.Thermostat
+  val Shield: ImageVector by lazy {
+    materialIcon(
+      "Shield",
+      "M11.3,2.26 l-6,2.25 C4.52,4.81 4,5.55 4,6.39 v4.7 c0,4.83 3.13,9.37 7.43,10.75 c0.37,0.12 0.77,0.12 1.14,0 c4.3,-1.38 7.43,-5.91 7.43,-10.75 v-4.7 c0,-0.83 -0.52,-1.58 -1.3,-1.87 l-6,-2.25 C12.25,2.09 11.75,2.09 11.3,2.26 Z",
+    )
+  }
+  val Verified: ImageVector by lazy {
+    materialIcon(
+      "Verified",
+      "M11.19,1.36 l-7,3.11 C3.47,4.79 3,5.51 3,6.3 L3,11 c0,5.55 3.84,10.74 9,12 c5.16,-1.26 9,-6.45 9,-12 L21,6.3 c0,-0.79 -0.47,-1.51 -1.19,-1.83 l-7,-3.11 c-0.51,-0.23 -1.11,-0.23 -1.62,0 Z M9.29,16.29 L6.7,13.7 c-0.39,-0.39 -0.39,-1.02 0,-1.41 c0.39,-0.39 1.02,-0.39 1.41,0 L10,14.17 l5.88,-5.88 c0.39,-0.39 1.02,-0.39 1.41,0 c0.39,0.39 0.39,1.02 0,1.41 l-6.59,6.59 c-0.38,0.39 -1.02,0.39 -1.41,0 Z",
+    )
+  }
+  val SecurityAudit: ImageVector by lazy {
+    materialIcon(
+      "SecurityAudit",
+      "M11.19,1.36 l-7,3.11 C3.47,4.79 3,5.51 3,6.3 V11 c0,5.55 3.84,10.74 9,12 c5.16,-1.26 9,-6.45 9,-12 V6.3 c0,-0.79 -0.47,-1.51 -1.19,-1.83 l-7,-3.11 c-0.51,-0.23 -1.11,-0.23 -1.62,0 Z M12,11.99 h7 c-0.53,4.12 -3.28,7.79 -7,8.94 V12 H5 V6.3 l7,-3.11 v8.8 Z",
+    )
+  }
+  val Warning: ImageVector by lazy {
+    materialIcon(
+      "Warning",
+      "M12,5.99 L19.53,19 L4.47,19 L12,5.99 M2.74,18 c-0.77,1.33 0.19,3 1.73,3 h15.06 c1.54,0 2.5,-1.67 1.73,-3 L13.73,4.99 c-0.77,-1.33 -2.69,-1.33 -3.46,0 L2.74,18 Z M11,11 v2 c0,0.55 0.45,1 1,1 s1,-0.45 1,-1 v-2 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 Z M11,16 h2 v2 h-2 Z",
+    )
+  }
+  val Cleaner: ImageVector by lazy {
+    materialIcon(
+      "Cleaner",
+      "M16,11 h-1 V4 c0,-1.66 -1.34,-3 -3,-3 h0 c-1.66,0 -3,1.34 -3,3 v7 H8 c-2.76,0 -5,2.24 -5,5 v5 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 v-5 C21,13.24 18.76,11 16,11 Z M19,21 h-2 v-3 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v3 h-2 v-3 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v3 H9 v-3 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v3 H5 v-5 c0,-1.65 1.35,-3 3,-3 h8 c1.65,0 3,1.35 3,3 V21 Z",
+    )
+  }
+  val GameMode: ImageVector by lazy {
+    materialIcon(
+      "GameMode",
+      "M21.58,16.09 l-1.09,-7.66 C20.21,6.46 18.52,5 16.53,5 H7.47 C5.48,5 3.79,6.46 3.51,8.43 l-1.09,7.66 C2.2,17.63 3.39,19 4.94,19 h0 c0.68,0 1.32,-0.27 1.8,-0.75 L9,16 h6 l2.25,2.25 c0.48,0.48 1.13,0.75 1.8,0.75 h0 C20.61,19 21.8,17.63 21.58,16.09 Z M11,11 H9 v2 H8 v-2 H6 v-1 h2 V8 h1 v2 h2 V11 Z M15,10 c-0.55,0 -1,-0.45 -1,-1 c0,-0.55 0.45,-1 1,-1 s1,0.45 1,1 C16,9.55 15.55,10 15,10 Z M17,13 c-0.55,0 -1,-0.45 -1,-1 c0,-0.55 0.45,-1 1,-1 s1,0.45 1,1 C18,12.55 17.55,13 17,13 Z",
+    )
+  }
+  val Battery: ImageVector by lazy {
+    materialIcon(
+      "Battery",
+      "M15.67,4 L14,4 L14,3 c0,-0.55 -0.45,-1 -1,-1 h-2 c-0.55,0 -1,0.45 -1,1 v1 L8.33,4 C7.6,4 7,4.6 7,5.33 v15.33 C7,21.4 7.6,22 8.34,22 h7.32 c0.74,0 1.34,-0.6 1.34,-1.33 L17,5.33 C17,4.6 16.4,4 15.67,4 Z M14.61,13.24 l-2.67,5 c-0.24,0.45 -0.94,0.28 -0.94,-0.24 v-3.5 L9.83,14.5 c-0.38,0 -0.62,-0.4 -0.44,-0.74 l2.67,-5 c0.24,-0.45 0.94,-0.28 0.94,0.24 v3.5 h1.17 c0.37,0 0.62,0.4 0.44,0.74 Z",
+    )
+  }
+  val Thermal: ImageVector by lazy {
+    materialIcon(
+      "Thermal",
+      "M15,13 L15,5 c0,-1.66 -1.34,-3 -3,-3 S9,3.34 9,5 v8 c-1.21,0.91 -2,2.37 -2,4 c0,2.76 2.24,5 5,5 s5,-2.24 5,-5 c0,-1.63 -0.79,-3.09 -2,-4 Z M13,11 h-2 L11,5 c0,-0.55 0.45,-1 1,-1 s1,0.45 1,1 h-0.5 c-0.28,0 -0.5,0.22 -0.5,0.5 s0.22,0.5 0.5,0.5 h0.5 v2 h-0.5 c-0.28,0 -0.5,0.22 -0.5,0.5 s0.22,0.5 0.5,0.5 h0.5 v2 Z",
+    )
+  }
 
   // Sensores, audio, red LAN e historial
-  val SoundWave: ImageVector get() = Icons.Rounded.GraphicEq
-  val SensorsLab: ImageVector get() = Icons.Rounded.Sensors
-  val GpsSatellite: ImageVector get() = Icons.Rounded.SatelliteAlt
-  val SpeedTest: ImageVector get() = Icons.Rounded.Speed
-  val DnsTls: ImageVector get() = Icons.Rounded.Dns
-  val RouterDevice: ImageVector get() = Icons.Rounded.Router
-  val ComputerDevice: ImageVector get() = Icons.Rounded.Computer
-  val PhoneDevice: ImageVector get() = Icons.Rounded.Smartphone
-  val TvDevice: ImageVector get() = Icons.Rounded.Tv
-  val GenericDevice: ImageVector get() = Icons.Rounded.Devices
-  val HistoryRecords: ImageVector get() = Icons.Rounded.History
-  val PdfExport: ImageVector get() = Icons.Rounded.PictureAsPdf
+  val SoundWave: ImageVector by lazy {
+    materialIcon(
+      "SoundWave",
+      "M8,18 c0.55,0 1,-0.45 1,-1 L9,7 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v10 c0,0.55 0.45,1 1,1 Z M12,22 c0.55,0 1,-0.45 1,-1 L13,3 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v18 c0,0.55 0.45,1 1,1 Z M4,14 c0.55,0 1,-0.45 1,-1 v-2 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v2 c0,0.55 0.45,1 1,1 Z M16,18 c0.55,0 1,-0.45 1,-1 L17,7 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v10 c0,0.55 0.45,1 1,1 Z M19,11 v2 c0,0.55 0.45,1 1,1 s1,-0.45 1,-1 v-2 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 Z",
+    )
+  }
+  val SensorsLab: ImageVector by lazy {
+    materialIcon(
+      "SensorsLab",
+      "M8.54,8.54 c0.35,0.35 0.37,0.88 0.1,1.29 C8.24,10.45 8,11.2 8,12 c0,0.8 0.24,1.55 0.64,2.17 c0.27,0.41 0.24,0.95 -0.11,1.29 c-0.43,0.43 -1.17,0.4 -1.51,-0.11 C6.38,14.4 6,13.24 6,12 c0,-1.21 0.36,-2.33 0.97,-3.28 C7.33,8.18 8.08,8.08 8.54,8.54 Z M15.46,15.46 c0.43,0.43 1.17,0.4 1.51,-0.11 C17.62,14.4 18,13.24 18,12 c0,-1.24 -0.38,-2.4 -1.03,-3.36 c-0.34,-0.5 -1.08,-0.54 -1.51,-0.11 c-0.35,0.35 -0.37,0.88 -0.11,1.29 C15.76,10.45 16,11.2 16,12 c0,0.8 -0.24,1.55 -0.64,2.17 C15.09,14.58 15.12,15.12 15.46,15.46 Z M12,10 c-1.1,0 -2,0.9 -2,2 s0.9,2 2,2 s2,-0.9 2,-2 S13.1,10 12,10 Z M18.32,18.32 c0.42,0.42 1.12,0.39 1.5,-0.08 C21.18,16.53 22,14.36 22,12 s-0.82,-4.53 -2.18,-6.24 c-0.37,-0.47 -1.07,-0.5 -1.5,-0.08 c-0.36,0.36 -0.4,0.92 -0.08,1.32 c1.1,1.37 1.76,3.11 1.76,5 s-0.66,3.63 -1.76,5 C17.92,17.39 17.96,17.96 18.32,18.32 Z M5.68,5.68 c-0.42,-0.42 -1.12,-0.39 -1.5,0.08 C2.82,7.47 2,9.64 2,12 s0.82,4.53 2.18,6.24 c0.37,0.47 1.07,0.5 1.5,0.08 c0.36,-0.36 0.4,-0.92 0.08,-1.32 C4.66,15.63 4,13.89 4,12 s0.66,-3.63 1.76,-5 C6.08,6.61 6.04,6.04 5.68,5.68 Z",
+    )
+  }
+  val GpsSatellite: ImageVector by lazy {
+    materialIcon(
+      "GpsSatellite",
+      "M20.95,14.88 c-0.4,3.18 -2.89,5.67 -6.07,6.07 C14.37,21.01 14,21.44 14,21.94 c0,0.04 0,0.08 0.01,0.12 c0.07,0.55 0.57,0.94 1.12,0.87 c4.09,-0.51 7.3,-3.72 7.81,-7.81 c0.06,-0.55 -0.33,-1.05 -0.88,-1.11 C21.51,13.94 21.01,14.33 20.95,14.88 Z M18.84,15.26 c0.14,-0.53 -0.18,-1.08 -0.72,-1.22 c-0.54,-0.14 -1.08,0.18 -1.22,0.72 c-0.27,1.05 -1.09,1.87 -2.15,2.15 C14.3,17.03 14,17.43 14,17.88 c0,0.08 0.01,0.17 0.03,0.25 c0.14,0.53 0.69,0.85 1.22,0.72 C17.02,18.38 18.39,17.01 18.84,15.26 Z M21.8,4.12 l-3.54,-3.54 c-0.78,-0.78 -2.05,-0.78 -2.83,0 l-3.18,3.18 c-0.78,0.78 -0.78,2.05 0,2.83 l1.24,1.24 l-0.71,0.71 L11.55,7.3 c-0.78,-0.78 -2.05,-0.78 -2.83,0 L7.3,8.72 c-0.78,0.78 -0.78,2.05 0,2.83 l1.24,1.24 l-0.71,0.71 L6.6,12.25 c-0.78,-0.78 -2.05,-0.78 -2.83,0 l-3.18,3.18 c-0.78,0.78 -0.78,2.05 0,2.83 l3.54,3.54 c0.78,0.78 2.05,0.78 2.83,0 l3.18,-3.18 c0.78,-0.78 0.78,-2.05 0,-2.83 l-1.24,-1.24 l0.71,-0.71 l1.24,1.24 c0.78,0.78 2.05,0.78 2.83,0 l1.41,-1.41 c0.78,-0.78 0.78,-2.05 0,-2.83 L13.84,9.6 l0.71,-0.71 l1.24,1.24 c0.78,0.78 2.05,0.78 2.83,0 l3.18,-3.18 C22.58,6.17 22.58,4.9 21.8,4.12 Z M5.54,20.38 L2,16.85 l1.06,-1.06 l3.54,3.54 L5.54,20.38 Z M7.66,18.26 l-3.54,-3.54 l1.06,-1.06 l3.54,3.54 L7.66,18.26 Z M17.2,8.72 l-3.54,-3.54 l1.06,-1.06 l3.54,3.54 L17.2,8.72 Z M19.32,6.6 l-3.54,-3.54 L16.85,2 l3.54,3.54 L19.32,6.6 Z",
+    )
+  }
+  val SpeedTest: ImageVector by lazy {
+    materialIcon(
+      "SpeedTest",
+      "M19.46,10 a1,1 0 0,0 -0.07,1 a7.55,7.55 0 0,1 0.52,1.81 a8,8 0 0,1 -0.69,4.73 a1,1 0 0,1 -0.89,0.53 H5.68 a1,1 0 0,1 -0.89,-0.54 A8,8 0 0,1 13,6.06 a7.69,7.69 0 0,1 2.11,0.56 a1,1 0 0,0 1,-0.07 a1,1 0 0,0 -0.17,-1.76 A10,10 0 0,0 3.35,19 a2,2 0 0,0 1.72,1 h13.85 a2,2 0 0,0 1.74,-1 a10,10 0 0,0 0.55,-8.89 a1,1 0 0,0 -1.75,-0.11 Z",
+      "M10.59,12.59 a2,2 0 0,0 2.83,2.83 l5.66,-8.49 Z",
+    )
+  }
+  val DnsTls: ImageVector by lazy {
+    materialIcon(
+      "DnsTls",
+      "M19,13 H5 c-1.1,0 -2,0.9 -2,2 v4 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 v-4 c0,-1.1 -0.9,-2 -2,-2 Z M7,19 c-1.1,0 -2,-0.9 -2,-2 s0.9,-2 2,-2 s2,0.9 2,2 s-0.9,2 -2,2 Z M19,3 H5 c-1.1,0 -2,0.9 -2,2 v4 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 V5 c0,-1.1 -0.9,-2 -2,-2 Z M7,9 c-1.1,0 -2,-0.9 -2,-2 s0.9,-2 2,-2 s2,0.9 2,2 s-0.9,2 -2,2 Z",
+    )
+  }
+  val RouterDevice: ImageVector by lazy {
+    materialIcon(
+      "RouterDevice",
+      "M11.45,5.55 c0.19,0.19 0.5,0.21 0.72,0.04 C13.3,4.69 14.65,4.2 16,4.2 s2.7,0.49 3.84,1.39 c0.21,0.17 0.52,0.15 0.72,-0.04 l0.04,-0.05 c0.22,-0.22 0.21,-0.59 -0.03,-0.8 C19.24,3.57 17.62,3 16,3 s-3.24,0.57 -4.57,1.7 c-0.24,0.21 -0.26,0.57 -0.03,0.8 l0.05,0.05 Z M13.15,6.31 c-0.25,0.2 -0.26,0.58 -0.04,0.8 l0.04,0.04 c0.2,0.2 0.5,0.2 0.72,0.04 c0.63,-0.48 1.38,-0.69 2.13,-0.69 s1.5,0.21 2.13,0.68 c0.22,0.17 0.53,0.16 0.72,-0.04 l0.04,-0.04 c0.23,-0.23 0.21,-0.6 -0.04,-0.8 c-0.83,-0.64 -1.84,-1 -2.85,-1 s-2.02,0.36 -2.85,1.01 Z M19,13 h-2 v-3 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v3 L5,13 c-1.1,0 -2,0.9 -2,2 v4 c0,1.1 0.9,2 2,2 h14 c1.1,0 2,-0.9 2,-2 v-4 c0,-1.1 -0.9,-2 -2,-2 Z M8,18 L6,18 v-2 h2 v2 Z M11.5,18 h-2 v-2 h2 v2 Z M15,18 h-2 v-2 h2 v2 Z",
+    )
+  }
+  val ComputerDevice: ImageVector by lazy {
+    materialIcon(
+      "ComputerDevice",
+      "M20,18 c1.1,0 1.99,-0.9 1.99,-2 L22,6 c0,-1.1 -0.9,-2 -2,-2 H4 c-1.1,0 -2,0.9 -2,2 v10 c0,1.1 0.9,2 2,2 H1 c-0.55,0 -1,0.45 -1,1 s0.45,1 1,1 h22 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 h-3 Z M5,6 h14 c0.55,0 1,0.45 1,1 v8 c0,0.55 -0.45,1 -1,1 H5 c-0.55,0 -1,-0.45 -1,-1 V7 c0,-0.55 0.45,-1 1,-1 Z",
+    )
+  }
+  val PhoneDevice: ImageVector by lazy {
+    materialIcon(
+      "PhoneDevice",
+      "M17,1.01 L7,1 c-1.1,0 -2,0.9 -2,2 v18 c0,1.1 0.9,2 2,2 h10 c1.1,0 2,-0.9 2,-2 V3 c0,-1.1 -0.9,-1.99 -2,-1.99 Z M17,19 H7 V5 h10 v14 Z",
+    )
+  }
+  val TvDevice: ImageVector by lazy {
+    materialIcon(
+      "TvDevice",
+      "M21,3 L3,3 c-1.1,0 -2,0.9 -2,2 v12 c0,1.1 0.9,2 2,2 h5 v1 c0,0.55 0.45,1 1,1 h6 c0.55,0 1,-0.45 1,-1 v-1 h5 c1.1,0 1.99,-0.9 1.99,-2 L23,5 c0,-1.1 -0.9,-2 -2,-2 Z M20,17 L4,17 c-0.55,0 -1,-0.45 -1,-1 L3,6 c0,-0.55 0.45,-1 1,-1 h16 c0.55,0 1,0.45 1,1 v10 c0,0.55 -0.45,1 -1,1 Z",
+    )
+  }
+  val GenericDevice: ImageVector by lazy {
+    materialIcon(
+      "GenericDevice",
+      "M4,7 c0,-0.55 0.45,-1 1,-1 h16 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 L4,4 c-1.1,0 -2,0.9 -2,2 v11 h-0.5 c-0.83,0 -1.5,0.67 -1.5,1.5 S0.67,20 1.5,20 L14,20 v-3 L4,17 L4,7 Z M23,8 h-6 c-0.55,0 -1,0.45 -1,1 v10 c0,0.55 0.45,1 1,1 h6 c0.55,0 1,-0.45 1,-1 L24,9 c0,-0.55 -0.45,-1 -1,-1 Z M22,17 h-4 v-7 h4 v7 Z",
+    )
+  }
+  val HistoryRecords: ImageVector by lazy {
+    materialIcon(
+      "HistoryRecords",
+      "M13.26,3 C8.17,2.86 4,6.95 4,12 L2.21,12 c-0.45,0 -0.67,0.54 -0.35,0.85 l2.79,2.8 c0.2,0.2 0.51,0.2 0.71,0 l2.79,-2.8 c0.31,-0.31 0.09,-0.85 -0.36,-0.85 L6,12 c0,-3.9 3.18,-7.05 7.1,-7 c3.72,0.05 6.85,3.18 6.9,6.9 c0.05,3.91 -3.1,7.1 -7,7.1 c-1.61,0 -3.1,-0.55 -4.28,-1.48 c-0.4,-0.31 -0.96,-0.28 -1.32,0.08 c-0.42,0.42 -0.39,1.13 0.08,1.49 C9,20.29 10.91,21 13,21 c5.05,0 9.14,-4.17 9,-9.26 c-0.13,-4.69 -4.05,-8.61 -8.74,-8.74 Z M12.75,8 c-0.41,0 -0.75,0.34 -0.75,0.75 v3.68 c0,0.35 0.19,0.68 0.49,0.86 l3.12,1.85 c0.36,0.21 0.82,0.09 1.03,-0.26 c0.21,-0.36 0.09,-0.82 -0.26,-1.03 l-2.88,-1.71 v-3.4 c0,-0.4 -0.34,-0.74 -0.75,-0.74 Z",
+    )
+  }
+  val PdfExport: ImageVector by lazy {
+    materialIcon(
+      "PdfExport",
+      "M20,2 L8,2 c-1.1,0 -2,0.9 -2,2 v12 c0,1.1 0.9,2 2,2 h12 c1.1,0 2,-0.9 2,-2 L22,4 c0,-1.1 -0.9,-2 -2,-2 Z M11.5,9.5 c0,0.83 -0.67,1.5 -1.5,1.5 L9,11 v1.25 c0,0.41 -0.34,0.75 -0.75,0.75 s-0.75,-0.34 -0.75,-0.75 L7.5,8 c0,-0.55 0.45,-1 1,-1 L10,7 c0.83,0 1.5,0.67 1.5,1.5 v1 Z M16.5,11.5 c0,0.83 -0.67,1.5 -1.5,1.5 h-2 c-0.28,0 -0.5,-0.22 -0.5,-0.5 v-5 c0,-0.28 0.22,-0.5 0.5,-0.5 h2 c0.83,0 1.5,0.67 1.5,1.5 v3 Z M20.5,7.75 c0,0.41 -0.34,0.75 -0.75,0.75 L19,8.5 v1 h0.75 c0.41,0 0.75,0.34 0.75,0.75 s-0.34,0.75 -0.75,0.75 L19,11 v1.25 c0,0.41 -0.34,0.75 -0.75,0.75 s-0.75,-0.34 -0.75,-0.75 L17.5,8 c0,-0.55 0.45,-1 1,-1 h1.25 c0.41,0 0.75,0.34 0.75,0.75 Z M9,9.5 h1 v-1 L9,8.5 v1 Z M3,6 c-0.55,0 -1,0.45 -1,1 v13 c0,1.1 0.9,2 2,2 h13 c0.55,0 1,-0.45 1,-1 s-0.45,-1 -1,-1 L5,20 c-0.55,0 -1,-0.45 -1,-1 L4,7 c0,-0.55 -0.45,-1 -1,-1 Z M14,11.5 h1 v-3 h-1 v3 Z",
+    )
+  }
+
+  /** Construye un vector Material 3 estándar de 24×24 dp sin dependencias masivas de íconos. */
+  private fun materialIcon(
+    name: String,
+    vararg pathData: String,
+    autoMirror: Boolean = false,
+  ): ImageVector =
+    ImageVector.Builder(
+      name = "NextTools.$name",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = autoMirror,
+    )
+      .apply {
+        pathData.forEach { data ->
+          addPath(
+            pathData = addPathNodes(data),
+            pathFillType = PathFillType.NonZero,
+            fill = SolidColor(Color.Black),
+          )
+        }
+      }
+      .build()
 }

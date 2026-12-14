@@ -2,8 +2,11 @@ package com.nexttools.app.data.network
 
 import android.os.Build
 import com.nexttools.app.core.execution.runSuspendCatching
+import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -29,6 +32,41 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object NetworkDiagnosticsProbes {
 
+  private val IPV6_SIMPLE_REGEX = Regex("^[0-9a-fA-F:]{2,45}$")
+
+  /**
+   * Lee como máximo [maxBytes] de un flujo HTTP/HTTPS para evitar agotamiento de memoria.
+   */
+  internal fun readBoundedStreamText(input: InputStream, maxBytes: Int): String {
+    if (maxBytes <= 0) return ""
+    val out = ByteArrayOutputStream(minOf(maxBytes, 4096))
+    val buffer = ByteArray(1024)
+    var remaining = maxBytes
+    while (remaining > 0) {
+      val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+      if (read <= 0) break
+      out.write(buffer, 0, read)
+      remaining -= read
+    }
+    return out.toString(Charsets.UTF_8.name())
+  }
+
+  /**
+   * Valida que la respuesta de IP pública corresponda estrictamente a una dirección IPv4 o IPv6.
+   */
+  internal fun isValidPublicIpResponse(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.length > 45 || trimmed.any { it.isWhitespace() }) return false
+    if (trimmed.contains('.')) {
+      val parts = trimmed.split('.')
+      if (parts.size != 4) return false
+      return parts.all { part ->
+        part.isNotEmpty() && part.length <= 3 && part.all { it.isDigit() } && (part.toIntOrNull() in 0..255)
+      }
+    }
+    return trimmed.contains(':') && IPV6_SIMPLE_REGEX.matches(trimmed)
+  }
+
   suspend fun fetchPublicIp(): String =
     withContext(Dispatchers.IO) {
       val conn =
@@ -36,17 +74,19 @@ object NetworkDiagnosticsProbes {
           requestMethod = "GET"
           connectTimeout = 5000
           readTimeout = 5000
+          instanceFollowRedirects = false
         }
       try {
         ensureActive()
         if (conn.responseCode == 200) {
-          conn.inputStream.bufferedReader().use { it.readText().trim() }
+          val candidate = conn.inputStream.use { readBoundedStreamText(it, 64) }.trim()
+          if (isValidPublicIpResponse(candidate)) candidate else "Respuesta inválida del servidor"
         } else {
           "Error HTTP ${conn.responseCode}"
         }
       } catch (e: Exception) {
         if (e is CancellationException) throw e
-        "No disponible (${e.javaClass.simpleName})"
+        "No disponible (${SystemNotificationHelper.translateThrowableToSpanish(e)})"
       } finally {
         conn.disconnect()
       }
@@ -130,6 +170,7 @@ object NetworkDiagnosticsProbes {
             requestMethod = "GET"
             connectTimeout = 6000
             readTimeout = 8000
+            instanceFollowRedirects = false
             setRequestProperty("Cache-Control", "no-cache")
           }
         val code = conn.responseCode
@@ -145,8 +186,9 @@ object NetworkDiagnosticsProbes {
         val buffer = ByteArray(16 * 1024)
         var totalBytes = 0L
         val maxBytes = 3_000_000L
+        val readDeadlineNs = System.nanoTime() + 12_000_000_000L
         conn.inputStream.use { input ->
-          while (totalBytes < maxBytes) {
+          while (totalBytes < maxBytes && System.nanoTime() < readDeadlineNs) {
             ensureActive()
             val read = input.read(buffer)
             if (read == -1) break
@@ -180,7 +222,7 @@ object NetworkDiagnosticsProbes {
           toolName = "Velocidad HTTPS",
           targetHost = "speed.cloudflare.com",
           success = false,
-          reportLog = "No fue posible completar la medición de descarga: ${e.message}",
+          reportLog = "No fue posible completar la medición de descarga: ${SystemNotificationHelper.translateThrowableToSpanish(e)}.",
         )
       } finally {
         conn?.disconnect()
@@ -229,7 +271,7 @@ object NetworkDiagnosticsProbes {
           toolName = "Resolución DNS",
           targetHost = host,
           success = false,
-          reportLog = "No fue posible resolver $host: ${e.message}",
+          reportLog = "No fue posible resolver $host: ${SystemNotificationHelper.translateThrowableToSpanish(e)}.",
         )
       }
     }
@@ -313,7 +355,7 @@ object NetworkDiagnosticsProbes {
           toolName = "Auditoría HTTPS",
           targetHost = host,
           success = false,
-          reportLog = "Fallo en negociación HTTPS con $targetUrl: ${e.message}",
+          reportLog = "Fallo en negociación HTTPS con $targetUrl: ${SystemNotificationHelper.translateThrowableToSpanish(e)}.",
         )
       } finally {
         conn?.disconnect()

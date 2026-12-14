@@ -60,7 +60,7 @@ class DiagnosticDatabase(context: Context) :
   }
 
   /**
-   * Inserta un nuevo registro de auditoría o punto de campo en SQLite.
+   * Inserta un nuevo registro de auditoría o punto de campo en SQLite con tope de payload y retención acotada.
    */
   suspend fun insertRecord(
     category: String,
@@ -69,32 +69,68 @@ class DiagnosticDatabase(context: Context) :
     payloadJson: String,
   ): Long =
     withContext(Dispatchers.IO) {
+      val db = writableDatabase
+      val safePayload = sanitizePayloadForStorage(payloadJson)
       val values =
         ContentValues().apply {
           put("created_at", System.currentTimeMillis())
-          put("category", category)
-          put("title", title)
-          put("summary", summary)
-          put("payload_json", payloadJson)
+          put("category", category.take(64))
+          put("title", title.take(160))
+          put("summary", summary.take(400))
+          put("payload_json", safePayload)
         }
-      writableDatabase.insert(TABLE_RECORDS, null, values)
+      db.beginTransaction()
+      try {
+        val rowId = db.insert(TABLE_RECORDS, null, values)
+        // Retención automática: evita crecimiento infinito de SQLite y errores de CursorWindow
+        db.execSQL(
+          """
+          DELETE FROM $TABLE_RECORDS
+          WHERE id NOT IN (
+            SELECT id FROM $TABLE_RECORDS ORDER BY created_at DESC LIMIT $MAX_RETAINED_RECORDS
+          )
+          """.trimIndent()
+        )
+        db.setTransactionSuccessful()
+        rowId
+      } finally {
+        db.endTransaction()
+      }
     }
 
   /**
-   * Recupera todos los registros almacenados ordenados del más reciente al más antiguo.
+   * Recupera los registros almacenados ordenados del más reciente al más antiguo con límite seguro.
    */
-  suspend fun getAllRecords(): List<DiagnosticRecord> =
+  suspend fun getAllRecords(limit: Int = DEFAULT_QUERY_LIMIT): List<DiagnosticRecord> =
+    queryRecords(selection = null, selectionArgs = null, limit = limit)
+
+  /**
+   * Consulta parametrizada por categoría aprovechando el índice compuesto y límite seguro.
+   */
+  suspend fun getRecordsByCategory(
+    category: String,
+    limit: Int = DEFAULT_QUERY_LIMIT,
+  ): List<DiagnosticRecord> =
+    queryRecords(selection = "category = ?", selectionArgs = arrayOf(category), limit = limit)
+
+  private suspend fun queryRecords(
+    selection: String?,
+    selectionArgs: Array<String>?,
+    limit: Int,
+  ): List<DiagnosticRecord> =
     withContext(Dispatchers.IO) {
+      val safeLimit = limit.coerceIn(1, MAX_RETAINED_RECORDS).toString()
       val list = mutableListOf<DiagnosticRecord>()
       readableDatabase
         .query(
           TABLE_RECORDS,
           arrayOf("id", "created_at", "category", "title", "summary", "payload_json"),
-          null,
-          null,
+          selection,
+          selectionArgs,
           null,
           null,
           "created_at DESC",
+          safeLimit,
         )
         .use { cursor ->
           while (cursor.moveToNext()) {
@@ -114,37 +150,9 @@ class DiagnosticDatabase(context: Context) :
     }
 
   /**
-   * Consulta parametrizada por categoría aprovechando el índice compuesto.
+   * Recupera todos los registros retenidos (hasta MAX_RETAINED_RECORDS) para exportaciones completas.
    */
-  suspend fun getRecordsByCategory(category: String): List<DiagnosticRecord> =
-    withContext(Dispatchers.IO) {
-      val list = mutableListOf<DiagnosticRecord>()
-      readableDatabase
-        .query(
-          TABLE_RECORDS,
-          arrayOf("id", "created_at", "category", "title", "summary", "payload_json"),
-          "category = ?",
-          arrayOf(category),
-          null,
-          null,
-          "created_at DESC",
-        )
-        .use { cursor ->
-          while (cursor.moveToNext()) {
-            list.add(
-              DiagnosticRecord(
-                id = cursor.getLong(0),
-                createdAtMs = cursor.getLong(1),
-                category = cursor.getString(2),
-                title = cursor.getString(3),
-                summary = cursor.getString(4),
-                payloadJson = cursor.getString(5),
-              )
-            )
-          }
-        }
-      list
-    }
+  suspend fun getAllRecordsForExport(): List<DiagnosticRecord> = getAllRecords(limit = MAX_RETAINED_RECORDS)
 
   /**
    * Elimina un registro específico por identificador primario usando parámetros seguros.
@@ -165,6 +173,42 @@ class DiagnosticDatabase(context: Context) :
     private const val DATABASE_VERSION = 2
     private const val TABLE_RECORDS = "diagnostic_records"
     private const val INDEX_CATEGORY_CREATED = "idx_diagnostic_category_created"
+    const val DEFAULT_QUERY_LIMIT = 200
+    const val MAX_RETAINED_RECORDS = 500
+    const val MAX_PAYLOAD_CHARS = 128_000
+
+    /**
+     * Acota el tamaño máximo del payload almacenado garantizando que la salida JSON final
+     * (ya escapada) jamás supere [maxChars], evitando SQLiteBlobTooBigException.
+     */
+    fun sanitizePayloadForStorage(rawPayload: String, maxChars: Int = MAX_PAYLOAD_CHARS): String {
+      if (maxChars <= 0) return "{}"
+      if (rawPayload.length <= maxChars) return rawPayload
+      val prefix = "{\"truncadoPorSeguridad\":true,\"tamanoOriginalCaracteres\":${rawPayload.length},\"extracto\":\""
+      val suffix = "\"}"
+      val overhead = prefix.length + suffix.length
+      if (maxChars <= overhead) {
+        return "{\"truncado\":true}".take(maxChars)
+      }
+      val maxEscapedExcerptChars = maxChars - overhead
+      val escapedExcerpt =
+        buildString(minOf(maxEscapedExcerptChars, rawPayload.length)) {
+          for (ch in rawPayload) {
+            val encoded =
+              when (ch) {
+                '\\' -> "\\\\"
+                '"' -> "\\\""
+                '\n' -> "\\n"
+                '\r' -> "\\r"
+                '\t' -> "\\t"
+                else -> if (ch.code < 0x20) " " else ch.toString()
+              }
+            if (length + encoded.length > maxEscapedExcerptChars) break
+            append(encoded)
+          }
+        }
+      return "$prefix$escapedExcerpt$suffix"
+    }
 
     /**
      * Construye un documento JSON estructurado con la instantánea integral del dispositivo.

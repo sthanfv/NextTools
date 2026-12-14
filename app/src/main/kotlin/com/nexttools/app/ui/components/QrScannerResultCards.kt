@@ -1,10 +1,13 @@
 package com.nexttools.app.ui.components
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,16 +28,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.domain.model.SecurityRiskLevel
-import org.json.JSONObject
 
 /**
  * Tarjeta enriquecida con el resultado del escáner QR/Barras y su veredicto anti-phishing.
@@ -45,11 +55,68 @@ fun QrAuditResultCard(
   onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
   onNotify: (String) -> Unit,
 ) {
+  var showHighRiskDialog by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+  var revealWifiPassword by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+
   val riskColor =
     when (current.securityRisk) {
       SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
       SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
       SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+    }
+
+  val openActionableUrl: (String) -> Unit = { targetUrl ->
+    runCatching {
+      val intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    }.onFailure { onNotify("No se encontró aplicación para abrir este enlace.") }
+  }
+
+  if (showHighRiskDialog && current.actionableUrl != null) {
+    AlertDialog(
+      onDismissRequest = { showHighRiskDialog = false },
+      title = { Text("Enlace de Riesgo Alto", color = MaterialTheme.colorScheme.error) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Este código presenta señales críticas de seguridad y no se recomienda abrirlo:",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          current.securityWarnings.forEach { warn ->
+            Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+          }
+          Text(
+            text = current.actionableUrl,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showHighRiskDialog = false
+            openActionableUrl(current.actionableUrl)
+          },
+          colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+          Text("Abrir bajo mi riesgo")
+        }
+      },
+      dismissButton = {
+        FilledTonalButton(onClick = { showHighRiskDialog = false }) { Text("Cancelar") }
+      },
+    )
+  }
+
+  val hasWifiSecret = !current.wifiPassword.isNullOrBlank()
+  val displayRawText =
+    if (hasWifiSecret && !revealWifiPassword) {
+      "WIFI:S:${current.wifiSsid.orEmpty()};T:${current.wifiSecurityType.orEmpty()};P:••••••••;;"
+    } else {
+      current.rawValue
     }
 
   GlassCard(title = "${current.semanticCategory} • ${current.formatLabel}") {
@@ -71,7 +138,7 @@ fun QrAuditResultCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Text(
-        text = current.rawValue,
+        text = displayRawText,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(12.dp),
       )
@@ -81,7 +148,15 @@ fun QrAuditResultCard(
       Spacer(modifier = Modifier.height(8.dp))
       MetricKeyValueRow("Red Wi-Fi (SSID)", current.wifiSsid)
       current.wifiSecurityType?.let { MetricKeyValueRow("Seguridad", it) }
-      current.wifiPassword?.let { MetricKeyValueRow("Contraseña", it) }
+      if (hasWifiSecret) {
+        MetricKeyValueRow("Contraseña", if (revealWifiPassword) current.wifiPassword.orEmpty() else "••••••••")
+        TextButton(
+          onClick = { revealWifiPassword = !revealWifiPassword },
+          contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+        ) {
+          Text(if (revealWifiPassword) "Ocultar contraseña" else "Mostrar contraseña")
+        }
+      }
     }
 
     Spacer(modifier = Modifier.height(10.dp))
@@ -89,9 +164,9 @@ fun QrAuditResultCard(
       FilledTonalButton(
         onClick = {
           val toCopy = current.wifiPassword?.ifBlank { null } ?: current.rawValue
-          copyQrToClipboard(context, toCopy)
+          copyQrToClipboard(context, toCopy, isSensitive = hasWifiSecret)
           onNotify(
-            if (current.wifiPassword != null) "Clave Wi-Fi copiada al portapapeles."
+            if (hasWifiSecret) "Clave Wi-Fi copiada de forma protegida al portapapeles."
             else "Contenido del código copiado."
           )
         },
@@ -100,21 +175,18 @@ fun QrAuditResultCard(
       ) {
         Icon(NextToolsIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(if (current.wifiPassword != null) "Copiar Clave" else "Copiar", maxLines = 1)
+        Text(if (hasWifiSecret) "Copiar Clave" else "Copiar", maxLines = 1)
       }
 
       if (current.actionableUrl != null) {
         OutlinedButton(
           onClick = {
-            if (offlineModeEnabled && current.actionableUrl.startsWith("http")) {
-              onNotify("Modo 100 % Offline activo: enlace bloqueado por seguridad.")
+            if (offlineModeEnabled && BarcodeSecurityAnalyzer.isWebUrl(current.actionableUrl)) {
+              onNotify("Modo 100 % Offline activo: enlace web bloqueado por seguridad.")
+            } else if (current.securityRisk == SecurityRiskLevel.ALTO) {
+              showHighRiskDialog = true
             } else {
-              runCatching {
-                val intent =
-                  Intent(Intent.ACTION_VIEW, Uri.parse(current.actionableUrl))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-              }.onFailure { onNotify("No se encontró aplicación para abrir este enlace.") }
+              openActionableUrl(current.actionableUrl)
             }
           },
           modifier = Modifier.weight(1f),
@@ -128,17 +200,11 @@ fun QrAuditResultCard(
 
       OutlinedButton(
         onClick = {
-          val json =
-            JSONObject()
-              .put("format", current.formatLabel)
-              .put("category", current.semanticCategory)
-              .put("risk", current.securityRisk.name)
-              .put("value", current.rawValue)
-              .toString()
+          val (safeSummary, safeJson) = BarcodeSecurityAnalyzer.sanitizeQrForHistoryPersistence(current)
           onSaveScanToHistory(
             "${current.formatLabel} • ${current.semanticCategory}",
-            "${current.securityRisk.label} • ${current.rawValue.take(90)}",
-            json,
+            safeSummary,
+            safeJson,
           )
         },
         modifier = Modifier.weight(1f),
@@ -164,6 +230,9 @@ fun QrRecentSessionCard(
   GlassCard(title = "Lecturas Recientes de la Sesión (${recentResults.size})") {
     recentResults.drop(1).forEachIndexed { idx, past ->
       if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+      val safePreview =
+        if (!past.wifiPassword.isNullOrBlank()) "Red Wi-Fi protegida (${past.wifiSsid.orEmpty()})"
+        else past.rawValue
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,7 +247,7 @@ fun QrRecentSessionCard(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = past.rawValue,
+            text = safePreview,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -196,9 +265,16 @@ fun QrRecentSessionCard(
   }
 }
 
-private fun copyQrToClipboard(context: Context, text: String) {
+private fun copyQrToClipboard(context: Context, text: String, isSensitive: Boolean) {
   runCatching {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cb.setPrimaryClip(ClipData.newPlainText("Código NextTools", text))
+    val clip = ClipData.newPlainText("Código NextTools", text)
+    if (isSensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      clip.description.extras =
+        PersistableBundle().apply {
+          putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    cb.setPrimaryClip(clip)
   }
 }

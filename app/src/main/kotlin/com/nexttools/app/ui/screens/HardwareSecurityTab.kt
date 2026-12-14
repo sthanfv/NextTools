@@ -55,7 +55,7 @@ fun LazyListScope.hardwareSecurityItems(
   item(key = "sec_header") {
     GlassCard(
       title = "Auditor de Privacidad y Permisos APK",
-      subtitle = "Analiza permisos sensibles, origen externo, Split APKs, rastreadores y huella SHA-256 sin subir archivos",
+      subtitle = "Audita apps visibles en tu equipo (permisos, origen externo, Split APKs, rastreadores y huella SHA-256) sin subir archivos",
     ) {
       if (report.isScanning) {
         val progress =

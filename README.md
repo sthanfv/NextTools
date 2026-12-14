@@ -9,7 +9,7 @@
 ## Arquitectura de Cumplimiento y APIs Públicas (Estándar Google Play Store)
 
 1. **100 % APIs públicas del SDK Android:** Sin invocación de binarios `su`, sin escritura directa en nodos CPU del kernel, sin `KILL_BACKGROUND_PROCESSES` ni reflexión a interfaces no-SDK restringidas (`SystemProperties`, `PowerProfile`). `android:allowBackup="false"` garantiza almacenamiento local estricto.
-2. **Material 3 Dynamic Color + Extended Icons + Buscador Rápido:** Paleta dinámica en Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) con opción para alternar a la paleta fija Liquid Glass, iconografía Material 3 Rounded optimizada mediante R8 y buscador global en la `TopAppBar`.
+2. **Material 3 Dynamic Color + Iconografía Rounded Embebida + Buscador Rápido:** Paleta dinámica en Android 12+ (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) con opción para alternar a la paleta fija Liquid Glass, 34 vectores oficiales Material 3 Rounded embebidos directamente en `NextToolsIcons.kt` (sin sobrecarga de dexing Debug) y buscador global en la `TopAppBar`.
 3. **Guías ADB reversibles con escudo anti-bootloop:** Los comandos de precompilación AOT/GameManager y UAD-NG permanecen disponibles únicamente como guía educativa copiable bajo acción voluntaria del usuario (`UadSafetyCatalog`).
 
 ---
@@ -18,26 +18,28 @@
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling** (`PowerManager` en `Dispatchers.IO` cada 10 s), mosaicos Bento 2×2, salud real de batería por APIs públicas + `sysfs`, **Limpieza Rápida** honesta de caché temporal propia, interruptor de **Colores Dinámicos (Material 3)** y **Chequeo Técnico Completo (7 pruebas)**.
-- **Escudo (Auditor de Privacidad y Permisos APK Offline):** Escaneo 100 % local cacheado en `TtlLruCache` y lista reciclable por paquete (`items(key=...)`); calcula SHA-256 en streaming de 64 KB (hasta `1.5 GB`), inspecciona **Split APKs (App Bundles)**, detecta combinaciones sensibles de permisos, `targetSdk` obsoleto, `FLAG_DEBUGGABLE`, origen *sideload*, rastreadores embebidos y consulta opcional por hash sin subir archivos.
+- **Escudo (Auditor de Privacidad y Permisos APK Offline):** Escaneo 100 % local cacheado en `TtlLruCache` y lista reciclable por paquete (`items(key=...)`); calcula SHA-256 en streaming de 64 KB (hasta `1.5 GB`), inspecciona **Split APKs (App Bundles)** con firmas precisas de rutas SDK (sin falsos positivos por iconos en `res/`), verifica historial completo de certificados de firma, detecta combinaciones sensibles de permisos, `targetSdk` obsoleto, `FLAG_DEBUGGABLE`, origen *sideload* y consulta opcional por hash sin subir archivos.
 - **Limpieza y Juegos:**
   - **Modo Juegos Nativo (`GameBoosterRepository`):** Activa `WifiLock` de baja latencia (liberado automáticamente en `ON_STOP`), acceso rápido a *No Molestar* y guías ADB copiables AOT + GameManager.
-  - **Limpiador SAF + Duplicados Exactos (`DuplicateFileFinder`):** Escanea la carpeta autorizada (`OpenDocumentTree`) detectando basura segura, **duplicados exactos por tamaño → 8 KB → SHA-256**, borrado parcial exacto por URI y mapa de carpetas pesadas.
+  - **Limpiador SAF + Duplicados Exactos (`DuplicateFileFinder`):** Escanea la carpeta autorizada (`OpenDocumentTree`) detectando basura segura (con verificación estricta anti-pérdida de datos que nunca marca como vacía una carpeta no legible o truncada), **duplicados exactos por tamaño → 8 KB → SHA-256**, borrado parcial exacto por URI y mapa de carpetas pesadas.
   - **Gestor de Apps y Guía UAD-NG (`UadSafetyCatalog`):** Clasifica paquetes por nivel de seguridad (*Recomendado / Precaución / Crítico*) con escudo anti-bootloop y guía ADB copiable.
 - **Ficha y GPU:** Inspector nativo de **Pantalla**, **Códecs de hardware**, **Widevine DRM (`L1/L3`)**, **Cámaras reales (`Camera2`)**, ZRAM y frecuencias CPU.
 
 ### 2. Herramientas (`SensorsScreen` — 4 sub-secciones limpias sin relleno)
-- **Utilidades:** Linterna LED (**Fija / SOS / Estrobo**) + Quick Settings Tile, expulsión acústica de agua/polvo (165 Hz) y **Sonómetro Ambiental (dB)** en RAM con espectro de 18 barras.
-- **QR / Barras (CameraX + ZXing 100 % Offline):** Escaneo en vivo con marco guía y linterna o desde imagen de galería (`PickVisualMedia`), parser `WIFI:S:...` (SSID, seguridad y copia de clave), códigos comerciales (`EAN-13`, `UPC-A`, `Code-128`, `DataMatrix`, `PDF-417`), **auditoría anti-phishing** (`http://`, IP cruda, Punycode `xn--`, acortadores, `.apk`) y guardado en SQLite.
+- **Utilidades:** Linterna LED (**Fija / SOS / Estrobo**) + Quick Settings Tile, expulsión acústica de agua/polvo (165 Hz) y prueba estéreo con sincronización segura de `AudioTrack`, y **Sonómetro Ambiental (dB)** en RAM con espectro de 18 barras.
+- **QR / Barras (CameraX + ZXing 100 % Offline):** Escaneo en vivo con marco guía, linterna y ciclo de vida seguro de `analysisExecutor`, decodificación submuestreada desde galería (`QrImageDecodeSupport` anti-OOM), parser `WIFI:S:...` con soporte de escapes RFC (`QrPayloadParsers`), ocultamiento visual, portapapeles protegido (`EXTRA_IS_SENSITIVE`) y redacción automática antes de guardar en SQLite, confirmación explícita para enlaces de riesgo ALTO, bloqueo de URLs malformadas, barras invertidas, IPs ofuscadas (decimal/hex/abreviada), `data:/content:/vbscript:` y códigos USSD directos o codificados (`tel:*%23`), más **auditoría anti-phishing** (`http://`, IPv4/IPv6, Punycode/Unicode, `@`, acortadores, `.apk`).
 - **Sensores:** **Detector de Metales** calibrable a `0 µT`, **Luxómetro**, **Barómetro/Altímetro**, acelerómetro, **Brújula 3D fluida** y **Nivel de Burbuja háptico**.
-- **GPS:** Coordenadas GNSS en vivo, mosaicos Bento satelitales e inventario deduplicado de chips físicos.
+- **GPS:** Coordenadas GNSS en vivo, mosaicos Bento satelitales, clima hiperlocal acotado en bytes sin redirecciones ciegas e inventario deduplicado de chips físicos.
 
 ### 3. Internet (`NetworkScreen` — 3 sub-secciones equilibradas estilo WiFiman)
-- **Estado:** Conectividad reactiva (`NetworkCallback` + `FLAG_INCLUDE_LOCATION_INFO`), **SSID y MAC Router (BSSID) reales**, **Modo 100 % Offline**, Wi-Fi 6E/7 con Sparkline RSSI, red móvil 4G/5G/dBm e IP pública manual.
-- **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM), Ping, DNS y auditoría **HTTPS TLS X.509** con mosaicos Bento de telemetría bajo `TaskOrchestrator`.
-- **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubre nombre real, tipo de equipo (*Windows, iPhone/Mac, Smart TV, Router, Impresora, IoT*), **MAC física y fabricante OUI** combinando **NetBIOS NBSTAT (UDP 137)**, **SSDP/UPnP (UDP 1900 + XML)**, **mDNS Bonjour (UDP 5353)**, banner HTTP y 16 puertos TCP.
+- **Estado:** Conectividad reactiva (`NetworkCallback` + `FLAG_INCLUDE_LOCATION_INFO`), **SSID y MAC Router (BSSID) reales**, **Modo 100 % Offline** (insensible a mayúsculas en URLs), Wi-Fi 6E/7 con Sparkline RSSI, red móvil 4G/5G/dBm e IP pública manual validada.
+- **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM con límite de duración y sin redirecciones automáticas), Ping, DNS y auditoría **HTTPS TLS X.509** con validación estricta IPv4 y notificaciones de estado en español bajo `TaskOrchestrator`.
+- **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubre nombre real, tipo de equipo (*Windows, iPhone/Mac, Smart TV, Router, Impresora, IoT*), **MAC física y fabricante OUI** combinando **NetBIOS NBSTAT (UDP 137)**, **SSDP/UPnP endurecido** (estrictamente limitado a la subred local activa y misma IP emisora, anti-CRLF, acotado en bytes y con límite de reloj anti *slow-drip*), **mDNS Bonjour (UDP 5353)**, banner HTTP acotado y 16 puertos TCP.
 
-### 4. Historial y Exportación (`RecordsScreen`) + Integración Nativa Android
-- **SQLite v2 en modo WAL**, exportación SAF (**PDF A4**, **CSV endurecido** y **JSON**), comparador *Antes vs. Después*, **Widget Nativo Ultra-Ligero** y **App Shortcuts**.
+### 4. Historial, Notificaciones en Español (`SystemNotificationHelper`) y Widget
+- **SQLite v2 en modo WAL** con paginación por defecto (`200`), retención transaccional automática (`500` registros), exportación completa verificada (**PDF A4**, **CSV endurecido** y **JSON** con comprobación real de flujo SAF) y techo estricto de payload tras escape (`128 KB`).
+- **Notificaciones Nativas 100 % en Español:** Informan el estado final real (*Completado / Atención requerida / Cancelado / Error*) de auditorías APK, escaneos y limpiezas SAF, pruebas de red/LAN, Limpieza Rápida y exportaciones, además de alertas preventivas de sobrecalentamiento y cargador lento, traduciendo cualquier error técnico al español.
+- **Widget Nativo Ultra-Ligero** con protección anti-spam de frecuencia mínima (`2 s`) y **App Shortcuts**.
 
 ---
 
@@ -49,16 +51,33 @@
 | **Android Gradle Plugin (AGP)** | `9.1.1` |
 | **Gradle Wrapper** | `9.3.1` |
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
-| **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 + Extended Icons |
+| **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 + Vectores Rounded embebidos |
 | **Cámara / Códigos** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` |
 | **Versión de la app** | `2.3.0` (`versionCode = 11`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash
-./gradlew assembleRelease
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
-./gradlew lintDebug
+./gradlew lintDebug lintVitalRelease
+# Compilación Release firmada (requiere keystore.properties o NEXTTOOLS_KEYSTORE_PATH):
+./gradlew assembleRelease
+./gradlew bundleRelease
+# Verificación R8 en CI sin keystore (genera APK sin firma explícito):
+./gradlew assembleRelease -PallowUnsignedReleaseCheck=true
 ```
 
-Los artefactos compilados se generan en `app/build/outputs/apk/release/app-release.apk` (optimizado con R8) y `app/build/outputs/apk/debug/app-debug.apk`.
+Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 y eliminación de logs de depuración) y `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Descarga verificada desde GitHub Actions (Firma e Integridad SHA-256)
+
+El flujo `.github/workflows/android-ci.yml` ejecuta pruebas, Lint, verificación criptográfica de firma (`apksigner verify --verbose --print-certs`) y cálculo de integridad `SHA-256` en cada `push` a `main`, etiqueta `v*` o ejecución manual (`workflow_dispatch`):
+
+- **`nexttools-debug-instalable-apk`:** Contiene `app-debug.apk` firmado y listo para instalar en teléfono, junto con `SHA256SUMS_DEBUG.txt` y `FIRMA_Y_SHA256_DEBUG.txt`.
+- **`nexttools-release-firmado-apk` (producción R8):** Se genera y firma automáticamente si defines los 4 secretos del repositorio en *Settings → Secrets and variables → Actions*:
+  - `NEXTTOOLS_KEYSTORE_BASE64` (contenido del archivo `.jks`/`.keystore` codificado en Base64)
+  - `NEXTTOOLS_KEYSTORE_PASSWORD`
+  - `NEXTTOOLS_KEY_ALIAS`
+  - `NEXTTOOLS_KEY_PASSWORD`
+- El keystore temporal se borra siempre al terminar (`shred -u` / `rm -f`), y la pestaña **Summary** del workflow muestra el `SHA-256` del archivo `.apk` y la huella `SHA-256` del certificado firmante para verificar la integridad antes de instalar.
+

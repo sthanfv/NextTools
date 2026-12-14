@@ -316,7 +316,9 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
       maxRetries = 1,
       onTimeoutOrError = { err ->
         _fetchingWeather.value = false
-        onNotify("No se pudo consultar el clima: ${err.message ?: "tiempo agotado"}")
+        val reason =
+          com.nexttools.app.core.notification.SystemNotificationHelper.translateThrowableToSpanish(err)
+        onNotify("No se pudo consultar el clima: $reason.")
       },
     ) {
       _fetchingWeather.value = true

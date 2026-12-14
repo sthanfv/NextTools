@@ -6,12 +6,14 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.domain.model.LocalAlertConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Secciones principales de navegación de NextTools.
@@ -53,8 +55,11 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-  private val _alertConfig = MutableStateFlow(container.alertPreferencesRepository.loadConfig())
-  val alertConfig: StateFlow<LocalAlertConfig> = _alertConfig.asStateFlow()
+  val alertConfig: StateFlow<LocalAlertConfig> = container.alertPreferencesRepository.configFlow
+
+  init {
+    viewModelScope.launch { container.alertPreferencesRepository.ensureLoaded() }
+  }
 
   fun selectTab(tab: NextToolsTab) {
     if (_selectedTab.value != tab) {
@@ -83,12 +88,13 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun updateAlertConfig(newConfig: LocalAlertConfig) {
-    _alertConfig.value = container.alertPreferencesRepository.saveConfig(newConfig)
+    viewModelScope.launch { container.alertPreferencesRepository.updateAndSave { newConfig } }
   }
 
   fun toggleOfflineMode(enabled: Boolean) {
-    _alertConfig.value =
-      container.alertPreferencesRepository.saveConfig(_alertConfig.value.copy(offlineModeEnabled = enabled))
+    viewModelScope.launch {
+      container.alertPreferencesRepository.updateAndSave { it.copy(offlineModeEnabled = enabled) }
+    }
     if (enabled) {
       container.taskOrchestrator.cancelLane(com.nexttools.app.core.execution.TaskLane.NETWORK)
       showBannerMessage("Modo 100 % Offline activado: ninguna acción saldrá a Internet.")

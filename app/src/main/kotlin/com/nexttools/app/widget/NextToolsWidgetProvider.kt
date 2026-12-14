@@ -9,16 +9,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.nexttools.app.MainActivity
 import com.nexttools.app.R
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Widget nativo ultra-ligero para la pantalla de inicio de Android (v1.6.0).
  *
  * No ejecuta servicios en segundo plano ni temporizadores propios:
- * solo consulta batería (%, °C) y RAM libre cuando el sistema o un toque del usuario lo solicitan.
+ * solo consulta batería (%, °C) y RAM libre cuando el sistema o un toque del usuario lo solicitan,
+ * con protección anti-spam de frecuencia mínima entre refrescos manuales.
  */
 class NextToolsWidgetProvider : AppWidgetProvider() {
 
@@ -35,6 +38,7 @@ class NextToolsWidgetProvider : AppWidgetProvider() {
   override fun onReceive(context: Context, intent: Intent) {
     super.onReceive(context, intent)
     if (intent.action == ACTION_REFRESH_WIDGET) {
+      if (!shouldAllowManualRefresh(SystemClock.elapsedRealtime())) return
       val manager = AppWidgetManager.getInstance(context)
       val ids = manager.getAppWidgetIds(ComponentName(context, NextToolsWidgetProvider::class.java))
       onUpdate(context, manager, ids)
@@ -43,6 +47,18 @@ class NextToolsWidgetProvider : AppWidgetProvider() {
 
   companion object {
     private const val ACTION_REFRESH_WIDGET = "com.nexttools.app.widget.ACTION_REFRESH"
+    private const val MIN_MANUAL_REFRESH_INTERVAL_MS = 2_000L
+    private val lastManualRefreshElapsedMs = AtomicLong(0L)
+
+    internal fun shouldAllowManualRefresh(nowElapsedMs: Long): Boolean {
+      val prev = lastManualRefreshElapsedMs.get()
+      if (prev > 0L && nowElapsedMs - prev < MIN_MANUAL_REFRESH_INTERVAL_MS) return false
+      return lastManualRefreshElapsedMs.compareAndSet(prev, nowElapsedMs)
+    }
+
+    internal fun resetRateLimitForTest() {
+      lastManualRefreshElapsedMs.set(0L)
+    }
 
     private fun updateSingleWidget(
       context: Context,

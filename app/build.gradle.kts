@@ -3,7 +3,6 @@ import java.util.Properties
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
-  alias(libs.plugins.kotlin.serialization)
 }
 
 val releaseKeystorePropsFile = rootProject.file("keystore.properties")
@@ -32,10 +31,19 @@ android {
   val hasReleaseKeystore = !envReleaseStorePath.isNullOrBlank() && file(envReleaseStorePath).exists()
   val isPlayStoreBundleRequested =
     gradle.startParameter.taskNames.any { it.contains("bundleRelease", ignoreCase = true) }
+  val isAssembleReleaseRequested =
+    gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }
+  val allowUnsignedReleaseCheck =
+    (findProperty("allowUnsignedReleaseCheck")?.toString()?.toBooleanStrictOrNull() == true)
 
   if (isPlayStoreBundleRequested && !hasReleaseKeystore) {
     throw GradleException(
       "Para generar el paquete AAB de Google Play Store (bundleRelease) debes configurar un keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH."
+    )
+  }
+  if (isAssembleReleaseRequested && !hasReleaseKeystore && !allowUnsignedReleaseCheck) {
+    throw GradleException(
+      "Bloqueado por seguridad: assembleRelease requiere keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH (usa -PallowUnsignedReleaseCheck=true solo para validar R8 sin firma en CI)."
     )
   }
 
@@ -75,7 +83,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       signingConfig =
-        if (hasReleaseKeystore) signingConfigs.getByName("releaseConfig") else fallbackSigning
+        if (hasReleaseKeystore) signingConfigs.getByName("releaseConfig") else null
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -120,11 +128,10 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-  // Interfaz gráfica nativa con Jetpack Compose, Material 3 e Iconos Extendidos (R8 elimina no usados)
+  // Interfaz gráfica nativa con Jetpack Compose y Material 3 (vectores redondeados embebidos en NextToolsIcons.kt)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.material.icons.extended)
 
   // Escáner nativo de códigos QR y códigos de barras (CameraX + ZXing 100 % offline)
   implementation(libs.androidx.camera.core)

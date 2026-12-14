@@ -7,6 +7,8 @@ import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
+import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.core.notification.TaskNotificationStatus
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.LanHostItem
@@ -30,7 +32,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * ViewModel dedicado a la pestaña Internet:
- * Conectividad reactiva, sondas con reintento exponencial/timeout y escáner LAN cancelable.
+ * Conectividad reactiva, sondas con reintento exponencial/timeout, escáner LAN cancelable
+ * y notificaciones nativas de estado 100 % en español.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(application) {
@@ -94,7 +97,10 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       lane = TaskLane.NETWORK,
       timeoutMs = 10_000L,
       maxRetries = 1,
-      onTimeoutOrError = { _fetchingPublicIp.value = false },
+      onTimeoutOrError = { err ->
+        _fetchingPublicIp.value = false
+        onNotify("Consulta de IP pública interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
     ) {
       _fetchingPublicIp.value = true
       try {
@@ -106,31 +112,32 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   }
 
   fun runQuickInternetCheck(offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe(offlineMode, onNotify, retries = 1) {
+    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, retries = 1) {
       container.networkRepository.runLatencyProbe("cloudflare.com", attempts = 5)
     }
 
   fun runSpeedTest(offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe(offlineMode, onNotify, retries = 0) {
+    runDiagnosticProbe("Prueba de Velocidad", offlineMode, onNotify, retries = 0) {
       container.networkRepository.runDownloadSpeedTest()
     }
 
   fun runLatencyTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe(offlineMode, onNotify, retries = 1) {
+    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, retries = 1) {
       container.networkRepository.runLatencyProbe(targetHost)
     }
 
   fun runDnsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe(offlineMode, onNotify, retries = 1) {
+    runDiagnosticProbe("Resolución DNS", offlineMode, onNotify, retries = 1) {
       container.networkRepository.runDnsLookup(targetHost)
     }
 
   fun runHttpsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe(offlineMode, onNotify, retries = 1) {
+    runDiagnosticProbe("Auditoría HTTPS", offlineMode, onNotify, retries = 1) {
       container.networkRepository.runHttpsAudit(targetHost)
     }
 
   private fun runDiagnosticProbe(
+    taskTitle: String,
     offlineMode: Boolean,
     onNotify: (String) -> Unit,
     retries: Int,
@@ -144,17 +151,50 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       maxRetries = retries,
       onTimeoutOrError = { err ->
         _diagnosticRunning.value = false
-        onNotify("Prueba de red detenida: ${err.message ?: "tiempo agotado"}")
+        val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
+        val msg = "$taskTitle detenida: $reason."
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = SystemNotificationHelper.ID_NETWORK_PROBE,
+          taskTitle = taskTitle,
+          status = TaskNotificationStatus.ERROR,
+          detail = msg,
+        )
+        onNotify(msg)
       },
     ) {
       _diagnosticRunning.value = true
       try {
-        _lastNetworkDiagnostic.value = probe()
+        val result = probe()
+        _lastNetworkDiagnostic.value = result
+        val detail = formatProbeStatusSummary(result)
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = SystemNotificationHelper.ID_NETWORK_PROBE,
+          taskTitle = taskTitle,
+          status = if (result.success) TaskNotificationStatus.COMPLETADA else TaskNotificationStatus.ERROR,
+          detail = detail,
+        )
+        onNotify(detail)
       } finally {
         _diagnosticRunning.value = false
       }
     }
   }
+
+  private fun formatProbeStatusSummary(result: NetworkDiagnosticResult): String =
+    when {
+      !result.success -> "${result.toolName} hacia ${result.targetHost}: sin respuesta válida."
+      result.downloadSpeedMbps != null ->
+        String.format(
+          Locale.getDefault(),
+          "Descarga medida: %.1f Mbps en %d ms.",
+          result.downloadSpeedMbps,
+          result.averageLatencyMs,
+        )
+      result.tlsCertDaysRemaining != null ->
+        "HTTPS ${result.targetHost}: certificado válido (${result.tlsCertDaysRemaining} días restantes, ${result.averageLatencyMs} ms)."
+      else ->
+        "${result.toolName} (${result.targetHost}): ${result.averageLatencyMs} ms promedio • pérdida ${result.packetLossPercent}%."
+    }
 
   fun runLanScan(offlineMode: Boolean, onNotify: (String) -> Unit) {
     if (_isScanningLan.value || blockIfOffline(offlineMode, onNotify)) return
@@ -167,20 +207,31 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
       timeoutMs = TaskOrchestrator.SCAN_TIMEOUT_MS,
-      onTimeoutOrError = {
+      onTimeoutOrError = { err ->
         _isScanningLan.value = false
-        onNotify("Escaneo LAN finalizado por límite de tiempo.")
+        val msg = "Escaneo LAN detenido: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = SystemNotificationHelper.ID_LAN_SCAN,
+          taskTitle = "Escaneo de Red Local",
+          status = TaskNotificationStatus.ERROR,
+          detail = msg,
+        )
+        onNotify(msg)
       },
     ) {
       _isScanningLan.value = true
       try {
         val hosts = container.networkRepository.scanLocalNetwork(net.localIpv4, net.gatewayIp, net.wifiBssid)
         _lanHosts.value = hosts
-        val msg = "Red Local analizada: ${hosts.size} dispositivos identificados."
-        container.notificationHelper.notifyDiagnosticReport(
-          notificationId = com.nexttools.app.core.notification.SystemNotificationHelper.ID_LAN_SCAN,
-          title = "Escaneo LAN completado (${hosts.size} equipos)",
-          body = hosts.take(3).joinToString(" • ") { h -> h.hostName.ifBlank { h.deviceType } },
+        val preview =
+          hosts.take(3).joinToString(" • ") { h -> h.hostName.ifBlank { h.deviceType } }
+            .ifBlank { "Sin otros equipos visibles en la subred." }
+        val msg = "Red Local analizada: ${hosts.size} dispositivos identificados ($preview)."
+        container.notificationHelper.notifyTaskStatus(
+          notificationId = SystemNotificationHelper.ID_LAN_SCAN,
+          taskTitle = "Escaneo de Red Local (${hosts.size} equipos)",
+          status = TaskNotificationStatus.COMPLETADA,
+          detail = preview,
         )
         onNotify(msg)
       } finally {

@@ -39,23 +39,13 @@ data class QrBarcodeAuditResult(
 object BarcodeSecurityAnalyzer {
 
   private val SHORTENER_HOSTS =
-    setOf(
-      "bit.ly",
-      "tinyurl.com",
-      "t.co",
-      "cutt.ly",
-      "shorturl.at",
-      "rb.gy",
-      "is.gd",
-      "ow.ly",
-      "goo.gl",
-      "tiny.cc",
-    )
+    setOf("bit.ly", "tinyurl.com", "t.co", "cutt.ly", "shorturl.at", "rb.gy", "is.gd", "ow.ly", "goo.gl", "tiny.cc")
 
   private val EXECUTABLE_EXTENSIONS =
     listOf(".apk", ".apks", ".xapk", ".exe", ".msi", ".bat", ".cmd", ".ps1", ".sh")
 
-  private val IP_LITERAL_REGEX = Regex("^(\\d{1,3}\\.){3}\\d{1,3}$")
+  private val BLOCKED_SCHEMES =
+    listOf("javascript:", "intent:", "file://", "data:", "content:", "vbscript:")
 
   private fun createReader(): MultiFormatReader =
     MultiFormatReader().apply {
@@ -64,17 +54,10 @@ object BarcodeSecurityAnalyzer {
           DecodeHintType.TRY_HARDER to true,
           DecodeHintType.POSSIBLE_FORMATS to
             listOf(
-              BarcodeFormat.QR_CODE,
-              BarcodeFormat.EAN_13,
-              BarcodeFormat.EAN_8,
-              BarcodeFormat.UPC_A,
-              BarcodeFormat.UPC_E,
-              BarcodeFormat.CODE_128,
-              BarcodeFormat.CODE_39,
-              BarcodeFormat.ITF,
-              BarcodeFormat.DATA_MATRIX,
-              BarcodeFormat.PDF_417,
-              BarcodeFormat.AZTEC,
+              BarcodeFormat.QR_CODE, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8,
+              BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128,
+              BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.DATA_MATRIX,
+              BarcodeFormat.PDF_417, BarcodeFormat.AZTEC,
             ),
         )
       )
@@ -91,30 +74,26 @@ object BarcodeSecurityAnalyzer {
     rotationDegrees: Int,
   ): QrBarcodeAuditResult? {
     if (width <= 0 || height <= 0 || yBytes.isEmpty()) return null
-    val normalizedY = compactYPlane(yBytes, width, height, rowStride)
-    val (rotData, rotW, rotH) = rotateYPlane(normalizedY, width, height, rotationDegrees)
+    val normalizedY = QrImageDecodeSupport.compactYPlane(yBytes, width, height, rowStride)
+    val (rotData, rotW, rotH) = QrImageDecodeSupport.rotateYPlane(normalizedY, width, height, rotationDegrees)
     val cropW = (rotW * 0.85f).toInt().coerceAtLeast(1)
     val cropH = (rotH * 0.85f).toInt().coerceAtLeast(1)
     val left = (rotW - cropW) / 2
     val top = (rotH - cropH) / 2
-
-    val source =
-      PlanarYUVLuminanceSource(rotData, rotW, rotH, left, top, cropW, cropH, false)
-    return decodeLuminanceSource(source)
+    return decodeLuminanceSource(PlanarYUVLuminanceSource(rotData, rotW, rotH, left, top, cropW, cropH, false))
   }
 
   /**
    * Decodifica una imagen Bitmap seleccionada desde la galería del dispositivo.
    */
   fun decodeBitmap(bitmap: Bitmap): QrBarcodeAuditResult? {
-    val scaled = scaleDownIfNeeded(bitmap, maxSide = 1400)
+    val scaled = QrImageDecodeSupport.scaleDownIfNeeded(bitmap, maxSide = QrImageDecodeSupport.DEFAULT_MAX_GALLERY_SIDE)
     val width = scaled.width
     val height = scaled.height
     val pixels = IntArray(width * height)
     scaled.getPixels(pixels, 0, width, 0, 0, width, height)
     if (scaled !== bitmap) scaled.recycle()
-    val source = RGBLuminanceSource(width, height, pixels)
-    return decodeLuminanceSource(source)
+    return decodeLuminanceSource(RGBLuminanceSource(width, height, pixels))
   }
 
   private fun decodeLuminanceSource(source: LuminanceSource): QrBarcodeAuditResult? {
@@ -132,6 +111,35 @@ object BarcodeSecurityAnalyzer {
   }
 
   /**
+   * Determina sin distinción de mayúsculas si el enlace corresponde a tráfico web HTTP/HTTPS.
+   */
+  fun isWebUrl(url: String?): Boolean {
+    val clean = url?.trim()?.lowercase(Locale.ROOT) ?: return false
+    return clean.startsWith("http://") || clean.startsWith("https://")
+  }
+
+  /**
+   * Genera resumen y JSON seguros para persistir en SQLite sin almacenar contraseñas Wi-Fi en texto plano.
+   */
+  fun sanitizeQrForHistoryPersistence(result: QrBarcodeAuditResult): Pair<String, String> {
+    val hasWifiSecret = !result.wifiPassword.isNullOrBlank()
+    val safeRawValue =
+      if (hasWifiSecret) {
+        "WIFI:S:${result.wifiSsid.orEmpty()};T:${result.wifiSecurityType.orEmpty()};P:[OCULTA];;"
+      } else {
+        result.rawValue
+      }
+    val summary = "${result.securityRisk.label} • ${safeRawValue.take(90)}"
+    val secretField = if (hasWifiSecret) ",\"credencialesProtegidas\":true" else ""
+    val json =
+      "{\"format\":\"${QrPayloadParsers.escapeJsonText(result.formatLabel)}\"," +
+        "\"category\":\"${QrPayloadParsers.escapeJsonText(result.semanticCategory)}\"," +
+        "\"risk\":\"${QrPayloadParsers.escapeJsonText(result.securityRisk.name)}\"," +
+        "\"value\":\"${QrPayloadParsers.escapeJsonText(safeRawValue)}\"$secretField}"
+    return summary to json
+  }
+
+  /**
    * Clasifica semánticamente el contenido leído y ejecuta la auditoría de seguridad local anti-phishing.
    */
   fun inspectAndClassify(rawText: String, formatLabel: String): QrBarcodeAuditResult {
@@ -141,7 +149,7 @@ object BarcodeSecurityAnalyzer {
     return when {
       lower.startsWith("wifi:") -> parseAndAuditWifiQr(text, formatLabel)
       lower.startsWith("http://") || lower.startsWith("https://") -> auditWebUrl(text, formatLabel)
-      lower.startsWith("javascript:") || lower.startsWith("intent:") || lower.startsWith("file://") ->
+      BLOCKED_SCHEMES.any { lower.startsWith(it) } ->
         QrBarcodeAuditResult(
           rawValue = text,
           formatLabel = formatLabel,
@@ -167,13 +175,15 @@ object BarcodeSecurityAnalyzer {
           securitySummary = "Ubicación geográfica segura lista para mapas.",
           actionableUrl = text,
         )
-      lower.startsWith("mailto:") || lower.startsWith("tel:") || lower.startsWith("smsto:") ->
+      lower.startsWith("tel:") -> auditTelScheme(text, formatLabel)
+      lower.startsWith("smsto:") || lower.startsWith("sms:") -> auditSmsScheme(text, formatLabel)
+      lower.startsWith("mailto:") ->
         QrBarcodeAuditResult(
           rawValue = text,
           formatLabel = formatLabel,
-          semanticCategory = "Acción de comunicación",
+          semanticCategory = "Acción de correo",
           securityRisk = SecurityRiskLevel.SEGURO,
-          securitySummary = "Acceso directo de correo, llamada o SMS sin redirecciones web.",
+          securitySummary = "Acceso directo de correo electrónico sin redirecciones web.",
           actionableUrl = text,
         )
       isProductBarcodeFormat(formatLabel) ->
@@ -195,77 +205,155 @@ object BarcodeSecurityAnalyzer {
     }
   }
 
+  private fun auditTelScheme(raw: String, formatLabel: String): QrBarcodeAuditResult {
+    val rawNumber = raw.substringAfter(':', "").trim()
+    val decodedNumber = QrPayloadParsers.decodePercentBasic(rawNumber)
+    val isUssdOrMmi =
+      decodedNumber.contains('*') || decodedNumber.contains('#') || rawNumber.contains('*') || rawNumber.contains('#')
+    val hasDialerInjection = decodedNumber.contains(';') || decodedNumber.contains(',')
+    return when {
+      isUssdOrMmi ->
+        QrBarcodeAuditResult(
+          rawValue = raw,
+          formatLabel = formatLabel,
+          semanticCategory = "Código USSD / servicio telefónico",
+          securityRisk = SecurityRiskLevel.ALTO,
+          securitySummary = "Riesgo alto: bloqueado código USSD/MMI (* o #) para evitar acciones no deseadas.",
+          securityWarnings = listOf("Contiene símbolos de servicio telefónico (* o #), incluso codificados."),
+          actionableUrl = null,
+        )
+      hasDialerInjection ->
+        QrBarcodeAuditResult(
+          rawValue = raw,
+          formatLabel = formatLabel,
+          semanticCategory = "Llamada con tonos DTMF/pausa",
+          securityRisk = SecurityRiskLevel.REVISION,
+          securitySummary = "Precaución: el número contiene pausas o tonos DTMF automáticos tras marcar.",
+          securityWarnings = listOf("Revisa el número completo antes de marcar (contiene ',' o ';')."),
+          actionableUrl = raw,
+        )
+      else ->
+        QrBarcodeAuditResult(
+          rawValue = raw,
+          formatLabel = formatLabel,
+          semanticCategory = "Acción de llamada",
+          securityRisk = SecurityRiskLevel.SEGURO,
+          securitySummary = "Acceso directo de llamada telefónica sin códigos ocultos.",
+          actionableUrl = raw,
+        )
+    }
+  }
+
+  private fun auditSmsScheme(raw: String, formatLabel: String): QrBarcodeAuditResult {
+    val payload = raw.substringAfter(':', "")
+    val hasPrefilledBody = payload.contains(':') || payload.contains("body=", ignoreCase = true)
+    return if (hasPrefilledBody) {
+      QrBarcodeAuditResult(
+        rawValue = raw,
+        formatLabel = formatLabel,
+        semanticCategory = "Mensaje SMS prellenado",
+        securityRisk = SecurityRiskLevel.REVISION,
+        securitySummary = "Precaución: el código incluye destinatario y texto SMS prellenado.",
+        securityWarnings = listOf("Verifica el número y el contenido antes de enviar el SMS."),
+        actionableUrl = raw,
+      )
+    } else {
+      QrBarcodeAuditResult(
+        rawValue = raw,
+        formatLabel = formatLabel,
+        semanticCategory = "Acción de SMS",
+        securityRisk = SecurityRiskLevel.SEGURO,
+        securitySummary = "Acceso directo de mensaje SMS sin texto prellenado.",
+        actionableUrl = raw,
+      )
+    }
+  }
+
   private fun auditWebUrl(urlText: String, formatLabel: String): QrBarcodeAuditResult {
     val warnings = mutableListOf<String>()
     val parsed = runCatching { URI(urlText) }.getOrNull()
-    val scheme = parsed?.scheme?.lowercase(Locale.ROOT).orEmpty()
-    val host =
-      parsed?.host?.lowercase(Locale.ROOT)?.ifBlank { parsed.rawAuthority?.substringAfter('@')?.substringBefore(':') }
-        ?: urlText.substringAfter("://", "").substringBefore('/').substringBefore(':').lowercase(Locale.ROOT)
-    val path = parsed?.path?.lowercase(Locale.ROOT).orEmpty()
-    val authority = parsed?.rawAuthority.orEmpty()
+    val scheme = parsed?.scheme?.lowercase(Locale.ROOT) ?: urlText.substringBefore("://", "").lowercase(Locale.ROOT)
+    val afterScheme = urlText.substringAfter("://", "")
+    val authorityRaw =
+      parsed?.rawAuthority ?: afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+    val hasBackslashTrick = authorityRaw.contains('\\') || urlText.contains('\\')
+    val authorityHead = authorityRaw.replace('\\', '/').substringBefore('/')
+    val hasEmbeddedCredentials = authorityRaw.contains('@') || authorityHead.contains('@')
+    val hostCandidate =
+      parsed?.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+        ?: authorityHead.substringAfterLast('@').substringBefore(':').lowercase(Locale.ROOT)
+    val rawPath =
+      parsed?.path?.lowercase(Locale.ROOT)
+        ?: afterScheme
+          .replace('\\', '/')
+          .substringAfter('/', "")
+          .substringBefore('?')
+          .substringBefore('#')
+          .lowercase(Locale.ROOT)
 
+    val isMalformed = parsed == null || hostCandidate.isBlank() || hasBackslashTrick
+    val hasNonAsciiHost = hostCandidate.any { it.code > 127 }
+    val isIpLiteral = QrPayloadParsers.isObfuscatedOrLiteralIpHost(hostCandidate)
+    val pointsToExecutable = EXECUTABLE_EXTENSIONS.any { rawPath.endsWith(it) }
+
+    if (isMalformed) {
+      warnings.add("URL malformada o con barras invertidas/caracteres de evasión: posible engaño de destino.")
+    }
     if (scheme == "http") {
       warnings.add("Conexión sin cifrado TLS (http://): el tráfico puede ser interceptado.")
     }
-    if (host.contains("xn--")) {
-      warnings.add("Dominio internacionalizado Punycode (xn--): posible suplantación homográfica (phishing).")
+    if (hostCandidate.contains("xn--") || hasNonAsciiHost) {
+      warnings.add("Dominio internacionalizado o Unicode sospechoso: posible suplantación homográfica (phishing).")
     }
-    if (authority.contains("@")) {
+    if (hasEmbeddedCredentials) {
       warnings.add("URL con usuario/credenciales incrustadas (@): técnica frecuente de engaño de destino.")
     }
-    if (IP_LITERAL_REGEX.matches(host)) {
-      warnings.add("Apunta a una dirección IP literal ($host) en lugar de un dominio verificado.")
+    if (isIpLiteral) {
+      warnings.add("Apunta a una dirección IP literal u ofuscada ($hostCandidate) en lugar de un dominio verificado.")
     }
-    if (SHORTENER_HOSTS.any { host == it || host.endsWith(".$it") }) {
-      warnings.add("Acortador de enlace ($host): oculta el dominio final real hasta abrirlo.")
+    if (SHORTENER_HOSTS.any { hostCandidate == it || hostCandidate.endsWith(".$it") }) {
+      warnings.add("Acortador de enlace ($hostCandidate): oculta el dominio final real hasta abrirlo.")
     }
-    if (EXECUTABLE_EXTENSIONS.any { path.endsWith(it) }) {
-      warnings.add("Apunta a una descarga directa de paquete o ejecutable ($path).")
+    if (pointsToExecutable) {
+      warnings.add("Apunta a una descarga directa de paquete o ejecutable ($rawPath).")
     }
 
     val riskLevel =
       when {
-        host.contains("xn--") ||
-          authority.contains("@") ||
-          EXECUTABLE_EXTENSIONS.any { path.endsWith(it) } ||
-          (scheme == "http" && IP_LITERAL_REGEX.matches(host)) -> SecurityRiskLevel.ALTO
+        isMalformed ||
+          hostCandidate.contains("xn--") ||
+          hasNonAsciiHost ||
+          hasEmbeddedCredentials ||
+          pointsToExecutable ||
+          (scheme == "http" && isIpLiteral) -> SecurityRiskLevel.ALTO
         warnings.isNotEmpty() -> SecurityRiskLevel.REVISION
         else -> SecurityRiskLevel.SEGURO
       }
 
+    val displayHost = hostCandidate.ifBlank { "destino inválido" }
     val summary =
       when (riskLevel) {
         SecurityRiskLevel.ALTO ->
           "Riesgo alto detectado en el enlace (${warnings.size} alertas críticas). No se recomienda abrirlo."
         SecurityRiskLevel.REVISION ->
-          "Precaución: revisa el destino real ($host) antes de continuar."
+          "Precaución: revisa el destino real ($displayHost) antes de continuar."
         SecurityRiskLevel.SEGURO ->
-          "Enlace HTTPS limpio hacia $host sin señales locales de phishing."
+          "Enlace HTTPS limpio hacia $displayHost sin señales locales de phishing."
       }
 
     return QrBarcodeAuditResult(
       rawValue = urlText,
       formatLabel = formatLabel,
-      semanticCategory = "Enlace Web ($host)",
+      semanticCategory = "Enlace Web ($displayHost)",
       securityRisk = riskLevel,
       securitySummary = summary,
       securityWarnings = warnings,
-      actionableUrl = urlText,
+      actionableUrl = if (isMalformed) null else urlText,
     )
   }
 
   private fun parseAndAuditWifiQr(raw: String, formatLabel: String): QrBarcodeAuditResult {
-    val body = raw.removePrefix("WIFI:").removePrefix("wifi:")
-    val fields = mutableMapOf<String, String>()
-    body.split(';').forEach { part ->
-      val idx = part.indexOf(':')
-      if (idx > 0) {
-        val k = part.substring(0, idx).uppercase(Locale.ROOT)
-        val v = part.substring(idx + 1)
-        fields[k] = v
-      }
-    }
+    val fields = QrPayloadParsers.parseEscapedWifiFields(raw.drop(5))
     val ssid = fields["S"].orEmpty().ifBlank { "Red sin nombre" }
     val security = fields["T"].orEmpty().ifBlank { "WPA" }.uppercase(Locale.ROOT)
     val password = fields["P"]
@@ -284,16 +372,14 @@ object BarcodeSecurityAnalyzer {
         else -> SecurityRiskLevel.SEGURO
       }
 
-    val summary =
-      if (warnings.isEmpty()) "Credenciales Wi-Fi ($security) listas para copiar de forma segura."
-      else warnings.first()
-
     return QrBarcodeAuditResult(
       rawValue = raw,
       formatLabel = formatLabel,
       semanticCategory = "Red Wi-Fi ($ssid)",
       securityRisk = risk,
-      securitySummary = summary,
+      securitySummary =
+        if (warnings.isEmpty()) "Credenciales Wi-Fi ($security) listas para copiar de forma segura."
+        else warnings.first(),
       securityWarnings = warnings,
       wifiSsid = ssid,
       wifiPassword = password,
@@ -319,54 +405,4 @@ object BarcodeSecurityAnalyzer {
       BarcodeFormat.AZTEC -> "Aztec"
       else -> format.name
     }
-
-  private fun compactYPlane(yBytes: ByteArray, width: Int, height: Int, rowStride: Int): ByteArray {
-    if (rowStride == width && yBytes.size >= width * height) return yBytes
-    val out = ByteArray(width * height)
-    for (row in 0 until height) {
-      val srcOffset = row * rowStride
-      val copyLen = minOf(width, yBytes.size - srcOffset)
-      if (copyLen > 0) System.arraycopy(yBytes, srcOffset, out, row * width, copyLen)
-    }
-    return out
-  }
-
-  private fun rotateYPlane(data: ByteArray, width: Int, height: Int, degrees: Int): Triple<ByteArray, Int, Int> =
-    when ((degrees % 360 + 360) % 360) {
-      90 -> {
-        val out = ByteArray(width * height)
-        var i = 0
-        for (x in 0 until width) {
-          for (y in height - 1 downTo 0) {
-            out[i++] = data[y * width + x]
-          }
-        }
-        Triple(out, height, width)
-      }
-      180 -> {
-        val out = ByteArray(width * height)
-        for (idx in data.indices) out[data.size - 1 - idx] = data[idx]
-        Triple(out, width, height)
-      }
-      270 -> {
-        val out = ByteArray(width * height)
-        var i = 0
-        for (x in width - 1 downTo 0) {
-          for (y in 0 until height) {
-            out[i++] = data[y * width + x]
-          }
-        }
-        Triple(out, height, width)
-      }
-      else -> Triple(data, width, height)
-    }
-
-  private fun scaleDownIfNeeded(bitmap: Bitmap, maxSide: Int): Bitmap {
-    val maxCurrent = maxOf(bitmap.width, bitmap.height)
-    if (maxCurrent <= maxSide) return bitmap
-    val ratio = maxSide.toFloat() / maxCurrent.toFloat()
-    val newW = (bitmap.width * ratio).toInt().coerceAtLeast(1)
-    val newH = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-    return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
-  }
 }
