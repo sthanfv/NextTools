@@ -633,3 +633,18 @@ Solicitud directa del usuario para implementar y configurar Baseline Profiles en
 - **Release R8 + Baseline/Startup Profile + Strict Resource Shrinking (`:app:assembleRelease -PallowUnsignedReleaseCheck=true`):** ✅ `app-release-unsigned.apk` reducido a **`2.15 MB`** con `assets/dexopt/baseline.prof`, `assets/dexopt/baseline.profm`, las 3 librerías nativas `.so` (4 ABIs) y `META-INF/services/` verificados intactos, y `DebugProbesKt.bin` eliminado.
 - **Análisis Estático (`:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+---
+
+## Registro de Cierre — Despliegue Verificado NextTools v2.3.2 (`versionCode = 13`) desde GitHub (`bca37f1`)
+
+### Qué cambió
+- Se integraron mediante `git merge --ff-only origin/main` los 5 commits más recientes del usuario en GitHub (`c8a80aa` → `bca37f1`: sistema de notificaciones oficial Google-standard con canales y `NotificationActionReceiver`, `baselineprofile/` + `startup-prof.txt`, pruebas instrumentadas ampliadas en `NextToolsScreensTest` / `NextToolsMainNavigationTest`, `codemagic.yaml` y versión `2.3.2` / `versionCode = 13`).
+- Se verificó el cumplimiento estricto de `≤ 450` líneas por archivo Kotlin (`0` violaciones; máximo `SensorsRepository.kt` con `446` líneas).
+- Se compilaron y firmaron (`zipalign` + `apksigner` con certificado compatible `SHA-256: 88dd95...`) los artefactos `NextTools-v2.3.2-R8-instalable.apk` y `NextTools-v2.3.2-debug.apk`, actualizando el `Xiaomi Redmi Note 10 Pro` y publicando en GitHub Releases (`v2.3.2`) + Google Drive (`NextTools APKs`).
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`testDebugUnitTest`):** ✅ **`36/36` aprobadas (`0` fallos, `0` errores)**.
+- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Compilación (`:app:assembleDebug` y `:app:assembleRelease` R8):** ✅ `BUILD SUCCESSFUL`.
