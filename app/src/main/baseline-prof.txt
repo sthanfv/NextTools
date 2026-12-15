@@ -4,6 +4,7 @@
 # Arranque principal, DI, tema Liquid Glass / Material 3 Dynamic Color y navegación aislada
 HSPLcom/nexttools/app/NextToolsApplication;->**(**)**
 HSPLcom/nexttools/app/MainActivity;->**(**)**
+HSPLandroidx/core/splashscreen/**->**(**)**
 HSPLcom/nexttools/app/NavigationKt;->**(**)**
 HSPLcom/nexttools/app/core/di/**->**(**)**
 HSPLcom/nexttools/app/core/cache/**->**(**)**

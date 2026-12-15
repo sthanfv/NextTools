@@ -1,4 +1,6 @@
+import java.util.Locale
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
@@ -140,8 +142,9 @@ dependencies {
   implementation(composeBom)
   androidTestImplementation(composeBom)
 
-  // Dependencias principales del sistema Android
+  // Dependencias principales del sistema Android y Splash Screen oficial (Android 8–16)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
 
@@ -179,4 +182,84 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
+}
+
+// Tarea Gradle de auditoría automática del Baseline Profile, Startup Profile y empaquetado R8 (compatible con Configuration Cache)
+tasks.register("verifyBaselineProfilePackaging") {
+  group = "verification"
+  description =
+    "Valida las reglas críticas en baseline-prof.txt / startup-prof.txt y, si existe el APK Release, verifica assets/dexopt/baseline.prof, librerías .so y límite de tamaño."
+
+  val baselineFile = layout.projectDirectory.file("src/main/baseline-prof.txt")
+  val startupFile = layout.projectDirectory.file("src/main/startup-prof.txt")
+  val releaseApkDir = layout.buildDirectory.dir("outputs/apk/release")
+
+  doLast {
+    val baseline = baselineFile.asFile
+    val startup = startupFile.asFile
+    if (!baseline.exists() || baseline.length() == 0L) {
+      throw GradleException("Falta app/src/main/baseline-prof.txt o está vacío.")
+    }
+    if (!startup.exists() || startup.length() == 0L) {
+      throw GradleException("Falta app/src/main/startup-prof.txt o está vacío.")
+    }
+
+    val requiredRules =
+      listOf(
+        "NextToolsApplication",
+        "MainActivity",
+        "androidx/core/splashscreen",
+        "NavigationKt",
+      )
+    val baselineText = baseline.readText()
+    val startupText = startup.readText()
+    requiredRules.forEach { token ->
+      if (!baselineText.contains(token)) {
+        throw GradleException("baseline-prof.txt no contiene la ruta crítica de arranque: $token")
+      }
+      if (!startupText.contains(token)) {
+        throw GradleException("startup-prof.txt no contiene la ruta crítica de arranque: $token")
+      }
+    }
+
+    val apkDir = releaseApkDir.get().asFile
+    val releaseApk =
+      apkDir.listFiles()?.firstOrNull { it.isFile && it.extension == "apk" }
+    if (releaseApk != null) {
+      val maxBytes = 3_500_000L
+      if (releaseApk.length() > maxBytes) {
+        throw GradleException(
+          "El APK Release (${releaseApk.length()} bytes) excede el presupuesto máximo de 3.5 MB."
+        )
+      }
+      ZipFile(releaseApk).use { zip ->
+        val entries = zip.entries().asSequence().map { it.name }.toSet()
+        if (!entries.contains("assets/dexopt/baseline.prof")) {
+          throw GradleException("El APK Release no empaquetó assets/dexopt/baseline.prof.")
+        }
+        if (!entries.contains("assets/dexopt/baseline.profm")) {
+          throw GradleException("El APK Release no empaquetó assets/dexopt/baseline.profm.")
+        }
+        if (entries.contains("DebugProbesKt.bin")) {
+          throw GradleException("DebugProbesKt.bin no debe incluirse en el APK Release.")
+        }
+        val requiredSo =
+          listOf(
+            "libandroidx.graphics.path.so",
+            "libimage_processing_util_jni.so",
+            "libsurface_util_jni.so",
+          )
+        requiredSo.forEach { libName ->
+          if (entries.none { it.endsWith("/$libName") }) {
+            throw GradleException("Falta librería nativa esencial en el APK Release: $libName")
+          }
+        }
+      }
+      logger.lifecycle(
+        "Verificación Baseline Profile + R8 superada: ${releaseApk.name} (${String.format(Locale.US, "%.2f", releaseApk.length() / (1024.0 * 1024.0))} MB)."
+      )
+    } else {
+      logger.lifecycle("Reglas baseline-prof.txt y startup-prof.txt verificadas correctamente.")
+    }
+  }
 }

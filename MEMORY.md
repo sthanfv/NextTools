@@ -634,17 +634,81 @@ Solicitud directa del usuario para implementar y configurar Baseline Profiles en
 - **Análisis Estático (`:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Suite Profesional Macrobenchmark (`NextToolsMacrobenchmarkTest`) y AndroidX Core SplashScreen API (`v2.3.2`)
+
+### Qué cambió
+1. **AndroidX Core SplashScreen API (`1.2.0`) de nivel profesional Google Android (`themes.xml`, `values-night/`, `ic_splash_logo.xml`, `AndroidManifest.xml`, `MainActivity.kt`, `NextToolsViewModel.kt`):**
+   - Se agregó `androidx.core:core-splashscreen:1.2.0` en `gradle/libs.versions.toml` y `app/build.gradle.kts`.
+   - Se crearon paletas de ventana día/noche (`res/values/colors.xml` con `#EEF4FA` y `res/values-night/colors.xml` con `#080D16`), el vector oficial de 288 dp `res/drawable/ic_splash_logo.xml` (monograma `NT` en zona segura 66/108 adaptado a ambos modos) y los estilos `Theme.NextTools.Starting` (`parent="Theme.SplashScreen"` con `postSplashScreenTheme="@style/Theme.NextTools"`) en `values/themes.xml` y `values-night/themes.xml`, asignados a `MainActivity` en `AndroidManifest.xml` y blindados en `res/raw/keep.xml`.
+   - En `NextToolsViewModel.kt` se expuso `isStartupReady: StateFlow<Boolean>` tras `ensureLoaded()` en `Dispatchers.IO`.
+   - En `MainActivity.kt` se invocó `installSplashScreen()` antes de `super.onCreate()`, se sincronizó `setKeepOnScreenCondition { !rootViewModel.isStartupReady.value }` (cero parpadeo de tema), se añadió transición de salida acelerada por hardware (`alpha` + escala `1.08x` en `240 ms` con `PathInterpolator(0.2f, 0f, 0f, 1f)`, respetando `ValueAnimator.areAnimatorsEnabled()` y protección defensiva `runCatching`) y se integró `ReportDrawnWhen { isStartupReady }` para reportar TTFD exacto al sistema Android y a Macrobenchmark.
+   - Se incluyó `androidx/core/splashscreen/**` en `startup-prof.txt` y `baseline-prof.txt`.
+2. **Clase Profesional Macrobenchmark en `:baselineprofile` (`NextToolsMacrobenchmarkTest.kt`):**
+   - Sustituye al borrador `StartupBenchmarks.kt` con una suite oficial `@RunWith(AndroidJUnit4::class)` + `@LargeTest` + `MacrobenchmarkRule`:
+     - **Startup (`StartupTimingMetric` — TTID y TTFD):** `arranqueFrioSinBaselineProfile` (`CompilationMode.None`, `COLD`), `arranqueFrioConBaselineProfile` (`BaselineProfileMode.Require`, `COLD`) y `arranqueCalienteConBaselineProfile` (`WARM`).
+     - **Frame Timing (`FrameTimingMetric` — P50/P90/P95/P99 y `frameOverrunMs` a 120 FPS):** `frameTimingScrollYAutoOcultamientoDock` (`LazyColumn` fling vertical + barras auto-ocultables) y `frameTimingNavegacionHorizontalYSubPestanas` (sub-pestañas de *Mi Equipo*, 4 pestañas de `HorizontalPager` y Buscador Rápido).
+   - Se reforzó `BaselineProfileGenerator.kt` para esperar el primer cuadro completo de Compose tras la salida del SplashScreen (`NextTools` + `Salud`).
+
+### Por qué cambió
+Solicitud directa del usuario para implementar una clase Macrobenchmark profesional en `:baselineprofile` (Startup y Frame Timing automáticos) e integrar AndroidX Core SplashScreen API según los estándares oficiales de Google/Android para suavizar la transición del arranque frío a Jetpack Compose.
+
+### Archivos afectados
+- Configuración y recursos: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/raw/keep.xml`, `app/src/main/res/values/colors.xml`, `app/src/main/res/values-night/colors.xml`, `app/src/main/res/values/themes.xml`, `app/src/main/res/values-night/themes.xml`, `app/src/main/res/drawable/ic_splash_logo.xml`, `app/src/main/baseline-prof.txt`, `app/src/main/startup-prof.txt`.
+- Código app y benchmarks: `app/src/main/kotlin/com/nexttools/app/MainActivity.kt`, `app/src/main/kotlin/com/nexttools/app/ui/NextToolsViewModel.kt`, `baselineprofile/src/main/kotlin/com/nexttools/app/baselineprofile/NextToolsMacrobenchmarkTest.kt`, `baselineprofile/src/main/kotlin/com/nexttools/app/baselineprofile/BaselineProfileGenerator.kt` (y eliminación de `StartupBenchmarks.kt`).
+- Documentación sincronizada: `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Temas SplashScreen duales (`values/` + `values-night/`) + `setKeepOnScreenCondition`:** Garantiza coincidencia exacta de fondo (`#EEF4FA` claro / `#080D16` oscuro) desde el primer milisegundo de arranque en frío hasta el primer cuadro de Jetpack Compose sin flash blanco ni salto de tema dinámico.
+- **`ReportDrawnWhen { isStartupReady }`:** Permite que `StartupTimingMetric` mida no solo el primer cuadro (`TTID`), sino el tiempo real hasta que la UI está completamente lista tras el SplashScreen (`TTFD`).
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`:app:testDebugUnitTest`, incluye `ArchitectureStandardsTest <= 450 líneas`):** ✅ APROBADAS.
+- **Compilación Pruebas Instrumentadas y Macrobenchmark (`:app:compileDebugAndroidTestKotlin`, `:baselineprofile:compileBenchmarkReleaseKotlin`):** ✅ EXITOSAS (`0` errores).
+- **Release R8 + SplashScreen + Baseline/Startup Profile (`:app:assembleRelease -PallowUnsignedReleaseCheck=true`):** ✅ `app-release-unsigned.apk` (`~2.0 MB`), `BUILD SUCCESSFUL`.
+- **Análisis Estático (`:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
 ---
 
-## Registro de Cierre — Despliegue Verificado NextTools v2.3.2 (`versionCode = 13`) desde GitHub (`bca37f1`)
+## Registro de Cierre — Reglas ProGuard/R8 Blindadas (Compose/CameraX/JNI), Detekt 2.0 y Verificación Periódica de Baseline Profile y Startup (`v2.3.2`)
 
 ### Qué cambió
-- Se integraron mediante `git merge --ff-only origin/main` los 5 commits más recientes del usuario en GitHub (`c8a80aa` → `bca37f1`: sistema de notificaciones oficial Google-standard con canales y `NotificationActionReceiver`, `baselineprofile/` + `startup-prof.txt`, pruebas instrumentadas ampliadas en `NextToolsScreensTest` / `NextToolsMainNavigationTest`, `codemagic.yaml` y versión `2.3.2` / `versionCode = 13`).
-- Se verificó el cumplimiento estricto de `≤ 450` líneas por archivo Kotlin (`0` violaciones; máximo `SensorsRepository.kt` con `446` líneas).
-- Se compilaron y firmaron (`zipalign` + `apksigner` con certificado compatible `SHA-256: 88dd95...`) los artefactos `NextTools-v2.3.2-R8-instalable.apk` y `NextTools-v2.3.2-debug.apk`, actualizando el `Xiaomi Redmi Note 10 Pro` y publicando en GitHub Releases (`v2.3.2`) + Google Drive (`NextTools APKs`).
+1. **Reglas ProGuard y R8 Full Mode de máxima reducción y compatibilidad multidispositivo (`app/proguard-rules.pro`):**
+   - Se refinaron y blindaron las reglas para R8 Full Mode (`-repackageclasses 'o'`, `-allowaccessmodification`, eliminación de `Log.v/d/i` y `StrictMode` en Release, trazas de Play Console con `SourceFile,LineNumberTable`) garantizando que ningún dispositivo Android 8–16 pierda clases esenciales al optimizar:
+     - **Jetpack Compose, ViewModel, Lifecycle y Parcelable:** Conservación explícita de constructores de `ViewModel`/`AndroidViewModel`, `Parcelable.CREATOR`, anotaciones `@Keep`, y clases nativas de respaldo pre-API 34 (`androidx.graphics.path.PathIteratorPreApi34Impl` y `ConicConverter`).
+     - **CameraX (`1.4.2`) en OEMs heterogéneos:** Protección de `Camera2Config$DefaultProvider`, `CameraXConfig$Provider`, implementaciones de `androidx.camera.core.impl.Quirk` y `QuirkSettingsLoader` (vital para evitar fallos de cámara en Xiaomi, Samsung, Motorola, Pixel y MediaTek), `PreviewView`, y puentes JNI (`ImageProcessingUtil`, `SurfaceUtil`).
+     - **Librerías nativas `.so`, Coroutines, Jetpack Startup, ProfileInstaller y ZXing:** Preservación universal de `native <methods>`, `androidx.startup.Initializer`, `ProfileInstallReceiver`, `ProfileInstallerInitializer`, `AndroidDispatcherFactory`, `ServiceLoader` en `META-INF/services/`, componentes declarados en `AndroidManifest.xml` y enums/clases ZXing.
+2. **Integración completa de Detekt `2.0.0-alpha.8` (`gradle/libs.versions.toml`, `build.gradle.kts`, `config/detekt/detekt.yml`):**
+   - Se incorporó el plugin oficial `dev.detekt` `2.0.0-alpha.8` (compatible nativamente con Gradle `9.3.1`, AGP `9.1.1`, Kotlin `2.3.20` y Configuration Cache) aplicado a todos los submódulos (`:app` y `:baselineprofile`) generando reportes HTML, SARIF y Markdown.
+   - Se creó `config/detekt/detekt.yml` calibrado para Jetpack Compose, `CODING_STANDARDS.md` (`LargeClass <= 450` líneas), corrutinas seguras, rendimiento y prevención de falsos positivos (excluyendo vectores SVG de `NextToolsIcons.kt` en `MaxLineLength` y desactivando `StringShouldBeRawString` para proteger cadenas de protocolo CRLF `\r\n` en SSDP/HTTP).
+   - Se corrigieron los 4 hallazgos reales detectados en el código: eliminación de lambda redundante en `ShortArray(256)` (`NextToolsSecurityAndMathTest.kt`) y ajuste de 3 líneas largas (`HardwareMaintenanceTab.kt`, `HardwareMaintenanceViewModel.kt`), alcanzando **`0` incidencias** en `:app:detekt` y `:baselineprofile:detekt`.
+3. **Automatización Gradle y CI periódico de Baseline Profile y Startup (`app/build.gradle.kts`, `build.gradle.kts`, `scripts/verify-baseline-and-startup.sh`, `.github/workflows/baseline-profile-performance.yml`, `.github/workflows/android-ci.yml`, `codemagic.yaml`):**
+   - Se añadió la tarea compatible con Configuration Cache `:app:verifyBaselineProfilePackaging` en `app/build.gradle.kts` que audita los tokens críticos de `baseline-prof.txt` y `startup-prof.txt`, y verifica dentro del APK Release la presencia real de `assets/dexopt/baseline.prof`, `assets/dexopt/baseline.profm`, las 3 librerías nativas `.so` (`libandroidx.graphics.path.so`, `libimage_processing_util_jni.so`, `libsurface_util_jni.so`), la ausencia de `DebugProbesKt.bin` y el presupuesto de peso (`<= 3.5 MB`).
+   - Se añadieron en el `build.gradle.kts` raíz las tareas agregadas `verifyPerformanceAndQuality` y `runPeriodicStartupBenchmark`.
+   - Se creó el script ejecutable `scripts/verify-baseline-and-startup.sh` con modo `--ci` y modo `--device` (incluyendo resumen JSON en Python de métricas `TTID`, `TTFD` y `FrameTiming`).
+   - Se creó `.github/workflows/baseline-profile-performance.yml` con programación semanal (`cron: "0 6 * * 1"`) + ejecución manual (`workflow_dispatch`) con trabajo opcional de Macrobenchmark en emulador Android API 34 (KVM), y se integraron Detekt + `verifyBaselineProfilePackaging` en `.github/workflows/android-ci.yml` y `codemagic.yaml`.
+
+### Por qué cambió
+Solicitud directa del usuario para refinar y blindar las reglas ProGuard/R8 (Compose, CameraX, librerías de terceros y máxima reducción), integrar Detekt como análisis estático Kotlin bajo estándares Android, y automatizar mediante Gradle y CI la verificación periódica de Baseline Profiles y rendimiento de inicio maximizando seguridad y compatibilidad multidispositivo.
+
+### Archivos afectados
+- ProGuard / R8 y Detekt: `app/proguard-rules.pro`, `gradle/libs.versions.toml`, `build.gradle.kts`, `config/detekt/detekt.yml`.
+- Tareas Gradle y automatización CI: `app/build.gradle.kts`, `scripts/verify-baseline-and-startup.sh`, `.github/workflows/baseline-profile-performance.yml`, `.github/workflows/android-ci.yml`, `codemagic.yaml`.
+- Mejoras de código detectadas por Detekt: `app/src/test/kotlin/com/nexttools/app/NextToolsSecurityAndMathTest.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareMaintenanceTab.kt`, `app/src/main/kotlin/com/nexttools/app/ui/viewmodel/HardwareMaintenanceViewModel.kt`.
+- Documentación sincronizada: `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Detekt `2.0.0-alpha.8` (`dev.detekt`) frente a `1.23.x`:** La rama 1.x no es compatible con Kotlin `2.3.20` ni Gradle `9.3.1`; `dev.detekt` `2.0.0-alpha.8` opera de forma nativa con Configuration Cache y genera reportes SARIF listos para GitHub Security.
+- **Protección explícita de `CameraX Quirk` y `PathIteratorPreApi34Impl`:** Los *quirks* de CameraX se cargan dinámicamente para compensar errores de HAL específicos por fabricante (Xiaomi, Samsung, Motorola, etc.) y `PathIteratorPreApi34Impl` respalda trazos vectoriales Compose en Android 8–13; blindarlos en `proguard-rules.pro` evita cierres silenciosos en Release sin sacrificar el peso final (`2.00 MB`).
+- **Desactivación consciente de `StringShouldBeRawString` en `detekt.yml`:** Evita convertir cadenas de protocolo SSDP/HTTP con `\r\n` real en raw strings literales que corromperían el descubrimiento LAN.
 
 ### Estado actual del sistema
-- **Pruebas Unitarias (`testDebugUnitTest`):** ✅ **`36/36` aprobadas (`0` fallos, `0` errores)**.
-- **Análisis Estático (`lintDebug` y `lintVitalRelease`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
-- **Compilación (`:app:assembleDebug` y `:app:assembleRelease` R8):** ✅ `BUILD SUCCESSFUL`.
+- **Script integral CI (`./scripts/verify-baseline-and-startup.sh --ci`):** ✅ `BUILD SUCCESSFUL` (`Configuration cache entry reused`).
+- **Análisis Estático Kotlin (`:app:detekt` y `:baselineprofile:detekt`):** ✅ **`0` incidencias**.
+- **Pruebas Unitarias y Guardia `≤ 450` líneas (`:app:testDebugUnitTest`):** ✅ APROBADAS.
+- **Compilación Pruebas Instrumentadas y Macrobenchmark (`:app:compileDebugAndroidTestKotlin`, `:baselineprofile:compileBenchmarkReleaseKotlin`):** ✅ EXITOSA (`0` errores).
+- **Auditoría Binaria Baseline Profile + R8 (`:app:verifyBaselineProfilePackaging`):** ✅ **`app-release-unsigned.apk` (`2.00 MB`)** verificado con `assets/dexopt/baseline.prof`, `baseline.profm`, las 3 librerías nativas `.so` intactas y sin `DebugProbesKt.bin`.
+- **Android Lint (`:app:lintDebug`, `:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

@@ -1,0 +1,110 @@
+# Flujo periódico de verificación de Baseline Profile, Detekt, R8 y Macrobenchmark de arranque
+# Se ejecuta semanalmente (lunes 06:00 UTC) y bajo demanda manual (workflow_dispatch) para prevenir
+# regresiones en el tiempo de inicio (TTID/TTFD), fluidez a 120 FPS y tamaño del binario Release.
+name: Auditoría Periódica de Baseline Profile y Rendimiento (NextTools)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      ejecutar_emulador_benchmark:
+        description: "Ejecutar Macrobenchmark real (Startup + Frame Timing) en emulador Android API 34"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria-perfil-detekt-r8:
+    name: Detekt, Baseline Profile y Verificación R8
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Validar integridad del Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ejecutar auditoría automatizada de Baseline Profile, Detekt y R8
+        shell: bash
+        run: |
+          chmod +x scripts/verify-baseline-and-startup.sh gradlew
+          ./scripts/verify-baseline-and-startup.sh --ci
+
+      - name: Publicar reportes estáticos de Detekt (HTML, SARIF y Markdown)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexttools-reportes-detekt
+          retention-days: 14
+          path: |
+            app/build/reports/detekt/
+            baselineprofile/build/reports/detekt/
+          if-no-files-found: ignore
+
+  macrobenchmark-arranque-emulador:
+    name: Macrobenchmark Startup (TTID/TTFD) y Frame Timing (120 FPS)
+    needs: auditoria-perfil-detekt-r8
+    if: github.event_name == 'schedule' || inputs.ejecutar_emulador_benchmark == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Validar integridad del Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Habilitar aceleración KVM para emulador Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ejecutar NextToolsMacrobenchmarkTest en emulador Android API 34
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: |
+            chmod +x gradlew
+            ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY \
+              --no-daemon
+
+      - name: Publicar resultados JSON de Macrobenchmark (Startup y Frame Timing)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexttools-macrobenchmark-resultados
+          retention-days: 30
+          path: baselineprofile/build/outputs/connected_android_test_additional_output/
+          if-no-files-found: ignore

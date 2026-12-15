@@ -1,18 +1,23 @@
 # ==============================================================================
 # Reglas R8 / ProGuard de producción — NextTools (AGP 9.1.1 · R8 Full Mode)
-# Objetivo: reducción máxima de código y recursos sin comprometer librerías
-# nativas (JNI), CameraX, ZXing, ProfileInstaller ni componentes del sistema.
+# Objetivo: máxima reducción de código y recursos con compatibilidad total en
+# Android 8–16 (API 26–36) sin afectar Jetpack Compose, CameraX, ZXing,
+# SplashScreen, ProfileInstaller ni librerías nativas (.so / JNI).
 # ==============================================================================
 
-# 1. Trazabilidad en Play Console (mapping.txt) sin filtrar nombres reales de archivos
+# ------------------------------------------------------------------------------
+# 1. Trazabilidad segura en Play Console (mapping.txt sin filtrar nombres reales)
+# ------------------------------------------------------------------------------
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# 2. Optimización agresiva segura de R8 (reempaquetado de clases y ampliación de visibilidad)
+# ------------------------------------------------------------------------------
+# 2. Optimización agresiva segura de R8 (máxima compactación DEX)
+# ------------------------------------------------------------------------------
 -repackageclasses 'o'
 -allowaccessmodification
 
-# 3. Eliminación de código de depuración en Release (OWASP MASVS-CODE)
+# Elimina código exclusivo de depuración en compilaciones Release (OWASP MASVS-CODE)
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
@@ -24,36 +29,79 @@
     public static void setVmPolicy(...);
 }
 
-# 4. Blindaje estricto de librerías nativas y métodos JNI (Android NDK / bibliotecas .so)
+# ------------------------------------------------------------------------------
+# 3. Librerías nativas (JNI / NDK .so) y anotaciones @Keep
+# Protege libandroidx.graphics.path.so, libimage_processing_util_jni.so y
+# libsurface_util_jni.so en todas las arquitecturas ABI.
+# ------------------------------------------------------------------------------
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
-
-# 5. Conservación explícita de símbolos anotados con @Keep
 -keep @androidx.annotation.Keep class * { *; }
 -keepclassmembers class * {
     @androidx.annotation.Keep *;
 }
 
-# 6. CameraX (Camera2Config / QuirkSettings / PreviewView) bajo R8 Full Mode
+# ------------------------------------------------------------------------------
+# 4. Jetpack Compose, Material 3, Lifecycle ViewModels y Parcelable (rememberSaveable)
+# ------------------------------------------------------------------------------
+# Constructores de ViewModel/AndroidViewModel invocados por ViewModelProvider
+-keepclassmembers class * extends androidx.lifecycle.AndroidViewModel {
+    public <init>(android.app.Application);
+}
+-keepclassmembers class * extends androidx.lifecycle.ViewModel {
+    public <init>();
+}
+
+# Preserva CREATOR de Parcelable para restauración de estado sin BadParcelableException
+-keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
+
+# Compatibilidad de rutas vectoriales Compose en Android 8–13 (libandroidx.graphics.path.so)
+-keep class androidx.graphics.path.PathIteratorPreApi34Impl { *; }
+-keep class androidx.graphics.path.ConicConverter { *; }
+
+# ------------------------------------------------------------------------------
+# 5. CameraX 1.4.x (compatibilidad multi-fabricante: Xiaomi, Samsung, Pixel, Motorola)
+# ------------------------------------------------------------------------------
+# Proveedores de configuración Camera2 instanciados por reflexión en ProcessCameraProvider
 -keep class androidx.camera.camera2.Camera2Config$DefaultProvider { *; }
 -keep class * implements androidx.camera.core.CameraXConfig$Provider {
     public <init>();
     public androidx.camera.core.CameraXConfig getCameraXConfig();
 }
+
+# Dispositivos quirks específicos de OEM (evita congelamientos y pantallas negras en HAL de cámara)
+-keep class * implements androidx.camera.core.impl.Quirk { *; }
+-keep class androidx.camera.core.impl.QuirkSettingsLoader { *; }
+
+# Vista previa nativa PreviewView y puentes JNI de procesamiento de fotogramas
 -keepclassmembers class androidx.camera.view.PreviewView {
     public <init>(android.content.Context);
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);
 }
+-keep class androidx.camera.core.ImageProcessingUtil { *; }
+-keep class androidx.camera.core.impl.utils.SurfaceUtil { *; }
 
-# 7. Baseline Profiles y Jetpack App Startup (ProfileInstallerInitializer / Receiver)
+# ------------------------------------------------------------------------------
+# 6. AndroidX Core SplashScreen, Baseline Profiles y Jetpack App Startup
+# ------------------------------------------------------------------------------
 -keep class * implements androidx.startup.Initializer {
     public <init>();
 }
 -keep class androidx.profileinstaller.ProfileInstallReceiver { *; }
+-keep class androidx.profileinstaller.ProfileInstallerInitializer { *; }
 
-# 8. Componentes Android declarados en AndroidManifest (Widget, TileService y Receiver interno)
+# ------------------------------------------------------------------------------
+# 7. Kotlin Coroutines (ServiceLoader del dispatcher principal Android)
+# ------------------------------------------------------------------------------
+-keep class kotlinx.coroutines.android.AndroidDispatcherFactory { *; }
+
+# ------------------------------------------------------------------------------
+# 8. Componentes Android del Manifiesto (Widget, TileService y Receiver interno)
+# ------------------------------------------------------------------------------
 -keep public class com.nexttools.app.widget.NextToolsWidgetProvider {
     public <init>();
 }
@@ -64,7 +112,9 @@
     public <init>();
 }
 
-# 9. ZXing Core 100 % offline (preserva enums usados en EnumMap y silencia clases AWT/J2SE inexistentes en Android)
+# ------------------------------------------------------------------------------
+# 9. ZXing Core 100 % offline (preserva enums de EnumMap y silencia clases J2SE)
+# ------------------------------------------------------------------------------
 -keepclassmembers enum com.google.zxing.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);

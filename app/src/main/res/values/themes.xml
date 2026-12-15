@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NextTools" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Tema principal post-arranque en modo claro (alineado con NextBackgroundLight) -->
+    <style name="Theme.NextTools" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+
+    <!-- Tema de inicio oficial AndroidX Core SplashScreen para transición continua a Jetpack Compose -->
+    <style name="Theme.NextTools.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.NextTools</item>
+    </style>
 </resources>

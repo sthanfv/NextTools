@@ -3,6 +3,7 @@
 
 HSPLcom/nexttools/app/NextToolsApplication;->**(**)**
 HSPLcom/nexttools/app/MainActivity;->**(**)**
+HSPLandroidx/core/splashscreen/**->**(**)**
 HSPLcom/nexttools/app/NavigationKt;->**(**)**
 HSPLcom/nexttools/app/core/di/AppContainer;->**(**)**
 HSPLcom/nexttools/app/data/storage/AlertPreferencesRepository;->**(**)**

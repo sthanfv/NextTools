@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design Tokens oficiales de ventana y Splash Screen en modo oscuro (NextBackgroundDark) -->
+    <color name="splash_background">#FF080D16</color>
+    <color name="splash_icon_primary_start">#FFFFFFFF</color>
+    <color name="splash_icon_primary_end">#FFE8F1FA</color>
+    <color name="splash_icon_accent_start">#FF00E5FF</color>
+    <color name="splash_icon_accent_mid">#FF22D3EE</color>
+    <color name="splash_icon_accent_end">#FF34D399</color>
+    <color name="splash_icon_shadow">#40020814</color>
+</resources>

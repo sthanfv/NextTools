@@ -173,7 +173,13 @@ fun LazyListScope.hardwareMaintenanceItems(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-              Text(extraCopy.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                extraCopy.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
               Text(
                 "${group.files.size} copias • ${formatBytesReadable(group.wastedBytes)} (#${group.sha256Short})",
                 style = MaterialTheme.typography.labelSmall,
@@ -201,7 +207,13 @@ fun LazyListScope.hardwareMaintenanceItems(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-              Text(item.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                item.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
               Text(
                 "${item.category.label} • ${if (item.sizeBytes > 0L) formatBytesReadable(item.sizeBytes) else "Vacía"}",
                 style = MaterialTheme.typography.labelSmall,

@@ -22,9 +22,9 @@ workflows:
           fi
           chmod +x gradlew
 
-      - name: Ejecutar pruebas unitarias y guardia de arquitectura (<= 450 líneas)
+      - name: Ejecutar Detekt, pruebas unitarias (<= 450 líneas) y validación de Baseline Profile
         script: |
-          ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew :app:detekt :baselineprofile:detekt testDebugUnitTest :app:verifyBaselineProfilePackaging --no-daemon
 
       - name: Compilar APK instalable (Debug firmado para pruebas en teléfono)
         script: |
@@ -79,9 +79,9 @@ workflows:
           fi
           chmod +x gradlew
 
-      - name: Ejecutar pruebas unitarias y Lint Release
+      - name: Ejecutar Detekt, pruebas unitarias, Lint Release y validación de Baseline Profile
         script: |
-          ./gradlew testDebugUnitTest lintVitalRelease --no-daemon
+          ./gradlew :app:detekt :baselineprofile:detekt testDebugUnitTest lintVitalRelease :app:verifyBaselineProfilePackaging --no-daemon
 
       - name: Compilar, firmar y verificar APK Release R8 (con limpieza segura del keystore)
         script: |

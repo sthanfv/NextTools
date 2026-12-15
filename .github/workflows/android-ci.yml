@@ -40,8 +40,8 @@ jobs:
       - name: Otorgar permisos de ejecución a Gradle Wrapper
         run: chmod +x gradlew
 
-      - name: Ejecutar guardia <= 450 líneas, pruebas unitarias y Lint (Debug + Release)
-        run: ./gradlew testDebugUnitTest lintDebug lintVitalRelease --no-daemon
+      - name: Ejecutar Detekt, guardia <= 450 líneas, pruebas unitarias, compilación UI/Benchmark, Lint y Baseline Profile
+        run: ./gradlew verifyPerformanceAndQuality --no-daemon
 
       - name: Compilar APK Debug instalable (firmado para pruebas en teléfono)
         run: ./gradlew assembleDebug --no-daemon

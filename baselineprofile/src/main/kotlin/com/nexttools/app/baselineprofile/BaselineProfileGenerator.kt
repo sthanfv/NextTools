@@ -32,10 +32,11 @@ class BaselineProfileGenerator {
       packageName = PACKAGE_NAME,
       includeInStartupProfile = true,
     ) {
-      // 1. Arranque en frío y renderizado del primer cuadro interactivo
+      // 1. Arranque en frío, salida del SplashScreen y primer cuadro interactivo de Jetpack Compose
       pressHome()
       startActivityAndWait()
       device.wait(Until.hasObject(By.text("NextTools")), TIMEOUT_MS)
+      device.wait(Until.hasObject(By.text("Salud")), TIMEOUT_MS)
 
       // 2. Desplazamiento vertical a 120 FPS en Mi Equipo (activa auto-ocultamiento de barra y LazyColumn)
       device.findObject(By.scrollable(true))?.apply {

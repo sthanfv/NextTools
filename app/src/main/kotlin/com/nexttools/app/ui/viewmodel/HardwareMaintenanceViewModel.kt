@@ -95,7 +95,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
             container.notificationHelper.notifyPreventiveAlert(
               alertKey = "thermal_high",
               title = "Batería sobrecalentada ($tempLabel)",
-              body = "Supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C en ${hw.commercialName.ifBlank { "tu equipo" }}. Evita carga rápida o juegos intensivos.",
+              body =
+                "Supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C en " +
+                  "${hw.commercialName.ifBlank { "tu equipo" }}. Evita carga rápida o juegos intensivos.",
               isCritical = true,
             )
           }

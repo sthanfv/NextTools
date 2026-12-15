@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design Tokens oficiales de ventana y Splash Screen en modo claro (NextBackgroundLight) -->
+    <color name="splash_background">#FFEEF4FA</color>
+    <color name="splash_icon_primary_start">#FF0F172A</color>
+    <color name="splash_icon_primary_end">#FF1E293B</color>
+    <color name="splash_icon_accent_start">#FF0284C7</color>
+    <color name="splash_icon_accent_mid">#FF0891B2</color>
+    <color name="splash_icon_accent_end">#FF059669</color>
+    <color name="splash_icon_shadow">#1A0F172A</color>
+</resources>

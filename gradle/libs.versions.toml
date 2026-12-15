@@ -1,6 +1,7 @@
 [versions]
 androidGradlePlugin = "9.1.1"
 androidxCore = "1.18.0"
+androidxCoreSplashscreen = "1.2.0"
 androidxLifecycle = "2.10.0"
 androidxActivity = "1.13.0"
 androidxComposeBom = "2026.03.01"
@@ -11,6 +12,7 @@ androidxTestEspresso = "3.7.0"
 androidxBaselineProfile = "1.5.0"
 androidxBenchmark = "1.5.0"
 androidxUiautomator = "2.4.1"
+detekt = "2.0.0-alpha.8"
 coroutines = "1.10.2"
 junit = "4.13.2"
 kotlin = "2.3.20"
@@ -22,6 +24,7 @@ zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidxCoreSplashscreen" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "androidxComposeBom" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3"}
@@ -56,3 +59,4 @@ android-application = { id = "com.android.application", version.ref = "androidGr
 android-test = { id = "com.android.test", version.ref = "androidGradlePlugin" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidxBaselineProfile" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

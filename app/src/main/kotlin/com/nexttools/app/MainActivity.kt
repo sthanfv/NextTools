@@ -1,37 +1,55 @@
 package com.nexttools.app
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.core.animation.doOnEnd
+import androidx.core.splashscreen.SplashScreen
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.theme.NextToolsTheme
 
 /**
- * Actividad principal de NextTools (v2.3.0) con soporte Edge-to-Edge, Material 3 Dynamic Color (Android 12+)
- * y enrutamiento seguro de accesos directos nativos (App Shortcuts).
+ * Actividad principal de NextTools (v2.3.2) con AndroidX Core SplashScreen API,
+ * transición suave hacia Jetpack Compose Edge-to-Edge, reporte TTFD ([ReportDrawnWhen]),
+ * Material 3 Dynamic Color (Android 12+) y enrutamiento seguro de App Shortcuts.
  */
 class MainActivity : ComponentActivity() {
 
+  private val rootViewModel: NextToolsViewModel by viewModels()
   private val pendingShortcutAction = mutableStateOf<String?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Regla oficial Google AndroidX SplashScreen: installSplashScreen() debe ejecutarse antes de super.onCreate()
+    val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
+
+    configureSplashTransition(splashScreen)
     pendingShortcutAction.value = intent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
 
     enableEdgeToEdge()
     setContent {
-      val rootViewModel: NextToolsViewModel = viewModel()
       val alertConfig by rootViewModel.alertConfig.collectAsStateWithLifecycle()
+      val isStartupReady by rootViewModel.isStartupReady.collectAsStateWithLifecycle()
+
+      // Reporta TTFD (Time To Full Display) al sistema Android y a Macrobenchmark StartupTimingMetric
+      ReportDrawnWhen { isStartupReady }
 
       NextToolsTheme(dynamicColor = alertConfig.dynamicColorEnabled) {
         Surface(
@@ -52,5 +70,63 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     pendingShortcutAction.value = intent.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
+  }
+
+  /**
+   * Mantiene el Splash Screen visible brevemente hasta hidratar las preferencias de tema en Dispatchers.IO
+   * y aplica una salida acelerada por hardware a 120 FPS respetando la accesibilidad de animaciones del sistema.
+   */
+  private fun configureSplashTransition(splashScreen: SplashScreen) {
+    splashScreen.setKeepOnScreenCondition { !rootViewModel.isStartupReady.value }
+
+    splashScreen.setOnExitAnimationListener { splashProvider ->
+      if (!ValueAnimator.areAnimatorsEnabled()) {
+        splashProvider.remove()
+        return@setOnExitAnimationListener
+      }
+
+      val exitResult = runCatching {
+        val splashView = splashProvider.view
+        val iconView: View? = runCatching { splashProvider.iconView }.getOrNull()
+        val emphasizedEasing = PathInterpolator(0.2f, 0f, 0f, 1f)
+
+        val fadeOutBg = ObjectAnimator.ofFloat(splashView, View.ALPHA, 1f, 0f).apply {
+          duration = SPLASH_EXIT_DURATION_MS
+          interpolator = emphasizedEasing
+        }
+
+        val animatorSet = AnimatorSet()
+        if (iconView != null) {
+          val scaleX = ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, SPLASH_ICON_EXIT_SCALE).apply {
+            duration = SPLASH_EXIT_DURATION_MS
+            interpolator = emphasizedEasing
+          }
+          val scaleY = ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, SPLASH_ICON_EXIT_SCALE).apply {
+            duration = SPLASH_EXIT_DURATION_MS
+            interpolator = emphasizedEasing
+          }
+          val fadeIcon = ObjectAnimator.ofFloat(iconView, View.ALPHA, 1f, 0f).apply {
+            duration = SPLASH_ICON_FADE_MS
+            interpolator = emphasizedEasing
+          }
+          animatorSet.playTogether(fadeOutBg, scaleX, scaleY, fadeIcon)
+        } else {
+          animatorSet.play(fadeOutBg)
+        }
+
+        animatorSet.doOnEnd { splashProvider.remove() }
+        animatorSet.start()
+      }
+
+      if (exitResult.isFailure) {
+        runCatching { splashProvider.remove() }
+      }
+    }
+  }
+
+  private companion object {
+    const val SPLASH_EXIT_DURATION_MS = 240L
+    const val SPLASH_ICON_FADE_MS = 180L
+    const val SPLASH_ICON_EXIT_SCALE = 1.08f
   }
 }

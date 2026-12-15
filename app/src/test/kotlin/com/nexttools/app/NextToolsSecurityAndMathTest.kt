@@ -127,7 +127,7 @@ class NextToolsSecurityAndMathTest {
 
   @Test
   fun sonometro_calculaDecibeliosEnRangoYClasificaAmbiente() {
-    val silencio = ShortArray(256) { 0 }
+    val silencio = ShortArray(256)
     val dbSilencio = AudioMeterRepository.calculateDbSplFromPcm(silencio)
     assertTrue(dbSilencio in 25f..40f)
 

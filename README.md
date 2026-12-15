@@ -51,15 +51,26 @@
 | **Android Gradle Plugin (AGP)** | `9.1.1` |
 | **Gradle Wrapper** | `9.3.1` |
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
-| **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 + Vectores Rounded embebidos |
+| **UI / Arranque** | Jetpack Compose BOM `2026.03.01` + Material 3 + AndroidX Core SplashScreen `1.2.0` + `ReportDrawnWhen` |
 | **Cámara / Códigos / AOT** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
-| **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`:baselineprofile`) |
+| **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
+| **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
 | **Versión de la app** | `2.3.2` (`versionCode = 13`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash
+# Puerta integral de calidad, seguridad y rendimiento (Detekt + tests + Lint + verificación Baseline Profile):
+./gradlew verifyPerformanceAndQuality
+# Auditoría automatizada completa de CI (Detekt + R8 Release + verificación binaria de baseline.prof y .so):
+./scripts/verify-baseline-and-startup.sh --ci
+# Ejecución periódica de Macrobenchmarks (Startup TTID/TTFD + Frame Timing 120 FPS) con dispositivo/emulador ADB:
+./scripts/verify-baseline-and-startup.sh --device
+# Equivalente directo vía Gradle (requiere dispositivo/emulador conectado):
+./gradlew runPeriodicStartupBenchmark
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
+./gradlew :app:detekt :baselineprofile:detekt
+./gradlew :app:verifyBaselineProfilePackaging
 ./gradlew :app:compileDebugAndroidTestKotlin
 # Pruebas instrumentadas UI (JUnit4 + Compose Test Rule) en dispositivo/emulador conectado:
 ./gradlew :app:connectedDebugAndroidTest
@@ -73,7 +84,7 @@
 ./gradlew assembleRelease -PallowUnsignedReleaseCheck=true
 ```
 
-Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, eliminación de logs/StrictMode y `assets/dexopt/baseline.prof` de **`2.15 MB`**) y `app/build/outputs/apk/debug/app-debug.apk`.
+Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, eliminación de logs/StrictMode, protección explícita de Compose, CameraX Quirks y librerías JNI `.so`, y `assets/dexopt/baseline.prof`, `2.00 MB`) y `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Descarga verificada desde GitHub Actions (Firma e Integridad SHA-256)
 
@@ -86,6 +97,7 @@ El flujo `.github/workflows/android-ci.yml` ejecuta pruebas, Lint, verificación
   - `NEXTTOOLS_KEY_ALIAS`
   - `NEXTTOOLS_KEY_PASSWORD`
 - El keystore temporal se borra siempre al terminar (`shred -u` / `rm -f`), y la pestaña **Summary** del workflow muestra el `SHA-256` del archivo `.apk` y la huella `SHA-256` del certificado firmante para verificar la integridad antes de instalar.
-- **Alternativa en la nube (Codemagic):** El archivo raíz `codemagic.yaml` incluye los flujos `nexttools-android-instalable` (Debug firmado listo para descargar al teléfono sin secretos, con verificación `apksigner` y `SHA-256`) y `nexttools-android-release-firmado` (Release R8 oficial mediante el grupo de variables `nexttools_signing` con limpieza garantizada vía `trap`).
+- **Verificación periódica de Baseline Profile y Startup (`.github/workflows/baseline-profile-performance.yml`):** Se ejecuta automáticamente cada lunes (`06:00 UTC`) o bajo demanda (`workflow_dispatch`) corriendo `./scripts/verify-baseline-and-startup.sh --ci` (Detekt, pruebas, R8, verificación binaria de `assets/dexopt/baseline.prof` y librerías `.so`), y ofrece un trabajo opcional en emulador Android API 34 con KVM para ejecutar `NextToolsMacrobenchmarkTest` y publicar los reportes JSON de `TTID`, `TTFD` y `FrameTiming`.
+- **Alternativa en la nube (Codemagic):** El archivo raíz `codemagic.yaml` incluye los flujos `nexttools-android-instalable` (Detekt, tests, verificación Baseline Profile y Debug firmado listo para descargar al teléfono sin secretos) y `nexttools-android-release-firmado` (Detekt, Release R8 oficial y auditoría binaria de Baseline Profile mediante el grupo `nexttools_signing` con limpieza garantizada vía `trap`).
 
 

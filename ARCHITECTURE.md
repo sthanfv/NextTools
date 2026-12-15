@@ -20,29 +20,35 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 
 ```text
 /
-├── .github/workflows/android-ci.yml              # Pipeline CI oficial (wrapper-validation, <= 450 líneas, tests, Lint, firma apksigner, SHA-256 y entrega Release/Debug)
-├── codemagic.yaml                                # Pipeline alternativo en la nube (Codemagic gratuito mac_mini_m2 + JDK 21: tests, APK instalable/Release, apksigner y SHA-256)
+├── .github/workflows/android-ci.yml              # Pipeline CI oficial (wrapper-validation, verifyPerformanceAndQuality, Detekt, <= 450 líneas, Lint, firma apksigner, SHA-256 y entrega Release/Debug)
+├── .github/workflows/baseline-profile-performance.yml # Auditoría semanal (cron lunes 06:00 UTC) y manual de Baseline Profile, Detekt, R8 y Macrobenchmark opcional en emulador API 34
+├── codemagic.yaml                                # Pipeline alternativo en la nube (Codemagic gratuito mac_mini_m2 + JDK 21: Detekt, tests, Baseline Profile, APK instalable/Release y SHA-256)
+├── config/detekt/detekt.yml                      # Reglas de análisis estático Detekt 2.0 (arquitectura Android/Compose, complejidad, corrutinas, rendimiento y estilo)
+├── scripts/verify-baseline-and-startup.sh        # Script CI/local (--ci y --device) para validar Detekt, Baseline Profile, R8 y resumir métricas JSON de Startup/FrameTiming
+├── build.gradle.kts                              # Plugins raíz (AGP, Kotlin, Compose, BaselineProfile, Detekt 2.0) y tareas agregadas verifyPerformanceAndQuality / runPeriodicStartupBenchmark
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
-├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1, Baseline Profile & Macrobenchmark 1.5.0
+├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, Core SplashScreen 1.2.0, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1, Baseline Profile & Macrobenchmark 1.5.0, Detekt 2.0.0-alpha.8
 ├── baselineprofile/                              # Módulo com.android.test para generación de perfiles AOT y Macrobenchmarks (arranque + 120 FPS)
 │   ├── build.gradle.kts                          # Plugin androidx.baselineprofile + targetProjectPath = ":app"
 │   └── src/main/kotlin/com/nexttools/app/baselineprofile/
 │       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
-│       └── StartupBenchmarks.kt                  # Benchmarks StartupTimingMetric y FrameTimingMetric (120 FPS)
+│       └── NextToolsMacrobenchmarkTest.kt        # Suite oficial Macrobenchmark: StartupTimingMetric (TTID/TTFD frío/caliente) y FrameTimingMetric (scroll + Pager 120 FPS)
 └── app/
-    ├── build.gradle.kts                          # v2.3.2 (versionCode = 13), plugin androidx.baselineprofile (dexLayoutOptimization + mergeIntoMain), localeFilters (es/en), R8 + ShrinkResources estricto
-    ├── proguard-rules.pro                        # Reglas R8 Full Mode (-repackageclasses, -allowaccessmodification, protección JNI/.so, CameraX, ZXing, ProfileInstaller)
+    ├── build.gradle.kts                          # v2.3.2 (versionCode = 13), plugin androidx.baselineprofile (dexLayoutOptimization + mergeIntoMain), tarea verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
+    ├── proguard-rules.pro                        # Reglas R8 Full Mode (-repackageclasses, -allowaccessmodification, Compose/ViewModel/Parcelable/JNI/.so, CameraX Quirks/ImageProcessingUtil/SurfaceUtil, Startup/ProfileInstaller, ZXing)
     └── src/
         ├── main/
-        │   ├── AndroidManifest.xml               # allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES
-        │   ├── baseline-prof.txt                 # Perfil base AOT para arranque instantáneo y animaciones Compose a 120 FPS
+        │   ├── AndroidManifest.xml               # Theme.NextTools.Starting en MainActivity, allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES
+        │   ├── baseline-prof.txt                 # Perfil base AOT para arranque instantáneo, SplashScreen y animaciones Compose a 120 FPS
         │   ├── startup-prof.txt                  # Startup Profile para optimización DEX de clases de arranque (dexLayoutOptimization)
-        │   ├── res/raw/keep.xml                  # tools:shrinkMode="strict" protegiendo iconos adaptativos, notificaciones, widget y tile
+        │   ├── res/drawable/ic_splash_logo.xml   # Monograma vectorial 288dp NT adaptado a modo claro y oscuro (values/ y values-night/)
+        │   ├── res/values[-night]/themes.xml     # Theme.NextTools.Starting (Theme.SplashScreen) -> postSplashScreenTheme=Theme.NextTools sin destellos
+        │   ├── res/raw/keep.xml                  # tools:shrinkMode="strict" protegiendo iconos adaptativos, splash, notificaciones, widget y tile
         │   └── kotlin/com/nexttools/app/
         │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug) y onTrimMemory()
-        │       ├── MainActivity.kt               # Edge-to-Edge + Material 3 Dynamic Color + App Shortcuts nativos
+        │       ├── MainActivity.kt               # AndroidX Core SplashScreen (installSplashScreen + salida 120 FPS), ReportDrawnWhen (TTFD), Edge-to-Edge y App Shortcuts
         │       ├── Navigation.kt                 # Buscador rápido TopBar + barras auto-ocultables + ON_STOP
         │       ├── core/
         │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, registro atómico multijob (CoroutineStart.LAZY), timeout y cancelación total
@@ -103,3 +109,4 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 - **Notificaciones estándar Google Android (100 % en español, cero spam):** `SystemNotificationHelper` + `NotificationActionReceiver` usan el ícono monocromo oficial `ic_stat_nexttools` (24 dp), 3 canales calibrados (`HIGH` alertas críticas, `LOW` progreso silencioso con botón *Cancelar*, `DEFAULT` resultados agrupados con expiración), `VISIBILITY_PRIVATE`, conciencia de primer plano (`NextToolsApplication`) para no spammear acciones inmediatas ni cancelaciones, `InboxStyle` en Escudo APK/LAN, botones *Abrir*/*Compartir* en reportes exportados, *Silenciar 1 h* en alertas preventivas y deep-linking exacto por sub-pestaña.
 - **Blindaje de red, escáner QR y widget:** `LanDeviceDiscoveryEngine` exige la subred local activa + límite de reloj anti *slow-drip*; `BarcodeSecurityAnalyzer` + `QrPayloadParsers` bloquean URLs malformadas, barras invertidas, IPs ofuscadas y USSD directos o `%23`; `QrBarcodeScannerTab` gestiona `analysisExecutor` dentro de `DisposableEffect(lifecycleOwner)`; `NextToolsWidgetProvider` limita refrescos externos a 1 cada 2 s.
 - **Estabilidad de disco y memoria:** `AlertPreferencesRepository` mantiene `StateFlow` en RAM sin lecturas en hilo principal ni carreras de arranque; `DiagnosticDatabase` garantiza `length <= maxChars` tras escape JSON y expone exportación completa (`getAllRecordsForExport()`) verificando que `openOutputStream(uri)` no sea nulo.
+- **Análisis estático Kotlin (`Detekt 2.0`), blindaje R8 Full Mode y auditoría periódica de arranque:** `config/detekt/detekt.yml` valida complejidad, corrutinas, excepciones, rendimiento y estilo (`0` incidencias en `:app` y `:baselineprofile`); `app/proguard-rules.pro` mantiene el binario Release en `2.00 MB` protegiendo explícitamente `ViewModel`, `Parcelable`, `PathIteratorPreApi34Impl`/`ConicConverter`, `CameraX` (`Quirk`, `QuirkSettingsLoader`, `Camera2Config$DefaultProvider`, `PreviewView`, `ImageProcessingUtil`, `SurfaceUtil`), `androidx.startup.Initializer`, `ProfileInstaller`, `AndroidDispatcherFactory` y métodos JNI `native`; y `:app:verifyBaselineProfilePackaging` + `scripts/verify-baseline-and-startup.sh` + `.github/workflows/baseline-profile-performance.yml` verifican semanalmente el empaquetado de `baseline.prof`, `baseline.profm`, las librerías `.so` y los Macrobenchmarks de inicio.

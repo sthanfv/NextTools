@@ -55,10 +55,24 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+  private val _isStartupReady = MutableStateFlow(false)
+
+  /**
+   * Indica que las preferencias iniciales (como Material 3 Dynamic Color y Modo Offline)
+   * finalizaron su carga en Dispatchers.IO y la interfaz está lista para despedir el SplashScreen.
+   */
+  val isStartupReady: StateFlow<Boolean> = _isStartupReady.asStateFlow()
+
   val alertConfig: StateFlow<LocalAlertConfig> = container.alertPreferencesRepository.configFlow
 
   init {
-    viewModelScope.launch { container.alertPreferencesRepository.ensureLoaded() }
+    viewModelScope.launch {
+      try {
+        container.alertPreferencesRepository.ensureLoaded()
+      } finally {
+        _isStartupReady.value = true
+      }
+    }
   }
 
   fun selectTab(tab: NextToolsTab) {
