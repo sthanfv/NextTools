@@ -1,5 +1,7 @@
 package com.nexttools.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
@@ -12,7 +14,10 @@ import com.nexttools.app.domain.model.DuplicateFileGroup
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
+import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.domain.model.UadSafetyTier
+import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.resolveDarkTheme
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -21,6 +26,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -203,6 +209,41 @@ class ArchitectureStandardsTest {
     assertNotNull(gameScript)
     assertTrue(gameScript!!.contains("cmd package compile -m speed-profile -f com.example.game"))
     assertNull(GameBoosterRepository.buildAdbGameBoostScript("com.bad; rm -rf /"))
+  }
+
+  @Test
+  fun selectorDeTemaMaterial3ResuelveCiclaYRecuperaPreferenciasConSeguridad() {
+    assertEquals(ThemePreference.CLARO, ThemePreference.SISTEMA.next())
+    assertEquals(ThemePreference.OSCURO, ThemePreference.CLARO.next())
+    assertEquals(ThemePreference.SISTEMA, ThemePreference.OSCURO.next())
+
+    assertEquals(ThemePreference.SISTEMA, ThemePreference.fromStoredName(null))
+    assertEquals(ThemePreference.SISTEMA, ThemePreference.fromStoredName("VALOR_INEXISTENTE"))
+    assertEquals(ThemePreference.CLARO, ThemePreference.fromStoredName("CLARO"))
+    assertEquals(ThemePreference.OSCURO, ThemePreference.fromStoredName("OSCURO"))
+
+    assertTrue(resolveDarkTheme(ThemePreference.SISTEMA, systemInDarkTheme = true))
+    assertFalse(resolveDarkTheme(ThemePreference.SISTEMA, systemInDarkTheme = false))
+    assertFalse(resolveDarkTheme(ThemePreference.CLARO, systemInDarkTheme = true))
+    assertTrue(resolveDarkTheme(ThemePreference.OSCURO, systemInDarkTheme = false))
+  }
+
+  @Test
+  fun tokensDeMovimientoMaterial3RespetanAccesibilidadYJerarquiaDeProfundidad() {
+    assertEquals(EnterTransition.None, NextToolsMotion.accordionExpandTransition(animatorsEnabled = false))
+    assertEquals(ExitTransition.None, NextToolsMotion.accordionCollapseTransition(animatorsEnabled = false))
+    assertEquals(EnterTransition.None, NextToolsMotion.nestedAccordionExpandTransition(animatorsEnabled = false))
+    assertEquals(ExitTransition.None, NextToolsMotion.nestedAccordionCollapseTransition(animatorsEnabled = false))
+
+    assertTrue(NextToolsMotion.accordionExpandTransition(animatorsEnabled = true) != EnterTransition.None)
+    assertTrue(NextToolsMotion.accordionCollapseTransition(animatorsEnabled = true) != ExitTransition.None)
+    assertTrue(NextToolsMotion.DURATION_MEDIUM_4 > NextToolsMotion.DURATION_MEDIUM_1)
+
+    assertEquals(4f, NextToolsMotion.resolveCardElevationDp(expanded = true, isDark = false))
+    assertEquals(1f, NextToolsMotion.resolveCardElevationDp(expanded = false, isDark = false))
+    assertEquals(0f, NextToolsMotion.resolveCardElevationDp(expanded = true, isDark = true))
+    assertEquals(26f, NextToolsMotion.resolveCardCornerDp(expanded = true))
+    assertEquals(24f, NextToolsMotion.resolveCardCornerDp(expanded = false))
   }
 
   private companion object {

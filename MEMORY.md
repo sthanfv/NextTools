@@ -712,3 +712,165 @@ Solicitud directa del usuario para refinar y blindar las reglas ProGuard/R8 (Com
 - **Auditoría Binaria Baseline Profile + R8 (`:app:verifyBaselineProfilePackaging`):** ✅ **`app-release-unsigned.apk` (`2.00 MB`)** verificado con `assets/dexopt/baseline.prof`, `baseline.profm`, las 3 librerías nativas `.so` intactas y sin `DebugProbesKt.bin`.
 - **Android Lint (`:app:lintDebug`, `:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Rediseño Visual Adaptativo Universal (Pantallas Curvas, 360 dp, Fuente Grande HyperOS/MIUI y Estándar "Dato Primero")
+
+### Qué cambió
+1. **Diagnóstico real sobre capturas de Redmi Note 15 Pro (pantalla curva + HyperOS con fuente agrandada + barra de 3 botones):**
+   - Se identificó que los fallos NO eran culpa de la pantalla curva ni de HyperOS, sino errores de layout rígido en Compose ante anchos efectivos `~360 dp` y `fontScale >= 1.15x`:
+     - `MetricKeyValueRow` usaba `weight(1f)` solo en la etiqueta sin acotar el valor, colapsando `"Calidad de señal"` en letras verticales (`C\na\nl\ni\nd\na\nd...`) sobre el texto del valor.
+     - `FilterChip` en `Row` fijo colapsaba `"Todas"` en vertical (`T\no\nd\na\ns`).
+     - Parejas de botones rígidas cortaban `"Restablece\nr"`, `"Wi-Fi Gaming:"`, `"No"` y desnivelaban `"Guardar\nPunto"`.
+     - El dock inferior translúcido dejaba texto fantasma borroso detrás de los 3 botones clásicos de Android y truncaba `"Herramien..."`.
+     - Exceso de párrafos/subtítulos repetitivos y fondo claro teñido por orbes agresivos de Material You.
+2. **Corrección estructural siguiendo Google Material 3 Adaptive Layouts, Apple HIG y HyperOS:**
+   - **`MetricControls.kt`:**
+     - `MetricKeyValueRow` ahora evalúa `LocalDensity.current.fontScale` y `BoxWithConstraints`: apila limpiamente en vertical (estilo iOS/HyperOS) si `fontScale >= 1.18f`, `maxWidth < 280.dp`, `value.length > 22` o suma `> 34`; en horizontal reparte pesos explícitos `0.44f / 0.56f` (imposible el colapso vertical letra por letra).
+     - Nuevo `AdaptiveActionRow` (misma altura `IntrinsicSize.Min` en horizontal, apilado automático en `Column` si `fontScale >= 1.22f` o `maxWidth < 290.dp`) y `CompactButtonPadding`.
+     - `GlassSegmentedControl` adapta automáticamente a `labelSmall` con 4 segmentos y fuente grande.
+   - **`GlassPrimitives.kt` + `Type.kt`:**
+     - Nuevo `adaptiveListContentPadding()` con **`18 dp` horizontales** (margen seguro en bordes curvos) y **`WindowInsets.navigationBars + 96 dp`** abajo (compatible con gestos y barra de 3 botones).
+     - Fondo neutro limpio (`#F3F5F9` claro / `#080D16` oscuro) con orbes sutiles (`alpha 0.08f–0.11f` en claro) y tarjetas nítidas (`#FFFFFF` / `#111A2B`) sin saturación cromática.
+     - `BentoGlassTile` rediseñado en patrón **"Dato primero"** con etiqueta discreta, cifra dominante adaptativa a `fontScale` y nota de **1 sola línea**.
+   - **`Navigation.kt` + `strings.xml`:**
+     - Barra inferior Material 3 opaca anclada al borde inferior con `navigationBarsPadding()` integrado (cero texto fantasma bajo los 3 botones) y etiquetas cortas que jamás se truncan (`Equipo`, `Útiles`, `Red`, `Historial`, chip `Offline`).
+   - **Limpieza textual y `FlowRow` en todas las pantallas:**
+     - `HardwareMaintenanceTab.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `NetworkScreen.kt`, `NetworkLanTab.kt`, `QrBarcodeScannerTab.kt` y `RecordsScreen.kt` migrados a `FlowRow`, `AdaptiveActionRow`, `adaptiveListContentPadding()` y textos escaneables sin subtítulos de relleno.
+     - Extracción limpia de `ManagedAppItemCard` y `HealthAlertsAndAppearanceSection` para mantener todas las funciones `≤ 300` líneas (Detekt `LongMethod`) y todos los archivos `≤ 450` líneas (`ArchitectureStandardsTest`).
+   - **Pruebas y estándares sincronizados:** Actualizados `NextToolsScreensTest.kt`, `NextToolsMainNavigationTest.kt`, `NextToolsMacrobenchmarkTest.kt`, `BaselineProfileGenerator.kt` y `UI_DESIGN_STANDARDS.md`.
+
+### Por qué cambió
+El usuario compartió 4 capturas reales en un **Redmi Note 15 Pro** con pantalla curva donde la interfaz se rompía por completo (texto apilado letra por letra, botones y chips cortados, texto fantasma detrás del dock y exceso de texto agotador) y solicitó investigar guías oficiales de Google/Android/iOS/MIUI para pulir el diseño y garantizar compatibilidad universal.
+
+### Archivos afectados
+- Primitivas y tema: `GlassPrimitives.kt`, `MetricControls.kt`, `Navigation.kt`, `Type.kt`, `app/src/main/res/values/strings.xml`.
+- Pantallas: `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `QrBarcodeScannerTab.kt`, `NetworkScreen.kt`, `NetworkLanTab.kt`, `RecordsScreen.kt`.
+- Pruebas y estándares: `NextToolsScreensTest.kt`, `NextToolsMainNavigationTest.kt`, `NextToolsMacrobenchmarkTest.kt`, `BaselineProfileGenerator.kt`, `UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Barra inferior Material 3 opaca con `navigationBarsPadding()` interno frente a dock flotante translúcido:** En teléfonos con navegación clásica de 3 botones (`< O []`), un dock flotante con hueco inferior siempre expone texto borroso detrás de los botones del sistema; integrarlo como `Surface` opaca con esquinas superiores `24 dp` erradica la superposición visual en todos los dispositivos.
+- **Umbrales adaptativos por `fontScale` y `maxWidth` en `MetricKeyValueRow` y `AdaptiveActionRow`:** Garantiza compatibilidad determinística desde `360 dp` hasta tablets y desde `1.0x` hasta `2.0x` de accesibilidad de fuente sin depender del fabricante ni de la capa (HyperOS, One UI, Pixel, ColorOS).
+
+### Estado actual del sistema
+- **Puerta Integral (`./gradlew verifyPerformanceAndQuality --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`:app:detekt` y `:baselineprofile:detekt` con `0` incidencias, `ArchitectureStandardsTest ≤ 450` líneas aprobado, pruebas unitarias aprobadas, compilación `androidTest` y `:baselineprofile` limpia, `lintDebug` y `lintVitalRelease` sin errores).
+- **Compilación y Lint finales (`compile_applet`, `lint_applet`):** ✅ Validado en el cierre final.
+- **Documentación (`UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Refactorización Visual Material Design 3 (Acordeones Colapsables, Escala Tipográfica Global y Espacios en Blanco Anti-Fatiga)
+
+### Qué cambió
+1. **Escala tipográfica estándar Material Design 3 (`Type.kt`):**
+   - Se completaron todos los roles estándar (`displaySmall`, `headlineLarge`, `headlineMedium`, `headlineSmall`, `titleLarge`, `titleMedium`, `titleSmall`, `bodyLarge`, `bodyMedium`, `bodySmall`, `labelLarge`, `labelMedium`, `labelSmall`) con interlineados respiratorios (`21 sp` en `bodyMedium`, `24 sp` en `titleMedium`, `28 sp` en `headlineSmall`), `letterSpacing` oficial Material 3 y cifras tabulares (`tnum`).
+   - Se aplicó `headlineSmall` a la marca en `NextToolsTopBar` y al encabezado del dispositivo en *Salud*, `bodyMedium` al texto principal y `labelLarge` de forma coherente a todos los botones y acordeones.
+2. **Acordeones colapsables Material 3 y espacios en blanco optimizados (`GlassPrimitives.kt`, `MetricControls.kt`, `NextToolsIcons.kt`):**
+   - Nuevo vector Material 3 Rounded `NextToolsIcons.ExpandMore` (chevron 24×24 dp).
+   - Nuevo componente **`CollapsibleGlassCard`** (tarjeta acordeón con título, subtítulo opcional, insignia resumen en píldora, chevron con rotación animada `0° → 180°` y transición `expandVertically + fadeIn`).
+   - Mejora de `ExpandableTechnicalSection` con `initialExpanded`, tipografía `labelLarge`, chevron vectorial animado y despliegue fluido.
+   - Optimización de espacios en blanco para reducir fatiga visual: márgenes horizontales a `20 dp` (`adaptiveListContentPadding`), separación vertical de `14 dp` en todas las pantallas (`LazyColumn`), `12 dp` entre mosaicos Bento, `18 × 16 dp` de padding interno y radio `24 dp` en tarjetas, más fondo claro neutro `#F4F6FA` con orbes sutiles (`0.05f–0.06f`).
+3. **Agrupación de bloques de texto densos en toda la interfaz principal:**
+   - **`HardwareSpecsTab.kt` (Ficha):** Sustitución del muro de >20 filas abiertas por un resumen **Bento 2×2** (*Pantalla Hz*, *DRM Widevine*, *Procesador*, *Sistema*) seguido de **3 `CollapsibleGlassCard`** (*Pantalla, Códecs y DRM*, *Cámaras Reales Camera2* y *Procesador y Memoria ZRAM*).
+   - **`HardwareHealthTab.kt` + `HardwareHealthSettingsCard.kt` (Salud):** Tarjeta de batería limpia con 3 datos esenciales y extracción de *Gráficas en vivo* y *Apariencia y alertas* como `CollapsibleGlassCard` independientes.
+   - **`HardwareSecurityTab.kt` (Escudo):** Tarjetas compactas con insignia de riesgo y detalles técnicos (razones, permisos sensibles, SDKs, SHA-256 y acciones) dentro de `ExpandableTechnicalSection` (abierto automáticamente solo en riesgo `ALTO`).
+   - **`HardwareMaintenanceTab.kt` + `HardwareMaintenanceCards.kt` (Limpieza):** Agrupación de *Carpetas pesadas*, *Duplicados exactos* y *Archivos sugeridos* en acordeones colapsables limpios.
+   - **`SensorsTabsContent.kt` y `SensorsGpsTab.kt` (Útiles):** Guía OMS de dB colapsada dentro del Sonómetro e inventario crudo de chips de *Sensores físicos* movido a `CollapsibleGlassCard` cerrado por defecto.
+   - **`NetworkScreen.kt` y `NetworkLanTab.kt` (Red):** En *Estado* solo 3 datos visibles arriba y detalles avanzados (*BSSID, IPv6, Gateway, DNS, IP pública*) bajo acordeón; en *Pruebas* la *Referencia de calidad* pasa a `CollapsibleGlassCard` y la consola técnica usa `surfaceContainerHighest` para contraste limpio en modo claro y oscuro; en *Red Local* los *Protocolos de descubrimiento* pasan a `CollapsibleGlassCard`.
+   - **`RecordsScreen.kt` (Historial):** Exportaciones (PDF, CSV, JSON) y *Vaciar historial* agrupados en acordeón bajo el botón primario, y *Comparador de revisiones* convertido en `CollapsibleGlassCard`.
+4. **Pruebas instrumentadas y límite arquitectónico (`NextToolsScreensTest.kt`, `ArchitectureStandardsTest`):**
+   - Se actualizaron las pruebas instrumentadas en `NextToolsScreensTest.kt` para verificar la apertura interactiva de los nuevos acordeones en *Ficha*, *Red* e *Historial*.
+   - Al superar inicialmente las 450 líneas en `HardwareHealthTab.kt` (489 L) y `HardwareMaintenanceTab.kt` (464 L), se modularizaron `HardwareHealthSettingsCard.kt` y `HardwareMaintenanceCards.kt`, cumpliendo al 100 % el límite inmutable `≤ 450` líneas.
+
+### Por qué cambió
+El usuario inició la fase iterativa de mejoras y ajustes visuales solicitando refactorizar la interfaz principal para agrupar bloques de texto densos en tarjetas limpias y acordeones colapsables inspirados en Material Design 3, actualizar la jerarquía tipográfica global (`headline`, `bodyMedium`, `labelLarge`) y optimizar los espacios en blanco para reducir la fatiga visual en móviles.
+
+### Archivos afectados
+- Tema e íconos: `Type.kt`, `NextToolsIcons.kt`.
+- Primitivos: `GlassPrimitives.kt`, `MetricControls.kt`, `Navigation.kt`.
+- Pantallas (modificadas y nuevos módulos extraídos): `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareHealthSettingsCard.kt` (nuevo), `HardwareSpecsTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareMaintenanceCards.kt` (nuevo), `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `NetworkScreen.kt`, `NetworkLanTab.kt`, `RecordsScreen.kt`.
+- Pruebas y documentación: `NextToolsScreensTest.kt`, `UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Acordeones cerrados por defecto con excepción de riesgo `ALTO` en *Escudo*:** Reduce drásticamente la carga cognitiva y el desplazamiento vertical innecesario, manteniendo a la vista de forma inmediata únicamente las métricas clave (Bento 2×2) y cualquier alerta de seguridad crítica.
+- **Modularización proactiva (`HardwareHealthSettingsCard.kt`, `HardwareMaintenanceCards.kt`):** Preserva el cumplimiento estricto de `≤ 450` líneas por archivo (`ArchitectureStandardsTest`) y `LongMethod ≤ 300` en Detekt sin sacrificar legibilidad.
+
+### Estado actual del sistema
+- **Puerta Integral (`./gradlew verifyPerformanceAndQuality --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`:app:detekt` y `:baselineprofile:detekt` con `0` incidencias, `36/36` pruebas unitarias incluyendo `ArchitectureStandardsTest ≤ 450` líneas aprobadas, compilación de `androidTest` y `:baselineprofile` limpia, `:app:verifyBaselineProfilePackaging`, `lintDebug` y `lintVitalRelease` en verde).
+- **Compilación y Lint finales (`compile_applet`, `lint_applet`):** ✅ Verificados en el cierre final.
+- **Documentación (`UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Selector Dinámico de Tema Claro/Oscuro/Sistema (Material Design 3)
+
+### Qué cambió
+1. **Modelo y persistencia local (`SystemModels.kt`, `AlertPreferencesRepository.kt`, `NextToolsViewModel.kt`):**
+   - Se añadió `enum class ThemePreference(val label: String)` (`SISTEMA`, `CLARO`, `OSCURO`) con métodos `next()` y `fromStoredName(...)` y propiedad `themePreference` en `LocalAlertConfig`.
+   - Se persistió la clave `KEY_THEME_PREFERENCE` en `AlertPreferencesRepository` y se expusieron `setThemePreference(...)` y `cycleThemePreference()` en `NextToolsViewModel` con retroalimentación instantánea en barra de estado.
+2. **Motor de tema animado, propagación global y barras Edge-to-Edge (`Theme.kt`, `MainActivity.kt`, `GlassPrimitives.kt`, `MetricControls.kt`):**
+   - Se incorporó `LocalNextToolsDarkTheme` (`isNextToolsDarkTheme()`), `resolveDarkTheme(...)` y `animateColorScheme(...)` (`animateColorAsState`, `260 ms`) en `NextToolsTheme`.
+   - `MainActivity.kt` calcula `effectiveDarkTheme` y sincroniza dinámicamente el contraste de las barras del sistema (`enableEdgeToEdge` con `SystemBarStyle.dark` / `SystemBarStyle.light`) mediante `DisposableEffect(effectiveDarkTheme)`.
+   - Se migraron todos los componentes visuales (`LiquidGlassBackground`, `GlassCard`, `CollapsibleGlassCard`, `GlassSegmentedControl` y `NextToolsBottomDock`) de `isSystemInDarkTheme()` a `isNextToolsDarkTheme()` con transiciones de color suaves (`260 ms`), eliminando cualquier fuga de contraste al anular el modo del sistema.
+3. **Controles Material Design 3 e iconos vectoriales (`NextToolsIcons.kt`, `NavigationBars.kt`, `Navigation.kt`, `HardwareHealthSettingsCard.kt`, `HardwareHealthTab.kt`, `strings.xml`):**
+   - Se añadieron los vectores 24×24 Material 3 Rounded `LightMode`, `DarkMode` y `BrightnessAuto` en `NextToolsIcons.kt` y el recurso `action_switch_theme` en `strings.xml`.
+   - Se extrajo `ui/navigation/NavigationBars.kt` (manteniendo `Navigation.kt` muy por debajo de 450 líneas) incorporando en `NextToolsTopBar` un `IconButton` con `AnimatedContent` para ciclar *Sistema → Claro → Oscuro* al instante.
+   - Se añadió en `HardwareHealthSettingsCard.kt` el componente oficial Material 3 `SingleChoiceSegmentedButtonRow` + `SegmentedButton` (`Sistema`, `Claro`, `Oscuro`) encima del interruptor de Colores Dinámicos, y se actualizó la insignia resumen del acordeón *Apariencia y alertas* en `HardwareHealthTab.kt`.
+4. **Pruebas unitarias e instrumentadas (`ArchitectureStandardsTest.kt`, `NextToolsScreensTest.kt`):**
+   - Se agregó la prueba unitaria `selectorDeTemaMaterial3ResuelveCiclaYRecuperaPreferenciasConSeguridad` validando el ciclo de modos, el fallback seguro ante valores corruptos y `resolveDarkTheme`.
+   - Se agregó la prueba instrumentada `pantallaHardware_permiteCambiarTemaDinamicoClaroOscuroSistema` en Compose verificando el selector segmentado Material 3.
+
+### Por qué cambió
+Solicitud del usuario para implementar un selector dinámico de tema claro y oscuro siguiendo las guías oficiales de Material Design 3 con persistencia, transiciones fluidas y coherencia visual en toda la aplicación.
+
+### Archivos afectados
+- Modelo, persistencia y ViewModel: `SystemModels.kt`, `AlertPreferencesRepository.kt`, `NextToolsViewModel.kt`.
+- Tema, actividad e íconos: `Theme.kt`, `MainActivity.kt`, `NextToolsIcons.kt`, `app/src/main/res/values/strings.xml`.
+- Navegación y componentes: `Navigation.kt`, `ui/navigation/NavigationBars.kt` (nuevo), `GlassPrimitives.kt`, `MetricControls.kt`, `HardwareHealthSettingsCard.kt`, `HardwareHealthTab.kt`.
+- Pruebas y documentación: `ArchitectureStandardsTest.kt`, `NextToolsScreensTest.kt`, `UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **`LocalNextToolsDarkTheme` en lugar de `isSystemInDarkTheme()`:** En Jetpack Compose, `isSystemInDarkTheme()` siempre lee la configuración global de Android e ignora una anulación manual dentro de la app; exponer un `CompositionLocal` desde `NextToolsTheme` asegura que las tarjetas Liquid Glass, los segmentadores y la barra inferior reaccionen al instante al tema elegido por el usuario.
+- **Extracción de `NavigationBars.kt`:** Mantiene `Navigation.kt` en ~315 líneas y `NavigationBars.kt` en ~196 líneas, respetando holgadamente el estándar inmutable `≤ 450` líneas por archivo.
+
+### Estado actual del sistema
+- **Puerta Integral (`./gradlew verifyPerformanceAndQuality --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`:app:detekt` y `:baselineprofile:detekt` con `0` incidencias, `37/37` pruebas unitarias incluyendo `ArchitectureStandardsTest ≤ 450` líneas aprobadas, compilación de `androidTest` y `:baselineprofile` limpia, `:app:verifyBaselineProfilePackaging`, `lintDebug` y `lintVitalRelease` sin errores).
+- **Compilación y Lint finales (`compile_applet`, `lint_applet`):** ✅ Verificados en el cierre final.
+- **Documentación (`UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Transiciones Fluidas Material Design 3 Expressive en Tarjetas y Acordeones Colapsables
+
+### Qué cambió
+1. **Tokens centralizados de movimiento Material Design 3 (`ui/theme/NextToolsMotion.kt`):**
+   - Definición de las curvas oficiales **`EmphasizedDecelerate`** (`0.05, 0.7, 0.1, 1.0`), **`EmphasizedAccelerate`** (`0.3, 0.0, 0.8, 0.15`), **`StandardEasing`** y **`StandardDecelerate`**, junto con duraciones oficiales (`110–400 ms`), física `spring(dampingRatio = 0.72f, stiffness = 420f)` para el chevron y resorte sin rebote para cambios de tamaño de contenedor.
+   - Coreografía de entrada/salida dedicada (`accordionExpandTransition`, `accordionCollapseTransition`, `nestedAccordionExpandTransition`, `nestedAccordionCollapseTransition`): expansión vertical con ligero deslizamiento descendente y fundido diferido (`55 ms / 40 ms`) para evitar compresión de texto, y salida cuyo fundido concluye en `110 ms` antes de completar el colapso vertical.
+   - Degradación limpia a `EnterTransition.None` / `ExitTransition.None` cuando el usuario desactiva animaciones en Android (`areSystemAnimatorsEnabled()`).
+2. **Coreografía integral en tarjetas y acordeones (`CollapsibleCards.kt`, `GlassPrimitives.kt`, `MetricControls.kt`):**
+   - Extracción y evolución de **`CollapsibleGlassCard`** en `CollapsibleCards.kt` usando `updateTransition`: sincroniza rotación del chevron con física `spring` dentro de un botón circular tonal, tinte dinámico del borde hacia el color primario al abrirse, elevación suave (`1 dp → 4 dp` en modo claro), respiración de esquinas (`24 dp → 26 dp`), superficie tonal sutil en oscuro y accesibilidad TalkBack (`stateDescription = "Expandido" / "Contraído"`).
+   - Evolución de **`ExpandableTechnicalSection`** en `MetricControls.kt` usando `updateTransition`, borde y fondo reactivos, `AnimatedContent` para fundido cruzado en la etiqueta (*Ver…* ↔ *Ocultar…*), chevron con física `spring` y transiciones Emphasized de `NextToolsMotion`.
+   - Soporte opcional `animateSizeChanges` en `GlassCard` evitando doble interpolación cuando alberga un `AnimatedVisibility` interno (garantizando 120 FPS sin arrastre).
+3. **Pruebas y verificación (`ArchitectureStandardsTest.kt`, `NextToolsScreensTest.kt`):**
+   - Nueva prueba unitaria `tokensDeMovimientoMaterial3RespetanAccesibilidadYJerarquiaDeProfundidad` verificando accesibilidad sin animaciones, orden de duraciones y tokens de elevación/esquinas.
+   - Ampliación de la prueba instrumentada en `NextToolsScreensTest.kt` validando estado inicial colapsado, expansión interactiva y contracción completa del acordeón `CollapsibleGlassCard`.
+
+### Por qué cambió
+Solicitud del usuario para agregar transiciones fluidas de Material Design 3 al expandir tarjetas y acordeones colapsables en la aplicación.
+
+### Archivos afectados
+- Nuevos: `app/src/main/kotlin/com/nexttools/app/ui/theme/NextToolsMotion.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/CollapsibleCards.kt`.
+- Modificados: `GlassPrimitives.kt`, `MetricControls.kt`, `ArchitectureStandardsTest.kt`, `NextToolsScreensTest.kt`, `UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Evitar doble interpolación (`animateContentSize` + `AnimatedVisibility`):** Al usar `expandVertically`/`shrinkVertically` dentro de `CollapsibleGlassCard`, se evitó encadenar `animateContentSize` sobre el mismo contenedor para que las curvas `EmphasizedDecelerate`/`EmphasizedAccelerate` trabajen puras a 120 FPS sin retraso de cola.
+- **Cumplimiento estricto de Detekt (`MatchingDeclarationName`) y `≤ 450` líneas:** Se nombró `NextToolsMotion.kt` coincidiendo exactamente con el `object NextToolsMotion` y se separó `CollapsibleCards.kt` para mantener todos los archivos muy por debajo de 450 líneas.
+
+### Estado actual del sistema
+- **Puerta Integral (`./gradlew verifyPerformanceAndQuality --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`:app:detekt` y `:baselineprofile:detekt` con `0` incidencias, `38/38` pruebas unitarias incluyendo `ArchitectureStandardsTest ≤ 450` líneas aprobadas, compilación de `androidTest` y `:baselineprofile` limpia, `:app:verifyBaselineProfilePackaging`, `lintDebug` y `lintVitalRelease` sin errores).
+- **Compilación y Lint finales (`compile_applet`, `lint_applet`):** ✅ Verificados en el cierre final.
+- **Documentación (`UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+

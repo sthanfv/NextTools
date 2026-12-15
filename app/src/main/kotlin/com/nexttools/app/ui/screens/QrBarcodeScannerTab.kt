@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -59,7 +60,9 @@ import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.QrImageDecodeSupport
 import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.NextToolsIcons
@@ -154,10 +157,7 @@ private fun QrBarcodeScannerWorkspace(
     }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    GlassCard(
-      title = "Escáner QR y Códigos de Barras",
-      subtitle = "Decodificación 100 % offline con auditoría anti-phishing de enlaces y Wi-Fi",
-    ) {
+    GlassCard(title = "Escáner QR y Barras") {
       if (hasCameraPermission && !scannerPaused) {
         CameraLivePreviewBox(
           lifecycleOwner = lifecycleOwner,
@@ -183,12 +183,12 @@ private fun QrBarcodeScannerWorkspace(
               imageVector = NextToolsIcons.QrScanner,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(38.dp),
+              modifier = Modifier.size(36.dp),
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-              text = "Activa la cámara para leer códigos QR, Wi-Fi o productos en vivo.",
-              style = MaterialTheme.typography.bodyMedium,
+              text = "Activa la cámara para escanear en vivo.",
+              style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -196,32 +196,55 @@ private fun QrBarcodeScannerWorkspace(
               onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
               modifier = Modifier.fillMaxWidth(),
             ) {
-              Text("Activar Cámara")
+              Text("Activar cámara", maxLines = 1)
             }
           }
         }
         Spacer(modifier = Modifier.height(10.dp))
       }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hasCameraPermission && scannerPaused) {
-          Button(onClick = { scannerPaused = false }, modifier = Modifier.weight(1.1f)) {
-            Icon(NextToolsIcons.QrScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Escanear Otro", maxLines = 1)
-          }
-        }
+      if (hasCameraPermission && scannerPaused) {
+        AdaptiveActionRow(
+          primary = { mod ->
+            Button(
+              onClick = { scannerPaused = false },
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Icon(NextToolsIcons.QrScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Escanear", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+          },
+          secondary = { mod ->
+            FilledTonalButton(
+              onClick = {
+                galleryPickerLauncher.launch(
+                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+              },
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Icon(NextToolsIcons.PhotoGallery, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Imagen", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+          },
+        )
+      } else {
         FilledTonalButton(
           onClick = {
             galleryPickerLauncher.launch(
               PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
           },
-          modifier = Modifier.weight(1f),
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
         ) {
           Icon(NextToolsIcons.PhotoGallery, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Desde Imagen", maxLines = 1)
+          Text("Desde imagen", maxLines = 1)
         }
       }
     }

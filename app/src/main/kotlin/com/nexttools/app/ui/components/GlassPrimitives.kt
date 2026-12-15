@@ -1,23 +1,27 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,14 +37,17 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
+import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
 
 /**
- * Fondo ambiental Liquid Glass optimizado a 120 FPS con caché de brochas (drawWithCache)
- * y adaptación suave a los colores dinámicos Material 3 (Android 12+).
+ * Fondo ambiental limpio estilo Material 3 / Liquid Glass optimizado a 120 FPS (drawWithCache).
+ * Mantiene superficies neutras y descansadas en modo claro y oscuro para reducir la fatiga visual
+ * incluso cuando Material You extrae tonos cálidos o intensos del fondo de pantalla.
  */
 @Composable
 fun LiquidGlassBackground(
@@ -48,25 +55,28 @@ fun LiquidGlassBackground(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  val isDark = isSystemInDarkTheme()
+  val isDark = isNextToolsDarkTheme()
   val scheme = MaterialTheme.colorScheme
-  val baseColor = if (isDark) Color(0xFF080D16) else Color(0xFFEEF4FA)
+  val baseColor by animateColorAsState(
+    targetValue = if (isDark) Color(0xFF080D16) else Color(0xFFF4F6FA),
+    animationSpec = tween(durationMillis = 260),
+    label = "BaseFondoTema",
+  )
 
   val targetPrimaryOrb =
     when (mood) {
-      HealthMood.OPTIMO -> scheme.primary.copy(alpha = if (isDark) 0.30f else 0.24f)
-      HealthMood.ATENCION -> if (isDark) Color(0x55F59E0B) else Color(0x44FBBF24)
-      HealthMood.ALERTA -> if (isDark) Color(0x55EF4444) else Color(0x44F87171)
+      HealthMood.OPTIMO -> scheme.primary.copy(alpha = if (isDark) 0.18f else 0.06f)
+      HealthMood.ATENCION -> if (isDark) Color(0x34F59E0B) else Color(0x1AF59E0B)
+      HealthMood.ALERTA -> if (isDark) Color(0x34EF4444) else Color(0x1AEF4444)
     }
 
   val animatedPrimaryOrb by animateColorAsState(
     targetValue = targetPrimaryOrb,
-    animationSpec = tween(durationMillis = 900),
+    animationSpec = tween(durationMillis = 700),
     label = "TransicionColorAmbiental",
   )
 
-  val secondaryOrb = scheme.tertiary.copy(alpha = if (isDark) 0.24f else 0.18f)
-  val tertiaryOrb = scheme.secondary.copy(alpha = if (isDark) 0.20f else 0.18f)
+  val secondaryOrb = scheme.tertiary.copy(alpha = if (isDark) 0.12f else 0.05f)
 
   Box(
     modifier =
@@ -74,27 +84,37 @@ fun LiquidGlassBackground(
         .fillMaxSize()
         .background(baseColor)
         .drawWithCache {
-          val c1 = Offset(size.width * 0.18f, size.height * 0.14f)
-          val r1 = size.minDimension * 0.72f
+          val c1 = Offset(size.width * 0.15f, size.height * 0.10f)
+          val r1 = size.minDimension * 0.65f
           val b1 = Brush.radialGradient(listOf(animatedPrimaryOrb, Color.Transparent), center = c1, radius = r1)
 
-          val c2 = Offset(size.width * 0.88f, size.height * 0.45f)
-          val r2 = size.minDimension * 0.65f
+          val c2 = Offset(size.width * 0.90f, size.height * 0.42f)
+          val r2 = size.minDimension * 0.58f
           val b2 = Brush.radialGradient(listOf(secondaryOrb, Color.Transparent), center = c2, radius = r2)
-
-          val c3 = Offset(size.width * 0.3f, size.height * 0.88f)
-          val r3 = size.minDimension * 0.68f
-          val b3 = Brush.radialGradient(listOf(tertiaryOrb, Color.Transparent), center = c3, radius = r3)
 
           onDrawBehind {
             drawCircle(brush = b1, radius = r1, center = c1)
             drawCircle(brush = b2, radius = r2, center = c2)
-            drawCircle(brush = b3, radius = r3, center = c3)
           }
         },
   ) {
     content()
   }
+}
+
+/**
+ * Márgenes adaptativos con aire respiratorio que protegen pantallas curvas (20 dp horizontales)
+ * y respetan la altura real de la barra de navegación del sistema (gestos o 3 botones clásicos).
+ */
+@Composable
+fun adaptiveListContentPadding(): PaddingValues {
+  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  return PaddingValues(
+    start = 20.dp,
+    top = 10.dp,
+    end = 20.dp,
+    bottom = navBarBottom + 104.dp,
+  )
 }
 
 /**
@@ -115,7 +135,7 @@ fun AdaptiveScreenContainer(
 }
 
 /**
- * Fila Bento que iguala la altura exacta entre sus tarjetas hijas.
+ * Fila Bento que iguala la altura exacta entre sus tarjetas hijas con separación holgada.
  */
 @Composable
 fun EqualHeightBentoRow(
@@ -130,45 +150,54 @@ fun EqualHeightBentoRow(
 }
 
 /**
- * Tarjeta translúcida Liquid Glass con borde luminoso fino.
+ * Tarjeta limpia de alta legibilidad inspirada en Material Design 3.
+ * Ofrece espacios en blanco equilibrados, borde sutil y jerarquía tipográfica clara.
  */
 @Composable
 fun GlassCard(
   title: String? = null,
   subtitle: String? = null,
   fillHeight: Boolean = false,
+  animateSizeChanges: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val isDark = isSystemInDarkTheme()
+  val isDark = isNextToolsDarkTheme()
+  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
   val shape = remember { RoundedCornerShape(24.dp) }
 
-  val glassFill =
-    remember(isDark) {
-      if (isDark) Brush.linearGradient(listOf(Color(0xBD162032), Color(0x98101725)))
-      else Brush.linearGradient(listOf(Color(0xEBFFFFFF), Color(0xC8EEF5FC)))
-    }
-
-  val borderBrush =
-    remember(isDark) {
-      if (isDark) Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x16FFFFFF)))
-      else Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0x5594A3B8)))
-    }
+  val surfaceColor by animateColorAsState(
+    targetValue = if (isDark) Color(0xFF111A2B) else Color(0xFFFFFFFF),
+    animationSpec = tween(durationMillis = 260),
+    label = "SuperficieTarjeta",
+  )
+  val borderColor by animateColorAsState(
+    targetValue = if (isDark) Color(0x26FFFFFF) else Color(0xFFE4E9F2),
+    animationSpec = tween(durationMillis = 260),
+    label = "BordeTarjeta",
+  )
 
   val cardModifier =
-    if (fillHeight) modifier.fillMaxWidth().fillMaxHeight() else modifier.fillMaxWidth()
+    when {
+      fillHeight -> modifier.fillMaxWidth().fillMaxHeight()
+      animateSizeChanges ->
+        modifier
+          .fillMaxWidth()
+          .animateContentSize(animationSpec = NextToolsMotion.containerSizeSpec(animatorsOn))
+      else -> modifier.fillMaxWidth()
+    }
 
   Surface(
     modifier = cardModifier,
     shape = shape,
-    color = Color.Transparent,
-    border = BorderStroke(1.dp, borderBrush),
+    color = surfaceColor,
+    border = BorderStroke(1.dp, borderColor),
+    shadowElevation = if (isDark) 0.dp else 1.dp,
   ) {
     Column(
       modifier =
         (if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-          .background(glassFill)
-          .padding(16.dp),
+          .padding(horizontal = 18.dp, vertical = 16.dp),
       verticalArrangement = if (fillHeight) Arrangement.SpaceBetween else Arrangement.Top,
     ) {
       if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) {
@@ -177,19 +206,22 @@ fun GlassCard(
             Text(
               text = title,
               style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
               text = subtitle,
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
             )
           }
-          Spacer(modifier = Modifier.height(12.dp))
+          Spacer(modifier = Modifier.height(14.dp))
         }
       }
       content()
@@ -198,7 +230,8 @@ fun GlassCard(
 }
 
 /**
- * Mosaico Bento simétrico de altura uniforme.
+ * Mosaico Bento compacto de lectura instantánea ("Dato primero"):
+ * etiqueta breve, cifra dominante y nota de una sola línea que escala con seguridad en fuentes grandes.
  */
 @Composable
 fun BentoGlassTile(
@@ -207,33 +240,35 @@ fun BentoGlassTile(
   humanNote: String,
   modifier: Modifier = Modifier,
 ) {
+  val fontScale = LocalDensity.current.fontScale
+  val valueStyle =
+    if (fontScale >= 1.2f || mainValue.length > 10) MaterialTheme.typography.titleMedium
+    else MaterialTheme.typography.headlineSmall
+
   GlassCard(fillHeight = true, modifier = modifier) {
     Column {
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Spacer(modifier = Modifier.height(6.dp))
       Text(
         text = mainValue,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
+        style = valueStyle,
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(8.dp))
     Text(
       text = humanNote,
-      style = MaterialTheme.typography.bodyMedium,
+      style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
-      minLines = 2,
-      maxLines = 2,
+      maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
   }

@@ -107,7 +107,7 @@ class NextToolsMacrobenchmarkTest {
       }
 
       // 2. Navegación en HorizontalPager entre las 4 pestañas principales del dock inferior
-      listOf("Herramientas", "Internet", "Historial", "Mi Equipo").forEach { tab ->
+      listOf("Útiles", "Red", "Historial", "Equipo").forEach { tab ->
         device.findObject(By.text(tab))?.click()
         device.waitForIdle()
       }

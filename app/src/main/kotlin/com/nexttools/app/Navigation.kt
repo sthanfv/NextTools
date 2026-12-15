@@ -3,41 +3,22 @@ package com.nexttools.app
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,16 +26,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,13 +39,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
+import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
-import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.QuickToolSearchSheet
 import com.nexttools.app.ui.navigation.HardwareTabPage
 import com.nexttools.app.ui.navigation.NetworkTabPage
+import com.nexttools.app.ui.navigation.NextToolsBottomDock
+import com.nexttools.app.ui.navigation.NextToolsTopBar
 import com.nexttools.app.ui.navigation.RecordsTabPage
 import com.nexttools.app.ui.navigation.SensorsTabPage
 import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
@@ -82,8 +60,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Contenedor principal Liquid Glass (v2.1.0) con encabezado limpio solo de marca,
- * barras auto-ocultables al hacer scroll vertical (estilo YouTube) y aislamiento a 120 FPS.
+ * Contenedor principal Liquid Glass Material 3 con encabezado limpio, selector rápido de tema,
+ * barras auto-ocultables al hacer scroll vertical y aislamiento a 120 FPS.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +84,9 @@ fun MainNavigation(
 
   val offlineFlow = remember(viewModel) { viewModel.alertConfig.map { it.offlineModeEnabled }.distinctUntilChanged() }
   val offline by offlineFlow.collectAsStateWithLifecycle(initialValue = false)
+
+  val themePreferenceFlow = remember(viewModel) { viewModel.alertConfig.map { it.themePreference }.distinctUntilChanged() }
+  val themePreference by themePreferenceFlow.collectAsStateWithLifecycle(initialValue = ThemePreference.SISTEMA)
 
   val moodFlow =
     remember(hardwareVm) {
@@ -225,7 +206,9 @@ fun MainNavigation(
         topBar = {
           NextToolsTopBar(
             offline = offline,
+            themePreference = themePreference,
             scrollBehavior = topBarScrollBehavior,
+            onCycleTheme = viewModel::cycleThemePreference,
             onOpenQuickSearch = { quickSearchOpen = true },
             onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
           )
@@ -313,127 +296,6 @@ fun MainNavigation(
             )
           },
         )
-      }
-    }
-  }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NextToolsTopBar(
-  offline: Boolean,
-  scrollBehavior: TopAppBarScrollBehavior,
-  onOpenQuickSearch: () -> Unit,
-  onToggleOffline: () -> Unit,
-) {
-  TopAppBar(
-    scrollBehavior = scrollBehavior,
-    title = {
-      Text(
-        text = stringResource(R.string.app_name),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.ExtraBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    },
-    actions = {
-      IconButton(onClick = onOpenQuickSearch) {
-        Icon(
-          imageVector = NextToolsIcons.Search,
-          contentDescription = stringResource(R.string.action_search_tools),
-        )
-      }
-      FilterChip(
-        selected = offline,
-        onClick = onToggleOffline,
-        label = {
-          Text(
-            text =
-              if (offline) stringResource(R.string.mode_offline_chip)
-              else stringResource(R.string.mode_online_chip),
-            style = MaterialTheme.typography.labelMedium,
-          )
-        },
-        modifier = Modifier.padding(end = 12.dp),
-      )
-    },
-    colors =
-      TopAppBarDefaults.topAppBarColors(
-        containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-      ),
-  )
-}
-
-@Composable
-private fun NextToolsBottomDock(
-  pagerState: PagerState,
-  visible: Boolean,
-  onSelectTab: (Int, NextToolsTab) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val isDark = isSystemInDarkTheme()
-  val tabs = NextToolsTab.entries
-  val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
-  val smoothDockEasing = remember { CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f) }
-  val hideProgress by animateFloatAsState(
-    targetValue = if (visible) 0f else 1f,
-    animationSpec = tween(durationMillis = 460, easing = smoothDockEasing),
-    label = "DeslizamientoDockInferior",
-  )
-
-  if (hideProgress >= 0.98f && !visible) return
-
-  Box(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .graphicsLayer {
-          translationY = hideProgress * (size.height + 42f)
-          alpha = 1f - (hideProgress * 0.4f)
-        }
-        .navigationBarsPadding()
-        .padding(horizontal = 14.dp, vertical = 8.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    Surface(
-      modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-      shape = RoundedCornerShape(28.dp),
-      color = if (isDark) Color(0xE6101827) else Color(0xF2FFFFFF),
-      border = BorderStroke(1.dp, if (isDark) Color(0x38FFFFFF) else Color(0x66CBD5E1)),
-      tonalElevation = 0.dp,
-    ) {
-      NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-        tabs.forEachIndexed { index, tab ->
-          val isSelected = targetPage == index
-          val iconScale by animateFloatAsState(
-            targetValue = if (isSelected) 1.14f else 1.0f,
-            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-            label = "EscalaIconoPestana",
-          )
-          val icon =
-            when (tab) {
-              NextToolsTab.HARDWARE -> NextToolsIcons.HardwareChip
-              NextToolsTab.SENSORES -> NextToolsIcons.CompassSensors
-              NextToolsTab.RED -> NextToolsIcons.NetworkRadar
-              NextToolsTab.ARCHIVOS -> NextToolsIcons.StorageVault
-            }
-          val labelText =
-            when (tab) {
-              NextToolsTab.HARDWARE -> stringResource(R.string.nav_hardware)
-              NextToolsTab.SENSORES -> stringResource(R.string.nav_tools)
-              NextToolsTab.RED -> stringResource(R.string.nav_network)
-              NextToolsTab.ARCHIVOS -> stringResource(R.string.nav_records)
-            }
-          NavigationBarItem(
-            selected = isSelected,
-            onClick = { onSelectTab(index, tab) },
-            icon = { Icon(imageVector = icon, contentDescription = labelText, modifier = Modifier.scale(iconScale)) },
-            label = { Text(labelText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          )
-        }
       }
     }
   }

@@ -1,0 +1,152 @@
+package com.nexttools.app.ui.theme
+
+import android.animation.ValueAnimator
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntSize
+
+/**
+ * Tokens oficiales de movimiento Material Design 3 Expressive para NextTools.
+ * Centraliza curvas cúbicas Emphasized/Standard, duraciones oficiales y resortes espaciales
+ * optimizados para 60/120 FPS respetando la accesibilidad del sistema (animaciones desactivadas).
+ */
+object NextToolsMotion {
+  /** Desaceleración enfatizada Material 3 para entradas y expansiones suaves. */
+  val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+
+  /** Aceleración enfatizada Material 3 para salidas y contracciones limpias. */
+  val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+  /** Curva estándar Material 3 para transiciones de color, borde y elevación. */
+  val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+
+  /** Desaceleración estándar Material 3 para fundidos de opacidad. */
+  val StandardDecelerate = CubicBezierEasing(0.0f, 0.0f, 0.0f, 1.0f)
+
+  const val DURATION_SHORT_2 = 110
+  const val DURATION_SHORT_4 = 200
+  const val DURATION_MEDIUM_1 = 250
+  const val DURATION_MEDIUM_2 = 300
+  const val DURATION_MEDIUM_3 = 350
+  const val DURATION_MEDIUM_4 = 400
+
+  /** Verifica de forma segura si el usuario mantiene activas las animaciones del sistema. */
+  fun areSystemAnimatorsEnabled(): Boolean =
+    runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+
+  /** Especificación espacial Material 3 para rotación táctil del chevron indicador. */
+  fun chevronRotationSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = 0.72f, stiffness = 420f)
+    }
+
+  /** Especificación suave para cambio de tamaño de tarjetas contenedor (`animateContentSize`). */
+  fun containerSizeSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<IntSize> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 420f,
+      )
+    }
+
+  /**
+   * Transición de entrada Material 3 para tarjetas colapsables principales (`CollapsibleGlassCard`):
+   * expansión vertical EmphasizedDecelerate acompañada de deslizamiento sutil y fundido diferido
+   * para evitar compresión visual del texto.
+   */
+  fun accordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
+    if (!animatorsEnabled) return EnterTransition.None
+    return expandVertically(
+      animationSpec = tween(durationMillis = DURATION_MEDIUM_4, easing = EmphasizedDecelerate),
+      expandFrom = Alignment.Top,
+    ) +
+      fadeIn(
+        animationSpec =
+          tween(
+            durationMillis = DURATION_MEDIUM_2,
+            delayMillis = 55,
+            easing = StandardDecelerate,
+          ),
+      ) +
+      slideInVertically(
+        animationSpec = tween(durationMillis = DURATION_MEDIUM_4, easing = EmphasizedDecelerate),
+      ) { fullHeight -> -(fullHeight / 10).coerceAtMost(28) }
+  }
+
+  /**
+   * Transición de salida Material 3 para tarjetas colapsables principales:
+   * el fundido de salida concluye antes de terminar el colapso vertical para eliminar cortes bruscos.
+   */
+  fun accordionCollapseTransition(animatorsEnabled: Boolean): ExitTransition {
+    if (!animatorsEnabled) return ExitTransition.None
+    return shrinkVertically(
+      animationSpec = tween(durationMillis = DURATION_MEDIUM_1, easing = EmphasizedAccelerate),
+      shrinkTowards = Alignment.Top,
+    ) +
+      fadeOut(
+        animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate),
+      ) +
+      slideOutVertically(
+        animationSpec = tween(durationMillis = DURATION_MEDIUM_1, easing = EmphasizedAccelerate),
+      ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
+  }
+
+  /** Transición de entrada ágil Material 3 para acordeones internos (`ExpandableTechnicalSection`). */
+  fun nestedAccordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
+    if (!animatorsEnabled) return EnterTransition.None
+    return expandVertically(
+      animationSpec = tween(durationMillis = DURATION_MEDIUM_3, easing = EmphasizedDecelerate),
+      expandFrom = Alignment.Top,
+    ) +
+      fadeIn(
+        animationSpec =
+          tween(
+            durationMillis = DURATION_MEDIUM_1,
+            delayMillis = 40,
+            easing = StandardDecelerate,
+          ),
+      ) +
+      slideInVertically(
+        animationSpec = tween(durationMillis = DURATION_MEDIUM_3, easing = EmphasizedDecelerate),
+      ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
+  }
+
+  /** Transición de salida ágil Material 3 para acordeones internos. */
+  fun nestedAccordionCollapseTransition(animatorsEnabled: Boolean): ExitTransition {
+    if (!animatorsEnabled) return ExitTransition.None
+    return shrinkVertically(
+      animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
+      shrinkTowards = Alignment.Top,
+    ) +
+      fadeOut(
+        animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate),
+      )
+  }
+
+  /** Elevación sutil en dp para reforzar jerarquía de profundidad al expandir una tarjeta. */
+  fun resolveCardElevationDp(expanded: Boolean, isDark: Boolean): Float =
+    when {
+      isDark -> 0f
+      expanded -> 4f
+      else -> 1f
+    }
+
+  /** Radio de esquina dinámico en dp (respiración orgánica Material 3 Expressive). */
+  fun resolveCardCornerDp(expanded: Boolean): Float = if (expanded) 26f else 24f
+}

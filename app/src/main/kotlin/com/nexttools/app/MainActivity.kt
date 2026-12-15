@@ -4,17 +4,21 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -24,11 +28,12 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.theme.NextToolsTheme
+import com.nexttools.app.ui.theme.resolveDarkTheme
 
 /**
  * Actividad principal de NextTools (v2.3.2) con AndroidX Core SplashScreen API,
- * transición suave hacia Jetpack Compose Edge-to-Edge, reporte TTFD ([ReportDrawnWhen]),
- * Material 3 Dynamic Color (Android 12+) y enrutamiento seguro de App Shortcuts.
+ * transición suave hacia Jetpack Compose Edge-to-Edge, selector dinámico Claro/Oscuro/Sistema,
+ * reporte TTFD ([ReportDrawnWhen]), Material 3 Dynamic Color y enrutamiento seguro de App Shortcuts.
  */
 class MainActivity : ComponentActivity() {
 
@@ -47,11 +52,28 @@ class MainActivity : ComponentActivity() {
     setContent {
       val alertConfig by rootViewModel.alertConfig.collectAsStateWithLifecycle()
       val isStartupReady by rootViewModel.isStartupReady.collectAsStateWithLifecycle()
+      val effectiveDarkTheme = resolveDarkTheme(alertConfig.themePreference, isSystemInDarkTheme())
+
+      // Sincroniza dinámicamente el contraste de íconos en barra de estado y barra de navegación
+      DisposableEffect(effectiveDarkTheme) {
+        val barStyle =
+          if (effectiveDarkTheme) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+          } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+          }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        onDispose {}
+      }
 
       // Reporta TTFD (Time To Full Display) al sistema Android y a Macrobenchmark StartupTimingMetric
       ReportDrawnWhen { isStartupReady }
 
-      NextToolsTheme(dynamicColor = alertConfig.dynamicColorEnabled) {
+      NextToolsTheme(
+        themePreference = alertConfig.themePreference,
+        darkTheme = effectiveDarkTheme,
+        dynamicColor = alertConfig.dynamicColorEnabled,
+      ) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,

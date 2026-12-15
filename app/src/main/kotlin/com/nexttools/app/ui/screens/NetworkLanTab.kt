@@ -3,7 +3,6 @@ package com.nexttools.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,13 +33,14 @@ import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 
 /**
- * Sub-pestaña 2 de Internet (v2.2.0): Escáner LAN enriquecido estilo WiFiman / Fing
- * con estructura en 3 bloques (cero espacios vacíos), nombre real, tipo de equipo, MAC, fabricante y servicios.
+ * Sub-pestaña 2 de Red: Escáner LAN enriquecido con resumen Bento 2×2,
+ * inventario limpio de dispositivos y protocolos técnicos en acordeón Material 3.
  */
 internal fun LazyListScope.networkLanTabItems(
   context: Context,
@@ -57,35 +57,36 @@ internal fun LazyListScope.networkLanTabItems(
 
   // Bloque 1: Acción principal y progreso
   item {
-    GlassCard(
-      title = "Radar de Red Local (LAN)",
-      subtitle = "Identifica nombre, tipo de equipo, MAC/fabricante y servicios (NetBIOS, UPnP, mDNS y TCP)",
-    ) {
-      MetricKeyValueRow("Subred activa", subnetCidr)
+    GlassCard(title = "Radar de Red Local (LAN)") {
+      MetricKeyValueRow("Subred", subnetCidr)
       if (network.wifiSsid.isNotBlank() && !network.wifiSsid.contains("concede Ubicación")) {
-        MetricKeyValueRow("Red Wi-Fi", network.wifiSsid)
+        MetricKeyValueRow("Wi-Fi", network.wifiSsid)
       }
       if (isScanningLan) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
-          text = "Sondeando 254 direcciones con NetBIOS, UPnP, mDNS y 16 puertos...",
-          style = MaterialTheme.typography.bodySmall,
+          text = "Escaneando red local...",
+          style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.primary,
           fontWeight = FontWeight.SemiBold,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         LinearProgressIndicator(
           modifier = Modifier.fillMaxWidth().height(8.dp),
           strokeCap = StrokeCap.Round,
         )
       } else {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Button(
           onClick = onRunLanScan,
           enabled = !offlineModeEnabled && subnetPrefix != null,
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Text(if (lanHosts.isEmpty()) "Escanear Equipos en mi Wi-Fi" else "Volver a Escanear Red Local")
+          Text(
+            text = if (lanHosts.isEmpty()) "Escanear red local" else "Volver a escanear",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+          )
         }
       }
     }
@@ -96,7 +97,7 @@ internal fun LazyListScope.networkLanTabItems(
   val countNote =
     if (lanHosts.isNotEmpty()) {
       val withServices = lanHosts.count { it.openPorts.isNotEmpty() }
-      "$withServices con puertos o servicios abiertos"
+      "$withServices con servicios activos"
     } else "Rango $subnetCidr"
 
   val gwMain = network.gatewayIp.ifBlank { "No detectado" }
@@ -106,14 +107,14 @@ internal fun LazyListScope.networkLanTabItems(
   val gwNote =
     when {
       network.wifiBssid.isNotBlank() && gwVendor.isNotBlank() -> "${network.wifiBssid} • $gwVendor"
-      network.wifiBssid.isNotBlank() -> "MAC Router ${network.wifiBssid}"
-      else -> "Puerta de enlace predeterminada"
+      network.wifiBssid.isNotBlank() -> "MAC ${network.wifiBssid}"
+      else -> "Puerta de enlace"
     }
 
   val ownIpMain = network.localIpv4
   val ownIpNote = "${network.wifiStandard.ifBlank { network.transportType }} • Canal ${network.wifiChannel}"
   val dnsMain = network.dnsServers.substringBefore(",").trim().ifBlank { "Automático" }
-  val dnsNote = "Servidor DNS primario"
+  val dnsNote = "DNS primario"
 
   if (isTablet) {
     item {
@@ -139,15 +140,15 @@ internal fun LazyListScope.networkLanTabItems(
     }
   }
 
-  // Bloque 3: Lista enriquecida de dispositivos o guía técnica de motores (cero pantalla vacía)
+  // Bloque 3: Lista de dispositivos descubiertos o protocolos colapsables
   if (lanHosts.isNotEmpty()) {
     item {
       GlassCard(
-        title = "Inventario de Dispositivos (${lanHosts.size})",
-        subtitle = "Toca cualquier equipo para copiar su IP, nombre, MAC y servicios",
+        title = "Dispositivos (${lanHosts.size})",
+        subtitle = "Toca un equipo para copiar su ficha completa",
       ) {
         lanHosts.forEachIndexed { idx, host ->
-          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
           val primaryTitle =
             if (host.hostName.isNotBlank()) "${host.hostName} • ${host.deviceType}"
             else host.deviceType
@@ -186,42 +187,41 @@ internal fun LazyListScope.networkLanTabItems(
             ) {
               Text(
                 text = primaryTitle,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
               )
               Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
               ) {
                 Text(
                   text = latencyBadge,
-                  style = MaterialTheme.typography.labelSmall,
+                  style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.primary,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.SemiBold,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
               }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
               text = macAndVendorLine,
-              style = MaterialTheme.typography.labelMedium,
+              style = MaterialTheme.typography.bodySmall,
               fontFamily = FontFamily.Monospace,
-              color = Color(0xFF34D399),
+              color = Color(0xFF059669),
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
 
             if (host.servicesSummary.isNotBlank()) {
-              Spacer(modifier = Modifier.height(2.dp))
+              Spacer(modifier = Modifier.height(4.dp))
               Text(
                 text = "Servicios: ${host.servicesSummary}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -233,14 +233,16 @@ internal fun LazyListScope.networkLanTabItems(
     }
   } else {
     item {
-      GlassCard(
-        title = "Motores de Identificación Activos",
-        subtitle = "Descubrimiento profundo compatible con Android 17 sin Root",
+      CollapsibleGlassCard(
+        title = "Protocolos de descubrimiento",
+        subtitle = "Cómo identifica equipos en tu red local",
+        summaryBadge = "4 motores",
+        initialExpanded = false,
       ) {
-        MetricKeyValueRow("NetBIOS NBSTAT (UDP 137)", "Nombre PC Windows/NAS + MAC física real")
-        MetricKeyValueRow("SSDP / UPnP (UDP 1900)", "Modelo exacto de Smart TV, Router y Consola")
-        MetricKeyValueRow("mDNS Bonjour (UDP 5353)", "Equipos Apple iPhone/Mac, Linux e impresoras")
-        MetricKeyValueRow("Huella TCP (16 puertos)", "SSH, SMB, RDP, RTSP, Chromecast, HTTP/TLS y OUI")
+        MetricKeyValueRow("NetBIOS (UDP 137)", "PC Windows / NAS y MAC")
+        MetricKeyValueRow("UPnP / SSDP", "Smart TV, Router y Consolas")
+        MetricKeyValueRow("mDNS Bonjour", "Apple, Linux e impresoras")
+        MetricKeyValueRow("TCP (16 puertos)", "SSH, SMB, HTTP/TLS y OUI")
       }
     }
   }

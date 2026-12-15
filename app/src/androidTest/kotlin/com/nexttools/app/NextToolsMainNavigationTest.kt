@@ -24,13 +24,13 @@ class NextToolsMainNavigationTest {
   fun navegacionPrincipal_cambiaEntreLasCuatroPestanasDelDockInferior() {
     composeTestRule.onNodeWithText("NextTools").assertIsDisplayed()
 
-    // 1. Pestaña Herramientas
-    composeTestRule.onNodeWithText("Herramientas").performClick()
+    // 1. Pestaña Útiles
+    composeTestRule.onNodeWithText("Útiles").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Linterna LED y Altavoz 165 Hz").assertIsDisplayed()
 
-    // 2. Pestaña Internet
-    composeTestRule.onNodeWithText("Internet").performClick()
+    // 2. Pestaña Red
+    composeTestRule.onNodeWithText("Red").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Estado").assertIsDisplayed()
     composeTestRule.onNodeWithText("Pruebas").assertIsDisplayed()
@@ -40,23 +40,23 @@ class NextToolsMainNavigationTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Mi Historial Privado").assertIsDisplayed()
 
-    // 4. Regreso a Mi Equipo
-    composeTestRule.onNodeWithText("Mi Equipo").performClick()
+    // 4. Regreso a Equipo
+    composeTestRule.onNodeWithText("Equipo").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Salud").assertIsDisplayed()
   }
 
   @Test
   fun barraSuperior_alternaModoOfflineYAbreBuscadorRapidoConSaltoDirecto() {
-    // 1. Alternancia del chip En línea <-> Modo Offline y restauración al estado original
+    // 1. Alternancia del chip En línea <-> Offline y restauración al estado original
     val wasOffline =
       runCatching {
-        composeTestRule.onNodeWithText("Modo Offline").assertExists()
+        composeTestRule.onNodeWithText("Offline").assertExists()
         true
       }.getOrDefault(false)
 
-    val initialLabel = if (wasOffline) "Modo Offline" else "En línea"
-    val toggledLabel = if (wasOffline) "En línea" else "Modo Offline"
+    val initialLabel = if (wasOffline) "Offline" else "En línea"
+    val toggledLabel = if (wasOffline) "En línea" else "Offline"
 
     composeTestRule.onNodeWithText(initialLabel).performClick()
     composeTestRule.waitForIdle()

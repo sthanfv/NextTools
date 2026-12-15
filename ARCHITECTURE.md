@@ -48,8 +48,8 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── res/raw/keep.xml                  # tools:shrinkMode="strict" protegiendo iconos adaptativos, splash, notificaciones, widget y tile
         │   └── kotlin/com/nexttools/app/
         │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug) y onTrimMemory()
-        │       ├── MainActivity.kt               # AndroidX Core SplashScreen (installSplashScreen + salida 120 FPS), ReportDrawnWhen (TTFD), Edge-to-Edge y App Shortcuts
-        │       ├── Navigation.kt                 # Buscador rápido TopBar + barras auto-ocultables + ON_STOP
+        │       ├── MainActivity.kt               # AndroidX Core SplashScreen (installSplashScreen + salida 120 FPS), ReportDrawnWhen (TTFD), Edge-to-Edge dinámico por tema y App Shortcuts
+        │       ├── Navigation.kt                 # Contenedor MainNavigation con Pager 120 FPS, selector rápido de tema, buscador y ciclo de vida ON_STOP
         │       ├── core/
         │       │   ├── execution/TaskOrchestrator.kt  # Carriles Mutex, registro atómico multijob (CoroutineStart.LAZY), timeout y cancelación total
         │       │   ├── cache/TtlLruCache.kt           # Caché LRU + TTL acotada y purgable
@@ -58,7 +58,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── notification/NotificationActionReceiver.kt # Receptor no exportado para acciones en línea ("Silenciar 1 h" y "Cancelar")
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias
         │       ├── domain/
-        │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales + dynamicColorEnabled
+        │       │   ├── model/SystemModels.kt          # Modelos @Immutable principales + ThemePreference (Sistema/Claro/Oscuro) y dynamicColorEnabled
         │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Auditoría APK, Duplicados y Modo Juegos
         │       │   └── insights/HumanInsightsEngine.kt
         │       ├── data/
@@ -70,13 +70,14 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── sensors/                       # SensorsRepository (HandlerThread + clima acotado), AudioMeterRepository (RAM)
         │       │   └── network/                       # NetworkRepository (validación IPv4), NetworkDiagnosticsProbes (errores en español + deadline), LanDeviceDiscoveryEngine (SSDP por subred + anti slow-drip), LanVendorAndProtocolParser
         │       └── ui/
-        │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest y configFlow reactivo sin carreras
-        │           ├── navigation/NavigationTabPages.kt # Aislamiento de recolección StateFlow por página a 120 FPS
+        │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest, preferencia de tema y configFlow reactivo sin carreras
+        │           ├── theme/                         # Color.kt, Type.kt (escala M3 completa), Theme.kt (LocalNextToolsDarkTheme + animateColorScheme 260 ms) y NextToolsMotion.kt (tokens EmphasizedDecelerate/Accelerate + spring M3)
+        │           ├── navigation/                    # NavigationBars.kt (TopBar con selector rápido de tema animado + BottomDock opaco animado) y NavigationTabPages.kt (aislamiento 120 FPS)
         │           ├── viewmodel/                     # HardwareMaintenanceVM, StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM, RecordsHistoryVM
-        │           ├── components/                    # GlassPrimitives (drawWithCache), QuickToolSearchSheet, QrScannerResultCards, MetricControls, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
-        │           └── screens/                       # HardwareScreen (+4 sub-pestañas LazyColumn reciclable), SensorsScreen (+Utilidades/QR/Sensores/GPS), NetworkScreen, RecordsScreen
+        │           ├── components/                    # GlassPrimitives (drawWithCache + adaptiveListContentPadding), CollapsibleCards (CollapsibleGlassCard con updateTransition M3 Expressive), MetricControls (MetricKeyValueRow, AdaptiveActionRow y ExpandableTechnicalSection con movimiento Emphasized), QuickToolSearchSheet, QrScannerResultCards, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
+        │           └── screens/                       # Pantallas Material 3 "Dato primero" con acordeones colapsables y espacios en blanco holgados: HardwareScreen (+Salud/SettingsCard con SingleChoiceSegmentedButtonRow/Escudo/Limpieza/MaintenanceCards/Ficha Bento+Acordeones), SensorsScreen (+Utilidades/QR/Sensores/GPS), NetworkScreen (+LAN), RecordsScreen
         ├── test/kotlin/com/nexttools/app/
-        │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + pruebas core/seguridad/juegos
+        │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + pruebas core/seguridad/juegos/selector de tema/movimiento Material 3
         │   ├── NextToolsSecurityAndMathTest.kt        # 14 pruebas unitarias de seguridad, red, CSV y telemetría
         │   ├── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
         │   ├── ProductionSecurityHardeningTest.kt     # 6 pruebas de endurecimiento SSDP, lectura acotada, QR/USSD/Wi-Fi, galería anti-OOM y SQLite

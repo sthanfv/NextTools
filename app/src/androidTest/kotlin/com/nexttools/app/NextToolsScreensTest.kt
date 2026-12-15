@@ -18,11 +18,13 @@ import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.SensorsSnapshot
+import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.components.QuickToolCatalogItem
 import com.nexttools.app.ui.components.QuickToolSearchSheet
@@ -180,16 +182,17 @@ class NextToolsScreensTest {
 
     // 2. Sub-pestaña Limpieza: Modo Juegos y búsqueda en el Gestor de Apps
     composeTestRule.onNodeWithText("Limpieza").performClick()
-    composeTestRule.onNodeWithText("Activar Wi-Fi Gaming").performClick()
-    assertTrue("Activar Wi-Fi Gaming debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
+    composeTestRule.onNodeWithText("Wi-Fi Gaming").performClick()
+    assertTrue("Wi-Fi Gaming debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
 
     composeTestRule.onNodeWithText("Buscar aplicación o paquete").performScrollTo().performTextInput("Notas")
     composeTestRule.onNodeWithText("Notas Privadas").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Reproductor HD").assertDoesNotExist()
 
-    // 3. Sub-pestaña Ficha: hardware nativo y tasa de refresco
+    // 3. Sub-pestaña Ficha: acordeón colapsable de pantalla, códecs y DRM
     composeTestRule.onNodeWithText("Ficha").performClick()
-    composeTestRule.onNodeWithText("Pantalla, Códecs y DRM (Nativo)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Pantalla, Códecs y DRM").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("Resolución física").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -224,12 +227,12 @@ class NextToolsScreensTest {
     composeTestRule.onNodeWithText("SOS").performClick()
     assertEquals(FlashlightMode.SOS, selectedFlashlight)
 
-    composeTestRule.onNodeWithText("Expulsar Agua / Polvo del Altavoz (165 Hz)").performClick()
+    composeTestRule.onNodeWithText("Expulsar agua / polvo (165 Hz)").performClick()
     assertTrue("Debe disparar onToggleSpeakerCleaner", speakerCleanerToggled)
 
     composeTestRule.onNodeWithText("Sensores").performClick()
-    composeTestRule.onNodeWithText("Detector de Metales e Imanes").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Calibrar a 0 µT").performClick()
+    composeTestRule.onNodeWithText("Detector de Metales").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Calibrar 0 µT").performClick()
     assertTrue("Debe disparar calibración a 0 µT", metalCalibrated)
   }
 
@@ -265,6 +268,7 @@ class NextToolsScreensTest {
 
     // Con Modo Offline activo, las salidas externas deben bloquearse y ofrecer desactivación
     composeTestRule.onNodeWithText("Modo 100 % Offline Activado").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Detalles de red (DNS, Gateway, IP)").performScrollTo().performClick()
     composeTestRule.onNodeWithText("Consultar Mi IP Pública").performScrollTo().assertIsNotEnabled()
     composeTestRule.onNodeWithText("Desactivar Modo Offline").performScrollTo().performClick()
     assertTrue("Debe permitir desactivar el Modo Offline desde la tarjeta", offlineDisabledClicked)
@@ -337,14 +341,15 @@ class NextToolsScreensTest {
       }
     }
 
-    composeTestRule.onNodeWithText("Internet").performClick()
+    composeTestRule.onNodeWithText("Red").performClick()
     composeTestRule.onNodeWithText("Prueba DNS Cloudflare").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Revisión Xiaomi").assertDoesNotExist()
 
     composeTestRule.onNodeWithText("Eliminar").performScrollTo().performClick()
     assertEquals(20L, deletedRecordId)
 
-    composeTestRule.onNodeWithText("Vaciar Todo el Historial").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Exportar o vaciar historial").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Vaciar todo el historial").performScrollTo().performClick()
     composeTestRule.onNodeWithText("¿Vaciar todo el Historial?").assertIsDisplayed()
     composeTestRule.onNodeWithText("Sí, vaciar").performClick()
     assertTrue("Debe confirmar el vaciado permanente del historial", clearAllConfirmed)
@@ -372,5 +377,40 @@ class NextToolsScreensTest {
     assertEquals(NextToolsTab.RED, selectedItem?.targetTab)
     assertEquals(2, selectedItem?.targetSubTab)
     assertTrue("El modal debe cerrarse al seleccionar una herramienta", dismissed)
+  }
+
+  @Test
+  fun pantallaHardware_permiteCambiarTemaDinamicoClaroOscuroSistema() {
+    var updatedConfig: LocalAlertConfig? = null
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        HardwareScreen(
+          snapshot = HardwareSnapshot(deviceManufacturer = "Xiaomi", deviceModel = "M2101K6R", totalCores = 8),
+          governance = GovernanceStatus(),
+          installedApps = emptyList(),
+          alertConfig = LocalAlertConfig(themePreference = ThemePreference.SISTEMA),
+          onUpdateAlertConfig = { updatedConfig = it },
+          onOptimizeMemoryClick = {},
+          onSelectCpuProfile = {},
+          onStopAppClick = {},
+          onUninstallAppClick = {},
+          onRefreshAppsClick = {},
+          onSaveSnapshotClick = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Tema de la aplicación").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Apariencia y alertas").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Tema de la aplicación").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Oscuro").performScrollTo().performClick()
+    assertEquals(ThemePreference.OSCURO, updatedConfig?.themePreference)
+
+    composeTestRule.onNodeWithText("Claro").performScrollTo().performClick()
+    assertEquals(ThemePreference.CLARO, updatedConfig?.themePreference)
+
+    composeTestRule.onNodeWithText("Apariencia y alertas").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Tema de la aplicación").assertDoesNotExist()
   }
 }

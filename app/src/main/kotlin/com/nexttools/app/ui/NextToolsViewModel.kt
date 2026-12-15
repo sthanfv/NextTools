@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.domain.model.LocalAlertConfig
+import com.nexttools.app.domain.model.ThemePreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,6 +104,19 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun updateAlertConfig(newConfig: LocalAlertConfig) {
     viewModelScope.launch { container.alertPreferencesRepository.updateAndSave { newConfig } }
+  }
+
+  fun setThemePreference(preference: ThemePreference) {
+    viewModelScope.launch {
+      container.alertPreferencesRepository.updateAndSave { it.copy(themePreference = preference) }
+    }
+  }
+
+  fun cycleThemePreference() {
+    val next = alertConfig.value.themePreference.next()
+    setThemePreference(next)
+    triggerSoftHaptic()
+    showBannerMessage("Tema cambiado a: ${next.label}")
   }
 
   fun toggleOfflineMode(enabled: Boolean) {

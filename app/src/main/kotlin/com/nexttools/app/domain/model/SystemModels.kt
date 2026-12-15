@@ -50,7 +50,31 @@ enum class StorageCleanCategory(val label: String) {
 }
 
 /**
- * Preferencias locales y seguras de alertas térmicas, cargador lento, cortafuegos 100% Offline y Material You.
+ * Preferencia de apariencia global Material Design 3 (Sistema, Claro u Oscuro).
+ */
+enum class ThemePreference(val label: String) {
+  SISTEMA("Sistema"),
+  CLARO("Claro"),
+  OSCURO("Oscuro");
+
+  /** Alterna cíclicamente entre Sistema → Claro → Oscuro → Sistema. */
+  fun next(): ThemePreference =
+    when (this) {
+      SISTEMA -> CLARO
+      CLARO -> OSCURO
+      OSCURO -> SISTEMA
+    }
+
+  companion object {
+    /** Resuelve de forma segura un nombre persistido devolviendo [SISTEMA] ante valores inválidos. */
+    fun fromStoredName(raw: String?): ThemePreference =
+      entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SISTEMA
+  }
+}
+
+/**
+ * Preferencias locales y seguras de alertas térmicas, cargador lento, cortafuegos 100 % Offline,
+ * Material You y modo de tema Claro / Oscuro / Sistema.
  */
 @Immutable
 data class LocalAlertConfig(
@@ -59,6 +83,7 @@ data class LocalAlertConfig(
   val minChargerWattsThreshold: Float = 8.0f,
   val offlineModeEnabled: Boolean = false,
   val dynamicColorEnabled: Boolean = true,
+  val themePreference: ThemePreference = ThemePreference.SISTEMA,
 )
 
 /**

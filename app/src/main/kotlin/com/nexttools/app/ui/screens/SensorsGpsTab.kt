@@ -5,8 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,19 +15,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
-import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import java.util.Locale
 
 /**
- * Sub-pestaña GPS GNSS, Telemetría Satelital en Bento 2x2 e Inventario Deduplicado de Chips Físicos
- * siguiendo UI_DESIGN_STANDARDS.md (cero zonas vacías).
+ * Sub-pestaña GPS GNSS, Telemetría Satelital en Bento 2×2 e inventario técnico de chips
+ * colapsado en acordeón Material 3 para mantener la pantalla despejada.
  */
 internal fun LazyListScope.sensorsGpsTabItems(
   context: Context,
@@ -47,145 +48,174 @@ internal fun LazyListScope.sensorsGpsTabItems(
 
   item {
     GlassCard(
-      title = "Posicionamiento GNSS y Clima",
-      subtitle =
-        if (offlineModeEnabled) "Modo Offline activo: recepción satelital activa sin tráfico externo"
-        else "Coordenadas precisas, clima hiperlocal y navegación directa",
+      title = "GPS y Clima",
+      subtitle = if (offlineModeEnabled) "Modo Offline activo" else null,
     ) {
       if (!gps.hasLocationPermission) {
         Button(onClick = onRequestLocationPermission, modifier = Modifier.fillMaxWidth()) {
-          Text("Permitir Ubicación Satelital GPS")
+          Text("Permitir ubicación GPS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
       } else {
         val fixSource =
           when {
-            lat == null -> "Buscando señal satelital..."
-            gps.fixedSatellites > 0 -> "Fijación Satelital GNSS (${gps.fixedSatellites} sat.)"
-            else -> "Ubicación Asistida (Wi-Fi / Red en interior)"
+            lat == null -> "Buscando satélites..."
+            gps.fixedSatellites > 0 -> "GNSS (${gps.fixedSatellites} sat.)"
+            else -> "Red / Wi-Fi"
           }
-        MetricKeyValueRow("Fuente de posición", fixSource)
+        MetricKeyValueRow("Señal", fixSource)
         if (lat != null && lon != null) {
-          MetricKeyValueRow("Latitud / Longitud", String.format(Locale.US, "%.5f, %.5f", lat, lon))
+          MetricKeyValueRow("Coordenadas", String.format(Locale.US, "%.5f, %.5f", lat, lon))
         }
         if (gps.weatherSummary != null) {
-          val windTxt = gps.weatherWindKmh?.let { String.format(Locale.getDefault(), " • Viento %.0f km/h", it) }.orEmpty()
+          val windTxt = gps.weatherWindKmh?.let { String.format(Locale.getDefault(), " • %.0f km/h", it) }.orEmpty()
           MetricKeyValueRow(
-            "Clima actual",
+            "Clima",
             "${gps.weatherSummary} (${String.format(Locale.getDefault(), "%.1f °C", gps.weatherTempCelsius ?: 0.0)})$windTxt",
           )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(
-            onClick = onFetchWeatherClick,
-            enabled = !gps.isFetchingWeather && lat != null && !offlineModeEnabled,
-            modifier = Modifier.weight(1f),
-          ) {
-            Text(if (offlineModeEnabled) "Offline" else if (gps.isFetchingWeather) "Consultando..." else "Clima")
-          }
-          Button(onClick = onSaveWaypointClick, modifier = Modifier.weight(1f)) {
-            Text("Guardar Punto")
-          }
-        }
+        Spacer(modifier = Modifier.height(12.dp))
+        AdaptiveActionRow(
+          primary = { mod ->
+            FilledTonalButton(
+              onClick = onFetchWeatherClick,
+              enabled = !gps.isFetchingWeather && lat != null && !offlineModeEnabled,
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text(
+                text = if (offlineModeEnabled) "Offline" else if (gps.isFetchingWeather) "Consultando..." else "Clima",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          },
+          secondary = { mod ->
+            Button(
+              onClick = onSaveWaypointClick,
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text(
+                text = "Guardar",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          },
+        )
 
         if (lat != null && lon != null) {
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-              onClick = {
-                val coords = String.format(Locale.US, "%.6f, %.6f", lat, lon)
-                runCatching {
-                  val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                  cb.setPrimaryClip(ClipData.newPlainText("Coordenadas GPS", coords))
-                  onNotifyMessage("Coordenadas copiadas: $coords")
-                }
-              },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Copiar Coords")
-            }
-            OutlinedButton(
-              onClick = {
-                val geoUri =
-                  Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
-                val intent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }.onFailure {
-                  onNotifyMessage("No se encontró una aplicación de mapas instalada.")
-                }
-              },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Abrir en Mapas")
-            }
-          }
+          Spacer(modifier = Modifier.height(10.dp))
+          AdaptiveActionRow(
+            primary = { mod ->
+              OutlinedButton(
+                onClick = {
+                  val coords = String.format(Locale.US, "%.6f, %.6f", lat, lon)
+                  runCatching {
+                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cb.setPrimaryClip(ClipData.newPlainText("Coordenadas GPS", coords))
+                    onNotifyMessage("Coordenadas copiadas: $coords")
+                  }
+                },
+                modifier = mod,
+                contentPadding = CompactButtonPadding,
+              ) {
+                Text(
+                  text = "Copiar",
+                  style = MaterialTheme.typography.labelLarge,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            },
+            secondary = { mod ->
+              OutlinedButton(
+                onClick = {
+                  val geoUri =
+                    Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
+                  val intent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  runCatching { context.startActivity(intent) }.onFailure {
+                    onNotifyMessage("No se encontró una aplicación de mapas instalada.")
+                  }
+                },
+                modifier = mod,
+                contentPadding = CompactButtonPadding,
+              ) {
+                Text(
+                  text = "Mapas",
+                  style = MaterialTheme.typography.labelLarge,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            },
+          )
         }
       }
     }
   }
 
   val satMain = "${gps.fixedSatellites} / ${gps.visibleSatellites}"
-  val satNote = if (gps.visibleSatellites > 0) "Fijados / En cielo" else "Cielo despejado mejora GNSS"
+  val satNote = if (gps.visibleSatellites > 0) "Fijados / Visibles" else "Exterior recomendado"
   val accMain = gps.accuracyMeters?.let { "±${it.toInt()} m" } ?: "—"
-  val accNote = if ((gps.accuracyMeters ?: 999f) <= 15f) "Alta precisión exterior" else "Radio estimado actual"
+  val accNote = if ((gps.accuracyMeters ?: 999f) <= 15f) "Alta precisión" else "Radio estimado"
   val altMain =
     gps.altitudeMeters?.let { "${it.toInt()} m" }
       ?: sensors.estimatedBarometricAltitudeM?.let { "${it.toInt()} m" }
       ?: "—"
-  val altNote = String.format(Locale.getDefault(), "%.0f km/h • Rumbo %s", gps.speedKmh, sensors.cardinalDirection)
+  val altNote = String.format(Locale.getDefault(), "%.0f km/h • %s", gps.speedKmh, sensors.cardinalDirection)
   val weatherMain =
     gps.weatherTempCelsius?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "Manual"
-  val weatherNote = gps.weatherSummary ?: "Cero consultas automáticas"
+  val weatherNote = gps.weatherSummary ?: "Bajo demanda"
 
   if (isTablet) {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Satélites GNSS", satMain, satNote, Modifier.weight(1f))
+        BentoGlassTile("Satélites", satMain, satNote, Modifier.weight(1f))
         BentoGlassTile("Precisión", accMain, accNote, Modifier.weight(1f))
-        BentoGlassTile("Altitud / Rumbo", altMain, altNote, Modifier.weight(1f))
-        BentoGlassTile("Clima Local", weatherMain, weatherNote, Modifier.weight(1f))
+        BentoGlassTile("Altitud", altMain, altNote, Modifier.weight(1f))
+        BentoGlassTile("Clima", weatherMain, weatherNote, Modifier.weight(1f))
       }
     }
   } else {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Satélites GNSS", satMain, satNote, Modifier.weight(1f))
+        BentoGlassTile("Satélites", satMain, satNote, Modifier.weight(1f))
         BentoGlassTile("Precisión", accMain, accNote, Modifier.weight(1f))
       }
     }
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Altitud y Rumbo", altMain, altNote, Modifier.weight(1f))
-        BentoGlassTile("Clima Local", weatherMain, weatherNote, Modifier.weight(1f))
+        BentoGlassTile("Altitud", altMain, altNote, Modifier.weight(1f))
+        BentoGlassTile("Clima", weatherMain, weatherNote, Modifier.weight(1f))
       }
     }
   }
 
+  // Inventario crudo de sensores agrupado en acordeón limpio (cero ruido técnico en portada)
   item {
-    GlassCard(
-      title = "Hardware Sensorial (${sensors.detectedSensorsCount} registros)",
-      subtitle = "Chips físicos únicos integrados en la placa base",
+    CollapsibleGlassCard(
+      title = "Sensores físicos",
+      subtitle = "Chips detectados en la placa del dispositivo",
+      summaryBadge = "${sensors.detectedSensorsCount} chips",
+      initialExpanded = false,
     ) {
-      sensors.sensorNamesSummary.take(5).forEach { chip ->
+      sensors.sensorNamesSummary.forEach { chip ->
         Text(
           text = "• $chip",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurface,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
-      }
-      if (sensors.sensorNamesSummary.size > 5) {
-        Spacer(modifier = Modifier.height(8.dp))
-        ExpandableTechnicalSection(
-          toggleTitle = "Ver los ${sensors.sensorNamesSummary.size - 5} chips restantes"
-        ) {
-          sensors.sensorNamesSummary.drop(5).forEach { chip ->
-            Text(
-              text = "• $chip",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
+        Spacer(modifier = Modifier.height(4.dp))
       }
     }
   }

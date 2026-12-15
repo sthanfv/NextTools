@@ -1,9 +1,5 @@
 package com.nexttools.app.ui.screens
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,21 +13,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nexttools.app.NextToolsApplication
-import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanDeviceSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -39,9 +31,11 @@ import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
-import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LiveSparklineCanvas
@@ -50,8 +44,8 @@ import com.nexttools.app.ui.components.formatBytesReadable
 import java.util.Locale
 
 /**
- * Sub-pestaña 0 de Mi Equipo (v2.1.0): Jerarquía visual limpia en 3 niveles sin duplicar datos.
- * 1) Tarjeta resumen ordenada · 2) Mosaicos Bento 2x2 · 3) Salud real de batería con gráficas colapsables.
+ * Sub-pestaña 0 de Equipo: Tarjeta principal aireada, mosaicos Bento 2×2
+ * y paneles técnicos agrupados en acordeones colapsables Material 3.
  */
 fun LazyListScope.hardwareHealthItems(
   isTablet: Boolean,
@@ -79,26 +73,26 @@ fun LazyListScope.hardwareHealthItems(
             color = MaterialTheme.colorScheme.error,
             fontWeight = FontWeight.SemiBold,
           )
-          Spacer(modifier = Modifier.height(4.dp))
+          Spacer(modifier = Modifier.height(6.dp))
         }
       }
     }
   }
 
-  // 1. Tarjeta principal con jerarquía clara: Anillo + Modelo + Estado breve + 1 sola fila de acciones
+  // 1. Tarjeta principal limpia con jerarquía Material 3 (headlineSmall -> bodyMedium -> labelLarge)
   item {
     val tierShort =
       when (governance.activeTier) {
         GovernanceTier.NIVEL_3_ROOT -> "Root activo"
         GovernanceTier.NIVEL_2_SHIZUKU -> "Shizuku listo"
-        GovernanceTier.NIVEL_1_ESTANDAR -> "Modo Estándar"
+        GovernanceTier.NIVEL_1_ESTANDAR -> "Estándar"
       }
     val thermalShort =
-      if (deviceCapabilities.thermalStatus.statusCode == 0) "Sin freno térmico"
+      if (deviceCapabilities.thermalStatus.statusCode == 0) "Térmica óptima"
       else deviceCapabilities.thermalStatus.label
     val statusPhrase =
       when (summary.mood) {
-        HealthMood.OPTIMO -> "Rendimiento fluido y temperatura estable"
+        HealthMood.OPTIMO -> "Fluido y con temperatura estable"
         HealthMood.ATENCION -> "Estable, con recursos exigidos"
         HealthMood.ALERTA -> "Requiere atención térmica o de espacio"
       }
@@ -106,12 +100,11 @@ fun LazyListScope.hardwareHealthItems(
     GlassCard {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HealthScoreRing(score = summary.score, mood = summary.mood)
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(18.dp))
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = friendlyDeviceName,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -124,14 +117,14 @@ fun LazyListScope.hardwareHealthItems(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
-          Spacer(modifier = Modifier.height(8.dp))
+          Spacer(modifier = Modifier.height(10.dp))
           Surface(
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
           ) {
             Text(
               text = "$tierShort • $thermalShort",
-              style = MaterialTheme.typography.labelSmall,
+              style = MaterialTheme.typography.labelMedium,
               color =
                 if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.primary,
@@ -144,35 +137,102 @@ fun LazyListScope.hardwareHealthItems(
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Spacer(modifier = Modifier.height(16.dp))
+      val compactFontScale = LocalDensity.current.fontScale >= 1.15f
+      if (compactFontScale) {
         Button(
           onClick = onOptimizeMemoryClick,
           enabled = !governance.isExecutingAction,
-          modifier = Modifier.weight(1.18f),
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
         ) {
-          Text(if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida", maxLines = 1)
+          Text(
+            text = if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+          )
         }
-        FilledTonalButton(
-          onClick = onOpenHardwareCheck,
-          modifier = Modifier.weight(1.05f),
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-          Text("Chequeo (7)", maxLines = 1)
-        }
-        OutlinedButton(
-          onClick = onSaveSnapshotClick,
-          modifier = Modifier.weight(0.85f),
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-          Text("Guardar", maxLines = 1)
+        Spacer(modifier = Modifier.height(10.dp))
+        AdaptiveActionRow(
+          primary = { mod ->
+            FilledTonalButton(
+              onClick = onOpenHardwareCheck,
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text(
+                text = "Chequeo (7)",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          },
+          secondary = { mod ->
+            OutlinedButton(
+              onClick = onSaveSnapshotClick,
+              modifier = mod,
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text(
+                text = "Guardar",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          },
+        )
+      } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Button(
+            onClick = onOptimizeMemoryClick,
+            enabled = !governance.isExecutingAction,
+            modifier = Modifier.weight(1.22f),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+          ) {
+            Text(
+              text = if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          FilledTonalButton(
+            onClick = onOpenHardwareCheck,
+            modifier = Modifier.weight(1.02f),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+          ) {
+            Text(
+              text = "Chequeo (7)",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          OutlinedButton(
+            onClick = onSaveSnapshotClick,
+            modifier = Modifier.weight(0.84f),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+          ) {
+            Text(
+              text = "Guardar",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
         }
       }
     }
   }
 
-  // 2. Cuadrícula Bento 2x2 limpia (cero cifras repetidas entre título y nota)
+  // 2. Cuadrícula Bento 2x2 limpia (cero cifras repetidas)
   val batteryMain = "${snapshot.batteryPercent}%"
   val wattsPart =
     if (snapshot.batteryPowerWatts >= 0.4f) {
@@ -231,7 +291,7 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
-  // 3. Salud de Batería concisa con gráficas y alertas bajo revelación progresiva
+  // 3. Salud de Batería esencial
   item {
     GlassCard(title = "Salud de Batería") {
       val capacityValue =
@@ -266,114 +326,52 @@ fun LazyListScope.hardwareHealthItems(
           }
           append("${snapshot.batteryVoltageMv} mV")
         }
-      MetricKeyValueRow(" Flujo eléctrico".trim(), electricalInfo)
+      MetricKeyValueRow("Flujo eléctrico", electricalInfo)
+    }
+  }
 
-      if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
-        Spacer(modifier = Modifier.height(10.dp))
-        ExpandableTechnicalSection(toggleTitle = "Ver gráficas en vivo (Watts y °C)") {
-          LiveSparklineCanvas(
-            label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
-            samples = batteryPowerHistory,
-            unit = "W",
-            lineColor = Color(0xFF22D3EE),
-            minBound = 0f,
-          )
-          Spacer(modifier = Modifier.height(10.dp))
-          LiveSparklineCanvas(
-            label = "Temperatura Batería",
-            samples = batteryTempHistory,
-            unit = "°C",
-            lineColor = Color(0xFFF59E0B),
-            minBound = 20f,
-            maxBound = 48f,
-          )
-        }
+  // 4. Acordeón independiente: Gráficas en vivo (Watts y °C)
+  if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
+    item {
+      CollapsibleGlassCard(
+        title = "Gráficas en vivo",
+        subtitle = "Evolución de potencia eléctrica y temperatura",
+        summaryBadge = tempMain,
+        initialExpanded = false,
+      ) {
+        LiveSparklineCanvas(
+          label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
+          samples = batteryPowerHistory,
+          unit = "W",
+          lineColor = Color(0xFF22D3EE),
+          minBound = 0f,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        LiveSparklineCanvas(
+          label = "Temperatura Batería",
+          samples = batteryTempHistory,
+          unit = "°C",
+          lineColor = Color(0xFFF59E0B),
+          minBound = 20f,
+          maxBound = 48f,
+        )
       }
+    }
+  }
 
-      Spacer(modifier = Modifier.height(8.dp))
-      ExpandableTechnicalSection(toggleTitle = "Colores Material 3, alertas y notificaciones") {
-        val ctx = LocalContext.current
-        val notifHelper =
-          androidx.compose.runtime.remember(ctx) {
-            (ctx.applicationContext as? NextToolsApplication)?.container?.notificationHelper
-              ?: SystemNotificationHelper(ctx.applicationContext)
-          }
-        val notifLauncher =
-          rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-              notifHelper.notifyTestVerification(snapshot.batteryTempCelsius, snapshot.batteryPercent)
-            }
-          }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-              Text("Colores dinámicos (Material 3)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-              Text(
-                "Adapta la interfaz a tu fondo de pantalla en Android 12+",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Switch(
-              checked = alertConfig.dynamicColorEnabled,
-              onCheckedChange = { onUpdateAlertConfig(alertConfig.copy(dynamicColorEnabled = it)) },
-            )
-          }
-          Spacer(modifier = Modifier.height(6.dp))
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Avisos preventivos locales", style = MaterialTheme.typography.bodyMedium)
-          Switch(
-            checked = alertConfig.alertsEnabled,
-            onCheckedChange = { onUpdateAlertConfig(alertConfig.copy(alertsEnabled = it)) },
-          )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedButton(
-          onClick = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
-              notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-              notifHelper.notifyTestVerification(snapshot.batteryTempCelsius, snapshot.batteryPercent)
-            }
-          },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text("Probar / Activar Notificación en Barra Android")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Umbral de temperatura:", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(39f, 42f, 45f).forEach { temp ->
-            FilterChip(
-              selected = alertConfig.thermalThresholdCelsius == temp,
-              onClick = { onUpdateAlertConfig(alertConfig.copy(thermalThresholdCelsius = temp)) },
-              label = { Text("${temp.toInt()} °C") },
-            )
-          }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text("Mínimo de carga rápida:", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(5f, 8f, 15f).forEach { watts ->
-            FilterChip(
-              selected = alertConfig.minChargerWattsThreshold == watts,
-              onClick = { onUpdateAlertConfig(alertConfig.copy(minChargerWattsThreshold = watts)) },
-              label = { Text("${watts.toInt()} W") },
-            )
-          }
-        }
-      }
+  // 5. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
+  item {
+    CollapsibleGlassCard(
+      title = "Apariencia y alertas",
+      subtitle = "Tema Claro/Oscuro, colores Material 3 y avisos",
+      summaryBadge = alertConfig.themePreference.label,
+      initialExpanded = false,
+    ) {
+      HealthAlertsAndAppearanceSection(
+        snapshot = snapshot,
+        alertConfig = alertConfig,
+        onUpdateAlertConfig = onUpdateAlertConfig,
+      )
     }
   }
 }

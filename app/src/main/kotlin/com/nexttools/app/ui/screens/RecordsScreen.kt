@@ -1,7 +1,6 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,23 +29,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.DiagnosticRecord
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Pestaña 4 (Historial — v1.5.0): Exportación PDF técnica nativa, CSV seguro, JSON,
- * filtros por categoría (incluyendo Chequeos), comparador Antes vs. Después y compartir nativo.
+ * Pestaña 4 (Historial): Exportación PDF/CSV/JSON agrupada bajo acordeón limpio,
+ * comparador colapsable Antes vs. Después y registros con espacios en blanco optimizados.
  */
 @Composable
 fun RecordsScreen(
@@ -82,10 +86,11 @@ fun RecordsScreen(
   if (showClearConfirmDialog) {
     AlertDialog(
       onDismissRequest = { showClearConfirmDialog = false },
-      title = { Text("¿Vaciar todo el Historial?") },
+      title = { Text("¿Vaciar todo el Historial?", style = MaterialTheme.typography.titleLarge) },
       text = {
         Text(
-          "Se eliminarán de forma permanente los ${records.size} registros guardados en este dispositivo. Esta acción no se puede deshacer."
+          text = "Se eliminarán permanentemente los ${records.size} registros guardados en este dispositivo.",
+          style = MaterialTheme.typography.bodyMedium,
         )
       },
       confirmButton = {
@@ -93,14 +98,14 @@ fun RecordsScreen(
           onClick = {
             showClearConfirmDialog = false
             onClearAllRecords()
-          }
+          },
         ) {
-          Text("Sí, vaciar")
+          Text("Sí, vaciar", style = MaterialTheme.typography.labelLarge)
         }
       },
       dismissButton = {
         TextButton(onClick = { showClearConfirmDialog = false }) {
-          Text("Cancelar")
+          Text("Cancelar", style = MaterialTheme.typography.labelLarge)
         }
       },
     )
@@ -109,49 +114,75 @@ fun RecordsScreen(
   AdaptiveScreenContainer(modifier = modifier) { _ ->
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 104.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      contentPadding = adaptiveListContentPadding(),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // 1. Panel de acciones y exportación (PDF Técnico + CSV + JSON)
+      // 1. Panel limpio con acción primaria y exportaciones colapsables
       item {
         GlassCard(
           title = "Mi Historial Privado",
-          subtitle =
-            if (records.isEmpty()) "Guarda el estado actual de tu equipo o genera un reporte técnico PDF"
-            else "${records.size} registros guardados en la memoria privada de tu equipo",
+          subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
         ) {
           Button(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
-            Text("Guardar Estado de mi Equipo Ahora")
+            Text("Guardar estado actual", style = MaterialTheme.typography.labelLarge, maxLines = 1)
           }
-          Spacer(modifier = Modifier.height(8.dp))
-          FilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
-            Text("Exportar Reporte Técnico (PDF)")
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            OutlinedButton(onClick = onExportCsvFile, modifier = Modifier.weight(1f)) {
-              Text("Excel (CSV)")
+          Spacer(modifier = Modifier.height(10.dp))
+          ExpandableTechnicalSection(toggleTitle = "Exportar o vaciar historial") {
+            FilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
+              Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
-            OutlinedButton(onClick = onExportJsonFile, modifier = Modifier.weight(1f)) {
-              Text("Respaldo JSON")
-            }
-          }
-          if (records.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-              onClick = { showClearConfirmDialog = true },
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text("Vaciar Todo el Historial")
+            Spacer(modifier = Modifier.height(10.dp))
+            AdaptiveActionRow(
+              primary = { mod ->
+                OutlinedButton(
+                  onClick = onExportCsvFile,
+                  modifier = mod,
+                  contentPadding = CompactButtonPadding,
+                ) {
+                  Text(
+                    text = "Excel (CSV)",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              },
+              secondary = { mod ->
+                OutlinedButton(
+                  onClick = onExportJsonFile,
+                  modifier = mod,
+                  contentPadding = CompactButtonPadding,
+                ) {
+                  Text(
+                    text = "JSON",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              },
+            )
+            if (records.isNotEmpty()) {
+              Spacer(modifier = Modifier.height(10.dp))
+              OutlinedButton(
+                onClick = { showClearConfirmDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(
+                  text = "Vaciar todo el historial",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.error,
+                  maxLines = 1,
+                )
+              }
             }
           }
         }
       }
 
-      // 2. Comparador Automático Antes vs. Después (cuando hay >= 2 revisiones)
+      // 2. Comparador Automático Antes vs. Después en acordeón Material 3
       if (comparisonPair != null) {
         val (latest, previous) = comparisonPair
         val batDelta = latest.batteryPercent - previous.batteryPercent
@@ -160,16 +191,18 @@ fun RecordsScreen(
         val storageDelta = latest.freeStorageGb - previous.freeStorageGb
 
         item {
-          GlassCard(
-            title = "Comparador: Última vs. Anterior",
-            subtitle = "Evolución rápida entre tus dos revisiones generales más recientes",
+          CollapsibleGlassCard(
+            title = "Comparador de revisiones",
+            subtitle = "Evolución entre tus dos últimas capturas",
+            summaryBadge = String.format(Locale.getDefault(), "%+d%% bat", batDelta),
+            initialExpanded = false,
           ) {
             MetricKeyValueRow(
-              "Cambio de Batería",
+              "Batería",
               String.format(Locale.getDefault(), "%d%% (%+d%%)", latest.batteryPercent, batDelta),
             )
             MetricKeyValueRow(
-              "Cambio de Temperatura",
+              "Temperatura",
               String.format(Locale.getDefault(), "%.1f °C (%+.1f °C)", latest.batteryTempCelsius, tempDelta),
             )
             MetricKeyValueRow(
@@ -184,7 +217,7 @@ fun RecordsScreen(
         }
       }
 
-      // 3. Filtros por Categoría (incluye Chequeo Técnico)
+      // 3. Filtros por Categoría
       if (records.isNotEmpty()) {
         item {
           val categories =
@@ -192,7 +225,7 @@ fun RecordsScreen(
               "TODAS" to "Todas",
               "REVISIÓN" to "Equipo",
               "CHEQUEO" to "Chequeos",
-              "RED" to "Internet",
+              "RED" to "Red",
               "UBICACIÓN" to "GPS",
             )
           LazyRow(
@@ -203,7 +236,7 @@ fun RecordsScreen(
               FilterChip(
                 selected = selectedCategory == key,
                 onClick = { selectedCategory = key },
-                label = { Text(label) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
               )
             }
           }
@@ -214,17 +247,18 @@ fun RecordsScreen(
       if (filteredRecords.isEmpty()) {
         item {
           GlassCard(
-            title = if (records.isEmpty()) "Sin revisiones guardadas todavía" else "Sin registros en esta categoría",
-            subtitle = "Ningún dato sale a Internet: todo permanece en tu dispositivo",
+            title = if (records.isEmpty()) "Sin revisiones todavía" else "Sin registros en esta categoría",
+            subtitle = "Tus datos permanecen siempre en este dispositivo",
           ) {
             Text(
               text =
                 if (records.isEmpty()) {
-                  "Pulsa 'Guardar Estado de mi Equipo Ahora', realiza un 'Chequeo Técnico', guarda un punto GPS o una prueba de Internet para crear tu bitácora."
+                  "Guarda una captura de tu equipo, un chequeo técnico, un punto GPS o una prueba de red para iniciar tu bitácora."
                 } else {
-                  "Selecciona 'Todas' arriba para volver a ver todo tu historial."
+                  "Selecciona «Todas» arriba para ver todo tu historial."
                 },
               style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
@@ -239,10 +273,10 @@ fun RecordsScreen(
               style = MaterialTheme.typography.bodyMedium,
               fontWeight = FontWeight.Medium,
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            ExpandableTechnicalSection(toggleTitle = "Ver datos completos del registro") {
+            Spacer(modifier = Modifier.height(10.dp))
+            ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
               Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
               ) {
@@ -250,21 +284,21 @@ fun RecordsScreen(
                   text = record.payloadJson,
                   style = MaterialTheme.typography.bodySmall,
                   fontFamily = FontFamily.Monospace,
-                  modifier = Modifier.fillMaxWidth().padding(10.dp),
+                  modifier = Modifier.fillMaxWidth().padding(12.dp),
                 )
               }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.End,
               verticalAlignment = Alignment.CenterVertically,
             ) {
               TextButton(onClick = { onShareRecord(record) }) {
-                Text("Compartir")
+                Text("Compartir", style = MaterialTheme.typography.labelLarge)
               }
               TextButton(onClick = { onDeleteRecord(record.id) }) {
-                Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                Text("Eliminar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
               }
             }
           }

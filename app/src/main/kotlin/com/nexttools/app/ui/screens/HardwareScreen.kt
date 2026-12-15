@@ -1,7 +1,6 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.HardwareCheckDialog
 import com.nexttools.app.ui.components.LiquidGlassBackground
+import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.theme.NextToolsTheme
 
 /**
@@ -160,8 +160,8 @@ fun HardwareScreen(
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 104.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      contentPadding = adaptiveListContentPadding(),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item {
         GlassSegmentedControl(
@@ -236,6 +236,7 @@ fun HardwareScreen(
 
         else ->
           hardwareSpecsItems(
+            isTablet = isTablet,
             snapshot = snapshot,
             governance = governance,
             deviceCapabilities = deviceCapabilities,

@@ -14,13 +14,14 @@
     <string name="shortcut_net_short">Internet</string>
     <string name="shortcut_net_long">Pruebas de Internet y LAN</string>
 
-    <!-- Navegación, barra superior y búsqueda rápida (v2.3.0) -->
-    <string name="nav_hardware">Mi Equipo</string>
-    <string name="nav_tools">Herramientas</string>
-    <string name="nav_network">Internet</string>
+    <!-- Navegación, barra superior y búsqueda rápida (v2.3.2 — etiquetas cortas anti-truncado) -->
+    <string name="nav_hardware">Equipo</string>
+    <string name="nav_tools">Útiles</string>
+    <string name="nav_network">Red</string>
     <string name="nav_records">Historial</string>
     <string name="action_search_tools">Buscar herramienta</string>
-    <string name="mode_offline_chip">Modo Offline</string>
+    <string name="action_switch_theme">Cambiar tema</string>
+    <string name="mode_offline_chip">Offline</string>
     <string name="mode_online_chip">En línea</string>
     <string name="subtab_health">Salud</string>
     <string name="subtab_shield">Escudo</string>
