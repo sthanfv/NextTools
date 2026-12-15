@@ -874,3 +874,30 @@ Solicitud del usuario para agregar transiciones fluidas de Material Design 3 al 
 
 
 
+
+---
+
+## Registro de Cierre — v2.3.3 (Compilación y Release Remoto sobre Rediseño Adaptativo Material 3)
+
+### Qué cambió
+1. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 13` → `14` y `versionName = "2.3.2"` → `"2.3.3"` para permitir actualización directa sobre instalaciones previas de `v2.3.2`.
+2. **Integración, validación y empaquetado de cambios recientes (`2e9d903` y `51746a2`):**
+   - Integración de `AndroidX Core SplashScreen`, puerta de calidad `Detekt 2.0`, rediseño UI adaptativo Material Design 3, selector dinámico de tema (**Sistema / Claro / Oscuro**), acordeones colapsables (`CollapsibleGlassCard`) y transiciones `NextToolsMotion`.
+   - Validación completa con `./gradlew.bat verifyPerformanceAndQuality --no-daemon`, compilación de `assembleDebug` y `assembleRelease -PallowUnsignedReleaseCheck=true`, firma de `NextTools-v2.3.3-R8-instalable.apk` con `apksigner` y publicación del release `v2.3.3` en GitHub.
+
+### Por qué cambió
+Solicitud del usuario para revisar los últimos cambios subidos a GitHub, traerlos, compilarlos y dejar el release listo para descargar de forma remota.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Incremento de `versionCode` a `14` (`v2.3.3`):** Evita conflictos de actualización en Android al instalar encima de `v2.3.2` y mantiene intacto el historial de releases en GitHub.
+- **Doble artefacto en GitHub Release:** Se publican `NextTools-v2.3.3-R8-instalable.apk` (R8 optimizado + Baseline Profile, firmado con `apksigner`) y `NextTools-v2.3.3-debug.apk` (Debug instalable) con hashes `SHA-256` verificados.
+
+### Estado actual del sistema
+- **Puerta Integral (`verifyPerformanceAndQuality`):** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.3.3` en GitHub:** ✅ Publicado y listo para descarga remota.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

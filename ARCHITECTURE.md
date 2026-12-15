@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.3.2
+# Arquitectura Técnica — NextTools v2.3.3
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -36,7 +36,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 │       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
 │       └── NextToolsMacrobenchmarkTest.kt        # Suite oficial Macrobenchmark: StartupTimingMetric (TTID/TTFD frío/caliente) y FrameTimingMetric (scroll + Pager 120 FPS)
 └── app/
-    ├── build.gradle.kts                          # v2.3.2 (versionCode = 13), plugin androidx.baselineprofile (dexLayoutOptimization + mergeIntoMain), tarea verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
+    ├── build.gradle.kts                          # v2.3.3 (versionCode = 14), plugin androidx.baselineprofile (dexLayoutOptimization + mergeIntoMain), tarea verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
     ├── proguard-rules.pro                        # Reglas R8 Full Mode (-repackageclasses, -allowaccessmodification, Compose/ViewModel/Parcelable/JNI/.so, CameraX Quirks/ImageProcessingUtil/SurfaceUtil, Startup/ProfileInstaller, ZXing)
     └── src/
         ├── main/

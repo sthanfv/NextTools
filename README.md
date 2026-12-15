@@ -1,4 +1,4 @@
-# NextTools v2.3.2
+# NextTools v2.3.3
 
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md) y [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md).
 
@@ -14,7 +14,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.3.2)
+## Módulos y Herramientas (v2.3.3)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling** (`PowerManager` en `Dispatchers.IO` cada 10 s), mosaicos Bento 2×2, salud real de batería por APIs públicas + `sysfs`, **Limpieza Rápida** honesta de caché temporal propia, selector dinámico de tema (**Sistema / Claro / Oscuro**) e interruptor de **Colores Dinámicos (Material 3)** y **Chequeo Técnico Completo (7 pruebas)**.
@@ -55,7 +55,7 @@
 | **Cámara / Códigos / AOT** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.3.2` (`versionCode = 13`) |
+| **Versión de la app** | `2.3.3` (`versionCode = 14`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash
