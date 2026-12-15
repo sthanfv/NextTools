@@ -103,20 +103,36 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun updateAlertConfig(newConfig: LocalAlertConfig) {
-    viewModelScope.launch { container.alertPreferencesRepository.updateAndSave { newConfig } }
+    if (container.alertPreferencesRepository.currentConfig == newConfig) return
+    val sanitized = container.alertPreferencesRepository.updateInMemory { newConfig }
+    viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(sanitized) }
+  }
+
+  /**
+   * Persiste los cambios emitidos por [com.nexttools.app.ui.theme.ThemeStateHolder]:
+   * actualiza RAM síncronamente en el mismo frame y escribe en SharedPreferences sobre Dispatchers.IO.
+   */
+  fun persistThemeSettings(preference: ThemePreference, dynamicColorEnabled: Boolean) {
+    val sanitized =
+      container.alertPreferencesRepository.updateInMemory {
+        it.copy(themePreference = preference, dynamicColorEnabled = dynamicColorEnabled)
+      }
+    viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(sanitized) }
   }
 
   fun setThemePreference(preference: ThemePreference) {
-    viewModelScope.launch {
-      container.alertPreferencesRepository.updateAndSave { it.copy(themePreference = preference) }
-    }
+    persistThemeSettings(preference, alertConfig.value.dynamicColorEnabled)
   }
 
   fun cycleThemePreference() {
     val next = alertConfig.value.themePreference.next()
     setThemePreference(next)
+    notifyThemeSwitched(next)
+  }
+
+  fun notifyThemeSwitched(preference: ThemePreference) {
     triggerSoftHaptic()
-    showBannerMessage("Tema cambiado a: ${next.label}")
+    showBannerMessage("Tema cambiado a: ${preference.label}")
   }
 
   fun toggleOfflineMode(enabled: Boolean) {

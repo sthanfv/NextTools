@@ -8,10 +8,8 @@ Este documento complementa [`CODING_STANDARDS.md`](CODING_STANDARDS.md) establec
 
 Toda vista de NextTools debe verse limpia e intacta en **cualquier teléfono Android** (pantallas curvas *waterfall* como Redmi Note 15 Pro, pantallas compactas de `360 dp`, fuentes escaladas `1.15x–2.0x` en HyperOS/MIUI/One UI y barra de navegación clásica de 3 botones o gestos):
 
-- **Márgenes seguros y espacios en blanco anti-fatiga (`adaptiveListContentPadding()`):**
-  - Padding horizontal de **`20 dp`** para proteger pantallas curvas (*waterfall*) y dar aire respiratorio a cada tarjeta.
-  - Separación vertical uniforme de **`14 dp`** entre bloques en `LazyColumn`, **`12 dp`** entre mosaicos Bento y padding interno de **`18 dp × 16 dp`** en `GlassCard`.
-  - Padding inferior dinámico con `WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp`, compatible con gestos y barra de 3 botones.
+- **Márgenes seguros y registro único de espaciado (`NextToolsSpacing` + `adaptiveListContentPadding()`):**
+  - Todos los márgenes y separaciones de pantalla se gobiernan mediante `ui/theme/NextToolsSpacing.kt`: padding horizontal de **`20 dp`** (`screenHorizontal`) para proteger pantallas curvas (*waterfall*), padding superior **`10 dp`** (`screenTop`), separación vertical de **`14 dp`** (`sectionGap`) en `LazyColumn` y escáner QR, **`12 dp`** (`bentoGap`) entre mosaicos Bento, padding interno de **`18 dp × 16 dp`** (`cardHorizontal × cardVertical`) en `GlassCard`, **`14 dp`** (`consolePadding`) en consolas técnicas, **`8 dp / 6 dp`** (`chipHorizontalGap / chipVerticalGap`) en `FlowRow` de chips y **`104 dp`** (`bottomDockClearance`) sumados a `WindowInsets.navigationBars` para compatibilidad total con gestos y barra de 3 botones.
 - **Filas clave-valor inmunes a colapso vertical (`MetricKeyValueRow`):**
   - Prohibido usar `Row` donde un solo `Text` tiene `weight(1f)` y el otro no tiene cota (provoca texto apilado letra por letra).
   - Si `fontScale >= 1.18f`, `maxWidth < 280.dp`, `value.length > 22` o `label.length + value.length > 34`, la fila apila automáticamente en vertical estilo iOS/HyperOS; en horizontal reparte pesos explícitos (`0.44f / 0.56f`) con respiración de `6 dp` verticales.
@@ -40,29 +38,41 @@ Las pantallas técnicas no deben agotar visualmente con bloques densos abiertos 
 
 ---
 
-## 3. Superficies Limpias, Conmutador Dinámico de Tema Material 3 y Tokens *Liquid Glass*
+## 3. Superficies Limpias, Cambio Atómico de Tema en 1 Frame y Formas Uniformes Material 3
 
-- **Selector dinámico de tema Material Design 3 (`ThemePreference`: `Sistema` / `Claro` / `Oscuro`):**
-  - Persistencia instantánea en `AlertPreferencesRepository` con acceso directo desde la barra superior (`NextToolsTopBar` mediante `IconButton` animado `BrightnessAuto / LightMode / DarkMode`) y control segmentado oficial Material 3 (`SingleChoiceSegmentedButtonRow` + `SegmentedButton`) en *Equipo → Salud → Apariencia y alertas*.
-  - Propagación global mediante `CompositionLocalProvider(LocalNextToolsDarkTheme)` (`isNextToolsDarkTheme()`): ningún componente visual consulta directamente `isSystemInDarkTheme()`, garantizando coherencia absoluta con la preferencia elegida.
-  - Transiciones suaves de color (`animateColorScheme`, `260 ms`) en toda la paleta `MaterialTheme.colorScheme`, superficies *Liquid Glass*, segmentadores y barra inferior, junto con sincronización dinámica de barras del sistema Edge-to-Edge (`enableEdgeToEdge` con `SystemBarStyle.dark / light`).
+- **Selector dinámico de tema Material Design 3 gobernado por `ThemeStateHolder` centralizado (`ThemePreference`: `Sistema` / `Claro` / `Oscuro`):**
+  - Controlador único `@Stable ThemeStateHolder` (`ui/theme/ThemeStateHolder.kt`) con instantánea inmutable `@Immutable ThemeUiState`, mutación síncrona en un solo Snapshot de Compose (`selectThemePreference`, `cycleThemePreference`, `setDynamicColorEnabled`) y persistencia asíncrona en `Dispatchers.IO` vía `AlertPreferencesRepository.updateInMemory()` + `persistToDisk()`.
+  - **Cambio 100 % atómico, instantáneo y sin *jank* (1 solo fotograma):** Los esquemas dinámicos claro/oscuro se pre-calientan y cachean en O(1) (`prewarmColorSchemes()` / `resolveColorScheme()`), eliminando consultas repetidas a recursos Android al pulsar el conmutador. Todos los proveedores (`LocalThemeStateHolder`, `LocalNextToolsDarkTheme`, `LocalNextToolsSurfaces`) usan `compositionLocalOf` (nunca `staticCompositionLocalOf`), por lo que `MainNavigation` y los subárboles no visuales se omiten por completo mientras todos los composables lectores (`NextToolsTopBar`, `NextToolsBottomDock`, `LiquidGlassBackground`, tarjetas, acordeones, ajustes y barras Edge-to-Edge) se actualizan simultáneamente en el mismo fotograma exacto.
+- **Lenguaje uniforme de esquinas redondeadas (`NextToolsShapes`, `NextToolsDockShape`, `NextToolsSheetShape` en `Theme.kt`):**
+  - **Fuente única de verdad auditada automáticamente (`ArchitectureStandardsTest`):** Cero instancias locales de `RoundedCornerShape(...)` fuera de `Theme.kt`. Toda la aplicación comparte la escala global `NextToolsShapes` (`extraSmall = 14 dp`, `small = 14 dp`, `medium = 18 dp`, `large = 24 dp`, `extraLarge = 28 dp`), cubriendo tarjetas, acordeones, insignias de riesgo/resumen, visores CameraX, campos `OutlinedTextField`, `FilterChip`, `AlertDialog` (`extraLarge`), `ModalBottomSheet` (`NextToolsSheetShape`), consolas técnicas (`small` + `consolePadding = 14 dp`), filas clicables y barra inferior (`NextToolsDockShape`).
 - **Superficies de alto contraste sin tintes invasivos:**
   - Fondo base neutro (`#F4F6FA` claro / `#080D16` oscuro) con orbes ambientales sutiles (`alpha 0.05f–0.06f` en claro, `0.12f–0.18f` en oscuro) para que Material You aporte acento sin teñir ni ensuciar las tarjetas.
-  - Tarjetas nítidas (`#FFFFFF` con borde `#E4E9F2` en claro; `#111A2B` con borde especular `#26FFFFFF` en oscuro) y radios consistentes (`24 dp` tarjetas/acordeones/barra inferior, `18 dp` segmentador).
-  - Consolas técnicas y bloques de registro JSON/log usan `MaterialTheme.colorScheme.surfaceContainerHighest` para contraste limpio tanto en modo claro como oscuro.
+  - Tarjetas nítidas (`#FFFFFF` con borde `#E4E9F2` en claro; `#111A2B` con borde especular `#26FFFFFF` en oscuro) con un único `BorderStroke` cacheado por estado y sin envolturas `Surface` redundantes que dupliquen *overdraw*.
+  - Consolas técnicas y bloques de registro JSON/log/QR usan `MaterialTheme.shapes.small` con `NextToolsSpacing.consolePadding` (`14 dp`) sobre `surfaceContainerHighest` o `surfaceVariant` para contraste limpio tanto en modo claro como oscuro.
 - **Paleta oficial de respaldo:** Primario `#22D3EE` / `#0284C7`, Secundario `#34D399` / `#059669`, Terciario `#818CF8` / `#4F46E5`, Atención `#F59E0B`, Alerta `#EF4444`.
 
 ---
 
-## 4. Física de Movimiento y Transiciones (*Material Design 3 Expressive — `NextToolsMotion.kt`*)
+## 4. Física de Movimiento y Rendimiento 120 FPS (*Estándares Oficiales de Android Compose*)
 
 - **Tarjetas y acordeones colapsables (`CollapsibleGlassCard` y `ExpandableTechnicalSection`):**
   - Expansión vertical con curva oficial **`EmphasizedDecelerate`** (`CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)`, `400 ms` en tarjetas y `350 ms` en acordeones internos), deslizamiento vertical sutil y fundido diferido (`delay 55 ms / 40 ms`) para evitar sensación de compresión del texto.
   - Contracción limpia con **`EmphasizedAccelerate`** (`CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)`, `250 ms / 200 ms`) cuyo fundido de salida concluye en `110 ms` antes del colapso final para eliminar recortes bruscos.
-  - Coreografía coordinada vía `updateTransition`: rotación del chevron con física `spring(dampingRatio = 0.72f, stiffness = 420f)` dentro de insignia circular tonal, énfasis de borde en color primario, respiración de radio (`24 dp → 26 dp`), elevación suave (`1 dp → 4 dp` en modo claro) y fundido cruzado en la etiqueta de acordeones internos.
+  - **Diferimiento a fase de Dibujo (`graphicsLayer`):** La rotación del chevron (`spring(dampingRatio = 0.72f, stiffness = 420f)`) y el escalado del ícono activo en la barra inferior se aplican exclusivamente dentro de `graphicsLayer { ... }`, evitando recomposición y re-layout en cada fotograma. El radio de las tarjetas permanece constante en `MaterialTheme.shapes.large` (`24 dp`) para no instanciar `RoundedCornerShape` en cada frame.
   - Cumplimiento de accesibilidad: `semantics { stateDescription }` (*Expandido / Contraído*) y degradación instantánea a `EnterTransition.None` / `ExitTransition.None` cuando el sistema tiene las animaciones desactivadas (`ValueAnimator.areAnimatorsEnabled()`).
-- **Barras auto-ocultables al hacer scroll:** Desplazamiento orgánico (`420 ms`, `CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)`) con umbral anti-temblor (`28–32 px`).
-- **Medidores en tiempo real:** Anillo de salud, brújula 3D y nivel de burbuja emplean interpolación `spring` continua a 60/120 Hz respetando `ValueAnimator.areAnimatorsEnabled()`.
+- **Renderizado Canvas cero asignaciones (Zero-GC a 60/120 Hz):**
+  - `HealthScoreRing`, `AcousticWaveCanvas` y `LiveSparklineCanvas` usan `Modifier.drawWithCache` con `Brush`/`Stroke` cacheados y `Path` reutilizables (`remember { Path() }` + `reset()`); `CompassDialCanvas` y `BubbleLevelCanvas` mantienen trazos, colores y marcas cardinales como constantes estáticas de archivo.
+- **Aislamiento de estado y menor huella en memoria:**
+  - `MainActivity` observa exclusivamente `(themePreference, dynamicColorEnabled)` con `distinctUntilChanged()`; `HorizontalPager` usa `beyondViewportPageCount = 0` para no mantener pantallas ocultas recomponiéndose ni consumiendo RAM extra; los `PaddingValues` adaptativos y listas de sub-pestañas se cachean estáticamente.
+- **Barras auto-ocultables al hacer scroll:** Desplazamiento orgánico (`360 ms`, `CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)`) en fase `graphicsLayer` con umbral anti-temblor (`28–32 px`).
+- **Hápticos nativos Android y micro-animaciones táctiles al 100 % (`TactileInteractions.kt` + `NextToolsMotion.kt`):**
+  - Todo botón (`TactileButton`, `TactileFilledTonalButton`, `TactileOutlinedButton`, `TactileTextButton`, `TactileIconButton`), chip (`TactileFilterChip`), interruptor (`TactileSwitch`), segmento (`GlassSegmentedControl`, `SingleChoiceSegmentedButtonRow`), encabezado de acordeón, pestaña del dock inferior y conmutador de tema aplica compresión táctil física `spring` (`dampingRatio = 0.65f, stiffness = 900f`) en fase `graphicsLayer` (cero re-layout) y respuesta háptica nativa calibrada por API 26–36 (`CONFIRM`, `TOGGLE_ON`, `TOGGLE_OFF`, `SEGMENT_TICK`, `CLOCK_TICK`, `REJECT` con degradación segura en Android 8–13).
+  - El conmutador de tema en `NextToolsTopBar` añade transición `AnimatedContent` con escala + rotación `120°` por ciclo en `graphicsLayer`, y los botones segmentados de tema en *Apariencia y alertas* animan la escala del ícono activo con `spring`. Todas las micro-animaciones degradan instantáneamente a `0 ms` si el usuario desactiva animaciones del sistema.
+  - Auditoría estática automática en `ArchitectureStandardsTest`: falla la compilación de pruebas si cualquier pantalla o componente fuera de `TactileInteractions.kt` importa controles crudos Material 3 sin envoltura táctil.
+- **Android Frame Pacing (Swappy `2.1.3`) a 120 FPS en visor de cámara y escáner QR (`SwappyFramePacingController.kt`):**
+  - Activa ruta directa HWComposer (`PreviewView.ImplementationMode.PERFORMANCE` / `SurfaceView`), bloquea el modo de pantalla de mayor fluidez hasta `120 Hz` en la resolución activa (restaurando el modo previo al salir), aplica `Surface.setFrameRate` (API 30+/31+), selecciona el rango AE de FPS óptimo vía `Camera2Interop` (`60..60` o `30..60`), configura el puente Prefab/CMake hacia `androidx.games:games-frame-pacing:2.1.3` (`app/src/main/cpp/swappy_frame_pacer.cpp`), reutiliza un búfer YUV sin asignaciones (Zero-GC) y adapta dinámicamente la cadencia de decodificación ZXing (`110 / 175 / 240 ms`) mediante `Choreographer` según el presupuesto VSYNC real de `8.33 ms`.
+- **Trazabilidad diagnóstica Perfetto a 120 FPS (`<= 8.33 ms/frame`):**
+  - `ThemeStateHolder` y `NextToolsTheme` emiten `NextToolsThemeStateMutation`, `NextToolsThemeApply` y `NextToolsThemeTransitionFrame` (cerrada en `Choreographer.postFrameCallback`), y `SwappyFramePacingController` + `QrBarcodeScannerTab` emiten `NextToolsSwappyCameraPacing` y `NextToolsQrYuvDecode`, verificados mediante Macrobenchmark (`./gradlew runThemeTransitionBenchmark` / `./scripts/verify-baseline-and-startup.sh --theme-trace`).
 
 ---
 

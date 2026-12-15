@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
-import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
@@ -52,6 +53,7 @@ import com.nexttools.app.ui.navigation.RecordsTabPage
 import com.nexttools.app.ui.navigation.SensorsTabPage
 import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
 import com.nexttools.app.ui.viewmodel.NetworkDiagnosticsViewModel
+import com.nexttools.app.ui.viewmodel.PrivilegeAndPowerViewModel
 import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
 import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
 import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
@@ -74,6 +76,7 @@ fun MainNavigation(
   toolsVm: ToolsSensorsViewModel = viewModel(),
   networkVm: NetworkDiagnosticsViewModel = viewModel(),
   recordsVm: RecordsHistoryViewModel = viewModel(),
+  privilegeVm: PrivilegeAndPowerViewModel = viewModel(),
 ) {
   val tabs = NextToolsTab.entries
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -84,9 +87,6 @@ fun MainNavigation(
 
   val offlineFlow = remember(viewModel) { viewModel.alertConfig.map { it.offlineModeEnabled }.distinctUntilChanged() }
   val offline by offlineFlow.collectAsStateWithLifecycle(initialValue = false)
-
-  val themePreferenceFlow = remember(viewModel) { viewModel.alertConfig.map { it.themePreference }.distinctUntilChanged() }
-  val themePreference by themePreferenceFlow.collectAsStateWithLifecycle(initialValue = ThemePreference.SISTEMA)
 
   val moodFlow =
     remember(hardwareVm) {
@@ -139,6 +139,7 @@ fun MainNavigation(
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_STOP) {
         hardwareVm.onAppBackgrounded()
+        privilegeVm.onAppBackgrounded()
         storageSecVm.onAppBackgrounded()
         toolsVm.onAppBackgrounded()
         networkVm.onAppBackgrounded()
@@ -192,6 +193,7 @@ fun MainNavigation(
       modifier =
         Modifier
           .fillMaxSize()
+          .semantics { testTagsAsResourceId = true }
           .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
           .nestedScroll(bottomDockScrollConnection),
     ) {
@@ -206,9 +208,8 @@ fun MainNavigation(
         topBar = {
           NextToolsTopBar(
             offline = offline,
-            themePreference = themePreference,
             scrollBehavior = topBarScrollBehavior,
-            onCycleTheme = viewModel::cycleThemePreference,
+            onThemeSwitched = viewModel::notifyThemeSwitched,
             onOpenQuickSearch = { quickSearchOpen = true },
             onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
           )
@@ -217,7 +218,7 @@ fun MainNavigation(
         HorizontalPager(
           state = pagerState,
           modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
-          beyondViewportPageCount = 1,
+          beyondViewportPageCount = 0,
           key = { tabs[it].name },
         ) { pageIndex ->
           when (tabs[pageIndex]) {
@@ -233,6 +234,7 @@ fun MainNavigation(
                 onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
                 haptic = haptic,
                 notify = notify,
+                privilegeVm = privilegeVm,
               )
 
             NextToolsTab.SENSORES ->

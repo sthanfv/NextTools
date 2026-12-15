@@ -2,11 +2,8 @@ package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -15,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -56,7 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.theme.NextToolsMotion
-import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.util.Locale
 
 /** Padding horizontal compacto para botones en pantallas estrechas o con fuente grande. */
@@ -64,7 +62,7 @@ val CompactButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
 
 /**
  * Barra segmentada limpia estilo iOS / Material 3 que adapta su tipografía ante escalas de fuente grandes
- * para evitar cortes de etiquetas en pantallas compactas de 360 dp.
+ * y usa formas unificadas (`MaterialTheme.shapes.medium` / `small`) con cambio de tema atómico.
  */
 @Composable
 fun GlassSegmentedControl(
@@ -73,27 +71,23 @@ fun GlassSegmentedControl(
   onSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val isDark = isNextToolsDarkTheme()
+  val view = LocalView.current
+  val surfaces = nextToolsSurfaceColors()
+  val border = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
   val fontScale = LocalDensity.current.fontScale
-  val containerBg by animateColorAsState(
-    targetValue = if (isDark) Color(0xFF111A2B) else Color(0xFFFFFFFF),
-    animationSpec = tween(durationMillis = 260),
-    label = "FondoControlSegmentado",
-  )
-  val borderCol by animateColorAsState(
-    targetValue = if (isDark) Color(0x26FFFFFF) else Color(0xFFE4E9F2),
-    animationSpec = tween(durationMillis = 260),
-    label = "BordeControlSegmentado",
-  )
   val textStyle =
     if (options.size >= 4 && fontScale >= 1.15f) MaterialTheme.typography.labelSmall
     else MaterialTheme.typography.labelLarge
+  val primaryColor = MaterialTheme.colorScheme.primary
+  val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+  val unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+  val segmentShape = MaterialTheme.shapes.small
 
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
-    color = containerBg,
-    border = BorderStroke(1.dp, borderCol),
+    shape = MaterialTheme.shapes.medium,
+    color = surfaces.cardSurface,
+    border = border,
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -101,25 +95,22 @@ fun GlassSegmentedControl(
     ) {
       options.forEachIndexed { index, label ->
         val selected = index == selectedIndex
-        val bgColor by animateColorAsState(
-          targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-          animationSpec = tween(durationMillis = 200),
-          label = "FondoSegmento",
-        )
-        val txtColor by animateColorAsState(
-          targetValue =
-            if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-          animationSpec = tween(durationMillis = 200),
-          label = "TextoSegmento",
-        )
+        val interactionSource = remember { MutableInteractionSource() }
         Box(
           modifier =
             Modifier
               .weight(1f)
-              .clip(RoundedCornerShape(14.dp))
-              .background(bgColor)
-              .clickable(role = Role.Tab) { onSelect(index) }
+              .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP)
+              .clip(segmentShape)
+              .background(if (selected) primaryColor else Color.Transparent)
+              .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+              ) {
+                view.performTactileFeedback(TactileFeedbackType.SEGMENT)
+                onSelect(index)
+              }
               .padding(vertical = 9.dp, horizontal = 4.dp),
           contentAlignment = Alignment.Center,
         ) {
@@ -127,7 +118,7 @@ fun GlassSegmentedControl(
             text = label,
             style = textStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = txtColor,
+            color = if (selected) onPrimaryColor else unselectedTextColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -214,7 +205,7 @@ fun AnimatedMetricText(
 
 /**
  * Acordeón interno Material Design 3 de revelación progresiva con transición fluida Expressive,
- * chevron con física `spring`, fondo y borde reactivos y etiqueta con fundido cruzado.
+ * chevron diferido a la fase Draw con física `spring` y cambio de tema instantáneo sin sobrecarga.
  */
 @Composable
 fun ExpandableTechnicalSection(
@@ -223,28 +214,23 @@ fun ExpandableTechnicalSection(
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val view = LocalView.current
   val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
-  val colorDuration = if (animatorsOn) NextToolsMotion.DURATION_SHORT_4 else 0
+  val headerInteraction = remember { MutableInteractionSource() }
   var expanded by rememberSaveable(toggleTitle) { mutableStateOf(initialExpanded) }
-  val transition = updateTransition(targetState = expanded, label = "TransicionAcordeonInterno")
 
-  val chevronRotation by transition.animateFloat(
-    transitionSpec = { NextToolsMotion.chevronRotationSpec(animatorsOn) },
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
     label = "RotacionAcordeonInterno",
-  ) { isExpanded -> if (isExpanded) 180f else 0f }
+  )
 
   val primaryAccent = MaterialTheme.colorScheme.primary
-  val headerBg by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "FondoCabeceraAcordeonInterno",
-  ) { isExpanded -> primaryAccent.copy(alpha = if (isExpanded) 0.15f else 0.08f) }
-
-  val headerBorder by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "BordeCabeceraAcordeonInterno",
-  ) { isExpanded -> primaryAccent.copy(alpha = if (isExpanded) 0.28f else 0.0f) }
-
-  val headerShape = remember { RoundedCornerShape(14.dp) }
+  val headerBg = primaryAccent.copy(alpha = if (expanded) 0.15f else 0.08f)
+  val headerBorder =
+    if (expanded) remember(primaryAccent) { BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)) }
+    else null
+  val headerShape = MaterialTheme.shapes.small
   val headerLabel =
     if (expanded) "Ocultar $toggleTitle".replaceFirstChar { it.uppercase() } else toggleTitle
 
@@ -252,8 +238,11 @@ fun ExpandableTechnicalSection(
     Surface(
       shape = headerShape,
       color = headerBg,
-      border = BorderStroke(1.dp, headerBorder),
-      modifier = Modifier.fillMaxWidth(),
+      border = headerBorder,
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .tactilePressScale(headerInteraction, pressedScale = 0.985f),
     ) {
       Row(
         modifier =
@@ -261,28 +250,26 @@ fun ExpandableTechnicalSection(
             .fillMaxWidth()
             .clip(headerShape)
             .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
-            .clickable(role = Role.Button) { expanded = !expanded }
+            .clickable(
+              interactionSource = headerInteraction,
+              indication = null,
+              role = Role.Button,
+            ) {
+              view.performTactileFeedback(TactileFeedbackType.CLICK)
+              expanded = !expanded
+            }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        AnimatedContent(
-          targetState = headerLabel,
-          transitionSpec = {
-            fadeIn(tween(if (animatorsOn) NextToolsMotion.DURATION_SHORT_4 else 0)) togetherWith
-              fadeOut(tween(if (animatorsOn) NextToolsMotion.DURATION_SHORT_2 else 0))
-          },
-          label = "TextoCabeceraAcordeonInterno",
+        Text(
+          text = headerLabel,
+          style = MaterialTheme.typography.labelLarge,
+          color = primaryAccent,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f).padding(end = 8.dp),
-        ) { labelText ->
-          Text(
-            text = labelText,
-            style = MaterialTheme.typography.labelLarge,
-            color = primaryAccent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+        )
         Icon(
           imageVector = NextToolsIcons.ExpandMore,
           contentDescription = if (expanded) "Contraer" else "Expandir",
@@ -306,9 +293,6 @@ fun ExpandableTechnicalSection(
 
 /**
  * Fila clave-valor adaptativa a prueba de pantallas compactas (360 dp) y fuentes grandes (fontScale >= 1.15x).
- * Evita por diseño el colapso vertical letra por letra y ofrece espaciado limpio para lectura descansada:
- * - Si el valor es extenso o la fuente está escalada, apila en vertical (estilo iOS / Material 3).
- * - En horizontal reparte pesos explícitos (0.44 / 0.56) para que ningún texto aplaste al otro.
  */
 @Composable
 fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {

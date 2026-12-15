@@ -20,6 +20,9 @@ android {
   namespace = "com.nexttools.app"
   compileSdk = 36
 
+  val enablePowerRoot =
+    (findProperty("enablePowerRoot")?.toString()?.toBooleanStrictOrNull() == true)
+
   defaultConfig {
     applicationId = "com.nexttools.app"
     minSdk = 26
@@ -27,6 +30,14 @@ android {
     versionCode = 14
     versionName = "2.3.3"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
+  }
+
+  sourceSets {
+    getByName("main") {
+      // Aislamiento estricto en tiempo de compilación: el APK estándar de Google Play jamás compila invocaciones 'su' ni escrituras sysfs
+      kotlin.directories.add(if (enablePowerRoot) "src/power/kotlin" else "src/standard/kotlin")
+    }
   }
 
   androidResources {
@@ -104,9 +115,52 @@ android {
 
   buildFeatures {
     compose = true
-    aidl = false
+    aidl = true
     buildConfig = true
+    prefab = true
     shaders = false
+  }
+
+  val localPropertiesFile = rootProject.file("local.properties")
+  val localSdkDir =
+    if (localPropertiesFile.exists()) {
+      Properties()
+        .apply { localPropertiesFile.inputStream().use { load(it) } }
+        .getProperty("sdk.dir")
+    } else {
+      null
+    }
+  val sdkDirCandidates =
+    listOfNotNull(
+      localSdkDir,
+      System.getenv("ANDROID_SDK_ROOT"),
+      System.getenv("ANDROID_HOME"),
+    ).distinct().map { file(it) }
+  val hasNativeToolchain =
+    sdkDirCandidates.any { sdk ->
+      val ndkDir = File(sdk, "ndk")
+      val cmakeDir = File(sdk, "cmake")
+      ndkDir.isDirectory && !ndkDir.listFiles().isNullOrEmpty() &&
+        cmakeDir.isDirectory && !cmakeDir.listFiles().isNullOrEmpty()
+    }
+  val requireSwappyNative =
+    (findProperty("requireSwappyNative")?.toString()?.toBooleanStrictOrNull() == true)
+  if (requireSwappyNative && !hasNativeToolchain) {
+    throw GradleException(
+      "Se solicitó -PrequireSwappyNative=true pero faltan Android NDK y/o CMake >= 3.22.1 en el SDK. Consulta BUILD_AND_OPTIMIZATION_STANDARDS.md para instalarlos con sdkmanager o Android Studio."
+    )
+  }
+  if (hasNativeToolchain) {
+    logger.lifecycle("NextTools Swappy JNI: NDK y CMake detectados; se compilará libnexttools_swappy.so vía Prefab.")
+    externalNativeBuild {
+      cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+      }
+    }
+  } else {
+    logger.lifecycle(
+      "NextTools Swappy JNI: NDK/CMake no detectados en el SDK; usando motor Android Frame Pacing nativo (instala NDK + CMake >= 3.22.1 según BUILD_AND_OPTIMIZATION_STANDARDS.md para incluir libnexttools_swappy.so)."
+    )
   }
 
   packaging {
@@ -157,12 +211,17 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
 
-  // Escáner nativo de códigos QR y códigos de barras (CameraX + ZXing 100 % offline)
+  // Escáner nativo de códigos QR y códigos de barras (CameraX + ZXing + Android Frame Pacing / Swappy 120 FPS)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.games.frame.pacing)
   implementation(libs.zxing.core)
+
+  // Nivel 2 (Shizuku uid 2000 opcional compatible con Google Play, GitHub y F-Droid)
+  implementation(libs.shizuku.api)
+  implementation(libs.shizuku.provider)
 
   // Baseline Profiles: instalador AOT en tiempo de instalación y módulo generador de perfiles
   implementation(libs.androidx.profileinstaller)
@@ -193,6 +252,8 @@ tasks.register("verifyBaselineProfilePackaging") {
   val baselineFile = layout.projectDirectory.file("src/main/baseline-prof.txt")
   val startupFile = layout.projectDirectory.file("src/main/startup-prof.txt")
   val releaseApkDir = layout.buildDirectory.dir("outputs/apk/release")
+  val enforceSwappySo =
+    providers.gradleProperty("requireSwappyNative").map { it.equals("true", ignoreCase = true) }.orElse(false)
 
   doLast {
     val baseline = baselineFile.asFile
@@ -232,6 +293,7 @@ tasks.register("verifyBaselineProfilePackaging") {
           "El APK Release (${releaseApk.length()} bytes) excede el presupuesto máximo de 3.5 MB."
         )
       }
+      var hasSwappySo = false
       ZipFile(releaseApk).use { zip ->
         val entries = zip.entries().asSequence().map { it.name }.toSet()
         if (!entries.contains("assets/dexopt/baseline.prof")) {
@@ -254,9 +316,18 @@ tasks.register("verifyBaselineProfilePackaging") {
             throw GradleException("Falta librería nativa esencial en el APK Release: $libName")
           }
         }
+        hasSwappySo = entries.any { it.endsWith("/libnexttools_swappy.so") }
+        if (enforceSwappySo.get() && !hasSwappySo) {
+          throw GradleException(
+            "Se exigió -PrequireSwappyNative=true pero el APK Release no contiene libnexttools_swappy.so. Revisa NDK/CMake según BUILD_AND_OPTIMIZATION_STANDARDS.md."
+          )
+        }
       }
+      val swappyStatus =
+        if (hasSwappySo) "libnexttools_swappy.so incluido"
+        else "motor nativo Android (sin NDK/CMake local)"
       logger.lifecycle(
-        "Verificación Baseline Profile + R8 superada: ${releaseApk.name} (${String.format(Locale.US, "%.2f", releaseApk.length() / (1024.0 * 1024.0))} MB)."
+        "Verificación Baseline Profile + R8 superada: ${releaseApk.name} (${String.format(Locale.US, "%.2f", releaseApk.length() / (1024.0 * 1024.0))} MB, Swappy: $swappyStatus)."
       )
     } else {
       logger.lifecycle("Reglas baseline-prof.txt y startup-prof.txt verificadas correctamente.")

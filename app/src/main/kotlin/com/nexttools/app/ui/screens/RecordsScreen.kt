@@ -11,14 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +37,14 @@ import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFeedbackType
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileFilterChip
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,6 +88,7 @@ fun RecordsScreen(
   if (showClearConfirmDialog) {
     AlertDialog(
       onDismissRequest = { showClearConfirmDialog = false },
+      shape = MaterialTheme.shapes.extraLarge,
       title = { Text("¿Vaciar todo el Historial?", style = MaterialTheme.typography.titleLarge) },
       text = {
         Text(
@@ -94,17 +97,18 @@ fun RecordsScreen(
         )
       },
       confirmButton = {
-        Button(
+        TactileButton(
           onClick = {
             showClearConfirmDialog = false
             onClearAllRecords()
           },
+          hapticType = TactileFeedbackType.REJECT,
         ) {
           Text("Sí, vaciar", style = MaterialTheme.typography.labelLarge)
         }
       },
       dismissButton = {
-        TextButton(onClick = { showClearConfirmDialog = false }) {
+        TactileTextButton(onClick = { showClearConfirmDialog = false }) {
           Text("Cancelar", style = MaterialTheme.typography.labelLarge)
         }
       },
@@ -115,7 +119,7 @@ fun RecordsScreen(
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
       // 1. Panel limpio con acción primaria y exportaciones colapsables
       item {
@@ -123,18 +127,18 @@ fun RecordsScreen(
           title = "Mi Historial Privado",
           subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
         ) {
-          Button(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
+          TactileButton(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
             Text("Guardar estado actual", style = MaterialTheme.typography.labelLarge, maxLines = 1)
           }
           Spacer(modifier = Modifier.height(10.dp))
           ExpandableTechnicalSection(toggleTitle = "Exportar o vaciar historial") {
-            FilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
+            TactileFilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
               Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
             Spacer(modifier = Modifier.height(10.dp))
             AdaptiveActionRow(
               primary = { mod ->
-                OutlinedButton(
+                TactileOutlinedButton(
                   onClick = onExportCsvFile,
                   modifier = mod,
                   contentPadding = CompactButtonPadding,
@@ -149,7 +153,7 @@ fun RecordsScreen(
                 }
               },
               secondary = { mod ->
-                OutlinedButton(
+                TactileOutlinedButton(
                   onClick = onExportJsonFile,
                   modifier = mod,
                   contentPadding = CompactButtonPadding,
@@ -166,7 +170,7 @@ fun RecordsScreen(
             )
             if (records.isNotEmpty()) {
               Spacer(modifier = Modifier.height(10.dp))
-              OutlinedButton(
+              TactileOutlinedButton(
                 onClick = { showClearConfirmDialog = true },
                 modifier = Modifier.fillMaxWidth(),
               ) {
@@ -230,10 +234,10 @@ fun RecordsScreen(
             )
           LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
           ) {
             items(categories) { (key, label) ->
-              FilterChip(
+              TactileFilterChip(
                 selected = selectedCategory == key,
                 onClick = { selectedCategory = key },
                 label = { Text(label, style = MaterialTheme.typography.labelMedium) },
@@ -277,14 +281,14 @@ fun RecordsScreen(
             ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
               Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 Text(
                   text = record.payloadJson,
                   style = MaterialTheme.typography.bodySmall,
                   fontFamily = FontFamily.Monospace,
-                  modifier = Modifier.fillMaxWidth().padding(12.dp),
+                  modifier = Modifier.fillMaxWidth().padding(NextToolsSpacing.consolePadding),
                 )
               }
             }
@@ -294,10 +298,13 @@ fun RecordsScreen(
               horizontalArrangement = Arrangement.End,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              TextButton(onClick = { onShareRecord(record) }) {
+              TactileTextButton(onClick = { onShareRecord(record) }) {
                 Text("Compartir", style = MaterialTheme.typography.labelLarge)
               }
-              TextButton(onClick = { onDeleteRecord(record.id) }) {
+              TactileTextButton(
+                onClick = { onDeleteRecord(record.id) },
+                hapticType = TactileFeedbackType.REJECT,
+              ) {
                 Text("Eliminar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
               }
             }

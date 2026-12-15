@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,10 +19,59 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.governance.UadSafetyCatalog
+import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.UadSafetyTier
 import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.formatBytesReadable
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
+
+/**
+ * Tarjeta de Capa 1: desglose real de caché y almacenamiento total por aplicaciones (StorageStatsManager).
+ */
+@Composable
+internal fun AppStorageSummaryBannerCard(
+  summary: AppStorageSummary,
+  onOpenUsageAccessSettings: () -> Unit,
+) {
+  GlassCard(
+    title = "Espacio que ocupa cada app",
+    subtitle =
+      if (summary.hasUsageAccessPermission) {
+        "${summary.analyzedAppsCount} apps revisadas con espacio exacto."
+      } else {
+        "Activa el permiso de acceso de uso para ver cuánto ocupan tus apps y sus archivos temporales."
+      },
+  ) {
+    if (!summary.hasUsageAccessPermission) {
+      TactileFilledTonalButton(
+        onClick = onOpenUsageAccessSettings,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Activar permiso de espacio", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+      }
+    } else {
+      MetricKeyValueRow("Archivos temporales recuperables", formatBytesReadable(summary.totalCacheBytes))
+      MetricKeyValueRow("Tus datos guardados", formatBytesReadable(summary.totalDataBytes))
+      MetricKeyValueRow("Tamaño de las apps", formatBytesReadable(summary.totalApkBytes))
+      if (summary.topCacheApps.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+        val topLeader = summary.topCacheApps.first()
+        Text(
+          text = "Más temporales: ${topLeader.appName} (${formatBytesReadable(topLeader.cacheBytes)})",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
 
 /**
  * Fila limpia para archivos candidatos a limpieza o copias duplicadas en SAF.
@@ -55,7 +102,7 @@ internal fun CleanableFileRow(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
-    OutlinedButton(
+    TactileOutlinedButton(
       onClick = onDelete,
       enabled = enabled,
       contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -66,16 +113,20 @@ internal fun CleanableFileRow(
 }
 
 /**
- * Tarjeta individual de aplicación gestionada con nivel de seguridad UAD-NG y acciones en FlowRow.
+ * Tarjeta individual de aplicación gestionada con desglose real APK/Datos/Caché,
+ * nivel de seguridad UAD-NG y acciones adaptadas a Nivel 1 (SDK) o Nivel 2 (Shizuku).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ManagedAppItemCard(
   app: ManagedAppItem,
   isOptimizingGame: Boolean,
+  shizukuReady: Boolean = false,
   onStopAppClick: (String) -> Unit,
   onOptimizeGamePackage: (String) -> Unit,
   onFreezeOrAdbAppClick: (String) -> Unit,
+  onRestrictBackgroundClick: (String) -> Unit = {},
+  onRestoreAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
 ) {
   val uadTier = UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
@@ -109,6 +160,20 @@ internal fun ManagedAppItemCard(
       )
     }
 
+    if (app.hasRealStorageStats) {
+      Spacer(modifier = Modifier.height(3.dp))
+      Text(
+        text =
+          "App ${formatBytesReadable(app.apkBytes)} • " +
+            "Datos ${formatBytesReadable(app.dataBytes)} • " +
+            "Temporales ${formatBytesReadable(app.cacheBytes)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
     if (specificNote != null) {
       Spacer(modifier = Modifier.height(3.dp))
       Text(
@@ -121,7 +186,7 @@ internal fun ManagedAppItemCard(
     } else if (app.isSystemApp) {
       Spacer(modifier = Modifier.height(3.dp))
       Text(
-        text = "${uadTier.label} • ${app.packageName}",
+        text = "${uadTier.label} • App preinstalada",
         style = MaterialTheme.typography.bodySmall,
         color = tierColor,
         maxLines = 1,
@@ -135,28 +200,53 @@ internal fun ManagedAppItemCard(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      FilledTonalButton(
+      TactileFilledTonalButton(
         onClick = { onStopAppClick(app.packageName) },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
       ) {
-        Text("Ajustes", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(
+          if (shizukuReady) "Cerrar app" else "Ajustes",
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+        )
       }
-      OutlinedButton(
+      TactileOutlinedButton(
         onClick = { onOptimizeGamePackage(app.packageName) },
         enabled = !isOptimizingGame,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
       ) {
-        Text("Guía AOT", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(
+          if (shizukuReady) "Acelerar juego" else "Pasos rápidos",
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+        )
       }
-      if (app.isSystemApp) {
-        OutlinedButton(
-          onClick = { onFreezeOrAdbAppClick(app.packageName) },
+      if (shizukuReady) {
+        TactileOutlinedButton(
+          onClick = { onRestrictBackgroundClick(app.packageName) },
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-          Text("Guía ADB", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+          Text("Limitar fondo", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+      }
+      if (app.isSystemApp) {
+        TactileOutlinedButton(
+          onClick = {
+            if (shizukuReady && app.isDisabled) onRestoreAppClick(app.packageName)
+            else onFreezeOrAdbAppClick(app.packageName)
+          },
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+          val label =
+            when {
+              shizukuReady && app.isDisabled -> "Reactivar"
+              shizukuReady -> "Pausar app"
+              else -> "Cómo pausar"
+            }
+          Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
       } else {
-        OutlinedButton(
+        TactileOutlinedButton(
           onClick = { onUninstallAppClick(app.packageName) },
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {

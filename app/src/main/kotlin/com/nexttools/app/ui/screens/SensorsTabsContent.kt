@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +35,11 @@ import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFeedbackType
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileTextButton
 import java.util.Locale
 import kotlin.math.abs
 
@@ -64,18 +65,20 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
         listOf(FlashlightMode.FIJA, FlashlightMode.SOS, FlashlightMode.ESTROBO).forEach { mode ->
           val active = governance.flashlightMode == mode
           if (active) {
-            Button(
+            TactileButton(
               onClick = { onSetFlashlightMode(mode) },
               modifier = Modifier.weight(1f),
               contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
+              hapticType = TactileFeedbackType.TOGGLE_OFF,
             ) {
               Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
           } else {
-            FilledTonalButton(
+            TactileFilledTonalButton(
               onClick = { onSetFlashlightMode(mode) },
               modifier = Modifier.weight(1f),
               contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
+              hapticType = TactileFeedbackType.TOGGLE_ON,
             ) {
               Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
@@ -90,11 +93,19 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 
       Spacer(modifier = Modifier.height(10.dp))
       if (governance.isSpeakerCleaning) {
-        Button(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth()) {
+        TactileButton(
+          onClick = onToggleSpeakerCleaner,
+          modifier = Modifier.fillMaxWidth(),
+          hapticType = TactileFeedbackType.TOGGLE_OFF,
+        ) {
           Text("Detener expulsión", maxLines = 1)
         }
       } else {
-        OutlinedButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth()) {
+        TactileOutlinedButton(
+          onClick = onToggleSpeakerCleaner,
+          modifier = Modifier.fillMaxWidth(),
+          hapticType = TactileFeedbackType.TOGGLE_ON,
+        ) {
           Text("Expulsar agua / polvo (165 Hz)", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
@@ -168,11 +179,19 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 
       Spacer(modifier = Modifier.height(12.dp))
       if (soundMeter.isRunning) {
-        Button(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth()) {
+        TactileButton(
+          onClick = onToggleSoundMeter,
+          modifier = Modifier.fillMaxWidth(),
+          hapticType = TactileFeedbackType.TOGGLE_OFF,
+        ) {
           Text("Detener sonómetro", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
       } else {
-        FilledTonalButton(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth()) {
+        TactileFilledTonalButton(
+          onClick = onToggleSoundMeter,
+          modifier = Modifier.fillMaxWidth(),
+          hapticType = TactileFeedbackType.TOGGLE_ON,
+        ) {
           Text(
             text = if (soundMeter.hasAudioPermission) "Medir ruido" else "Activar micrófono",
             style = MaterialTheme.typography.labelLarge,
@@ -225,7 +244,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       if (magneticBaselineMicroTesla != null) {
         AdaptiveActionRow(
           primary = { mod ->
-            Button(
+            TactileButton(
               onClick = onCalibrateMetalDetector,
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -234,7 +253,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
             }
           },
           secondary = { mod ->
-            OutlinedButton(
+            TactileOutlinedButton(
               onClick = onResetMetalCalibration,
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -244,7 +263,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
           },
         )
       } else {
-        Button(
+        TactileButton(
           onClick = onCalibrateMetalDetector,
           modifier = Modifier.fillMaxWidth(),
           contentPadding = CompactButtonPadding,
@@ -304,7 +323,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
   if (sensors.peakVibrationMs2 > 0.5f) {
     item {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onResetVibrationPeak) {
+        TactileTextButton(onClick = onResetVibrationPeak) {
           Text("Reiniciar pico (${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)})")
         }
       }

@@ -12,9 +12,14 @@ import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
+import android.content.Intent
+import com.nexttools.app.domain.model.CellularInspectorReport
 import com.nexttools.app.domain.model.LanHostItem
+import com.nexttools.app.domain.model.LocalFirewallState
+import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
+import com.nexttools.app.domain.model.WifiSpectrumReport
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +67,23 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   private val _isScanningLan = MutableStateFlow(false)
   val isScanningLan: StateFlow<Boolean> = _isScanningLan.asStateFlow()
+
+  private val _wifiSpectrumReport = MutableStateFlow(WifiSpectrumReport())
+  val wifiSpectrumReport: StateFlow<WifiSpectrumReport> = _wifiSpectrumReport.asStateFlow()
+
+  private val _isScanningSpectrum = MutableStateFlow(false)
+  val isScanningSpectrum: StateFlow<Boolean> = _isScanningSpectrum.asStateFlow()
+
+  private val _cellularReport = MutableStateFlow(CellularInspectorReport())
+  val cellularReport: StateFlow<CellularInspectorReport> = _cellularReport.asStateFlow()
+
+  private val _isInspectingCellular = MutableStateFlow(false)
+  val isInspectingCellular: StateFlow<Boolean> = _isInspectingCellular.asStateFlow()
+
+  val firewallState: StateFlow<LocalFirewallState> = container.localFirewallRepository.state
+
+  private val _firewallApps = MutableStateFlow<List<ManagedAppItem>>(emptyList())
+  val firewallApps: StateFlow<List<ManagedAppItem>> = _firewallApps.asStateFlow()
 
   val networkState: StateFlow<NetworkSnapshot> =
     isTabActive
@@ -287,10 +309,108 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     }
   }
 
+  fun scanWifiSpectrum(onNotify: (String) -> Unit) {
+    if (_isScanningSpectrum.value) return
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.NETWORK,
+      replaceExisting = false,
+      timeoutMs = 12_000L,
+      maxRetries = 1,
+      operationLabel = "Escaneo de espectro Wi-Fi",
+      onTimeoutOrError = { err ->
+        _isScanningSpectrum.value = false
+        val msg = "Escaneo Wi-Fi interrumpido: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        _wifiSpectrumReport.update { it.copy(statusMessage = msg) }
+        onNotify(msg)
+      },
+    ) {
+      _isScanningSpectrum.value = true
+      try {
+        val report = container.wifiSpectrumAnalyzer.scanSpectrum(triggerActiveScan = true)
+        _wifiSpectrumReport.value = report
+        onNotify(report.statusMessage)
+      } finally {
+        _isScanningSpectrum.value = false
+      }
+    }
+  }
+
+  fun inspectCellularCells(onNotify: (String) -> Unit) {
+    if (_isInspectingCellular.value) return
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.NETWORK,
+      replaceExisting = false,
+      timeoutMs = 10_000L,
+      maxRetries = 1,
+      operationLabel = "Inspección de celdas 4G/5G",
+      onTimeoutOrError = { err ->
+        _isInspectingCellular.value = false
+        val msg = "Inspección celular interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        _cellularReport.update { it.copy(statusMessage = msg) }
+        onNotify(msg)
+      },
+    ) {
+      _isInspectingCellular.value = true
+      try {
+        val report = container.cellularInspector.inspectCells()
+        _cellularReport.value = report
+        onNotify(report.statusMessage)
+      } finally {
+        _isInspectingCellular.value = false
+      }
+    }
+  }
+
+  fun onNetworkLocationPermissionGranted(onNotify: (String) -> Unit) {
+    scanWifiSpectrum(onNotify)
+    inspectCellularCells(onNotify)
+  }
+
+  fun loadFirewallApps() {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      replaceExisting = false,
+      timeoutMs = 12_000L,
+      operationLabel = "Cargar apps para cortafuegos",
+    ) {
+      _firewallApps.value = container.governanceRepository.loadManageableApps()
+    }
+  }
+
+  fun toggleFirewallPackage(packageName: String) {
+    viewModelScope.launch { container.localFirewallRepository.togglePackageBlocked(packageName) }
+  }
+
+  fun prepareFirewallVpnIntent(): Intent? = container.localFirewallRepository.createVpnConsentIntent()
+
+  fun startFirewall(onNotify: (String) -> Unit) {
+    val started = container.localFirewallRepository.startFirewall()
+    if (!started) {
+      onNotify(container.localFirewallRepository.state.value.lastStatusMessage)
+    }
+  }
+
+  fun stopFirewall(onNotify: (String) -> Unit) {
+    container.localFirewallRepository.stopFirewall()
+    onNotify("Cortafuegos local detenido.")
+  }
+
+  fun clearFirewallRules(onNotify: (String) -> Unit) {
+    viewModelScope.launch {
+      container.localFirewallRepository.clearAllBlockedPackages()
+      onNotify("Reglas del cortafuegos local restablecidas.")
+    }
+  }
+
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.NETWORK)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
     _isScanningLan.value = false
     _diagnosticRunning.value = false
+    _isScanningSpectrum.value = false
+    _isInspectingCellular.value = false
   }
 }

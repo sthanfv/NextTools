@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.theme
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
@@ -11,9 +12,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntSize
 
@@ -42,9 +46,52 @@ object NextToolsMotion {
   const val DURATION_MEDIUM_3 = 350
   const val DURATION_MEDIUM_4 = 400
 
+  /** Escalas sutiles de compresión táctil aplicadas exclusivamente en fase Draw (`graphicsLayer`). */
+  const val TACTILE_PRESSED_SCALE_BUTTON = 0.96f
+  const val TACTILE_PRESSED_SCALE_CHIP = 0.95f
+  const val TACTILE_PRESSED_SCALE_ICON = 0.90f
+  const val TACTILE_PRESSED_SCALE_TEXT = 0.97f
+
   /** Verifica de forma segura si el usuario mantiene activas las animaciones del sistema. */
   fun areSystemAnimatorsEnabled(): Boolean =
     runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+
+  /** Resorte táctil de baja latencia para micro-animación de pulsación en botones, chips y selectores. */
+  fun tactilePressScaleSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = 0.62f, stiffness = 920f)
+    }
+
+  /** Resorte expresivo para rotación del icono en el conmutador dinámico de tema. */
+  fun themeToggleRotationSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = 0.64f, stiffness = 560f)
+    }
+
+  /** Transición fluida de escala y fundido para el cambio de icono Sistema / Claro / Oscuro. */
+  fun themeIconTransitionSpec(animatorsEnabled: Boolean): ContentTransform =
+    if (!animatorsEnabled) {
+      EnterTransition.None togetherWith ExitTransition.None
+    } else {
+      (
+        fadeIn(tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedDecelerate)) +
+          scaleIn(
+            initialScale = 0.72f,
+            animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedDecelerate),
+          )
+      ) togetherWith
+        (
+          fadeOut(tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate)) +
+            scaleOut(
+              targetScale = 0.72f,
+              animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate),
+            )
+        )
+    }
 
   /** Especificación espacial Material 3 para rotación táctil del chevron indicador. */
   fun chevronRotationSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
@@ -143,10 +190,10 @@ object NextToolsMotion {
   fun resolveCardElevationDp(expanded: Boolean, isDark: Boolean): Float =
     when {
       isDark -> 0f
-      expanded -> 4f
+      expanded -> 3f
       else -> 1f
     }
 
-  /** Radio de esquina dinámico en dp (respiración orgánica Material 3 Expressive). */
-  fun resolveCardCornerDp(expanded: Boolean): Float = if (expanded) 26f else 24f
+  /** Radio de esquina uniforme en dp alineado con MaterialTheme.shapes.large (sin reasignar Shape por frame). */
+  fun resolveCardCornerDp(expanded: Boolean): Float = if (expanded) 24f else 24f
 }

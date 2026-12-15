@@ -17,13 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +47,20 @@ import androidx.compose.ui.window.DialogProperties
 import com.nexttools.app.domain.model.HardwareCheckState
 import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.SoundMeterSnapshot
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
+
+private val PixelCheckColors =
+  listOf(
+    "Rojo (busca puntos oscuros)" to Color(0xFFFF0000),
+    "Verde (busca puntos atascados)" to Color(0xFF00FF00),
+    "Azul (busca subpíxeles muertos)" to Color(0xFF0000FF),
+    "Blanco puro (uniformidad)" to Color(0xFFFFFFFF),
+    "Negro puro (fugas de luz)" to Color(0xFF000000),
+  )
+
+private val MultiTouchColors =
+  listOf(Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
 
 /**
  * Modal interactivo de Chequeo Técnico Completo (7 pruebas físicas con auto-verificación automática):
@@ -103,22 +112,13 @@ fun HardwareCheckDialog(
     }
   }
 
-  val pixelColors =
-    listOf(
-      "Rojo (busca puntos oscuros)" to Color(0xFFFF0000),
-      "Verde (busca puntos atascados)" to Color(0xFF00FF00),
-      "Azul (busca subpíxeles muertos)" to Color(0xFF0000FF),
-      "Blanco puro (uniformidad)" to Color(0xFFFFFFFF),
-      "Negro puro (fugas de luz)" to Color(0xFF000000),
-    )
-
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     when (activeMode) {
       1 -> {
-        val (desc, bg) = pixelColors[pixelColorIndex % pixelColors.size]
+        val (desc, bg) = PixelCheckColors[pixelColorIndex % PixelCheckColors.size]
         val textCol = if (bg == Color.White || bg == Color(0xFF00FF00)) Color.Black else Color.White
         Box(
           modifier =
@@ -126,7 +126,7 @@ fun HardwareCheckDialog(
               .fillMaxSize()
               .background(bg)
               .clickable {
-                if (pixelColorIndex + 1 < pixelColors.size) {
+                if (pixelColorIndex + 1 < PixelCheckColors.size) {
                   pixelColorIndex += 1
                 } else {
                   pixelColorIndex = 0
@@ -137,7 +137,7 @@ fun HardwareCheckDialog(
           contentAlignment = Alignment.BottomCenter,
         ) {
           Text(
-            text = "$desc • Toca para avanzar (${pixelColorIndex + 1}/${pixelColors.size})",
+            text = "$desc • Toca para avanzar (${pixelColorIndex + 1}/${PixelCheckColors.size})",
             color = textCol,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
@@ -165,10 +165,8 @@ fun HardwareCheckDialog(
               }
         ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
-            val colors =
-              listOf(Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
             activeTouches.values.forEachIndexed { idx, pos ->
-              val c = colors[idx % colors.size]
+              val c = MultiTouchColors[idx % MultiTouchColors.size]
               drawCircle(color = c.copy(alpha = 0.28f), radius = 48.dp.toPx(), center = pos)
               drawCircle(color = c, radius = 20.dp.toPx(), center = pos)
               drawLine(c.copy(alpha = 0.5f), Offset(0f, pos.y), Offset(size.width, pos.y), 2f)
@@ -186,7 +184,7 @@ fun HardwareCheckDialog(
               color = if (maxSimultaneousTouches >= 2) Color(0xFF34D399) else Color(0xFF94A3B8),
             )
           }
-          Button(
+          TactileButton(
             onClick = { activeMode = 0 },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
           ) {
@@ -203,7 +201,7 @@ fun HardwareCheckDialog(
             Modifier
               .fillMaxSize()
               .background(Color(0xCC080D16))
-              .padding(20.dp)
+              .padding(NextToolsSpacing.screenHorizontal)
               .focusRequester(focusRequester)
               .focusable()
               .onPreviewKeyEvent { keyEvent ->
@@ -254,11 +252,11 @@ fun HardwareCheckDialog(
               )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            FilledTonalButton(onClick = onToggleMicrophoneTest, modifier = Modifier.fillMaxWidth()) {
+            TactileFilledTonalButton(onClick = onToggleMicrophoneTest, modifier = Modifier.fillMaxWidth()) {
               Text(if (soundMeter.isRunning) "Detener Micrófono" else "Probar Micrófono en Vivo")
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = { activeMode = 0 }, modifier = Modifier.fillMaxWidth()) {
+            TactileButton(onClick = { activeMode = 0 }, modifier = Modifier.fillMaxWidth()) {
               Text("Volver al Chequeo Técnico")
             }
           }
@@ -269,7 +267,7 @@ fun HardwareCheckDialog(
         val scrollState = rememberScrollState()
         val approvedCount = checklist.items.values.count { it == HardwareCheckState.APROBADO }
         Box(
-          modifier = Modifier.fillMaxSize().background(Color(0xB3000000)).padding(16.dp),
+          modifier = Modifier.fillMaxSize().background(Color(0xB3000000)).padding(NextToolsSpacing.screenHorizontal),
           contentAlignment = Alignment.Center,
         ) {
           GlassCard(
@@ -279,10 +277,13 @@ fun HardwareCheckDialog(
           ) {
             Column(
               modifier = Modifier.verticalScroll(scrollState),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
             ) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+              ) {
+                TactileButton(
                   onClick = {
                     pixelColorIndex = 0
                     activeMode = 1
@@ -291,7 +292,7 @@ fun HardwareCheckDialog(
                 ) {
                   Text("Píxeles", maxLines = 1)
                 }
-                FilledTonalButton(
+                TactileFilledTonalButton(
                   onClick = {
                     maxSimultaneousTouches = 0
                     activeMode = 2
@@ -301,8 +302,11 @@ fun HardwareCheckDialog(
                   Text("Multitáctil", maxLines = 1)
                 }
               }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+              ) {
+                TactileFilledTonalButton(
                   onClick = {
                     runCatching { localView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
                     onTestVibration()
@@ -311,11 +315,11 @@ fun HardwareCheckDialog(
                 ) {
                   Text("Vibración", maxLines = 1)
                 }
-                FilledTonalButton(onClick = onRunStereoTest, modifier = Modifier.weight(1f)) {
+                TactileFilledTonalButton(onClick = onRunStereoTest, modifier = Modifier.weight(1f)) {
                   Text(if (isStereoTesting) "Detener" else "Estéreo L/R", maxLines = 1)
                 }
               }
-              FilledTonalButton(onClick = { activeMode = 3 }, modifier = Modifier.fillMaxWidth()) {
+              TactileFilledTonalButton(onClick = { activeMode = 3 }, modifier = Modifier.fillMaxWidth()) {
                 Text("Micrófono, Proximidad y Botones Vol +/-")
               }
 
@@ -344,9 +348,12 @@ fun HardwareCheckDialog(
                   modifier =
                     Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(12.dp))
+                      .clip(MaterialTheme.shapes.small)
                       .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                      .clickable { onUpdateCheckItem(itemName, nextState) }
+                      .clickable {
+                        localView.performTactileFeedback(TactileFeedbackType.CLICK)
+                        onUpdateCheckItem(itemName, nextState)
+                      }
                       .padding(horizontal = 12.dp, vertical = 9.dp),
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
@@ -356,9 +363,12 @@ fun HardwareCheckDialog(
                 }
               }
 
-              Spacer(modifier = Modifier.height(6.dp))
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+              Spacer(modifier = Modifier.height(NextToolsSpacing.chipVerticalGap))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+              ) {
+                TactileButton(
                   onClick = {
                     onSaveChecklist()
                     onDismiss()
@@ -367,7 +377,7 @@ fun HardwareCheckDialog(
                 ) {
                   Text("Guardar en Historial")
                 }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cerrar") }
+                TactileOutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cerrar") }
               }
             }
           }

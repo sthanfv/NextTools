@@ -7,6 +7,8 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
+import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.domain.model.AdbDebloatCommands
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
@@ -18,15 +20,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Coordinador de Gobernanza 100 % compatible con Google Play Store (solo APIs públicas del SDK):
- * - Gestión segura de aplicaciones con escudo anti-bootloop [UadSafetyCatalog].
- * - Generación educativa de comandos ADB reversibles bajo solicitud explícita del usuario (sin invocar binarios su).
- * - Limpieza honesta de caché temporal propia sin promesas falsas ni task-killers obsoletos.
- * - Actuadores físicos delegados a [HardwareActuatorController].
+ * Coordinador de Gobernanza escalonado en 3 niveles:
+ * - Nivel 1 (100 % SDK público Google Play): escudo anti-bootloop [UadSafetyCatalog], guías ADB y limpieza propia.
+ * - Nivel 2 (Shizuku opcional uid 2000): `pm trim-caches`, `am force-stop`, `pm disable-user`, `appops` y restauración.
+ * - Nivel 3 (Root aislado solo con -PenablePowerRoot=true): delegación segura a [RootPowerBackend].
  */
 class SystemGovernanceRepository(
   private val context: Context,
   private val actuators: HardwareActuatorController = HardwareActuatorController(context),
+  private val shizukuBridge: ShizukuPrivilegeBridge? = null,
+  private val rootPowerBackend: RootPowerBackend? = null,
 ) {
 
   private val activityManager by lazy {
@@ -37,14 +40,20 @@ class SystemGovernanceRepository(
     withContext(Dispatchers.IO) {
       ensureActive()
       val flashId = actuators.detectBackFlashCameraId()
-      val shizukuInstalled = isPackageInstalled(SHIZUKU_PACKAGE)
+      val privilege = shizukuBridge?.refreshState()
+      val shizukuInstalled = privilege?.shizukuInstalled ?: isPackageInstalled(SHIZUKU_PACKAGE)
+      val rootActive = rootPowerBackend?.status?.value?.rootGranted == true
 
       val tier =
-        if (shizukuInstalled) GovernanceTier.NIVEL_2_SHIZUKU else GovernanceTier.NIVEL_1_ESTANDAR
+        when {
+          rootActive -> GovernanceTier.NIVEL_3_ROOT
+          privilege?.shizukuPermissionGranted == true || shizukuInstalled -> GovernanceTier.NIVEL_2_SHIZUKU
+          else -> GovernanceTier.NIVEL_1_ESTANDAR
+        }
 
       GovernanceStatus(
         activeTier = tier,
-        hasRootAccess = false,
+        hasRootAccess = rootActive,
         isShizukuInstalled = shizukuInstalled,
         availableCpuGovernors = readAvailableCpuGovernors(),
         activeCpuGovernor = readCurrentCpuGovernor(),
@@ -90,20 +99,25 @@ class SystemGovernanceRepository(
             isSystemApp = isPureSystem,
             isBloatwareCandidate = isLikelyBloatwareCandidate(pkg, isPureSystem),
             isDisabled = !appInfo.enabled,
-          )
+            apkBytes = apkSizeBytes,
+          ),
         )
       }
 
       items.sortedWith(
         compareBy<ManagedAppItem> { it.isSystemApp }
           .thenByDescending { it.isBloatwareCandidate }
-          .thenByDescending { it.sizeMb }
+          .thenByDescending { it.sizeMb },
       )
     }
 
   suspend fun stopAppAction(packageName: String, @Suppress("UNUSED_PARAMETER") hasRoot: Boolean): Pair<Boolean, Intent?> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) return@withContext false to null
+      if (shizukuBridge?.isShizukuReady() == true) {
+        val (stopped, _) = shizukuBridge.forceStopPackage(packageName)
+        if (stopped) return@withContext true to null
+      }
       val intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
           data = Uri.parse("package:$packageName")
@@ -117,7 +131,39 @@ class SystemGovernanceRepository(
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo anti-bootloop: paquete crítico del sistema protegido."
       }
+      if (shizukuBridge?.isShizukuReady() == true) {
+        val (ok, detail) = shizukuBridge.freezeOrUninstallForUser0(packageName, uninstallForUser0 = false)
+        return@withContext if (ok) {
+          true to "App $packageName congelada con Shizuku (reversible en 1 toque)."
+        } else {
+          false to "Shizuku no pudo congelar $packageName: $detail"
+        }
+      }
       false to "Modo seguro Play Store: usa el botón ADB para copiar el comando reversible de desactivación."
+    }
+
+  suspend fun restorePackageWithShizuku(packageName: String): Pair<Boolean, String> =
+    withContext(Dispatchers.IO) {
+      if (!isPackageSafeToTrim(packageName, context.packageName)) {
+        return@withContext false to "Paquete protegido del sistema."
+      }
+      val bridge = shizukuBridge ?: return@withContext false to "Shizuku no disponible."
+      bridge.restorePackage(packageName)
+    }
+
+  suspend fun setAppBackgroundRestriction(packageName: String, restrict: Boolean): Pair<Boolean, String> =
+    withContext(Dispatchers.IO) {
+      if (!isPackageSafeToTrim(packageName, context.packageName)) {
+        return@withContext false to "Escudo anti-bootloop: paquete crítico protegido."
+      }
+      val bridge = shizukuBridge ?: return@withContext false to "Activa Shizuku para controlar ejecución en segundo plano."
+      val (ok, detail) = bridge.setBackgroundRestricted(packageName, restrict)
+      if (ok) {
+        val verb = if (restrict) "restringida" else "restaurada"
+        true to "Ejecución en segundo plano $verb para $packageName vía Shizuku."
+      } else {
+        false to detail
+      }
     }
 
   fun createUninstallIntent(packageName: String): Intent? {
@@ -129,25 +175,40 @@ class SystemGovernanceRepository(
   }
 
   /**
-   * Ejecuta limpieza rápida y transparente de archivos temporales internos sin usar task-killers engañosos.
+   * Ejecuta limpieza rápida: depura temporales propios y, si Shizuku Nivel 2 está autorizado,
+   * ejecuta `pm trim-caches 4096G` para liberar cachés globales de aplicaciones en Android.
    */
   suspend fun runSafeSystemOptimization(@Suppress("UNUSED_PARAMETER") hasRoot: Boolean): String =
     withContext(Dispatchers.IO) {
       ensureActive()
       val cacheCleanedBytes =
         clearDirContentsSafely(context.cacheDir) + clearDirContentsSafely(context.externalCacheDir)
+      val shizukuTrimmed =
+        if (shizukuBridge?.isShizukuReady() == true) {
+          shizukuBridge.trimAllAppCaches().first
+        } else {
+          false
+        }
       val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
       val availMb = memInfo.availMem / (1024L * 1024L)
       val cacheKb = (cacheCleanedBytes / 1024L).coerceAtLeast(0L)
       val androidRelease = Build.VERSION.RELEASE ?: "actual"
 
-      "Limpieza rápida completada ($cacheKb KB temporales propios depurados • $availMb MB RAM libre en Android $androidRelease). Usa el Limpiador SAF para liberar archivos pesados y duplicados."
+      if (shizukuTrimmed) {
+        "Limpieza global Shizuku completada (`pm trim-caches` ejecutado • $cacheKb KB propios • $availMb MB RAM libre en Android $androidRelease)."
+      } else {
+        "Limpieza rápida completada ($cacheKb KB temporales propios • $availMb MB RAM libre en Android $androidRelease). Activa Shizuku para vaciar caché global de apps."
+      }
     }
 
   suspend fun applySafeCpuGovernor(targetGovernor: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       if (!SAFE_GOVERNOR_ALLOWLIST.contains(targetGovernor)) {
         return@withContext false to "Perfil '$targetGovernor' bloqueado por validación de seguridad."
+      }
+      val rootBackend = rootPowerBackend
+      if (rootBackend != null && rootBackend.status.value.isPowerBuild && rootBackend.status.value.rootGranted) {
+        return@withContext rootBackend.applyCpuGovernor(targetGovernor)
       }
       val active = readCurrentCpuGovernor().ifBlank { "automático del kernel" }
       false to "Modo estándar seguro: Android administra el gobernador ($active) sin escritura directa en kernel."

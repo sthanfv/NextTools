@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,8 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
@@ -43,16 +40,20 @@ import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.GlassSegmentedControl
-import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
-import com.nexttools.app.ui.theme.NextToolsTheme
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
+
+private val NetworkSubTabs = listOf("Estado", "Pruebas", "Red Local", "Bloqueo")
 
 /**
  * Pestaña 3 (Red) diseñada bajo Material Design 3 y revelación progresiva:
- * 0 = Estado Wi-Fi / Celular | 1 = Pruebas Activas + Bento | 2 = Red Local Enriquecida.
+ * 0 = Estado Wi-Fi / Celular + Espectro/4G-5G | 1 = Pruebas | 2 = Red Local | 3 = Cortafuegos VPN.
  */
 @Composable
 fun NetworkScreen(
@@ -65,6 +66,7 @@ fun NetworkScreen(
   offlineModeEnabled: Boolean = false,
   requestedSubTab: Int? = null,
   requestedSubTabNonce: Long = 0L,
+  advancedTools: NetworkAdvancedToolsBindings = NetworkAdvancedToolsBindings(),
   onToggleOfflineMode: (Boolean) -> Unit = {},
   onRunQuickCheck: () -> Unit,
   onRunSpeedTest: () -> Unit = {},
@@ -81,7 +83,7 @@ fun NetworkScreen(
   var subTab by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(requestedSubTabNonce) {
     if (requestedSubTab != null && requestedSubTabNonce > 0L) {
-      subTab = requestedSubTab.coerceIn(0, 2)
+      subTab = requestedSubTab.coerceIn(0, 3)
     }
   }
   var targetHost by rememberSaveable { mutableStateOf("cloudflare.com") }
@@ -94,11 +96,11 @@ fun NetworkScreen(
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
       item {
         GlassSegmentedControl(
-          options = listOf("Estado", "Pruebas", "Red Local"),
+          options = NetworkSubTabs,
           selectedIndex = subTab,
           onSelect = { subTab = it },
         )
@@ -110,7 +112,7 @@ fun NetworkScreen(
             title = "Modo 100 % Offline Activado",
             subtitle = "Tráfico externo bloqueado por software",
           ) {
-            OutlinedButton(onClick = { onToggleOfflineMode(false) }, modifier = Modifier.fillMaxWidth()) {
+            TactileOutlinedButton(onClick = { onToggleOfflineMode(false) }, modifier = Modifier.fillMaxWidth()) {
               Text("Desactivar Modo Offline", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
           }
@@ -123,9 +125,7 @@ fun NetworkScreen(
             val shortSignal =
               when {
                 !network.isConnected -> "Sin señal"
-                network.wifiFrequencyMhz > 0 && network.wifiRssiDbm >= -58 -> "Excelente (${network.wifiRssiDbm} dBm)"
-                network.wifiFrequencyMhz > 0 && network.wifiRssiDbm >= -70 -> "Buena (${network.wifiRssiDbm} dBm)"
-                network.wifiFrequencyMhz > 0 -> "Débil (${network.wifiRssiDbm} dBm)"
+                network.wifiFrequencyMhz > 0 -> HumanFriendlyLabels.describeWifiSignal(network.wifiRssiDbm)
                 else -> verdict.signalQualityLabel
               }
             val cleanSsid =
@@ -141,31 +141,32 @@ fun NetworkScreen(
               if (cleanSsid.isNotBlank()) {
                 MetricKeyValueRow("Wi-Fi", cleanSsid)
               } else if (network.mobileCarrier.isNotBlank()) {
+                val cleanGen = HumanFriendlyLabels.describeCellularGeneration(network.mobileGeneration)
                 MetricKeyValueRow(
                   "Operador",
-                  if (network.mobileGeneration.isNotBlank()) "${network.mobileCarrier} • ${network.mobileGeneration}"
+                  if (network.mobileGeneration.isNotBlank()) "${network.mobileCarrier} • $cleanGen"
                   else network.mobileCarrier,
                 )
               }
-              MetricKeyValueRow("IPv4 local", network.localIpv4)
+              MetricKeyValueRow("Dirección en tu red", network.localIpv4)
 
               Spacer(modifier = Modifier.height(10.dp))
-              ExpandableTechnicalSection(toggleTitle = "Detalles de red (DNS, Gateway, IP)") {
+              ExpandableTechnicalSection(toggleTitle = "Detalles avanzados de red") {
                 if (network.wifiBssid.isNotBlank()) {
-                  MetricKeyValueRow("BSSID", network.wifiBssid.uppercase(Locale.ROOT))
+                  MetricKeyValueRow("Identificador Wi-Fi", network.wifiBssid.uppercase(Locale.ROOT))
                 }
                 if (network.localIpv6.isNotBlank() && network.localIpv6 != "No asignada") {
-                  MetricKeyValueRow("IPv6", network.localIpv6)
+                  MetricKeyValueRow("Dirección IPv6", network.localIpv6)
                 }
                 if (network.gatewayIp.isNotBlank()) {
-                  MetricKeyValueRow("Gateway", network.gatewayIp)
+                  MetricKeyValueRow("Módem / router", network.gatewayIp)
                 }
                 if (network.dnsServers.isNotBlank()) {
-                  MetricKeyValueRow("DNS", network.dnsServers)
+                  MetricKeyValueRow("Servidores de nombres", network.dnsServers)
                 }
                 MetricKeyValueRow("IP pública", network.publicIp ?: "Manual")
                 Spacer(modifier = Modifier.height(10.dp))
-                FilledTonalButton(
+                TactileFilledTonalButton(
                   onClick = onQueryPublicIp,
                   enabled = !network.isFetchingPublicIp && !offlineModeEnabled,
                   modifier = Modifier.fillMaxWidth(),
@@ -184,15 +185,17 @@ fun NetworkScreen(
             item {
               EqualHeightBentoRow {
                 BentoGlassTile(
-                  label = "Enlace Físico",
+                  label = "Velocidad de conexión",
                   mainValue = "${network.wifiLinkSpeedMbps} Mbps",
                   humanNote = network.wifiStandard.ifBlank { "Wi-Fi activo" },
                   modifier = Modifier.weight(1f),
                 )
                 BentoGlassTile(
-                  label = "Banda y Canal",
-                  mainValue = HumanInsightsEngine.describeWifiBand(network.wifiFrequencyMhz),
-                  humanNote = "Canal ${network.wifiChannel} (${network.wifiFrequencyMhz} MHz)",
+                  label = "Tipo y canal Wi-Fi",
+                  mainValue = HumanFriendlyLabels.describeWifiBandFriendly(
+                    HumanInsightsEngine.describeWifiBand(network.wifiFrequencyMhz),
+                  ),
+                  humanNote = "Canal ${network.wifiChannel}",
                   modifier = Modifier.weight(1f),
                 )
               }
@@ -201,9 +204,9 @@ fun NetworkScreen(
             item {
               GlassCard(title = "Cobertura Wi-Fi") {
                 LiveSparklineCanvas(
-                  label = "Intensidad RSSI",
+                  label = "Estabilidad de señal",
                   samples = if (wifiRssiHistory.size >= 2) wifiRssiHistory else listOf(network.wifiRssiDbm.toFloat(), network.wifiRssiDbm.toFloat()),
-                  unit = "dBm",
+                  unit = "",
                   lineColor = Color(0xFF059669),
                   minBound = -95f,
                   maxBound = -30f,
@@ -214,23 +217,43 @@ fun NetworkScreen(
             item {
               EqualHeightBentoRow {
                 BentoGlassTile(
-                  label = "Red",
-                  mainValue = network.mobileGeneration.ifBlank { network.transportType },
+                  label = "Red móvil",
+                  mainValue = HumanFriendlyLabels.describeCellularGeneration(
+                    network.mobileGeneration.ifBlank { network.transportType },
+                  ),
                   humanNote = network.mobileCarrier.ifBlank { "Activa" },
                   modifier = Modifier.weight(1f),
                 )
                 BentoGlassTile(
                   label = "Señal",
                   mainValue =
-                    network.mobileSignalDbm?.let { "$it dBm" }
+                    network.mobileSignalDbm?.let { HumanFriendlyLabels.describeWifiSignal(it) }
                       ?: if (network.mobileDownstreamMbps > 0) "${network.mobileDownstreamMbps} Mbps" else "Estable",
                   humanNote =
-                    if (network.mobileDownstreamMbps > 0) "${network.mobileDownstreamMbps} Mbps est."
+                    if (network.mobileDownstreamMbps > 0) "Hasta ${network.mobileDownstreamMbps} Mbps"
                     else "Sin tráfico",
                   modifier = Modifier.weight(1f),
                 )
               }
             }
+          }
+
+          item(key = "wifi_spectrum_card") {
+            WifiSpectrumCard(
+              report = advancedTools.wifiSpectrumReport,
+              isScanning = advancedTools.isScanningSpectrum,
+              onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+              onScanSpectrum = advancedTools.onScanWifiSpectrum,
+            )
+          }
+
+          item(key = "cellular_inspector_card") {
+            CellularInspectorCard(
+              report = advancedTools.cellularReport,
+              isInspecting = advancedTools.isInspectingCellular,
+              onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+              onRefreshCellular = advancedTools.onRefreshCellular,
+            )
           }
         }
 
@@ -240,7 +263,7 @@ fun NetworkScreen(
             GlassCard(title = "Pruebas de Red") {
               AdaptiveActionRow(
                 primary = { mod ->
-                  Button(
+                  TactileButton(
                     onClick = onRunQuickCheck,
                     enabled = !isRunningDiagnostic && !offlineModeEnabled,
                     modifier = mod,
@@ -256,7 +279,7 @@ fun NetworkScreen(
                   }
                 },
                 secondary = { mod ->
-                  FilledTonalButton(
+                  TactileFilledTonalButton(
                     onClick = onRunSpeedTest,
                     enabled = !isRunningDiagnostic && !offlineModeEnabled,
                     modifier = mod,
@@ -279,11 +302,12 @@ fun NetworkScreen(
                 onValueChange = { targetHost = it },
                 label = { Text("Dominio o IP (ej. cloudflare.com)") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
               )
-              Spacer(modifier = Modifier.height(10.dp))
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
+              Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
+                TactileFilledTonalButton(
                   onClick = { onRunLatency(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
@@ -291,7 +315,7 @@ fun NetworkScreen(
                 ) {
                   Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
-                FilledTonalButton(
+                TactileFilledTonalButton(
                   onClick = { onRunDns(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
@@ -299,13 +323,13 @@ fun NetworkScreen(
                 ) {
                   Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
-                FilledTonalButton(
+                TactileFilledTonalButton(
                   onClick = { onRunHttps(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
                   contentPadding = CompactButtonPadding,
                 ) {
-                  Text("TLS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                  Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
               }
             }
@@ -313,35 +337,35 @@ fun NetworkScreen(
 
           // Bloque 2: Mosaicos Bento 2x2 de métricas de red
           val latMain = lastDiagnostic?.takeIf { it.averageLatencyMs > 0 }?.let { "${it.averageLatencyMs} ms" } ?: "—"
-          val latNote = lastDiagnostic?.targetHost?.ifBlank { "Host objetivo" } ?: "Ejecuta Ping o Calidad"
+          val latNote = lastDiagnostic?.targetHost?.ifBlank { "Sitio probado" } ?: "Toca Probar calidad"
           val jitMain = lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
-          val jitNote = lastDiagnostic?.let { "Pérdida ${it.packetLossPercent}%" } ?: "Variación y pérdida"
+          val jitNote = lastDiagnostic?.let { "Cortes ${it.packetLossPercent}%" } ?: "Constancia de la señal"
           val spdMain =
             lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
-          val spdNote = if (lastDiagnostic?.downloadSpeedMbps != null) "Cloudflare HTTPS Edge" else "Toca Velocidad"
+          val spdNote = if (lastDiagnostic?.downloadSpeedMbps != null) "Descarga medida" else "Toca Velocidad"
           val tlsMain = lastDiagnostic?.tlsCertDaysRemaining?.let { "$it días" } ?: "—"
-          val tlsNote = lastDiagnostic?.tlsCertIssuer ?: "Vigencia certificado TLS"
+          val tlsNote = lastDiagnostic?.tlsCertIssuer ?: "Seguridad del sitio web"
 
           if (isTablet) {
             item {
               EqualHeightBentoRow {
-                BentoGlassTile("Latencia", latMain, latNote, Modifier.weight(1f))
+                BentoGlassTile("Tiempo de respuesta", latMain, latNote, Modifier.weight(1f))
                 BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
-                BentoGlassTile("Descarga", spdMain, spdNote, Modifier.weight(1f))
-                BentoGlassTile("Certificado TLS", tlsMain, tlsNote, Modifier.weight(1f))
+                BentoGlassTile("Velocidad", spdMain, spdNote, Modifier.weight(1f))
+                BentoGlassTile("Sitio seguro", tlsMain, tlsNote, Modifier.weight(1f))
               }
             }
           } else {
             item {
               EqualHeightBentoRow {
-                BentoGlassTile("Latencia", latMain, latNote, Modifier.weight(1f))
+                BentoGlassTile("Tiempo de respuesta", latMain, latNote, Modifier.weight(1f))
                 BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
               }
             }
             item {
               EqualHeightBentoRow {
-                BentoGlassTile("Descarga", spdMain, spdNote, Modifier.weight(1f))
-                BentoGlassTile("Certificado TLS", tlsMain, tlsNote, Modifier.weight(1f))
+                BentoGlassTile("Velocidad", spdMain, spdNote, Modifier.weight(1f))
+                BentoGlassTile("Sitio seguro", tlsMain, tlsNote, Modifier.weight(1f))
               }
             }
           }
@@ -349,10 +373,10 @@ fun NetworkScreen(
           // Bloque 3: Resultado de sonda o guía colapsable de referencia
           if (lastDiagnostic != null) {
             item {
-              GlassCard(title = "Detalle: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
+              GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
                 Surface(
                   color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                  shape = MaterialTheme.shapes.medium,
+                  shape = MaterialTheme.shapes.small,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Text(
@@ -360,11 +384,11 @@ fun NetworkScreen(
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(NextToolsSpacing.consolePadding),
                   )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
+                TactileOutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
                   Text("Guardar en Historial", style = MaterialTheme.typography.labelLarge)
                 }
               }
@@ -372,20 +396,20 @@ fun NetworkScreen(
           } else {
             item {
               CollapsibleGlassCard(
-                title = "Referencia de calidad",
-                subtitle = "Valores recomendados para juegos, llamadas y 4K",
+                title = "Guía rápida de calidad",
+                subtitle = "Valores recomendados para juegos, llamadas y video",
                 summaryBadge = "Guía",
                 initialExpanded = false,
               ) {
-                MetricKeyValueRow("≤ 45 ms • Jitter < 10 ms", "Óptimo para juegos y 4K")
-                MetricKeyValueRow("46 – 110 ms", "Fluido para videollamadas HD")
-                MetricKeyValueRow("≥ 25 Mbps descarga", "Recomendado para video 4K HDR")
+                MetricKeyValueRow("Menos de 45 ms", "Ideal para juegos y video en alta calidad")
+                MetricKeyValueRow("46 a 110 ms", "Fluido para videollamadas y navegación")
+                MetricKeyValueRow("25 Mbps o más", "Recomendado para películas 4K sin cortes")
               }
             }
           }
         }
 
-        else ->
+        2 ->
           networkLanTabItems(
             context = context,
             isTablet = isTablet,
@@ -396,26 +420,19 @@ fun NetworkScreen(
             onRunLanScan = onRunLanScan,
             onNotify = onNotifyMessage,
           )
-      }
-    }
-  }
-}
 
-@Preview(showBackground = true)
-@Composable
-private fun NetworkScreenPreview() {
-  NextToolsTheme(dynamicColor = false) {
-    LiquidGlassBackground {
-      NetworkScreen(
-        network = NetworkSnapshot(transportType = "Wi-Fi", isConnected = true, localIpv4 = "192.168.1.35"),
-        isRunningDiagnostic = false,
-        lastDiagnostic = null,
-        onRunQuickCheck = {},
-        onQueryPublicIp = {},
-        onRunLatency = {},
-        onRunDns = {},
-        onRunHttps = {},
-      )
+        else ->
+          networkFirewallTabItems(
+            firewallState = advancedTools.firewallState,
+            installedApps = advancedTools.firewallApps,
+            onLoadApps = advancedTools.onLoadFirewallApps,
+            onTogglePackage = advancedTools.onToggleFirewallPackage,
+            onPrepareVpnIntent = advancedTools.onPrepareFirewallVpnIntent,
+            onStartFirewall = advancedTools.onStartFirewall,
+            onStopFirewall = advancedTools.onStopFirewall,
+            onClearAllRules = advancedTools.onClearFirewallRules,
+          )
+      }
     }
   }
 }

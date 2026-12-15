@@ -2,11 +2,9 @@ package com.nexttools.app.ui.components
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -35,8 +32,16 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val CompassCardinalMarks = listOf(0f to "N", 90f to "E", 180f to "S", 270f to "O")
+private val CompassRingStroke = Stroke(width = 4.5f)
+private val LevelOuterStroke = Stroke(width = 4f)
+private val LevelInnerStroke = Stroke(width = 2.5f)
+private val LevelMatchedGreen = Color(0xFF10B981)
+private val CompassNorthRed = Color(0xFFEF4444)
+
 /**
- * Brújula Liquid Glass con interpolación angular continua (sin salto 359°→0°) y micro-háptica en Norte.
+ * Brújula Liquid Glass con interpolación angular continua (sin salto 359°→0°),
+ * constantes de dibujo preasignadas (0 GC por frame) y micro-háptica en Norte.
  */
 @Composable
 fun CompassDialCanvas(
@@ -44,7 +49,6 @@ fun CompassDialCanvas(
   modifier: Modifier = Modifier,
 ) {
   val ringColor = MaterialTheme.colorScheme.outlineVariant
-  val northColor = Color(0xFFEF4444)
   val southColor = MaterialTheme.colorScheme.primary
   val textColor = MaterialTheme.colorScheme.onSurface
   val haptic = LocalHapticFeedback.current
@@ -78,6 +82,8 @@ fun CompassDialCanvas(
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       }
     }
+  val northArgb = remember { CompassNorthRed.toArgb() }
+  val textArgb = remember(textColor) { textColor.toArgb() }
 
   Canvas(
     modifier =
@@ -90,13 +96,13 @@ fun CompassDialCanvas(
               "Brújula apuntando a %.0f grados, aguja roja indica el Norte",
               azimuthDegrees,
             )
-        }
+        },
   ) {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
 
     drawLine(
-      color = northColor,
+      color = CompassNorthRed,
       start = Offset(center.x, 2f),
       end = Offset(center.x, 15f),
       strokeWidth = 6f,
@@ -106,7 +112,7 @@ fun CompassDialCanvas(
       color = ringColor.copy(alpha = 0.55f),
       radius = radius - 10f,
       center = center,
-      style = Stroke(width = 4.5f),
+      style = CompassRingStroke,
     )
 
     rotate(degrees = smoothRotation, pivot = center) {
@@ -115,7 +121,7 @@ fun CompassDialCanvas(
           val isCardinal = angle % 90 == 0
           val tickLength = if (isCardinal) 14f else 8f
           drawLine(
-            color = if (angle == 0) northColor else ringColor,
+            color = if (angle == 0) CompassNorthRed else ringColor,
             start = Offset(center.x, center.y - radius + 14f),
             end = Offset(center.x, center.y - radius + 14f + tickLength),
             strokeWidth = if (isCardinal) 5f else 2.2f,
@@ -126,16 +132,16 @@ fun CompassDialCanvas(
 
       cardinalPaint.textSize = 13.dp.toPx()
       val labelRadius = radius - 38f
-      listOf(0f to "N", 90f to "E", 180f to "S", 270f to "O").forEach { (deg, letter) ->
+      CompassCardinalMarks.forEach { (deg, letter) ->
         val rad = Math.toRadians((deg - 90f).toDouble())
         val lx = center.x + (labelRadius * cos(rad)).toFloat()
         val ly = center.y + (labelRadius * sin(rad)).toFloat() + (cardinalPaint.textSize * 0.35f)
-        cardinalPaint.color = if (letter == "N") northColor.toArgb() else textColor.toArgb()
+        cardinalPaint.color = if (letter == "N") northArgb else textArgb
         drawContext.canvas.nativeCanvas.drawText(letter, lx, ly, cardinalPaint)
       }
 
       drawLine(
-        color = northColor,
+        color = CompassNorthRed,
         start = center,
         end = Offset(center.x, center.y - radius * 0.45f),
         strokeWidth = 8.5f,
@@ -155,7 +161,7 @@ fun CompassDialCanvas(
 }
 
 /**
- * Nivel de burbuja 2D con física de resorte y micro-vibración háptica al quedar 100 % plano.
+ * Nivel de burbuja 2D con física de resorte, trazos estáticos (0 GC por frame) y micro-vibración háptica.
  */
 @Composable
 fun BubbleLevelCanvas(
@@ -185,16 +191,8 @@ fun BubbleLevelCanvas(
     label = "BurbujaPitch",
   )
 
-  val ringColor by animateColorAsState(
-    targetValue = if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.outlineVariant,
-    animationSpec = tween(220),
-    label = "ColorAnilloNivel",
-  )
-  val bubbleColor by animateColorAsState(
-    targetValue = if (isLevel) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-    animationSpec = tween(220),
-    label = "ColorBurbujaNivel",
-  )
+  val ringColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.outlineVariant
+  val bubbleColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.primary
 
   Canvas(
     modifier =
@@ -203,17 +201,17 @@ fun BubbleLevelCanvas(
         .semantics {
           contentDescription =
             if (isLevel) "Superficie recta y nivelada" else "Nivel de burbuja activo"
-        }
+        },
   ) {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
 
-    drawCircle(color = ringColor, radius = radius - 4f, center = center, style = Stroke(width = 4f))
+    drawCircle(color = ringColor, radius = radius - 4f, center = center, style = LevelOuterStroke)
     drawCircle(
       color = ringColor.copy(alpha = 0.4f),
       radius = radius * 0.35f,
       center = center,
-      style = Stroke(width = 2.5f),
+      style = LevelInnerStroke,
     )
 
     val maxOffset = radius * 0.6f

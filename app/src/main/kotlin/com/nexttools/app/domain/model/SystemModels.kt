@@ -356,6 +356,10 @@ data class ManagedAppItem(
   val isSystemApp: Boolean,
   val isBloatwareCandidate: Boolean = false,
   val isDisabled: Boolean = false,
+  val apkBytes: Long = 0L,
+  val dataBytes: Long = 0L,
+  val cacheBytes: Long = 0L,
+  val hasRealStorageStats: Boolean = false,
 )
 
 /**

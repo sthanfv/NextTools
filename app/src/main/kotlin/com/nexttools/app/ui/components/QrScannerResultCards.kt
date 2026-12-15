@@ -18,17 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
  * Tarjeta enriquecida con el resultado del escáner QR/Barras y su veredicto anti-phishing.
@@ -77,9 +74,10 @@ fun QrAuditResultCard(
   if (showHighRiskDialog && current.actionableUrl != null) {
     AlertDialog(
       onDismissRequest = { showHighRiskDialog = false },
+      shape = MaterialTheme.shapes.extraLarge,
       title = { Text("Enlace de Riesgo Alto", color = MaterialTheme.colorScheme.error) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap)) {
           Text(
             text = "Este código presenta señales críticas de seguridad y no se recomienda abrirlo:",
             style = MaterialTheme.typography.bodyMedium,
@@ -95,18 +93,19 @@ fun QrAuditResultCard(
         }
       },
       confirmButton = {
-        TextButton(
+        TactileTextButton(
           onClick = {
             showHighRiskDialog = false
             openActionableUrl(current.actionableUrl)
           },
           colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+          hapticType = TactileFeedbackType.REJECT,
         ) {
           Text("Abrir bajo mi riesgo")
         }
       },
       dismissButton = {
-        FilledTonalButton(onClick = { showHighRiskDialog = false }) { Text("Cancelar") }
+        TactileFilledTonalButton(onClick = { showHighRiskDialog = false }) { Text("Cancelar") }
       },
     )
   }
@@ -131,16 +130,16 @@ fun QrAuditResultCard(
       Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = riskColor)
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
     Surface(
-      shape = RoundedCornerShape(14.dp),
+      shape = MaterialTheme.shapes.small,
       color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Text(
         text = displayRawText,
         style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(12.dp),
+        modifier = Modifier.padding(NextToolsSpacing.consolePadding),
       )
     }
 
@@ -150,7 +149,7 @@ fun QrAuditResultCard(
       current.wifiSecurityType?.let { MetricKeyValueRow("Seguridad", it) }
       if (hasWifiSecret) {
         MetricKeyValueRow("Contraseña", if (revealWifiPassword) current.wifiPassword.orEmpty() else "••••••••")
-        TextButton(
+        TactileTextButton(
           onClick = { revealWifiPassword = !revealWifiPassword },
           contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
         ) {
@@ -159,9 +158,9 @@ fun QrAuditResultCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      FilledTonalButton(
+    Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
+      TactileFilledTonalButton(
         onClick = {
           val toCopy = current.wifiPassword?.ifBlank { null } ?: current.rawValue
           copyQrToClipboard(context, toCopy, isSensitive = hasWifiSecret)
@@ -179,7 +178,7 @@ fun QrAuditResultCard(
       }
 
       if (current.actionableUrl != null) {
-        OutlinedButton(
+        TactileOutlinedButton(
           onClick = {
             if (offlineModeEnabled && BarcodeSecurityAnalyzer.isWebUrl(current.actionableUrl)) {
               onNotify("Modo 100 % Offline activo: enlace web bloqueado por seguridad.")
@@ -198,7 +197,7 @@ fun QrAuditResultCard(
         }
       }
 
-      OutlinedButton(
+      TactileOutlinedButton(
         onClick = {
           val (safeSummary, safeJson) = BarcodeSecurityAnalyzer.sanitizeQrForHistoryPersistence(current)
           onSaveScanToHistory(
@@ -254,7 +253,7 @@ fun QrRecentSessionCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        OutlinedButton(
+        TactileOutlinedButton(
           onClick = { onSelectPastResult(past) },
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         ) {

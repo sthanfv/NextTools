@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
@@ -22,7 +21,10 @@ import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
+
+private val SensorsSubTabs = listOf("Utilidades", "QR", "Sensores", "GPS")
 
 /**
  * Pestaña 2 (Herramientas — v2.3.0) modularizada en 4 sub-secciones limpias:
@@ -66,11 +68,11 @@ fun SensorsScreen(
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
       item {
         GlassSegmentedControl(
-          options = listOf("Utilidades", "QR", "Sensores", "GPS"),
+          options = SensorsSubTabs,
           selectedIndex = subTab,
           onSelect = { subTab = it },
         )

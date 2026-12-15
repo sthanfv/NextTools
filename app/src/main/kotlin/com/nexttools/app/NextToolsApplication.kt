@@ -27,6 +27,7 @@ class NextToolsApplication : Application() {
     super.onCreate()
     container = AppContainer(this)
     registerForegroundTracker()
+    installSafeCrashCleanupGuard()
 
     if (BuildConfig.DEBUG) {
       StrictMode.setThreadPolicy(
@@ -44,6 +45,19 @@ class NextToolsApplication : Application() {
           .penaltyLog()
           .build()
       )
+    }
+  }
+
+  private fun installSafeCrashCleanupGuard() {
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      runCatching {
+        if (::container.isInitialized) {
+          container.releaseActiveHardwareResources()
+          container.onTrimMemory()
+        }
+      }
+      previousHandler?.uncaughtException(thread, throwable)
     }
   }
 
@@ -80,13 +94,18 @@ class NextToolsApplication : Application() {
   @Suppress("DEPRECATION")
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-      container.onTrimMemory()
+    if (!::container.isInitialized) return
+    when {
+      level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> container.onMemoryPressure(level)
+      else -> container.onTrimMemory()
     }
   }
 
+  @Suppress("DEPRECATION")
   override fun onLowMemory() {
     super.onLowMemory()
-    container.onTrimMemory()
+    if (::container.isInitialized) {
+      container.onMemoryPressure(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+    }
   }
 }

@@ -46,3 +46,13 @@ Este documento define las **reglas arquitectónicas obligatorias e inmutables** 
 - **100 % Español** en documentación, KDoc, comentarios de código, mensajes de interfaz y logs.
 - **Privacidad por Diseño:** cero puertos a la escucha, cero tráfico automático, Modo 100 % Offline real y consulta externa opcional únicamente por hash SHA-256 sin subir archivos.
 - **Escudo Anti-Bootloop obligatorio:** toda acción de detención, congelación, compilación AOT o comando ADB valida regex estricta de paquete Android y lista de paquetes críticos del sistema.
+
+---
+
+## 5. Regla Inmutable de Compilación, Manejo de Paquetes y Optimizaciones
+
+Toda acción adicional necesaria para compilar, empaquetar, firmar o aplicar optimizaciones de rendimiento/tamaño (JDK 21, SDK 36, **NDK + CMake `>= 3.22.1`** para `libnexttools_swappy.so` vía Prefab, banderas de Gradle, reglas personalizadas de `proguard-rules.pro`, regeneración de `baseline-prof.txt` / `startup-prof.txt` o verificación criptográfica) **DEBE quedar documentada obligatoriamente en [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md)** dentro del mismo cambio.
+
+- Queda prohibido introducir optimizaciones ocultas que dependan de paquetes del SDK, propiedades de Gradle o pasos manuales no registrados en [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
+- Antes de subir cambios a GitHub o compilar un APK final en cualquier computador, debe ejecutarse `./gradlew verifyPerformanceAndQuality --no-daemon` y seguir la lista de verificación oficial de Release (`assembleRelease` + `:app:verifyBaselineProfilePackaging` + `apksigner`).
+

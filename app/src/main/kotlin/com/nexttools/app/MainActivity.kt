@@ -15,25 +15,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.theme.NextToolsTheme
-import com.nexttools.app.ui.theme.resolveDarkTheme
+import com.nexttools.app.ui.theme.rememberThemeStateHolder
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Actividad principal de NextTools (v2.3.2) con AndroidX Core SplashScreen API,
- * transición suave hacia Jetpack Compose Edge-to-Edge, selector dinámico Claro/Oscuro/Sistema,
- * reporte TTFD ([ReportDrawnWhen]), Material 3 Dynamic Color y enrutamiento seguro de App Shortcuts.
+ * transición suave hacia Jetpack Compose Edge-to-Edge, contenedor de estado centralizado de tema
+ * ([rememberThemeStateHolder]), reporte TTFD ([ReportDrawnWhen]), Material 3 Dynamic Color y App Shortcuts.
  */
 class MainActivity : ComponentActivity() {
 
@@ -48,13 +47,34 @@ class MainActivity : ComponentActivity() {
     configureSplashTransition(splashScreen)
     pendingShortcutAction.value = intent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
 
+    val initialConfig = rootViewModel.container.alertPreferencesRepository.currentConfig
     enableEdgeToEdge()
     setContent {
-      val alertConfig by rootViewModel.alertConfig.collectAsStateWithLifecycle()
-      val isStartupReady by rootViewModel.isStartupReady.collectAsStateWithLifecycle()
-      val effectiveDarkTheme = resolveDarkTheme(alertConfig.themePreference, isSystemInDarkTheme())
+      val themeStateHolder =
+        rememberThemeStateHolder(
+          initialPreference = initialConfig.themePreference,
+          initialDynamicColorEnabled = initialConfig.dynamicColorEnabled,
+          systemInDarkTheme = isSystemInDarkTheme(),
+          onPersistThemeChange = rootViewModel::persistThemeSettings,
+        )
 
-      // Sincroniza dinámicamente el contraste de íconos en barra de estado y barra de navegación
+      // Hidrata el state holder al finalizar la carga inicial en Dispatchers.IO sin sobrescribir toques del usuario
+      LaunchedEffect(rootViewModel, themeStateHolder) {
+        rootViewModel.alertConfig
+          .map { it.themePreference to it.dynamicColorEnabled }
+          .distinctUntilChanged()
+          .collect { (preference, dynamicColor) ->
+            themeStateHolder.syncFromPersistedConfig(
+              preference = preference,
+              dynamicColorEnabled = dynamicColor,
+            )
+          }
+      }
+
+      val isStartupReady by rootViewModel.isStartupReady.collectAsStateWithLifecycle()
+      val effectiveDarkTheme = themeStateHolder.uiState.isDarkTheme
+
+      // Sincroniza dinámicamente el contraste de íconos en barra de estado y barra de navegación en el mismo frame
       DisposableEffect(effectiveDarkTheme) {
         val barStyle =
           if (effectiveDarkTheme) {
@@ -69,21 +89,12 @@ class MainActivity : ComponentActivity() {
       // Reporta TTFD (Time To Full Display) al sistema Android y a Macrobenchmark StartupTimingMetric
       ReportDrawnWhen { isStartupReady }
 
-      NextToolsTheme(
-        themePreference = alertConfig.themePreference,
-        darkTheme = effectiveDarkTheme,
-        dynamicColor = alertConfig.dynamicColorEnabled,
-      ) {
-        Surface(
-          modifier = Modifier.fillMaxSize(),
-          color = MaterialTheme.colorScheme.background,
-        ) {
-          MainNavigation(
-            launchShortcutAction = pendingShortcutAction.value,
-            onShortcutConsumed = { pendingShortcutAction.value = null },
-            viewModel = rootViewModel,
-          )
-        }
+      NextToolsTheme(stateHolder = themeStateHolder) {
+        MainNavigation(
+          launchShortcutAction = pendingShortcutAction.value,
+          onShortcutConsumed = { pendingShortcutAction.value = null },
+          viewModel = rootViewModel,
+        )
       }
     }
   }

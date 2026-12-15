@@ -1,24 +1,23 @@
 package com.nexttools.app.ui.theme
 
-import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import android.view.Choreographer
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.ThemePreference
 
-private val DarkColorScheme =
+internal val DarkColorScheme =
   darkColorScheme(
     primary = NextCyanDark,
     onPrimary = NextOnCyanDark,
@@ -37,7 +36,7 @@ private val DarkColorScheme =
     outline = NextOutlineDark,
   )
 
-private val LightColorScheme =
+internal val LightColorScheme =
   lightColorScheme(
     primary = NextCyanLight,
     onPrimary = NextOnCyanLight,
@@ -57,14 +56,94 @@ private val LightColorScheme =
   )
 
 /**
- * Fuente única de verdad del modo oscuro efectivo dentro del árbol Compose de NextTools.
- * Garantiza que todas las tarjetas, fondos y controles respeten el selector manual Claro/Oscuro/Sistema.
+ * Tokens inmutables de superficies Liquid Glass sincronizados con el tema activo.
+ * Distribuidos mediante [compositionLocalOf] desde [NextToolsTheme], garantizando que solo se
+ * recompongan los composables lectores en un único fotograma sin bloquear subárboles no visuales.
  */
-val LocalNextToolsDarkTheme = staticCompositionLocalOf { false }
+@Immutable
+data class NextToolsSurfaceColors(
+  val canvasBase: Color,
+  val cardSurface: Color,
+  val cardSurfaceExpanded: Color,
+  val cardBorder: Color,
+  val cardDivider: Color,
+  val dockSurface: Color,
+  val dockBorder: Color,
+  val primaryOrbAlpha: Float,
+  val secondaryOrbAlpha: Float,
+  val cardShadowElevation: Dp,
+  val dockShadowElevation: Dp,
+)
+
+val DarkSurfaceColors =
+  NextToolsSurfaceColors(
+    canvasBase = Color(0xFF080D16),
+    cardSurface = Color(0xFF111A2B),
+    cardSurfaceExpanded = Color(0xFF152035),
+    cardBorder = Color(0x26FFFFFF),
+    cardDivider = Color(0x1FFFFFFF),
+    dockSurface = Color(0xFF0E1625),
+    dockBorder = Color(0x26FFFFFF),
+    primaryOrbAlpha = 0.16f,
+    secondaryOrbAlpha = 0.10f,
+    cardShadowElevation = 0.dp,
+    dockShadowElevation = 0.dp,
+  )
+
+val LightSurfaceColors =
+  NextToolsSurfaceColors(
+    canvasBase = Color(0xFFF4F6FA),
+    cardSurface = Color(0xFFFFFFFF),
+    cardSurfaceExpanded = Color(0xFFFFFFFF),
+    cardBorder = Color(0xFFE4E9F2),
+    cardDivider = Color(0xFFE8EDF5),
+    dockSurface = Color(0xFFFFFFFF),
+    dockBorder = Color(0xFFE2E8F0),
+    primaryOrbAlpha = 0.06f,
+    secondaryOrbAlpha = 0.05f,
+    cardShadowElevation = 1.dp,
+    dockShadowElevation = 8.dp,
+  )
+
+/**
+ * Sistema unificado de formas redondeadas Material Design 3 para NextTools.
+ * Elimina esquinas rectas en campos de texto, chips, consolas, tarjetas y hojas modales,
+ * reutilizando instancias estáticas sin asignaciones repetidas en recomposición.
+ */
+val NextToolsShapes =
+  Shapes(
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+  )
+
+/** Forma oficial superior redondeada de la barra de navegación inferior (`NextToolsBottomDock`). */
+val NextToolsDockShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+
+/** Forma oficial superior redondeada de las hojas modales (`ModalBottomSheet`). */
+val NextToolsSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/**
+ * Fuente reactiva de verdad del modo oscuro efectivo dentro del árbol Compose de NextTools.
+ * Usa [compositionLocalOf] (y no `staticCompositionLocalOf`) para evitar recomponer subárboles
+ * que no dependen del tema al alternar Claro / Oscuro / Sistema.
+ */
+val LocalNextToolsDarkTheme = compositionLocalOf { false }
+
+/**
+ * Fuente reactiva de verdad de superficies Liquid Glass sincronizada con el tema activo.
+ */
+val LocalNextToolsSurfaces = compositionLocalOf { LightSurfaceColors }
 
 /** Devuelve si la interfaz actual de NextTools está operando en tema oscuro. */
 @Composable
 fun isNextToolsDarkTheme(): Boolean = LocalNextToolsDarkTheme.current
+
+/** Devuelve los tokens de superficie correspondientes al tema activo sin costo de animación extra. */
+@Composable
+fun nextToolsSurfaceColors(): NextToolsSurfaceColors = LocalNextToolsSurfaces.current
 
 /**
  * Resuelve si corresponde modo oscuro a partir de la preferencia del usuario y el tema del sistema.
@@ -76,39 +155,54 @@ fun resolveDarkTheme(preference: ThemePreference, systemInDarkTheme: Boolean): B
     ThemePreference.OSCURO -> true
   }
 
+/**
+ * Tema oficial Material Design 3 de NextTools gobernado por el [ThemeStateHolder] centralizado.
+ *
+ * Lee una única instantánea inmutable [ThemeUiState], obtiene el [ColorScheme] en O(1) desde caché
+ * y actualiza simultáneamente [MaterialTheme], [LocalNextToolsDarkTheme], [LocalNextToolsSurfaces]
+ * y [LocalThemeStateHolder] en el mismo fotograma exacto sin tirones (*jank*).
+ */
 @Composable
-private fun animatedSchemeColor(target: Color, label: String): Color {
-  val animated by animateColorAsState(
-    targetValue = target,
-    animationSpec = tween(durationMillis = 260),
-    label = label,
-  )
-  return animated
+fun NextToolsTheme(
+  stateHolder: ThemeStateHolder,
+  content: @Composable () -> Unit,
+) {
+  val (themeState, colorScheme) =
+    traceThemeSection(ThemeStateHolder.TRACE_THEME_APPLY) {
+      val currentState = stateHolder.uiState
+      currentState to stateHolder.resolveColorScheme(currentState)
+    }
+
+  SideEffect {
+    if (stateHolder.hasPendingFrameTrace()) {
+      val scheduled =
+        runCatching {
+          Choreographer.getInstance().postFrameCallback { stateHolder.completePendingFrameTrace() }
+          true
+        }.getOrDefault(false)
+      if (!scheduled) {
+        stateHolder.completePendingFrameTrace()
+      }
+    }
+  }
+
+  CompositionLocalProvider(
+    LocalThemeStateHolder provides stateHolder,
+    LocalNextToolsDarkTheme provides themeState.isDarkTheme,
+    LocalNextToolsSurfaces provides themeState.surfaces,
+  ) {
+    MaterialTheme(
+      colorScheme = colorScheme,
+      shapes = NextToolsShapes,
+      typography = NextToolsTypography,
+      content = content,
+    )
+  }
 }
 
-@Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme =
-  target.copy(
-    primary = animatedSchemeColor(target.primary, "TemaPrimary"),
-    onPrimary = animatedSchemeColor(target.onPrimary, "TemaOnPrimary"),
-    primaryContainer = animatedSchemeColor(target.primaryContainer, "TemaPrimaryContainer"),
-    onPrimaryContainer = animatedSchemeColor(target.onPrimaryContainer, "TemaOnPrimaryContainer"),
-    secondary = animatedSchemeColor(target.secondary, "TemaSecondary"),
-    secondaryContainer = animatedSchemeColor(target.secondaryContainer, "TemaSecondaryContainer"),
-    tertiary = animatedSchemeColor(target.tertiary, "TemaTertiary"),
-    background = animatedSchemeColor(target.background, "TemaBackground"),
-    surface = animatedSchemeColor(target.surface, "TemaSurface"),
-    surfaceVariant = animatedSchemeColor(target.surfaceVariant, "TemaSurfaceVariant"),
-    surfaceContainerHighest = animatedSchemeColor(target.surfaceContainerHighest, "TemaSurfaceContainerHighest"),
-    onBackground = animatedSchemeColor(target.onBackground, "TemaOnBackground"),
-    onSurface = animatedSchemeColor(target.onSurface, "TemaOnSurface"),
-    onSurfaceVariant = animatedSchemeColor(target.onSurfaceVariant, "TemaOnSurfaceVariant"),
-    outline = animatedSchemeColor(target.outline, "TemaOutline"),
-  )
-
 /**
- * Tema oficial Material Design 3 de NextTools con cambio dinámico Claro / Oscuro / Sistema,
- * transición suave de colores (260 ms) y soporte Material You (Android 12+).
+ * Sobrecarga de conveniencia para pruebas instrumentadas, vistas previas y composables aislados.
+ * Crea y sincroniza automáticamente un [ThemeStateHolder] interno para mantener la misma semántica.
  */
 @Composable
 fun NextToolsTheme(
@@ -117,23 +211,16 @@ fun NextToolsTheme(
   dynamicColor: Boolean = true,
   content: @Composable () -> Unit,
 ) {
-  val targetScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  val animatedScheme = animateColorScheme(targetScheme)
-
-  CompositionLocalProvider(LocalNextToolsDarkTheme provides darkTheme) {
-    MaterialTheme(
-      colorScheme = animatedScheme,
-      typography = NextToolsTypography,
-      content = content,
+  val stateHolder =
+    rememberThemeStateHolder(
+      initialPreference = themePreference,
+      initialDynamicColorEnabled = dynamicColor,
+      systemInDarkTheme = darkTheme,
     )
-  }
+  stateHolder.syncFromPersistedConfig(
+    preference = themePreference,
+    dynamicColorEnabled = dynamicColor,
+    forceOverride = false,
+  )
+  NextToolsTheme(stateHolder = stateHolder, content = content)
 }

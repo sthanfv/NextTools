@@ -60,3 +60,11 @@ tasks.register("runPeriodicStartupBenchmark") {
     "Ejecuta la suite Macrobenchmark (StartupTimingMetric TTID/TTFD y FrameTimingMetric 120 FPS) en un dispositivo o emulador conectado."
   dependsOn(":baselineprofile:connectedBenchmarkReleaseAndroidTest")
 }
+
+// Tarea diagnóstica dedicada para auditar fotogramas a 120 FPS y trazas Perfetto en cambios de tema
+tasks.register("runThemeTransitionBenchmark") {
+  group = "benchmark"
+  description =
+    "Ejecuta exclusivamente el objetivo Macrobenchmark diagnóstico de transición de tema a 120 FPS (FrameTimingMetric + TraceSectionMetric Perfetto)."
+  dependsOn(":baselineprofile:connectedBenchmarkReleaseAndroidTest")
+}

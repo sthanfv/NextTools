@@ -1,6 +1,5 @@
 package com.nexttools.app.ui.components
 
-import android.animation.ValueAnimator
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,13 +43,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
+import com.nexttools.app.ui.theme.NextToolsMotion
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+private val HealthOptimalColors = listOf(Color(0xFF00D2FF), Color(0xFF34D399))
+private val HealthAttentionColors = listOf(Color(0xFFFBBF24), Color(0xFFF97316))
+private val HealthAlertColors = listOf(Color(0xFFF87171), Color(0xFFEF4444))
+
 /**
- * Anillo animado de Salud General (0-100) con física de resorte (spring) y halo atmosférico.
+ * Anillo animado de Salud General (0-100) con física `spring` y trazos cacheados en `drawWithCache`
+ * para cero asignaciones por frame en pantallas de 60/120 Hz.
  */
 @Composable
 fun HealthScoreRing(
@@ -66,9 +71,9 @@ fun HealthScoreRing(
 
   val arcColors =
     when (mood) {
-      HealthMood.OPTIMO -> listOf(Color(0xFF00D2FF), Color(0xFF34D399))
-      HealthMood.ATENCION -> listOf(Color(0xFFFBBF24), Color(0xFFF97316))
-      HealthMood.ALERTA -> listOf(Color(0xFFF87171), Color(0xFFEF4444))
+      HealthMood.OPTIMO -> HealthOptimalColors
+      HealthMood.ATENCION -> HealthAttentionColors
+      HealthMood.ALERTA -> HealthAlertColors
     }
 
   val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -80,35 +85,48 @@ fun HealthScoreRing(
         .semantics { contentDescription = "Puntaje de salud del equipo: $score de 100" },
     contentAlignment = Alignment.Center,
   ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val stroke = 9.5.dp.toPx()
-      val diameter = size.minDimension - stroke
-      val topLeft = Offset(stroke / 2f, stroke / 2f)
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .drawWithCache {
+            val strokePx = 9.5.dp.toPx()
+            val strokeStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val diameter = size.minDimension - strokePx
+            val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+            val arcSize = Size(diameter, diameter)
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val haloBrush =
+              Brush.radialGradient(
+                colors = listOf(arcColors.first().copy(alpha = 0.18f), Color.Transparent),
+                center = center,
+                radius = size.minDimension * 0.56f,
+              )
+            val sweepBrush = Brush.sweepGradient(arcColors, center = center)
 
-      drawCircle(
-        brush = Brush.radialGradient(listOf(arcColors.first().copy(alpha = 0.18f), Color.Transparent)),
-        radius = size.minDimension * 0.56f,
-        center = Offset(size.width / 2f, size.height / 2f),
-      )
-      drawArc(
-        color = trackColor,
-        startAngle = -90f,
-        sweepAngle = 360f,
-        useCenter = false,
-        topLeft = topLeft,
-        size = Size(diameter, diameter),
-        style = Stroke(width = stroke, cap = StrokeCap.Round),
-      )
-      drawArc(
-        brush = Brush.sweepGradient(arcColors),
-        startAngle = -90f,
-        sweepAngle = animatedSweep,
-        useCenter = false,
-        topLeft = topLeft,
-        size = Size(diameter, diameter),
-        style = Stroke(width = stroke, cap = StrokeCap.Round),
-      )
-    }
+            onDrawBehind {
+              drawCircle(brush = haloBrush, radius = size.minDimension * 0.56f, center = center)
+              drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = strokeStyle,
+              )
+              drawArc(
+                brush = sweepBrush,
+                startAngle = -90f,
+                sweepAngle = animatedSweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = strokeStyle,
+              )
+            }
+          },
+    )
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       AnimatedMetricText(text = "$score", color = MaterialTheme.colorScheme.onSurface)
@@ -145,20 +163,23 @@ fun AudioSpectrumCanvas(
       modifier
         .fillMaxWidth()
         .height(54.dp)
-        .clip(RoundedCornerShape(14.dp))
+        .clip(MaterialTheme.shapes.small)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f))
-        .semantics { contentDescription = "Espectro sonoro en tiempo real" }
+        .semantics { contentDescription = "Espectro sonoro en tiempo real" },
   ) {
     val bars = 18
     val gap = 4.dp.toPx()
     val totalGap = gap * (bars + 1)
     val barWidth = ((size.width - totalGap) / bars).coerceAtLeast(3f)
     val maxBarH = size.height * 0.82f
+    val minBarH = 5.dp.toPx()
+    val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+    val barAlpha = if (isRunning) 0.9f else 0.35f
 
     for (i in 0 until bars) {
       val centerWeight = 1f - (abs(i - (bars - 1) / 2f) / (bars / 2f)) * 0.45f
       val harmonic = 0.72f + 0.28f * sin((i * 0.85 + animatedLevel * 9.0)).toFloat()
-      val h = (maxBarH * animatedLevel * centerWeight * harmonic).coerceIn(5.dp.toPx(), maxBarH)
+      val h = (maxBarH * animatedLevel * centerWeight * harmonic).coerceIn(minBarH, maxBarH)
       val x = gap + i * (barWidth + gap)
       val topY = (size.height - h) / 2f
       val barColor =
@@ -168,21 +189,22 @@ fun AudioSpectrumCanvas(
           else -> primary
         }
       drawRoundRect(
-        color = barColor.copy(alpha = if (isRunning) 0.9f else 0.35f),
+        color = barColor.copy(alpha = barAlpha),
         topLeft = Offset(x, topY),
         size = Size(barWidth, h),
-        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+        cornerRadius = radius,
       )
     }
   }
 }
 
 /**
- * Visualizador animado de onda de 165 Hz montado exclusivamente mientras el altavoz está limpiando.
+ * Visualizador animado de onda de 165 Hz reutilizando `Path` y `Stroke` para cero GC por frame.
  */
 @Composable
 fun AcousticWaveCanvas(modifier: Modifier = Modifier) {
-  val animatorsOn = remember { runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true) }
+  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val wavePath = remember { Path() }
   val phase =
     if (animatorsOn) {
       val transition = rememberInfiniteTransition(label = "OndaAltavoz165Hz")
@@ -197,36 +219,36 @@ fun AcousticWaveCanvas(modifier: Modifier = Modifier) {
     }
 
   val waveColor = Color(0xFF00D2FF)
-  Canvas(
+  Box(
     modifier =
       modifier
         .fillMaxWidth()
         .height(48.dp)
-        .clip(RoundedCornerShape(14.dp))
+        .clip(MaterialTheme.shapes.small)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f))
         .semantics { contentDescription = "Onda acústica activa de 165 Hz" }
-  ) {
-    val midY = size.height / 2f
-    val amp = size.height * 0.34f
-    val path = Path()
-    val steps = 48
-    for (i in 0..steps) {
-      val x = (i.toFloat() / steps) * size.width
-      val t = (i.toFloat() / steps) * 4f * PI.toFloat() + phase
-      val envelope = sin((i.toFloat() / steps) * PI).toFloat()
-      val y = midY + sin(t) * amp * envelope
-      if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(
-      path = path,
-      color = waveColor,
-      style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-    )
-  }
+        .drawWithCache {
+          val waveStroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+          onDrawBehind {
+            val midY = size.height / 2f
+            val amp = size.height * 0.34f
+            wavePath.reset()
+            val steps = 48
+            for (i in 0..steps) {
+              val x = (i.toFloat() / steps) * size.width
+              val t = (i.toFloat() / steps) * 4f * PI.toFloat() + phase
+              val envelope = sin((i.toFloat() / steps) * PI).toFloat()
+              val y = midY + sin(t) * amp * envelope
+              if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+            }
+            drawPath(path = wavePath, color = waveColor, style = waveStroke)
+          }
+        },
+  )
 }
 
 /**
- * Gráfica sparkline en vivo ligera para Temperatura, Potencia (W), Sonido (dB) y Señal Wi-Fi (dBm).
+ * Gráfica sparkline en vivo optimizada con `Path` reutilizables y gradientes cacheados en `drawWithCache`.
  */
 @Composable
 fun LiveSparklineCanvas(
@@ -240,6 +262,8 @@ fun LiveSparklineCanvas(
 ) {
   val latest = samples.lastOrNull()
   val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+  val strokePath = remember { Path() }
+  val fillPath = remember { Path() }
 
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
@@ -263,58 +287,58 @@ fun LiveSparklineCanvas(
       )
     }
     Spacer(modifier = Modifier.height(6.dp))
-    Canvas(
+    Box(
       modifier =
         Modifier
           .fillMaxWidth()
           .height(68.dp)
-          .clip(RoundedCornerShape(14.dp))
+          .clip(MaterialTheme.shapes.small)
           .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f))
           .semantics { contentDescription = "Gráfica en vivo de $label" }
-    ) {
-      drawLine(gridColor, Offset(0f, size.height * 0.25f), Offset(size.width, size.height * 0.25f), 1f)
-      drawLine(gridColor, Offset(0f, size.height * 0.75f), Offset(size.width, size.height * 0.75f), 1f)
-      if (samples.size < 2) return@Canvas
+          .drawWithCache {
+            val fillBrush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.35f), Color.Transparent))
+            val lineStroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val padY = 8.dp.toPx()
+            val dotRadius = 4.5.dp.toPx()
 
-      val minVal = minBound ?: (samples.minOrNull() ?: 0f)
-      val maxVal = maxBound ?: (samples.maxOrNull() ?: 1f)
-      val span = (maxVal - minVal).coerceAtLeast(1f)
-      val padY = 8.dp.toPx()
-      val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
-      val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+            onDrawBehind {
+              drawLine(gridColor, Offset(0f, size.height * 0.25f), Offset(size.width, size.height * 0.25f), 1f)
+              drawLine(gridColor, Offset(0f, size.height * 0.75f), Offset(size.width, size.height * 0.75f), 1f)
+              if (samples.size < 2) return@onDrawBehind
 
-      val strokePath = Path()
-      val fillPath = Path()
+              val minVal = minBound ?: (samples.minOrNull() ?: 0f)
+              val maxVal = maxBound ?: (samples.maxOrNull() ?: 1f)
+              val span = (maxVal - minVal).coerceAtLeast(1f)
+              val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+              val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
 
-      samples.forEachIndexed { idx, value ->
-        val x = idx * stepX
-        val normalized = ((value - minVal) / span).coerceIn(0f, 1f)
-        val y = size.height - padY - (normalized * usableH)
-        if (idx == 0) {
-          strokePath.moveTo(x, y)
-          fillPath.moveTo(x, size.height)
-          fillPath.lineTo(x, y)
-        } else {
-          strokePath.lineTo(x, y)
-          fillPath.lineTo(x, y)
-        }
-      }
-      fillPath.lineTo(size.width, size.height)
-      fillPath.close()
+              strokePath.reset()
+              fillPath.reset()
 
-      drawPath(
-        path = fillPath,
-        brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.35f), Color.Transparent)),
-      )
-      drawPath(
-        path = strokePath,
-        color = lineColor,
-        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-      )
+              samples.forEachIndexed { idx, value ->
+                val x = idx * stepX
+                val normalized = ((value - minVal) / span).coerceIn(0f, 1f)
+                val y = size.height - padY - (normalized * usableH)
+                if (idx == 0) {
+                  strokePath.moveTo(x, y)
+                  fillPath.moveTo(x, size.height)
+                  fillPath.lineTo(x, y)
+                } else {
+                  strokePath.lineTo(x, y)
+                  fillPath.lineTo(x, y)
+                }
+              }
+              fillPath.lineTo(size.width, size.height)
+              fillPath.close()
 
-      val lastNorm = (((samples.last()) - minVal) / span).coerceIn(0f, 1f)
-      val lastY = size.height - padY - (lastNorm * usableH)
-      drawCircle(color = lineColor, radius = 4.5.dp.toPx(), center = Offset(size.width - 2f, lastY))
-    }
+              drawPath(path = fillPath, brush = fillBrush)
+              drawPath(path = strokePath, color = lineColor, style = lineStroke)
+
+              val lastNorm = (((samples.last()) - minVal) / span).coerceIn(0f, 1f)
+              val lastY = size.height - padY - (lastNorm * usableH)
+              drawCircle(color = lineColor, radius = dotRadius, center = Offset(size.width - 2f, lastY))
+            }
+          },
+    )
   }
 }

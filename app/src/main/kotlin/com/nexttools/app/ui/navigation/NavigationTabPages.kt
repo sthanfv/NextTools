@@ -7,16 +7,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
 import com.nexttools.app.ui.screens.HardwareScreen
+import com.nexttools.app.ui.screens.NetworkAdvancedToolsBindings
 import com.nexttools.app.ui.screens.NetworkScreen
 import com.nexttools.app.ui.screens.RecordsScreen
 import com.nexttools.app.ui.screens.SensorsScreen
 import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
 import com.nexttools.app.ui.viewmodel.NetworkDiagnosticsViewModel
+import com.nexttools.app.ui.viewmodel.PrivilegeAndPowerViewModel
 import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
 import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
 import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
@@ -40,6 +43,7 @@ internal fun HardwareTabPage(
   onToggleAudioMeterOrRequestPermission: () -> Unit,
   haptic: () -> Unit,
   notify: (String) -> Unit,
+  privilegeVm: PrivilegeAndPowerViewModel = viewModel(),
 ) {
   val alertConfig by viewModel.alertConfig.collectAsStateWithLifecycle()
   val hardware by hardwareVm.hardwareState.collectAsStateWithLifecycle()
@@ -48,8 +52,15 @@ internal fun HardwareTabPage(
   val batteryTempHistory by hardwareVm.batteryTempHistory.collectAsStateWithLifecycle()
   val batteryPowerHistory by hardwareVm.batteryPowerHistory.collectAsStateWithLifecycle()
   val installedApps by hardwareVm.installedApps.collectAsStateWithLifecycle()
+  val appStorageSummary by hardwareVm.appStorageSummary.collectAsStateWithLifecycle()
   val gameBoosterState by hardwareVm.gameBoosterState.collectAsStateWithLifecycle()
   val hardwareChecklist by hardwareVm.hardwareChecklist.collectAsStateWithLifecycle()
+
+  val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
+  val deepBatteryReport by privilegeVm.deepBatteryReport.collectAsStateWithLifecycle()
+  val isRunningDeepBattery by privilegeVm.isRunningDeepBattery.collectAsStateWithLifecycle()
+  val powerRootStatus by privilegeVm.powerRootStatus.collectAsStateWithLifecycle()
+  val isRunningPowerRoot by privilegeVm.isRunningPowerRoot.collectAsStateWithLifecycle()
 
   val securityAuditReport by storageSecVm.securityAuditReport.collectAsStateWithLifecycle()
   val storageCleanReport by storageSecVm.storageCleanReport.collectAsStateWithLifecycle()
@@ -80,6 +91,12 @@ internal fun HardwareTabPage(
     deviceCapabilities = deviceCapabilities,
     storageCleanReport = storageCleanReport,
     duplicateScanReport = duplicateScanReport,
+    appStorageSummary = appStorageSummary,
+    privilegeState = privilegeState,
+    deepBatteryReport = deepBatteryReport,
+    isRunningDeepBattery = isRunningDeepBattery,
+    powerRootStatus = powerRootStatus,
+    isRunningPowerRoot = isRunningPowerRoot,
     securityAuditReport = securityAuditReport,
     gameBoosterState = gameBoosterState,
     proximityCm = proximityCm,
@@ -92,9 +109,15 @@ internal fun HardwareTabPage(
     onSelectCpuProfile = { hardwareVm.applyCpuGovernorProfile(it, notify) },
     onStopAppClick = { hardwareVm.requestStopApp(it, notify) },
     onFreezeOrAdbAppClick = { hardwareVm.requestFreezeOrCopyAdb(it, notify) },
+    onRestrictBackgroundClick = { hardwareVm.requestRestrictBackground(it, notify) },
+    onRestoreAppClick = { hardwareVm.requestRestoreApp(it, notify) },
     onUninstallAppClick = { hardwareVm.requestUninstallApp(it, notify) },
     onRefreshAppsClick = hardwareVm::refreshInstalledApps,
-    onResumeRefreshApps = hardwareVm::refreshInstalledAppsIfNeeded,
+    onResumeRefreshApps = {
+      hardwareVm.refreshInstalledAppsIfNeeded()
+      privilegeVm.refreshPrivilegeState()
+    },
+    onOpenUsageAccessSettings = hardwareVm::openUsageAccessSettings,
     onStartSecurityAudit = { includeSys -> storageSecVm.runSecurityAudit(includeSys, notify) },
     onCancelSecurityAudit = { storageSecVm.cancelSecurityAudit(notify) },
     onToggleWifiLowLatency = { enable -> hardwareVm.toggleWifiLowLatency(enable, haptic, notify) },
@@ -126,6 +149,14 @@ internal fun HardwareTabPage(
     onUpdateCheckItem = hardwareVm::updateHardwareCheckItem,
     onSaveChecklist = { hardwareVm.saveHardwareChecklistToDb(recordsVm::refreshRecords, notify) },
     onUpdateAlertConfig = viewModel::updateAlertConfig,
+    onRequestShizukuPermission = { privilegeVm.requestShizukuPermission(notify) },
+    onRefreshPrivilegeState = { privilegeVm.refreshPrivilegeState(notify) },
+    onRunDeepBatteryAudit = { privilegeVm.runDeepBatteryAudit(hardware.batteryDesignCapacityMah, notify) },
+    onRefreshRootStatus = { privilegeVm.refreshRootStatus(notify) },
+    onApplyChargeLimit = { pct -> privilegeVm.applyChargeLimit(pct, notify) },
+    onScanRootOrphans = { privilegeVm.scanRootOrphans(notify) },
+    onDeleteRootOrphan = { path -> privilegeVm.deleteRootOrphan(path, notify) },
+    onApplyRootGovernor = { gov -> privilegeVm.applyRootCpuGovernor(gov, notify) },
     onNotifyMessage = notify,
   )
 }
@@ -216,6 +247,49 @@ internal fun NetworkTabPage(
   val isScanningLan by networkVm.isScanningLan.collectAsStateWithLifecycle()
   val diagnosticRunning by networkVm.diagnosticRunning.collectAsStateWithLifecycle()
   val lastDiagnostic by networkVm.lastNetworkDiagnostic.collectAsStateWithLifecycle()
+  val wifiSpectrumReport by networkVm.wifiSpectrumReport.collectAsStateWithLifecycle()
+  val isScanningSpectrum by networkVm.isScanningSpectrum.collectAsStateWithLifecycle()
+  val cellularReport by networkVm.cellularReport.collectAsStateWithLifecycle()
+  val isInspectingCellular by networkVm.isInspectingCellular.collectAsStateWithLifecycle()
+  val firewallState by networkVm.firewallState.collectAsStateWithLifecycle()
+  val firewallApps by networkVm.firewallApps.collectAsStateWithLifecycle()
+
+  val networkLocationLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      networkVm.onNetworkLocationPermissionGranted(notify)
+    }
+
+  val advancedTools =
+    remember(
+      wifiSpectrumReport,
+      isScanningSpectrum,
+      cellularReport,
+      isInspectingCellular,
+      firewallState,
+      firewallApps,
+    ) {
+      NetworkAdvancedToolsBindings(
+        wifiSpectrumReport = wifiSpectrumReport,
+        isScanningSpectrum = isScanningSpectrum,
+        cellularReport = cellularReport,
+        isInspectingCellular = isInspectingCellular,
+        firewallState = firewallState,
+        firewallApps = firewallApps,
+        onRequestLocationPermission = {
+          networkLocationLauncher.launch(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+          )
+        },
+        onScanWifiSpectrum = { networkVm.scanWifiSpectrum(notify) },
+        onRefreshCellular = { networkVm.inspectCellularCells(notify) },
+        onLoadFirewallApps = networkVm::loadFirewallApps,
+        onToggleFirewallPackage = networkVm::toggleFirewallPackage,
+        onPrepareFirewallVpnIntent = networkVm::prepareFirewallVpnIntent,
+        onStartFirewall = { networkVm.startFirewall(notify) },
+        onStopFirewall = { networkVm.stopFirewall(notify) },
+        onClearFirewallRules = { networkVm.clearFirewallRules(notify) },
+      )
+    }
 
   NetworkScreen(
     network = network,
@@ -227,6 +301,7 @@ internal fun NetworkTabPage(
     offlineModeEnabled = offline,
     requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.RED }?.subTab,
     requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.RED }?.nonce ?: 0L,
+    advancedTools = advancedTools,
     onToggleOfflineMode = viewModel::toggleOfflineMode,
     onRunQuickCheck = { networkVm.runQuickInternetCheck(offline, notify) },
     onRunSpeedTest = { networkVm.runSpeedTest(offline, notify) },

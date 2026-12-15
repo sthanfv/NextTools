@@ -12,6 +12,7 @@ import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
+import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.GameBoosterState
 import com.nexttools.app.domain.model.GovernanceStatus
@@ -63,6 +64,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   private val _installedApps = MutableStateFlow<List<ManagedAppItem>>(emptyList())
   val installedApps: StateFlow<List<ManagedAppItem>> = _installedApps.asStateFlow()
+
+  private val _appStorageSummary = MutableStateFlow(AppStorageSummary())
+  val appStorageSummary: StateFlow<AppStorageSummary> = _appStorageSummary.asStateFlow()
 
   private val _gameBoosterState = MutableStateFlow(GameBoosterState())
   val gameBoosterState: StateFlow<GameBoosterState> = _gameBoosterState.asStateFlow()
@@ -142,7 +146,31 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun refreshInstalledApps() {
-    viewModelScope.launch { _installedApps.value = container.governanceRepository.loadManageableApps() }
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      replaceExisting = false,
+      timeoutMs = 20_000L,
+      maxRetries = 1,
+      operationLabel = "Cargar apps y almacenamiento real",
+      onTimeoutOrError = {
+        // Conserva la lista previa en memoria sin colgar la interfaz
+      },
+    ) {
+      val baseApps = container.governanceRepository.loadManageableApps()
+      val (enriched, summary) = container.appStorageStatsRepository.enrichAppsWithStorageStats(baseApps)
+      _installedApps.value = enriched
+      _appStorageSummary.value = summary
+    }
+  }
+
+  fun openUsageAccessSettings() {
+    pendingAppRefreshAfterExternalAction = true
+    runCatching {
+      getApplication<Application>().startActivity(
+        container.appStorageStatsRepository.createUsageAccessSettingsIntent(),
+      )
+    }
   }
 
   fun refreshInstalledAppsIfNeeded() {
@@ -234,7 +262,16 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun applyCpuGovernorProfile(governor: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.GOVERNANCE, timeoutMs = 10_000L) {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      timeoutMs = 10_000L,
+      operationLabel = "Cambiar gobernador CPU",
+      onTimeoutOrError = { err ->
+        _governanceState.update { it.copy(isExecutingAction = false) }
+        onNotify("Cambio de perfil CPU interrumpido: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
       _governanceState.update { it.copy(isExecutingAction = true) }
       try {
         val (ok, msg) = container.governanceRepository.applySafeCpuGovernor(governor)
@@ -253,11 +290,20 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun requestStopApp(packageName: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.GOVERNANCE, timeoutMs = 8_000L) {
-      val (stoppedByRoot, intent) =
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      timeoutMs = 8_000L,
+      maxRetries = 1,
+      operationLabel = "Detener $packageName",
+      onTimeoutOrError = { err ->
+        onNotify("No se pudo detener $packageName: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      val (stoppedDirectly, intent) =
         container.governanceRepository.stopAppAction(packageName, _governanceState.value.hasRootAccess)
       when {
-        stoppedByRoot -> onNotify("Aplicación detenida inmediatamente por Root.")
+        stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente vía Shizuku.")
         intent != null -> {
           pendingAppRefreshAfterExternalAction = true
           runCatching { getApplication<Application>().startActivity(intent) }
@@ -268,8 +314,17 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun requestFreezeOrCopyAdb(packageName: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.GOVERNANCE, timeoutMs = 8_000L) {
-      if (_governanceState.value.hasRootAccess) {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      timeoutMs = 10_000L,
+      maxRetries = 1,
+      operationLabel = "Congelar $packageName",
+      onTimeoutOrError = { err ->
+        onNotify("No se pudo congelar $packageName: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      if (_governanceState.value.hasRootAccess || container.shizukuPrivilegeBridge.isShizukuReady()) {
         val (ok, msg) = container.governanceRepository.freezeAppWithRoot(packageName, true)
         onNotify(msg)
         if (ok) refreshInstalledApps()
@@ -287,6 +342,39 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         copyToClipboard("Comando ADB Seguro NextTools", text)
         onNotify("Comandos ADB seguros (desactivar + restaurar) copiados para $packageName.")
       }
+    }
+  }
+
+  fun requestRestrictBackground(packageName: String, onNotify: (String) -> Unit) {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      timeoutMs = 10_000L,
+      maxRetries = 1,
+      operationLabel = "Restringir segundo plano de $packageName",
+      onTimeoutOrError = { err ->
+        onNotify("Restricción interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      val (_, msg) = container.governanceRepository.setAppBackgroundRestriction(packageName, restrict = true)
+      onNotify(msg)
+    }
+  }
+
+  fun requestRestoreApp(packageName: String, onNotify: (String) -> Unit) {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.GOVERNANCE,
+      timeoutMs = 10_000L,
+      maxRetries = 1,
+      operationLabel = "Restaurar $packageName",
+      onTimeoutOrError = { err ->
+        onNotify("Restauración interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      val (ok, msg) = container.governanceRepository.restorePackageWithShizuku(packageName)
+      onNotify(msg)
+      if (ok) refreshInstalledApps()
     }
   }
 
@@ -323,7 +411,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun onAppBackgrounded() {
+    orchestrator.cancelLane(TaskLane.GOVERNANCE)
     container.gameBoosterRepository.releaseAll()
+    _governanceState.update { it.copy(isExecutingAction = false) }
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = false, isOptimizingGame = false) }
   }
 

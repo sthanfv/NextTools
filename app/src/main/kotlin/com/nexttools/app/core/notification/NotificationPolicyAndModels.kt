@@ -1,6 +1,11 @@
 package com.nexttools.app.core.notification
 
+import com.nexttools.app.core.execution.CircuitBreakerOpenException
+import com.nexttools.app.core.execution.PathUnavailableException
+import com.nexttools.app.core.execution.ResourceProtectionException
+import com.nexttools.app.core.execution.ServiceInterruptedException
 import com.nexttools.app.ui.NextToolsViewModel
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -18,9 +23,9 @@ enum class NotificationDestination(
   val actionLabelEs: String,
 ) {
   SALUD(NextToolsViewModel.ROUTE_NOTIF_HEALTH, "Salud del equipo", "Ver salud"),
-  ESCUDO(NextToolsViewModel.ROUTE_NOTIF_SECURITY_SHIELD, "Escudo APK", "Revisar en Escudo"),
-  LIMPIEZA(NextToolsViewModel.ROUTE_NOTIF_MAINTENANCE, "Almacenamiento", "Ver limpieza"),
-  RED_LOCAL(NextToolsViewModel.ROUTE_NOTIF_NETWORK_LAN, "Red Local", "Ver dispositivos"),
+  ESCUDO(NextToolsViewModel.ROUTE_NOTIF_SECURITY_SHIELD, "Seguridad de apps", "Revisar apps"),
+  LIMPIEZA(NextToolsViewModel.ROUTE_NOTIF_MAINTENANCE, "Espacio libre", "Ver limpieza"),
+  RED_LOCAL(NextToolsViewModel.ROUTE_NOTIF_NETWORK_LAN, "Equipos en tu Wi-Fi", "Ver equipos"),
   HISTORIAL(NextToolsViewModel.ROUTE_NOTIF_RECORDS, "Reportes", "Ver historial"),
 }
 
@@ -43,14 +48,6 @@ object NotificationPolicy {
   const val LONG_TASK_FOREGROUND_THRESHOLD_MS = 4_000L
   const val DEFAULT_ALERT_COOLDOWN_MS = 15L * 60L * 1000L
 
-  /**
-   * Política oficial de entrega (estándar Google Android):
-   * - Alertas de seguridad, errores o notificación explícita: siempre se muestran.
-   * - Si el usuario salió de la app (segundo plano): siempre avisa al terminar la tarea larga.
-   * - Si el usuario mira la app en primer plano y todo salió limpio:
-   *   - Si tardó >= 4 s: reemplaza la barra de progreso de forma silenciosa (sin sonido ni vibración).
-   *   - Si fue rápida (< 4 s): omite notificación del sistema y deja el aviso solo dentro de la interfaz.
-   */
   fun evaluateDeliveryPolicy(
     hasAlerts: Boolean,
     isError: Boolean,
@@ -65,9 +62,6 @@ object NotificationPolicy {
       else -> NotificationDeliveryDecision.SKIP_FOREGROUND
     }
 
-  /**
-   * Evalúa conjuntamente el enfriamiento anti-spam (15 min) y el silenciamiento manual ("Silenciar 1 h").
-   */
   fun shouldEmitPreventiveAlert(
     lastAlertElapsedMs: Long?,
     snoozedUntilElapsedMs: Long?,
@@ -80,29 +74,41 @@ object NotificationPolicy {
   }
 
   /**
-   * Traduce cualquier excepción técnica de Java/Kotlin/Android a un mensaje claro en español,
-   * impidiendo que textos en inglés ("Timed out waiting for...", "UnknownHostException") lleguen al usuario.
+   * Traduce cualquier excepción técnica de Java/Kotlin/Android a español cotidiano y comprensible,
+   * evitando mensajes en inglés o tecnicismos confusos para el usuario común.
    */
   fun translateThrowableToSpanish(error: Throwable?): String =
     when (error) {
       null -> "tiempo de espera agotado"
+      is ResourceProtectionException ->
+        error.message?.takeIf { it.isNotBlank() }
+          ?: "pausamos el análisis para cuidar la memoria y temperatura de tu teléfono"
+      is OutOfMemoryError ->
+        "el teléfono tenía muy poca memoria libre y detuvimos la tarea a tiempo para evitar cierres"
+      is CircuitBreakerOpenException ->
+        error.message ?: "pausa preventiva activa tras varios intentos fallidos"
       is TimeoutCancellationException,
       is SocketTimeoutException -> "tiempo de espera agotado"
-      is UnknownHostException -> "no se pudo resolver el servidor o dominio"
-      is ConnectException -> "conexión rechazada por el destino"
-      is SSLHandshakeException -> "error al verificar el certificado seguro TLS"
-      is SSLException -> "fallo en la negociación cifrada HTTPS"
-      is SecurityException -> "permiso denegado por Android"
-      is IOException -> "error de conexión o lectura de almacenamiento"
+      is PathUnavailableException,
+      is FileNotFoundException ->
+        error.message?.takeIf { it.isNotBlank() } ?: "la carpeta o archivo ya no está disponible o perdió permiso"
+      is ServiceInterruptedException ->
+        error.message?.takeIf { it.isNotBlank() } ?: "el teléfono cerró esta función en segundo plano"
+      is UnknownHostException -> "no se encontró la dirección o no tienes Internet activo"
+      is ConnectException -> "el sitio o dispositivo rechazó la conexión"
+      is SSLHandshakeException -> "no se pudo comprobar que la conexión segura sea válida"
+      is SSLException -> "se interrumpió la conexión segura con el sitio"
+      is SecurityException -> "permiso denegado por tu teléfono"
+      is IOException -> "hubo una interrupción al leer la memoria o la red"
       else -> {
         val msg = error.message.orEmpty()
         when {
           msg.contains("Timed out", ignoreCase = true) -> "tiempo de espera agotado"
-          msg.contains("Unable to resolve host", ignoreCase = true) -> "sin resolución DNS del servidor"
-          msg.contains("Connection refused", ignoreCase = true) -> "conexión rechazada por el destino"
-          msg.contains("Network is unreachable", ignoreCase = true) -> "red no disponible en este momento"
-          msg.contains("Permission denied", ignoreCase = true) -> "permiso denegado por el sistema"
-          else -> "interrupción inesperada durante la operación"
+          msg.contains("Unable to resolve host", ignoreCase = true) -> "no se encontró la dirección en Internet"
+          msg.contains("Connection refused", ignoreCase = true) -> "el destino rechazó la conexión"
+          msg.contains("Network is unreachable", ignoreCase = true) -> "no hay conexión de red en este momento"
+          msg.contains("Permission denied", ignoreCase = true) -> "permiso denegado por el teléfono"
+          else -> "la operación se detuvo de forma segura por un imprevisto"
         }
       }
     }

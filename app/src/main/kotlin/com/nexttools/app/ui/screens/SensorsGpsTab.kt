@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +23,9 @@ import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
 import java.util.Locale
 
 /**
@@ -52,7 +52,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
       subtitle = if (offlineModeEnabled) "Modo Offline activo" else null,
     ) {
       if (!gps.hasLocationPermission) {
-        Button(onClick = onRequestLocationPermission, modifier = Modifier.fillMaxWidth()) {
+        TactileButton(onClick = onRequestLocationPermission, modifier = Modifier.fillMaxWidth()) {
           Text("Permitir ubicación GPS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
       } else {
@@ -77,7 +77,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
         Spacer(modifier = Modifier.height(12.dp))
         AdaptiveActionRow(
           primary = { mod ->
-            FilledTonalButton(
+            TactileFilledTonalButton(
               onClick = onFetchWeatherClick,
               enabled = !gps.isFetchingWeather && lat != null && !offlineModeEnabled,
               modifier = mod,
@@ -93,7 +93,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
             }
           },
           secondary = { mod ->
-            Button(
+            TactileButton(
               onClick = onSaveWaypointClick,
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -113,7 +113,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
           Spacer(modifier = Modifier.height(10.dp))
           AdaptiveActionRow(
             primary = { mod ->
-              OutlinedButton(
+              TactileOutlinedButton(
                 onClick = {
                   val coords = String.format(Locale.US, "%.6f, %.6f", lat, lon)
                   runCatching {
@@ -135,7 +135,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
               }
             },
             secondary = { mod ->
-              OutlinedButton(
+              TactileOutlinedButton(
                 onClick = {
                   val geoUri =
                     Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))

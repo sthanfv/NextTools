@@ -1,0 +1,221 @@
+package com.nexttools.app.data.network
+
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import androidx.core.content.ContextCompat
+import com.nexttools.app.data.governance.UadSafetyCatalog
+import com.nexttools.app.domain.model.LocalFirewallState
+import com.nexttools.app.service.LocalFirewallVpnService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/**
+ * Repositorio del cortafuegos local por aplicación (Capa 4 — 100 % SDK público VpnService).
+ * Persiste la lista de paquetes bloqueados y sincroniza el túnel local sin servidores externos.
+ */
+class LocalFirewallRepository(private val context: Context) {
+
+  private val prefs by lazy {
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  }
+
+  val state: StateFlow<LocalFirewallState> = sharedState.asStateFlow()
+
+  init {
+    val saved =
+      prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())
+        .orEmpty()
+        .filter { isPackageEligibleForFirewall(it, context.packageName) }
+        .toSet()
+    sharedState.update { current ->
+      current.copy(blockedPackages = saved)
+    }
+  }
+
+  /**
+   * Comprueba si Android requiere consentimiento explícito del usuario para crear la interfaz VPN local.
+   * Devuelve `null` si el permiso VPN ya fue otorgado.
+   */
+  fun createVpnConsentIntent(): Intent? = runCatching { VpnService.prepare(context) }.getOrNull()
+
+  /**
+   * Alterna el bloqueo de red para un paquete específico protegiendo paquetes críticos del sistema.
+   */
+  suspend fun togglePackageBlocked(packageName: String): Boolean =
+    withContext(Dispatchers.IO) {
+      if (!isPackageEligibleForFirewall(packageName, context.packageName)) {
+        sharedState.update {
+          it.copy(
+            lastStatusMessage =
+              "Por seguridad, no se puede bloquear esta app porque es esencial para tu teléfono.",
+          )
+        }
+        return@withContext false
+      }
+
+      val updated = sharedState.value.blockedPackages.toMutableSet()
+      val added = if (updated.contains(packageName)) {
+        updated.remove(packageName)
+        false
+      } else {
+        updated.add(packageName)
+        true
+      }
+
+      prefs.edit().putStringSet(KEY_BLOCKED_PACKAGES, updated).apply()
+      val message =
+        if (added) {
+          "App agregada: quedará sin Internet cuando actives el bloqueo."
+        } else {
+          "App liberada: ya puede usar Internet normalmente."
+        }
+
+      sharedState.update {
+        it.copy(
+          blockedPackages = updated.toSet(),
+          lastStatusMessage = message,
+        )
+      }
+
+      if (sharedState.value.isActive) {
+        if (updated.isEmpty()) {
+          stopFirewall()
+        } else {
+          refreshActiveFirewallService(updated)
+        }
+      }
+      true
+    }
+
+  /**
+   * Limpia todas las reglas bloqueadas y detiene el túnel local si estaba activo.
+   */
+  suspend fun clearAllBlockedPackages() =
+    withContext(Dispatchers.IO) {
+      prefs.edit().remove(KEY_BLOCKED_PACKAGES).apply()
+      sharedState.update {
+        it.copy(
+          blockedPackages = emptySet(),
+          lastStatusMessage = "Se quitaron todos los bloqueos de Internet.",
+        )
+      }
+      if (sharedState.value.isActive) {
+        stopFirewall()
+      }
+    }
+
+  /**
+   * Activa el bloqueo de Internet por app usando el servicio local [LocalFirewallVpnService].
+   */
+  fun startFirewall(): Boolean {
+    val blocked = sharedState.value.blockedPackages
+    if (blocked.isEmpty()) {
+      sharedState.update {
+        it.copy(
+          isActive = false,
+          lastStatusMessage = "Elige al menos una app antes de activar el bloqueo de Internet.",
+        )
+      }
+      return false
+    }
+    if (createVpnConsentIntent() != null) {
+      sharedState.update {
+        it.copy(
+          isActive = false,
+          lastStatusMessage = "Acepta el permiso de Android para bloquear Internet en las apps elegidas.",
+        )
+      }
+      return false
+    }
+
+    refreshActiveFirewallService(blocked)
+    return true
+  }
+
+  /**
+   * Detiene el servicio del bloqueo de Internet de forma inmediata y limpia.
+   */
+  fun stopFirewall() {
+    val stopIntent =
+      Intent(context, LocalFirewallVpnService::class.java).apply {
+        action = LocalFirewallVpnService.ACTION_STOP
+      }
+    runCatching { context.startService(stopIntent) }
+    updateRuntimeStatus(
+      active = false,
+      message = "Bloqueo detenido. Todas tus apps tienen acceso normal a Internet.",
+    )
+  }
+
+  private fun refreshActiveFirewallService(blockedPackages: Set<String>) {
+    val intent =
+      Intent(context, LocalFirewallVpnService::class.java).apply {
+        action = LocalFirewallVpnService.ACTION_START
+        putStringArrayListExtra(
+          LocalFirewallVpnService.EXTRA_BLOCKED_PACKAGES,
+          ArrayList(blockedPackages),
+        )
+      }
+    runCatching { ContextCompat.startForegroundService(context, intent) }
+      .onFailure {
+        updateRuntimeStatus(
+          active = false,
+          message = "No se pudo iniciar el bloqueo de Internet en este teléfono.",
+        )
+      }
+  }
+
+  companion object {
+    private const val PREFS_NAME = "nexttools_firewall_prefs"
+    private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+
+    private val sharedState = MutableStateFlow(LocalFirewallState())
+
+    /**
+     * Valida que un paquete sea elegible para bloqueo sin comprometer NextTools ni servicios críticos de Android.
+     */
+    fun isPackageEligibleForFirewall(targetPackage: String, ownPackage: String): Boolean {
+      if (targetPackage.isBlank() || targetPackage == ownPackage) return false
+      return UadSafetyCatalog.isPackageSafeToTrim(targetPackage, ownPackage)
+    }
+
+    internal fun updateRuntimeStatus(active: Boolean, message: String) {
+      sharedState.update { current ->
+        current.copy(
+          isActive = active,
+          lastStatusMessage = message,
+        )
+      }
+    }
+
+    internal fun currentBlockedPackages(): Set<String> = sharedState.value.blockedPackages
+
+    /**
+     * Recupera desde disco las reglas persistidas si el proceso de NextTools fue reiniciado por
+     * el gestor de energía del fabricante (`START_STICKY` con `intent == null`), evitando que
+     * el cortafuegos se apague silenciosamente tras una muerte en segundo plano.
+     */
+    internal fun loadPersistedBlockedPackages(context: Context): Set<String> {
+      val cached = sharedState.value.blockedPackages
+      if (cached.isNotEmpty()) return cached
+      val restored =
+        runCatching {
+          context
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_BLOCKED_PACKAGES, emptySet())
+            .orEmpty()
+            .filter { isPackageEligibleForFirewall(it, context.packageName) }
+            .toSet()
+        }.getOrDefault(emptySet())
+      if (restored.isNotEmpty()) {
+        sharedState.update { it.copy(blockedPackages = restored) }
+      }
+      return restored
+    }
+  }
+}

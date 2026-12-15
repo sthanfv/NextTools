@@ -10,11 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -26,11 +22,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanDeviceSummary
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
+import com.nexttools.app.domain.model.DeepBatteryReport
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
+import com.nexttools.app.domain.model.PowerRootStatus
+import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CollapsibleGlassCard
@@ -40,7 +40,11 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.formatBytesReadable
+import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import java.util.Locale
 
 /**
@@ -58,10 +62,23 @@ fun LazyListScope.hardwareHealthItems(
   batteryTempHistory: List<Float>,
   batteryPowerHistory: List<Float>,
   alertConfig: LocalAlertConfig,
+  privilegeState: PrivilegeBridgeState = PrivilegeBridgeState(),
+  deepBatteryReport: DeepBatteryReport = DeepBatteryReport(),
+  isRunningDeepBattery: Boolean = false,
+  powerRootStatus: PowerRootStatus = PowerRootStatus(),
+  isRunningPowerRoot: Boolean = false,
   onOptimizeMemoryClick: () -> Unit,
   onSaveSnapshotClick: () -> Unit,
   onOpenHardwareCheck: () -> Unit,
   onUpdateAlertConfig: (LocalAlertConfig) -> Unit,
+  onRequestShizukuPermission: () -> Unit = {},
+  onRefreshPrivilegeState: () -> Unit = {},
+  onRunDeepBatteryAudit: () -> Unit = {},
+  onRefreshRootStatus: () -> Unit = {},
+  onApplyChargeLimit: (Int) -> Unit = {},
+  onScanRootOrphans: () -> Unit = {},
+  onDeleteRootOrphan: (String) -> Unit = {},
+  onApplyRootGovernor: (String) -> Unit = {},
 ) {
   if (activeAlerts.isNotEmpty()) {
     item {
@@ -83,12 +100,12 @@ fun LazyListScope.hardwareHealthItems(
   item {
     val tierShort =
       when (governance.activeTier) {
-        GovernanceTier.NIVEL_3_ROOT -> "Root activo"
-        GovernanceTier.NIVEL_2_SHIZUKU -> "Shizuku listo"
-        GovernanceTier.NIVEL_1_ESTANDAR -> "Estándar"
+        GovernanceTier.NIVEL_3_ROOT -> "Control total"
+        GovernanceTier.NIVEL_2_SHIZUKU -> "Modo avanzado"
+        GovernanceTier.NIVEL_1_ESTANDAR -> "Modo normal"
       }
     val thermalShort =
-      if (deviceCapabilities.thermalStatus.statusCode == 0) "Térmica óptima"
+      if (deviceCapabilities.thermalStatus.statusCode == 0) "Temperatura estable"
       else deviceCapabilities.thermalStatus.label
     val statusPhrase =
       when (summary.mood) {
@@ -119,7 +136,7 @@ fun LazyListScope.hardwareHealthItems(
           )
           Spacer(modifier = Modifier.height(10.dp))
           Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
           ) {
             Text(
@@ -140,7 +157,7 @@ fun LazyListScope.hardwareHealthItems(
       Spacer(modifier = Modifier.height(16.dp))
       val compactFontScale = LocalDensity.current.fontScale >= 1.15f
       if (compactFontScale) {
-        Button(
+        TactileButton(
           onClick = onOptimizeMemoryClick,
           enabled = !governance.isExecutingAction,
           modifier = Modifier.fillMaxWidth(),
@@ -155,7 +172,7 @@ fun LazyListScope.hardwareHealthItems(
         Spacer(modifier = Modifier.height(10.dp))
         AdaptiveActionRow(
           primary = { mod ->
-            FilledTonalButton(
+            TactileFilledTonalButton(
               onClick = onOpenHardwareCheck,
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -170,7 +187,7 @@ fun LazyListScope.hardwareHealthItems(
             }
           },
           secondary = { mod ->
-            OutlinedButton(
+            TactileOutlinedButton(
               onClick = onSaveSnapshotClick,
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -187,7 +204,7 @@ fun LazyListScope.hardwareHealthItems(
         )
       } else {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Button(
+          TactileButton(
             onClick = onOptimizeMemoryClick,
             enabled = !governance.isExecutingAction,
             modifier = Modifier.weight(1.22f),
@@ -201,7 +218,7 @@ fun LazyListScope.hardwareHealthItems(
               overflow = TextOverflow.Ellipsis,
             )
           }
-          FilledTonalButton(
+          TactileFilledTonalButton(
             onClick = onOpenHardwareCheck,
             modifier = Modifier.weight(1.02f),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
@@ -214,7 +231,7 @@ fun LazyListScope.hardwareHealthItems(
               overflow = TextOverflow.Ellipsis,
             )
           }
-          OutlinedButton(
+          TactileOutlinedButton(
             onClick = onSaveSnapshotClick,
             modifier = Modifier.weight(0.84f),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
@@ -246,9 +263,9 @@ fun LazyListScope.hardwareHealthItems(
   val cpuAndTempNote =
     String.format(
       Locale.getDefault(),
-      "CPU %.0f%% • %s",
+      "Uso %.0f%% • %s",
       snapshot.estimatedCpuLoadPercent,
-      snapshot.governor.ifBlank { "auto" },
+      HumanFriendlyLabels.describeCpuGovernor(snapshot.governor),
     )
 
   val ramMain =
@@ -271,7 +288,7 @@ fun LazyListScope.hardwareHealthItems(
     item {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
-        BentoGlassTile("Térmica y CPU", tempMain, cpuAndTempNote, Modifier.weight(1f))
+        BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
         BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
         BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
       }
@@ -280,7 +297,7 @@ fun LazyListScope.hardwareHealthItems(
     item {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
-        BentoGlassTile("Térmica y CPU", tempMain, cpuAndTempNote, Modifier.weight(1f))
+        BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
       }
     }
     item {
@@ -292,50 +309,14 @@ fun LazyListScope.hardwareHealthItems(
   }
 
   // 3. Salud de Batería esencial
-  item {
-    GlassCard(title = "Salud de Batería") {
-      val capacityValue =
-        when {
-          snapshot.batteryEstimatedFullMah > 0 &&
-            snapshot.batteryDesignCapacityMah > 0 &&
-            snapshot.batteryEstimatedFullMah != snapshot.batteryDesignCapacityMah -> {
-            val healthPct =
-              ((snapshot.batteryEstimatedFullMah.toFloat() / snapshot.batteryDesignCapacityMah.toFloat()) * 100f)
-                .toInt()
-                .coerceIn(50, 105)
-            "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh ($healthPct%)"
-          }
-          snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (nominal)"
-          snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh"
-          else -> "No reportada por kernel"
-        }
-      MetricKeyValueRow("Capacidad", capacityValue)
-
-      val healthAndCycles =
-        if (snapshot.batteryCycleCount != null) {
-          "${snapshot.batteryHealth} • ${snapshot.batteryCycleCount} ciclos (${snapshot.batteryTechnology})"
-        } else {
-          "${snapshot.batteryHealth} (${snapshot.batteryTechnology})"
-        }
-      MetricKeyValueRow("Estado físico", healthAndCycles)
-
-      val electricalInfo =
-        buildString {
-          snapshot.batteryRatePercentPerHour?.let {
-            append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it))
-          }
-          append("${snapshot.batteryVoltageMv} mV")
-        }
-      MetricKeyValueRow("Flujo eléctrico", electricalInfo)
-    }
-  }
+  item { BatteryHealthSummaryCard(snapshot = snapshot) }
 
   // 4. Acordeón independiente: Gráficas en vivo (Watts y °C)
   if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
     item {
       CollapsibleGlassCard(
         title = "Gráficas en vivo",
-        subtitle = "Evolución de potencia eléctrica y temperatura",
+        subtitle = "Cambios de carga y temperatura",
         summaryBadge = tempMain,
         initialExpanded = false,
       ) {
@@ -359,12 +340,30 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
-  // 5. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
+  // 5. Centro de Privilegios (Capas 5, 7 y 8: Shizuku, BMS profundo y Motor Root aislado)
+  hardwarePrivilegeSectionItems(
+    privilegeState = privilegeState,
+    deepBatteryReport = deepBatteryReport,
+    isRunningDeepBattery = isRunningDeepBattery,
+    powerRootStatus = powerRootStatus,
+    isRunningPowerRoot = isRunningPowerRoot,
+    onRequestShizukuPermission = onRequestShizukuPermission,
+    onRefreshPrivilegeState = onRefreshPrivilegeState,
+    onRunDeepBatteryAudit = onRunDeepBatteryAudit,
+    onRefreshRootStatus = onRefreshRootStatus,
+    onApplyChargeLimit = onApplyChargeLimit,
+    onScanRootOrphans = onScanRootOrphans,
+    onDeleteRootOrphan = onDeleteRootOrphan,
+    onApplyRootGovernor = onApplyRootGovernor,
+  )
+
+  // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
   item {
+    val activeThemeLabel = LocalThemeStateHolder.current.uiState.preference.label
     CollapsibleGlassCard(
       title = "Apariencia y alertas",
       subtitle = "Tema Claro/Oscuro, colores Material 3 y avisos",
-      summaryBadge = alertConfig.themePreference.label,
+      summaryBadge = activeThemeLabel,
       initialExpanded = false,
     ) {
       HealthAlertsAndAppearanceSection(
@@ -373,5 +372,44 @@ fun LazyListScope.hardwareHealthItems(
         onUpdateAlertConfig = onUpdateAlertConfig,
       )
     }
+  }
+}
+
+@androidx.compose.runtime.Composable
+private fun BatteryHealthSummaryCard(snapshot: HardwareSnapshot) {
+  GlassCard(title = "Salud de Batería") {
+    val capacityValue =
+      when {
+        snapshot.batteryEstimatedFullMah > 0 &&
+          snapshot.batteryDesignCapacityMah > 0 &&
+          snapshot.batteryEstimatedFullMah != snapshot.batteryDesignCapacityMah -> {
+          val healthPct =
+            ((snapshot.batteryEstimatedFullMah.toFloat() / snapshot.batteryDesignCapacityMah.toFloat()) * 100f)
+              .toInt()
+              .coerceIn(50, 105)
+          "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh ($healthPct%)"
+        }
+        snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (de fábrica)"
+        snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh"
+        else -> "No disponible en este modelo"
+      }
+    MetricKeyValueRow("Capacidad", capacityValue)
+
+    val healthAndCycles =
+      if (snapshot.batteryCycleCount != null) {
+        "${snapshot.batteryHealth} • ${snapshot.batteryCycleCount} ciclos"
+      } else {
+        snapshot.batteryHealth
+      }
+    MetricKeyValueRow("Estado físico", healthAndCycles)
+
+    val electricalInfo =
+      buildString {
+        snapshot.batteryRatePercentPerHour?.let {
+          append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it))
+        }
+        append(String.format(Locale.getDefault(), "%.2f V", snapshot.batteryVoltageMv / 1000f))
+      }
+    MetricKeyValueRow("Ritmo de carga y batería", electricalInfo)
   }
 }

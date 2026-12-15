@@ -2,6 +2,8 @@ package com.nexttools.app
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
@@ -16,7 +18,14 @@ import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
 import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.domain.model.UadSafetyTier
+import com.nexttools.app.ui.theme.DarkSurfaceColors
+import com.nexttools.app.ui.theme.LightSurfaceColors
+import com.nexttools.app.ui.theme.NextToolsDockShape
 import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.NextToolsShapes
+import com.nexttools.app.ui.theme.NextToolsSheetShape
+import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.ThemeStateHolder
 import com.nexttools.app.ui.theme.resolveDarkTheme
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -239,11 +248,176 @@ class ArchitectureStandardsTest {
     assertTrue(NextToolsMotion.accordionCollapseTransition(animatorsEnabled = true) != ExitTransition.None)
     assertTrue(NextToolsMotion.DURATION_MEDIUM_4 > NextToolsMotion.DURATION_MEDIUM_1)
 
-    assertEquals(4f, NextToolsMotion.resolveCardElevationDp(expanded = true, isDark = false))
+    assertEquals(3f, NextToolsMotion.resolveCardElevationDp(expanded = true, isDark = false))
     assertEquals(1f, NextToolsMotion.resolveCardElevationDp(expanded = false, isDark = false))
     assertEquals(0f, NextToolsMotion.resolveCardElevationDp(expanded = true, isDark = true))
-    assertEquals(26f, NextToolsMotion.resolveCardCornerDp(expanded = true))
+    assertEquals(24f, NextToolsMotion.resolveCardCornerDp(expanded = true))
     assertEquals(24f, NextToolsMotion.resolveCardCornerDp(expanded = false))
+
+    // Verifica que las superficies atómicas claro/oscuro y formas Material 3 estén completas y diferenciadas
+    assertTrue(DarkSurfaceColors.canvasBase != LightSurfaceColors.canvasBase)
+    assertTrue(DarkSurfaceColors.cardSurface != LightSurfaceColors.cardSurface)
+    assertTrue(DarkSurfaceColors.dockSurface != LightSurfaceColors.dockSurface)
+    assertNotNull(NextToolsShapes.extraSmall)
+    assertNotNull(NextToolsShapes.small)
+    assertNotNull(NextToolsShapes.medium)
+    assertNotNull(NextToolsShapes.large)
+    assertNotNull(NextToolsShapes.extraLarge)
+  }
+
+  @Test
+  fun themeStateHolderCentralizadoActualizaInstantaneamenteYCacheaEsquemas() {
+    var dynamicProviderCalls = 0
+    val persistedEvents = mutableListOf<Pair<ThemePreference, Boolean>>()
+    val customLightDynamic = lightColorScheme()
+    val customDarkDynamic = darkColorScheme()
+
+    val holder =
+      ThemeStateHolder(
+        initialPreference = ThemePreference.SISTEMA,
+        initialDynamicColorEnabled = true,
+        initialSystemInDarkTheme = false,
+        dynamicColorSchemeProvider = { isDark ->
+          dynamicProviderCalls++
+          if (isDark) customDarkDynamic else customLightDynamic
+        },
+        onPersistThemeChange = { pref, dynamic -> persistedEvents.add(pref to dynamic) },
+      )
+
+    // Pre-calentamiento debe resolver exactamente 1 esquema claro y 1 oscuro (2 invocaciones totales)
+    holder.prewarmColorSchemes()
+    assertEquals(2, dynamicProviderCalls)
+    assertFalse(holder.uiState.isDarkTheme)
+    assertEquals(LightSurfaceColors, holder.uiState.surfaces)
+    assertEquals(customLightDynamic, holder.resolveColorScheme())
+
+    // Alternar repetidamente Claro <-> Oscuro usa caché O(1) sin nuevas consultas al proveedor
+    assertEquals(ThemePreference.CLARO, holder.cycleThemePreference())
+    assertEquals(ThemePreference.OSCURO, holder.cycleThemePreference())
+    assertTrue(holder.uiState.isDarkTheme)
+    assertEquals(DarkSurfaceColors, holder.uiState.surfaces)
+    assertEquals(customDarkDynamic, holder.resolveColorScheme())
+    assertEquals(2, dynamicProviderCalls)
+
+    // Selección redundante no dispara persistencia duplicada
+    assertFalse(holder.selectThemePreference(ThemePreference.OSCURO))
+    assertEquals(2, persistedEvents.size)
+
+    // Una carga tardía desde disco nunca sobrescribe una elección manual previa del usuario
+    holder.syncFromPersistedConfig(preference = ThemePreference.CLARO, dynamicColorEnabled = false)
+    assertEquals(ThemePreference.OSCURO, holder.uiState.preference)
+    assertTrue(holder.uiState.dynamicColorEnabled)
+
+    // Desactivar colores dinámicos cambia a paleta estática en el mismo paso
+    assertTrue(holder.setDynamicColorEnabled(false))
+    assertFalse(holder.uiState.dynamicColorEnabled)
+    assertEquals(3, persistedEvents.size)
+
+    // Volver a Sistema respeta cambios en tiempo real del modo oscuro del sistema operativo
+    assertTrue(holder.selectThemePreference(ThemePreference.SISTEMA))
+    holder.updateSystemInDarkTheme(false)
+    assertFalse(holder.uiState.isDarkTheme)
+    holder.updateSystemInDarkTheme(true)
+    assertTrue(holder.uiState.isDarkTheme)
+    holder.completePendingFrameTrace()
+    assertFalse(holder.hasPendingFrameTrace())
+  }
+
+  @Test
+  fun auditoriaDeLayoutAseguraFormasRedondeadasYEspaciadoUniforme() {
+    val uiRoots =
+      listOf(
+        File("src/main/kotlin/com/nexttools/app/ui"),
+        File("app/src/main/kotlin/com/nexttools/app/ui"),
+      )
+    val uiDir = uiRoots.firstOrNull { it.exists() && it.isDirectory }
+    assertNotNull("No se encontró el directorio ui/ para auditar formas y espaciados.", uiDir)
+
+    val strayRoundedShapes = mutableListOf<String>()
+    uiDir!!.walkTopDown()
+      .filter { it.isFile && it.extension == "kt" && it.name != "Theme.kt" }
+      .forEach { file ->
+        val content = file.readText()
+        if (content.contains("RoundedCornerShape(")) {
+          strayRoundedShapes.add(file.name)
+        }
+      }
+    assertTrue(
+      "Se detectaron instancias locales de RoundedCornerShape fuera de Theme.kt: $strayRoundedShapes",
+      strayRoundedShapes.isEmpty(),
+    )
+
+    val mainScreens = listOf("HardwareScreen.kt", "SensorsScreen.kt", "NetworkScreen.kt", "RecordsScreen.kt")
+    mainScreens.forEach { screenName ->
+      val screenFile = File(uiDir, "screens/$screenName")
+      assertTrue("Debe existir la pantalla principal $screenName", screenFile.exists())
+      val text = screenFile.readText()
+      assertTrue(
+        "$screenName debe usar NextToolsSpacing.sectionGap para mantener ritmo vertical uniforme.",
+        text.contains("NextToolsSpacing.sectionGap"),
+      )
+      assertTrue(
+        "$screenName debe usar adaptiveListContentPadding() para márgenes seguros.",
+        text.contains("adaptiveListContentPadding()"),
+      )
+    }
+
+    // Invariantes de jerarquía de espaciado y formas oficiales
+    assertTrue(NextToolsSpacing.screenHorizontal > NextToolsSpacing.sectionGap)
+    assertTrue(NextToolsSpacing.sectionGap > NextToolsSpacing.bentoGap)
+    assertTrue(NextToolsSpacing.bentoGap > NextToolsSpacing.controlGap)
+    assertTrue(NextToolsSpacing.controlGap > NextToolsSpacing.inlineGap)
+    assertTrue(NextToolsSpacing.inlineGap > NextToolsSpacing.microGap)
+    assertTrue(NextToolsSpacing.cardHorizontal >= NextToolsSpacing.cardVertical)
+    assertTrue(NextToolsSpacing.bottomDockClearance.value >= 96f)
+    assertNotNull(NextToolsDockShape)
+    assertNotNull(NextToolsSheetShape)
+
+    // Contrato de etiquetas Perfetto / android.os.Trace (máximo obligatorio 127 caracteres)
+    val traceLabels =
+      listOf(
+        ThemeStateHolder.TRACE_THEME_STATE_MUTATION,
+        ThemeStateHolder.TRACE_THEME_APPLY,
+        ThemeStateHolder.TRACE_THEME_TRANSITION_FRAME,
+        ThemeStateHolder.THEME_TOGGLE_TEST_TAG,
+      )
+    traceLabels.forEach { label ->
+      assertTrue("Etiqueta diagnóstica vacía o mayor a 127 chars: '$label'", label.isNotBlank() && label.length <= 127)
+    }
+  }
+
+  @Test
+  fun reglasProguardOptimizanRecorteYSalvaguardanTrazasYJni() {
+    val proguardFile =
+      listOf(File("proguard-rules.pro"), File("app/proguard-rules.pro"))
+        .firstOrNull { it.exists() && it.isFile }
+    assertNotNull("No se encontró app/proguard-rules.pro para auditar las reglas R8.", proguardFile)
+    val rules = proguardFile!!.readText()
+
+    // Reglas personalizadas de recorte agresivo de código muerto y metadatos de depuración
+    assertTrue(rules.contains("-assumenosideeffects class kotlin.jvm.internal.Intrinsics"))
+    assertTrue(rules.contains("-assumenosideeffects class androidx.camera.core.Logger"))
+    assertTrue(rules.contains("-assumenosideeffects class androidx.compose.runtime.ComposerKt"))
+    assertTrue(rules.contains("-assumevalues class kotlinx.coroutines.DebugKt"))
+    assertTrue(rules.contains("-assumevalues class com.nexttools.app.BuildConfig"))
+    assertTrue(rules.contains("-keep,allowshrinking,allowobfuscation class * implements androidx.camera.core.impl.Quirk"))
+
+    // Evita reglas excesivamente amplias que retienen módulos huérfanos de vídeo o métodos muertos
+    assertFalse(
+      "Evitar '-keep class * implements androidx.camera.core.impl.Quirk { *; }' que retiene quirks de vídeo no usados.",
+      rules.contains("-keep class * implements androidx.camera.core.impl.Quirk { *; }"),
+    )
+    assertFalse(
+      "Nunca eliminar android.os.Trace en Release/benchmarkRelease para no romper Macrobenchmark 120 FPS.",
+      rules.contains("-assumenosideeffects class android.os.Trace"),
+    )
+
+    // Salvaguardas esenciales de JNI (.so), Swappy Frame Pacing y arranque CameraX/Compose
+    assertTrue(rules.contains("native <methods>;"))
+    assertTrue(rules.contains("com.google.androidgamesdk.**"))
+    assertTrue(rules.contains("SwappyNativeBridge"))
+    assertTrue(rules.contains("Camera2Config\$DefaultProvider"))
+    assertTrue(rules.contains("PathIteratorPreApi34Impl"))
   }
 
   private companion object {

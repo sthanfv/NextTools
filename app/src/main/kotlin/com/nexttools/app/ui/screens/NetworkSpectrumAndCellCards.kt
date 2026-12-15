@@ -1,0 +1,353 @@
+package com.nexttools.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import android.content.Intent
+import androidx.compose.runtime.Immutable
+import com.nexttools.app.data.network.WifiSpectrumAnalyzer
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
+import com.nexttools.app.domain.model.CellularCellSnapshot
+import com.nexttools.app.domain.model.CellularInspectorReport
+import com.nexttools.app.domain.model.LocalFirewallState
+import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.WifiAccessPointInfo
+import com.nexttools.app.domain.model.WifiSpectrumReport
+import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.theme.NextToolsSpacing
+
+/**
+ * Contenedor de archivo para las tarjetas avanzadas de espectro Wi-Fi y señal celular.
+ */
+internal object NetworkSpectrumAndCellCards
+
+/**
+ * Contenedor inmutable de estado y acciones para las herramientas avanzadas de red (Capas 2, 3 y 4).
+ */
+@Immutable
+data class NetworkAdvancedToolsBindings(
+  val wifiSpectrumReport: WifiSpectrumReport = WifiSpectrumReport(),
+  val isScanningSpectrum: Boolean = false,
+  val cellularReport: CellularInspectorReport = CellularInspectorReport(),
+  val isInspectingCellular: Boolean = false,
+  val firewallState: LocalFirewallState = LocalFirewallState(),
+  val firewallApps: List<ManagedAppItem> = emptyList(),
+  val onRequestLocationPermission: () -> Unit = {},
+  val onScanWifiSpectrum: () -> Unit = {},
+  val onRefreshCellular: () -> Unit = {},
+  val onLoadFirewallApps: () -> Unit = {},
+  val onToggleFirewallPackage: (String) -> Unit = {},
+  val onPrepareFirewallVpnIntent: () -> Intent? = { null },
+  val onStartFirewall: () -> Unit = {},
+  val onStopFirewall: () -> Unit = {},
+  val onClearFirewallRules: () -> Unit = {},
+)
+
+/**
+ * Tarjeta colapsable de Capa 2: Analizador real de espectro Wi-Fi 2.4 / 5 / 6 GHz con gráfica Zero-GC
+ * y recomendación del canal más limpio para el router.
+ */
+@Composable
+internal fun WifiSpectrumCard(
+  report: WifiSpectrumReport,
+  isScanning: Boolean,
+  onRequestLocationPermission: () -> Unit,
+  onScanSpectrum: () -> Unit,
+) {
+  val aps24 = report.accessPoints.filter { it.bandLabel == WifiSpectrumAnalyzer.BAND_2_4_GHZ }
+  val badge =
+    report.recommendations.firstOrNull()?.let { "Canal ${it.bestChannel}" }
+      ?: if (report.accessPoints.isNotEmpty()) "${report.accessPoints.size} redes" else "Wi-Fi"
+
+  CollapsibleGlassCard(
+    title = "Saturación de tu Wi-Fi y mejor canal",
+    subtitle = report.statusMessage,
+    summaryBadge = badge,
+    initialExpanded = report.accessPoints.isNotEmpty(),
+  ) {
+    if (!report.hasLocationPermission) {
+      TactileOutlinedButton(
+        onClick = onRequestLocationPermission,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Permitir ubicación para revisar tu Wi-Fi", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+      }
+    } else {
+      TactileFilledTonalButton(
+        onClick = onScanSpectrum,
+        enabled = !isScanning,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          if (isScanning) "Revisando redes cercanas..." else "Buscar mejor canal Wi-Fi",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+        )
+      }
+    }
+
+    if (report.recommendations.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      report.recommendations.forEach { rec ->
+        MetricKeyValueRow(
+          label = "Recomendado en ${HumanFriendlyLabels.describeWifiBandFriendly(rec.bandLabel)}",
+          value = "Canal ${rec.bestChannel} (${rec.overlappingNetworks} vecinas)",
+        )
+      }
+    }
+
+    if (aps24.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      Text(
+        text = "Redes vecinas compitiendo en Wi-Fi normal (canales 1 al 14)",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
+      WifiChannelSpectrumChart(accessPoints = aps24)
+    }
+
+    if (report.accessPoints.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      report.accessPoints.take(6).forEach { ap ->
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+              text = ap.ssid,
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "${ap.bandLabel} • Canal ${ap.channel} • ${HumanFriendlyLabels.describeWifiSecurityFriendly(ap.securityLabel)}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Text(
+            text = HumanFriendlyLabels.describeWifiSignal(ap.rssiDbm),
+            style = MaterialTheme.typography.labelLarge,
+            color = signalColorForRssi(ap.rssiDbm),
+            maxLines = 1,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Gráfica vectorial Zero-GC (drawWithCache) que dibuja curvas de solapamiento por canal Wi-Fi 2.4 GHz.
+ */
+@Composable
+private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
+  val gridColor = MaterialTheme.colorScheme.outlineVariant
+  val palette =
+    listOf(
+      MaterialTheme.colorScheme.primary,
+      MaterialTheme.colorScheme.secondary,
+      MaterialTheme.colorScheme.tertiary,
+      Color(0xFF059669),
+      Color(0xFFD97706),
+    )
+
+  Box(
+    modifier =
+      Modifier.fillMaxWidth().height(108.dp).drawWithCache {
+        val w = size.width
+        val h = size.height
+        val baseY = h - 10.dp.toPx()
+        val topY = 8.dp.toPx()
+        val usableH = (baseY - topY).coerceAtLeast(1f)
+        val curves =
+          accessPoints.take(8).mapIndexed { index, ap ->
+            val centerX = ((ap.channel.coerceIn(1, 14) - 1) / 13f) * w
+            val halfWidth = (w / 13f) * if (ap.channelWidthMhz >= 40) 3.4f else 2.0f
+            val strengthRatio = ((ap.rssiDbm + 100f) / 65f).coerceIn(0.12f, 1f)
+            val peakY = baseY - (usableH * strengthRatio)
+            val strokePath =
+              Path().apply {
+                moveTo((centerX - halfWidth).coerceAtLeast(0f), baseY)
+                cubicTo(
+                  centerX - halfWidth * 0.45f,
+                  baseY,
+                  centerX - halfWidth * 0.35f,
+                  peakY,
+                  centerX,
+                  peakY,
+                )
+                cubicTo(
+                  centerX + halfWidth * 0.35f,
+                  peakY,
+                  centerX + halfWidth * 0.45f,
+                  baseY,
+                  (centerX + halfWidth).coerceAtMost(w),
+                  baseY,
+                )
+              }
+            strokePath to palette[index % palette.size]
+          }
+
+        onDrawBehind {
+          drawLine(
+            color = gridColor,
+            start = Offset(0f, baseY),
+            end = Offset(w, baseY),
+            strokeWidth = 1.dp.toPx(),
+          )
+          for (ch in listOf(1, 6, 11)) {
+            val x = ((ch - 1) / 13f) * w
+            drawLine(
+              color = gridColor.copy(alpha = 0.55f),
+              start = Offset(x, topY),
+              end = Offset(x, baseY),
+              strokeWidth = 1.dp.toPx(),
+            )
+          }
+          curves.forEach { (path, color) ->
+            drawPath(path = path, color = color.copy(alpha = 0.22f))
+            drawPath(path = path, color = color, style = Stroke(width = 2.dp.toPx()))
+          }
+        }
+      },
+  )
+}
+
+/**
+ * Tarjeta colapsable de Capa 3: Inspector real de torres celulares 4G LTE / 5G NR (RSRP, RSRQ, SINR, banda y PCI).
+ */
+@Composable
+internal fun CellularInspectorCard(
+  report: CellularInspectorReport,
+  isInspecting: Boolean,
+  onRequestLocationPermission: () -> Unit,
+  onRefreshCellular: () -> Unit,
+) {
+  val badge =
+    report.servingCell?.let {
+      "${HumanFriendlyLabels.describeCellularGeneration(it.generation)} • ${it.qualityLabel}"
+    } ?: "4G / 5G"
+
+  CollapsibleGlassCard(
+    title = "Calidad de tu señal móvil",
+    subtitle = report.statusMessage,
+    summaryBadge = badge,
+    initialExpanded = report.servingCell != null,
+  ) {
+    if (!report.hasLocationPermission) {
+      TactileOutlinedButton(
+        onClick = onRequestLocationPermission,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Permitir ubicación para medir señal móvil", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+      }
+    } else {
+      TactileFilledTonalButton(
+        onClick = onRefreshCellular,
+        enabled = !isInspecting,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+      ) {
+        Text(
+          if (isInspecting) "Midiendo señal..." else "Revisar señal móvil",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+    MetricKeyValueRow("Compañía", report.operatorName)
+
+    val serving = report.servingCell
+    if (serving != null) {
+      MetricKeyValueRow(
+        "Red conectada",
+        HumanFriendlyLabels.describeCellularGeneration(serving.generation),
+      )
+      MetricKeyValueRow("Fuerza de señal", serving.qualityLabel)
+      serving.rsrqDb?.let {
+        MetricKeyValueRow("Estabilidad de línea", HumanFriendlyLabels.describeCellularStability(it))
+      }
+      serving.sinrDb?.let {
+        MetricKeyValueRow("Claridad sin ruido", HumanFriendlyLabels.describeCellularClarity(it))
+      }
+    }
+
+    if (report.neighborCells.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      Text(
+        text = "Antenas cercanas disponibles (${report.neighborCells.size})",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      report.neighborCells.take(4).forEach { cell ->
+        NeighborCellRow(cell = cell)
+      }
+    }
+  }
+}
+
+@Composable
+private fun NeighborCellRow(cell: CellularCellSnapshot) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(
+      text = "Antena ${HumanFriendlyLabels.describeCellularGeneration(cell.generation)}",
+      style = MaterialTheme.typography.bodySmall,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f).padding(end = 8.dp),
+    )
+    Text(
+      text = cell.qualityLabel,
+      style = MaterialTheme.typography.labelMedium,
+      color = cell.rsrpDbm?.let { signalColorForRssi(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
+private fun signalColorForRssi(dbm: Int): Color =
+  when {
+    dbm >= -70 -> Color(0xFF059669)
+    dbm >= -90 -> MaterialTheme.colorScheme.primary
+    dbm >= -105 -> Color(0xFFD97706)
+    else -> MaterialTheme.colorScheme.error
+  }

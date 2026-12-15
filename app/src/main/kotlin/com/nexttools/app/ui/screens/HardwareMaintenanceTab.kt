@@ -10,20 +10,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.GameBoosterState
 import com.nexttools.app.domain.model.GovernanceStatus
@@ -36,7 +32,14 @@ import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFeedbackType
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileFilterChip
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.formatBytesReadable
+import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
  * Sub-pestaña 2 de Equipo: Modo Juegos, Limpiador SAF + Duplicados SHA-256
@@ -48,6 +51,8 @@ fun LazyListScope.hardwareMaintenanceItems(
   gameBoosterState: GameBoosterState,
   storageCleanReport: StorageCleanReport,
   duplicateScanReport: DuplicateScanReport,
+  appStorageSummary: AppStorageSummary = AppStorageSummary(),
+  shizukuReady: Boolean = false,
   installedApps: List<ManagedAppItem>,
   filteredApps: List<ManagedAppItem>,
   appSearchQuery: String,
@@ -59,12 +64,15 @@ fun LazyListScope.hardwareMaintenanceItems(
   onToggleWifiLowLatency: (Boolean) -> Unit,
   onOpenDoNotDisturb: () -> Unit,
   onOptimizeGamePackage: (String) -> Unit,
+  onOpenUsageAccessSettings: () -> Unit = {},
   onPickStorageFolderClick: () -> Unit,
   onCancelStorageScan: () -> Unit,
   onDeleteStorageCandidate: (StorageCleanCandidate) -> Unit,
   onCleanSafeJunkClick: () -> Unit,
   onStopAppClick: (String) -> Unit,
   onFreezeOrAdbAppClick: (String) -> Unit,
+  onRestrictBackgroundClick: (String) -> Unit = {},
+  onRestoreAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
 ) {
@@ -74,13 +82,14 @@ fun LazyListScope.hardwareMaintenanceItems(
       AdaptiveActionRow(
         primary = { mod ->
           if (gameBoosterState.isWifiLowLatencyActive) {
-            Button(
+            TactileButton(
               onClick = { onToggleWifiLowLatency(false) },
               modifier = mod,
               contentPadding = CompactButtonPadding,
+              hapticType = TactileFeedbackType.TOGGLE_OFF,
             ) {
               Text(
-                text = "Gaming ON",
+                text = "Wi-Fi rápido activo",
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
@@ -88,13 +97,14 @@ fun LazyListScope.hardwareMaintenanceItems(
               )
             }
           } else {
-            FilledTonalButton(
+            TactileFilledTonalButton(
               onClick = { onToggleWifiLowLatency(true) },
               modifier = mod,
               contentPadding = CompactButtonPadding,
+              hapticType = TactileFeedbackType.TOGGLE_ON,
             ) {
               Text(
-                text = "Wi-Fi Gaming",
+                text = "Acelerar Wi-Fi",
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
@@ -104,7 +114,7 @@ fun LazyListScope.hardwareMaintenanceItems(
           }
         },
         secondary = { mod ->
-          OutlinedButton(
+          TactileOutlinedButton(
             onClick = onOpenDoNotDisturb,
             modifier = mod,
             contentPadding = CompactButtonPadding,
@@ -137,7 +147,7 @@ fun LazyListScope.hardwareMaintenanceItems(
       if (storageCleanReport.isScanning || duplicateScanReport.isScanning) {
         Text("Analizando archivos y duplicados...", style = MaterialTheme.typography.bodyMedium)
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(onClick = onCancelStorageScan, modifier = Modifier.fillMaxWidth()) {
+        TactileOutlinedButton(onClick = onCancelStorageScan, modifier = Modifier.fillMaxWidth()) {
           Text("Cancelar", style = MaterialTheme.typography.labelLarge)
         }
       } else {
@@ -146,7 +156,7 @@ fun LazyListScope.hardwareMaintenanceItems(
         if (safeJunkCount > 0) {
           AdaptiveActionRow(
             primary = { mod ->
-              Button(
+              TactileButton(
                 onClick = onPickStorageFolderClick,
                 enabled = !storageCleanReport.isDeleting,
                 modifier = mod,
@@ -162,11 +172,12 @@ fun LazyListScope.hardwareMaintenanceItems(
               }
             },
             secondary = { mod ->
-              FilledTonalButton(
+              TactileFilledTonalButton(
                 onClick = onCleanSafeJunkClick,
                 enabled = !storageCleanReport.isDeleting,
                 modifier = mod,
                 contentPadding = CompactButtonPadding,
+                hapticType = TactileFeedbackType.CONFIRM,
               ) {
                 Text(
                   text = "Limpiar ($safeJunkCount)",
@@ -179,7 +190,7 @@ fun LazyListScope.hardwareMaintenanceItems(
             },
           )
         } else {
-          Button(
+          TactileButton(
             onClick = onPickStorageFolderClick,
             enabled = !storageCleanReport.isDeleting,
             modifier = Modifier.fillMaxWidth(),
@@ -249,36 +260,50 @@ fun LazyListScope.hardwareMaintenanceItems(
     }
   }
 
+  // 2.5 Desglose real de caché y almacenamiento por apps (Capa 1 · StorageStatsManager)
+  item(key = "app_storage_summary_banner") {
+    AppStorageSummaryBannerCard(
+      summary = appStorageSummary,
+      onOpenUsageAccessSettings = onOpenUsageAccessSettings,
+    )
+  }
+
   // 3. Aplicaciones con FlowRow anti-truncado para chips y acciones
   item(key = "mgr_filter_header") {
     GlassCard(title = "Aplicaciones (${filteredApps.size})") {
       OutlinedTextField(
         value = appSearchQuery,
         onValueChange = onAppSearchChange,
-        label = { Text("Buscar aplicación o paquete") },
+        label = { Text("Buscar una app") },
         singleLine = true,
+        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
       )
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
+        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
       ) {
-        FilterChip(
+        TactileFilterChip(
           selected = appFilterMode == 0,
           onClick = { onAppFilterChange(0) },
           label = { Text("Instaladas", maxLines = 1, softWrap = false) },
         )
-        FilterChip(
+        TactileFilterChip(
           selected = appFilterMode == 1,
           onClick = { onAppFilterChange(1) },
           label = { Text("Sistema", maxLines = 1, softWrap = false) },
         )
-        FilterChip(
+        TactileFilterChip(
           selected = appFilterMode == 2,
           onClick = { onAppFilterChange(2) },
           label = { Text("Todas", maxLines = 1, softWrap = false) },
+        )
+        TactileFilterChip(
+          selected = appFilterMode == 3,
+          onClick = { onAppFilterChange(3) },
+          label = { Text("Más temporales", maxLines = 1, softWrap = false) },
         )
       }
       if (installedApps.isEmpty()) {
@@ -296,9 +321,12 @@ fun LazyListScope.hardwareMaintenanceItems(
     ManagedAppItemCard(
       app = app,
       isOptimizingGame = gameBoosterState.isOptimizingGame,
+      shizukuReady = shizukuReady,
       onStopAppClick = onStopAppClick,
       onOptimizeGamePackage = onOptimizeGamePackage,
       onFreezeOrAdbAppClick = onFreezeOrAdbAppClick,
+      onRestrictBackgroundClick = onRestrictBackgroundClick,
+      onRestoreAppClick = onRestoreAppClick,
       onUninstallAppClick = onUninstallAppClick,
     )
   }
@@ -307,14 +335,14 @@ fun LazyListScope.hardwareMaintenanceItems(
     item(key = "mgr_footer_actions") {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (filteredApps.size > 12) {
-          TextButton(onClick = onToggleShowAllApps) {
+          TactileTextButton(onClick = onToggleShowAllApps) {
             Text(
               text = if (showAllApps) "Ver menos" else "Ver todas (${filteredApps.size})",
               style = MaterialTheme.typography.labelLarge,
             )
           }
         }
-        TextButton(onClick = onRefreshAppsClick) {
+        TactileTextButton(onClick = onRefreshAppsClick) {
           Text("Actualizar", style = MaterialTheme.typography.labelLarge)
         }
       }

@@ -32,7 +32,14 @@ import com.nexttools.app.ui.screens.HardwareScreen
 import com.nexttools.app.ui.screens.NetworkScreen
 import com.nexttools.app.ui.screens.RecordsScreen
 import com.nexttools.app.ui.screens.SensorsScreen
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import com.nexttools.app.ui.theme.NextToolsTheme
+import com.nexttools.app.ui.theme.ThemeStateHolder
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -173,19 +180,19 @@ class NextToolsScreensTest {
 
     // 1. Sub-pestaña Escudo: acción de auditoría y filtro "Con avisos"
     composeTestRule.onNodeWithText("Escudo").performClick()
-    composeTestRule.onNodeWithText("Auditar Mis Apps").performClick()
-    assertTrue("Auditar Mis Apps debe iniciar escaneo de apps de usuario", auditStartedForUserApps)
+    composeTestRule.onNodeWithText("Revisar Mis Apps").performClick()
+    assertTrue("Revisar Mis Apps debe iniciar escaneo de apps de usuario", auditStartedForUserApps)
 
     composeTestRule.onNodeWithText("Con avisos (1)").performClick()
     composeTestRule.onNodeWithText("App Externa").assertIsDisplayed()
     composeTestRule.onNodeWithText("Calculadora Segura").assertDoesNotExist()
 
-    // 2. Sub-pestaña Limpieza: Modo Juegos y búsqueda en el Gestor de Apps
+    // 2. Sub-pestaña Limpieza: Acelerar Wi-Fi y búsqueda en el Gestor de Apps
     composeTestRule.onNodeWithText("Limpieza").performClick()
-    composeTestRule.onNodeWithText("Wi-Fi Gaming").performClick()
-    assertTrue("Wi-Fi Gaming debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
+    composeTestRule.onNodeWithText("Acelerar Wi-Fi").performClick()
+    assertTrue("Acelerar Wi-Fi debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
 
-    composeTestRule.onNodeWithText("Buscar aplicación o paquete").performScrollTo().performTextInput("Notas")
+    composeTestRule.onNodeWithText("Buscar una app").performScrollTo().performTextInput("Notas")
     composeTestRule.onNodeWithText("Notas Privadas").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Reproductor HD").assertDoesNotExist()
 
@@ -268,7 +275,7 @@ class NextToolsScreensTest {
 
     // Con Modo Offline activo, las salidas externas deben bloquearse y ofrecer desactivación
     composeTestRule.onNodeWithText("Modo 100 % Offline Activado").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Detalles de red (DNS, Gateway, IP)").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Detalles avanzados de red").performScrollTo().performClick()
     composeTestRule.onNodeWithText("Consultar Mi IP Pública").performScrollTo().assertIsNotEnabled()
     composeTestRule.onNodeWithText("Desactivar Modo Offline").performScrollTo().performClick()
     assertTrue("Debe permitir desactivar el Modo Offline desde la tarjeta", offlineDisabledClicked)
@@ -412,5 +419,39 @@ class NextToolsScreensTest {
 
     composeTestRule.onNodeWithText("Apariencia y alertas").performScrollTo().performClick()
     composeTestRule.onNodeWithText("Tema de la aplicación").assertDoesNotExist()
+  }
+
+  @Test
+  fun themeStateHolder_sincronizaMultiplesComposablesSimultaneamente() {
+    val holder =
+      ThemeStateHolder(
+        initialPreference = ThemePreference.CLARO,
+        initialDynamicColorEnabled = false,
+        initialSystemInDarkTheme = false,
+      )
+
+    composeTestRule.setContent {
+      NextToolsTheme(stateHolder = holder) {
+        val currentHolder = LocalThemeStateHolder.current
+        val dark = isNextToolsDarkTheme()
+        val surfaces = nextToolsSurfaceColors()
+        Column {
+          Text(text = "Pref:${currentHolder.uiState.preference.label}")
+          Text(text = "Dark:$dark")
+          Text(text = "Canvas:${surfaces.canvasBase.value}")
+          Button(onClick = { currentHolder.cycleThemePreference() }) {
+            Text(text = "Alternar Tema")
+          }
+        }
+      }
+    }
+
+    composeTestRule.onNodeWithText("Pref:Claro").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Dark:false").assertIsDisplayed()
+
+    composeTestRule.onNodeWithText("Alternar Tema").performClick()
+
+    composeTestRule.onNodeWithText("Pref:Oscuro").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Dark:true").assertIsDisplayed()
   }
 }

@@ -1,13 +1,10 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -43,14 +39,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
- * Tarjeta acordeón colapsable Material Design 3 con coreografía de movimiento Expressive:
- * - Elevación tonal/sombra, radio de esquinas y énfasis de borde sincronizados con `updateTransition`.
- * - Insignia circular animada para el chevron con física `spring` (0° → 180°).
- * - Expansión vertical `EmphasizedDecelerate` + fundido diferido y contracción limpia sin recortes.
- * - Respeta accesibilidad (TalkBack `stateDescription` y animaciones desactivadas del sistema).
+ * Tarjeta acordeón colapsable Material Design 3 optimizada para cero jank en 60/120 Hz:
+ * - Cambio de tema 100 % atómico mediante [nextToolsSurfaceColors] y `MaterialTheme.shapes.large` (24 dp).
+ * - Rotación del chevron diferida a la fase Draw (`graphicsLayer`) con física `spring` (0° → 180°).
+ * - Expansión vertical `EmphasizedDecelerate` y contracción `EmphasizedAccelerate` sin recortes.
+ * - Accesibilidad TalkBack (`stateDescription`) y degradación limpia si las animaciones están desactivadas.
  */
 @Composable
 fun CollapsibleGlassCard(
@@ -61,73 +59,37 @@ fun CollapsibleGlassCard(
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val view = LocalView.current
   val isDark = isNextToolsDarkTheme()
+  val surfaces = nextToolsSurfaceColors()
   val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
-  val colorDuration = if (animatorsOn) NextToolsMotion.DURATION_MEDIUM_1 else 0
+  val headerInteraction = remember { MutableInteractionSource() }
   var expanded by rememberSaveable(title) { mutableStateOf(initialExpanded) }
-  val transition = updateTransition(targetState = expanded, label = "TransicionTarjetaColapsable")
 
-  val chevronRotation by transition.animateFloat(
-    transitionSpec = { NextToolsMotion.chevronRotationSpec(animatorsOn) },
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
     label = "RotacionAcordeonTarjeta",
-  ) { isExpanded -> if (isExpanded) 180f else 0f }
-
-  val cornerRadius by transition.animateDp(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "RadioEsquinaAcordeon",
-  ) { isExpanded -> NextToolsMotion.resolveCardCornerDp(isExpanded).dp }
-
-  val elevation by transition.animateDp(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "ElevacionAcordeon",
-  ) { isExpanded -> NextToolsMotion.resolveCardElevationDp(isExpanded, isDark).dp }
-
-  val surfaceColor by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "SuperficieAcordeon",
-  ) { isExpanded ->
-    when {
-      isDark && isExpanded -> Color(0xFF152035)
-      isDark -> Color(0xFF111A2B)
-      else -> Color(0xFFFFFFFF)
-    }
-  }
+  )
 
   val primaryAccent = MaterialTheme.colorScheme.primary
-  val borderColor by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "BordeAcordeon",
-  ) { isExpanded ->
-    when {
-      isExpanded -> primaryAccent.copy(alpha = if (isDark) 0.42f else 0.32f)
-      isDark -> Color(0x26FFFFFF)
-      else -> Color(0xFFE4E9F2)
-    }
-  }
+  val cardShape = MaterialTheme.shapes.large
+  val surfaceColor = if (expanded) surfaces.cardSurfaceExpanded else surfaces.cardSurface
+  val borderColor =
+    if (expanded) primaryAccent.copy(alpha = if (isDark) 0.42f else 0.30f) else surfaces.cardBorder
+  val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
+  val elevation = NextToolsMotion.resolveCardElevationDp(expanded, isDark).dp
 
-  val chevronContainerColor by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "FondoChevronAcordeon",
-  ) { isExpanded ->
-    if (isExpanded) primaryAccent.copy(alpha = 0.14f)
+  val chevronContainerColor =
+    if (expanded) primaryAccent.copy(alpha = 0.14f)
     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f)
-  }
-
-  val chevronTint by transition.animateColor(
-    transitionSpec = { tween(durationMillis = colorDuration, easing = NextToolsMotion.StandardEasing) },
-    label = "TinteChevronAcordeon",
-  ) { isExpanded ->
-    if (isExpanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant
-  }
-
-  val dividerColor = if (isDark) Color(0x1FFFFFFF) else Color(0xFFE8EDF5)
-  val cardShape = RoundedCornerShape(cornerRadius)
+  val chevronTint = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant
 
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = cardShape,
     color = surfaceColor,
-    border = BorderStroke(1.dp, borderColor),
+    border = border,
     shadowElevation = elevation,
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -135,10 +97,18 @@ fun CollapsibleGlassCard(
         modifier =
           Modifier
             .fillMaxWidth()
+            .tactilePressScale(headerInteraction, pressedScale = 0.985f)
             .clip(cardShape)
             .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
-            .clickable(role = Role.Button) { expanded = !expanded }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .clickable(
+              interactionSource = headerInteraction,
+              indication = null,
+              role = Role.Button,
+            ) {
+              view.performTactileFeedback(TactileFeedbackType.CLICK)
+              expanded = !expanded
+            }
+            .padding(horizontal = NextToolsSpacing.cardHorizontal, vertical = NextToolsSpacing.cardVertical),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -161,9 +131,9 @@ fun CollapsibleGlassCard(
           }
         }
         if (!summaryBadge.isNullOrBlank()) {
-          Spacer(modifier = Modifier.width(8.dp))
+          Spacer(modifier = Modifier.width(NextToolsSpacing.inlineGap))
           Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.small,
             color = primaryAccent.copy(alpha = if (expanded) 0.18f else 0.11f),
           ) {
             Text(
@@ -205,11 +175,17 @@ fun CollapsibleGlassCard(
       ) {
         Column(modifier = Modifier.fillMaxWidth()) {
           HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 18.dp),
-            color = dividerColor,
+            modifier = Modifier.padding(horizontal = NextToolsSpacing.cardHorizontal),
+            color = surfaces.cardDivider,
           )
           Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(
+                  horizontal = NextToolsSpacing.cardHorizontal,
+                  vertical = NextToolsSpacing.cardExpandedBodyVertical,
+                ),
             content = content,
           )
         }

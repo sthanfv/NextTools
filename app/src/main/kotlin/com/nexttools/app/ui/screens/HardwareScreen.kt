@@ -15,11 +15,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.domain.insights.HumanInsightsEngine
+import com.nexttools.app.domain.model.AppStorageSummary
+import com.nexttools.app.domain.model.DeepBatteryReport
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.GameBoosterState
@@ -29,6 +30,8 @@ import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.PowerRootStatus
+import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.domain.model.StorageCleanCandidate
@@ -38,7 +41,10 @@ import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.HardwareCheckDialog
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
+
+private val HardwareSubTabs = listOf("Salud", "Escudo", "Limpieza", "Ficha")
 
 /**
  * Pestaña 1 (Mi Equipo — v2.0.0) dividida en 4 sub-secciones limpias y modulares (< 200 líneas):
@@ -55,6 +61,12 @@ fun HardwareScreen(
   deviceCapabilities: DeviceCapabilitiesSnapshot = DeviceCapabilitiesSnapshot(),
   storageCleanReport: StorageCleanReport = StorageCleanReport(),
   duplicateScanReport: DuplicateScanReport = DuplicateScanReport(),
+  appStorageSummary: AppStorageSummary = AppStorageSummary(),
+  privilegeState: PrivilegeBridgeState = PrivilegeBridgeState(),
+  deepBatteryReport: DeepBatteryReport = DeepBatteryReport(),
+  isRunningDeepBattery: Boolean = false,
+  powerRootStatus: PowerRootStatus = PowerRootStatus(),
+  isRunningPowerRoot: Boolean = false,
   securityAuditReport: SecurityAuditReport = SecurityAuditReport(),
   gameBoosterState: GameBoosterState = GameBoosterState(),
   proximityCm: Float? = null,
@@ -67,9 +79,12 @@ fun HardwareScreen(
   onSelectCpuProfile: (String) -> Unit,
   onStopAppClick: (String) -> Unit,
   onFreezeOrAdbAppClick: (String) -> Unit = {},
+  onRestrictBackgroundClick: (String) -> Unit = {},
+  onRestoreAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
   onResumeRefreshApps: () -> Unit = onRefreshAppsClick,
+  onOpenUsageAccessSettings: () -> Unit = {},
   onStartSecurityAudit: (Boolean) -> Unit = {},
   onCancelSecurityAudit: () -> Unit = {},
   onToggleWifiLowLatency: (Boolean) -> Unit = {},
@@ -87,6 +102,14 @@ fun HardwareScreen(
   onUpdateCheckItem: (String, HardwareCheckState) -> Unit = { _, _ -> },
   onSaveChecklist: () -> Unit = {},
   onUpdateAlertConfig: (LocalAlertConfig) -> Unit = {},
+  onRequestShizukuPermission: () -> Unit = {},
+  onRefreshPrivilegeState: () -> Unit = {},
+  onRunDeepBatteryAudit: () -> Unit = {},
+  onRefreshRootStatus: () -> Unit = {},
+  onApplyChargeLimit: (Int) -> Unit = {},
+  onScanRootOrphans: () -> Unit = {},
+  onDeleteRootOrphan: (String) -> Unit = {},
+  onApplyRootGovernor: (String) -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -119,19 +142,21 @@ fun HardwareScreen(
   val filteredApps =
     remember(installedApps, appSearchQuery, appFilterMode) {
       val query = appSearchQuery.trim()
-      installedApps.filter { app ->
-        val matchesType =
-          when (appFilterMode) {
-            0 -> !app.isSystemApp
-            1 -> app.isSystemApp || app.isBloatwareCandidate
-            else -> true
-          }
-        val matchesQuery =
-          query.isEmpty() ||
-            app.appName.contains(query, ignoreCase = true) ||
-            app.packageName.contains(query, ignoreCase = true)
-        matchesType && matchesQuery
-      }
+      val base =
+        installedApps.filter { app ->
+          val matchesType =
+            when (appFilterMode) {
+              0 -> !app.isSystemApp
+              1 -> app.isSystemApp || app.isBloatwareCandidate
+              else -> true
+            }
+          val matchesQuery =
+            query.isEmpty() ||
+              app.appName.contains(query, ignoreCase = true) ||
+              app.packageName.contains(query, ignoreCase = true)
+          matchesType && matchesQuery
+        }
+      if (appFilterMode == 3) base.sortedByDescending { it.cacheBytes } else base
     }
 
   val friendlyDeviceName =
@@ -161,11 +186,11 @@ fun HardwareScreen(
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
       item {
         GlassSegmentedControl(
-          options = listOf("Salud", "Escudo", "Limpieza", "Ficha"),
+          options = HardwareSubTabs,
           selectedIndex = subTab,
           onSelect = { subTab = it },
         )
@@ -184,6 +209,11 @@ fun HardwareScreen(
             batteryTempHistory = batteryTempHistory,
             batteryPowerHistory = batteryPowerHistory,
             alertConfig = alertConfig,
+            privilegeState = privilegeState,
+            deepBatteryReport = deepBatteryReport,
+            isRunningDeepBattery = isRunningDeepBattery,
+            powerRootStatus = powerRootStatus,
+            isRunningPowerRoot = isRunningPowerRoot,
             onOptimizeMemoryClick = onOptimizeMemoryClick,
             onSaveSnapshotClick = onSaveSnapshotClick,
             onOpenHardwareCheck = {
@@ -191,6 +221,14 @@ fun HardwareScreen(
               onHardwareCheckModalChange(true)
             },
             onUpdateAlertConfig = onUpdateAlertConfig,
+            onRequestShizukuPermission = onRequestShizukuPermission,
+            onRefreshPrivilegeState = onRefreshPrivilegeState,
+            onRunDeepBatteryAudit = onRunDeepBatteryAudit,
+            onRefreshRootStatus = onRefreshRootStatus,
+            onApplyChargeLimit = onApplyChargeLimit,
+            onScanRootOrphans = onScanRootOrphans,
+            onDeleteRootOrphan = onDeleteRootOrphan,
+            onApplyRootGovernor = onApplyRootGovernor,
           )
 
         1 ->
@@ -213,6 +251,8 @@ fun HardwareScreen(
             gameBoosterState = gameBoosterState,
             storageCleanReport = storageCleanReport,
             duplicateScanReport = duplicateScanReport,
+            appStorageSummary = appStorageSummary,
+            shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
             installedApps = installedApps,
             filteredApps = filteredApps,
             appSearchQuery = appSearchQuery,
@@ -224,12 +264,15 @@ fun HardwareScreen(
             onToggleWifiLowLatency = onToggleWifiLowLatency,
             onOpenDoNotDisturb = onOpenDoNotDisturb,
             onOptimizeGamePackage = onOptimizeGamePackage,
+            onOpenUsageAccessSettings = onOpenUsageAccessSettings,
             onPickStorageFolderClick = onPickStorageFolderClick,
             onCancelStorageScan = onCancelStorageScan,
             onDeleteStorageCandidate = onDeleteStorageCandidate,
             onCleanSafeJunkClick = onCleanSafeJunkClick,
             onStopAppClick = onStopAppClick,
             onFreezeOrAdbAppClick = onFreezeOrAdbAppClick,
+            onRestrictBackgroundClick = onRestrictBackgroundClick,
+            onRestoreAppClick = onRestoreAppClick,
             onUninstallAppClick = onUninstallAppClick,
             onRefreshAppsClick = onRefreshAppsClick,
           )

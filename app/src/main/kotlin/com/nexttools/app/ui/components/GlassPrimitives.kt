@@ -1,8 +1,6 @@
 package com.nexttools.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,12 +38,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
  * Fondo ambiental limpio estilo Material 3 / Liquid Glass optimizado a 120 FPS (drawWithCache).
- * Mantiene superficies neutras y descansadas en modo claro y oscuro para reducir la fatiga visual
- * incluso cuando Material You extrae tonos cálidos o intensos del fondo de pantalla.
+ * Lee los tokens inmutables del tema activo para cambiar de forma 100 % atómica en un solo frame
+ * sin animadores redundantes ni reconstrucciones repetidas de gradientes radiales.
  */
 @Composable
 fun LiquidGlassBackground(
@@ -56,37 +54,26 @@ fun LiquidGlassBackground(
   content: @Composable () -> Unit,
 ) {
   val isDark = isNextToolsDarkTheme()
+  val surfaces = nextToolsSurfaceColors()
   val scheme = MaterialTheme.colorScheme
-  val baseColor by animateColorAsState(
-    targetValue = if (isDark) Color(0xFF080D16) else Color(0xFFF4F6FA),
-    animationSpec = tween(durationMillis = 260),
-    label = "BaseFondoTema",
-  )
 
-  val targetPrimaryOrb =
+  val primaryOrb =
     when (mood) {
-      HealthMood.OPTIMO -> scheme.primary.copy(alpha = if (isDark) 0.18f else 0.06f)
+      HealthMood.OPTIMO -> scheme.primary.copy(alpha = surfaces.primaryOrbAlpha)
       HealthMood.ATENCION -> if (isDark) Color(0x34F59E0B) else Color(0x1AF59E0B)
       HealthMood.ALERTA -> if (isDark) Color(0x34EF4444) else Color(0x1AEF4444)
     }
-
-  val animatedPrimaryOrb by animateColorAsState(
-    targetValue = targetPrimaryOrb,
-    animationSpec = tween(durationMillis = 700),
-    label = "TransicionColorAmbiental",
-  )
-
-  val secondaryOrb = scheme.tertiary.copy(alpha = if (isDark) 0.12f else 0.05f)
+  val secondaryOrb = scheme.tertiary.copy(alpha = surfaces.secondaryOrbAlpha)
 
   Box(
     modifier =
       modifier
         .fillMaxSize()
-        .background(baseColor)
+        .background(surfaces.canvasBase)
         .drawWithCache {
           val c1 = Offset(size.width * 0.15f, size.height * 0.10f)
           val r1 = size.minDimension * 0.65f
-          val b1 = Brush.radialGradient(listOf(animatedPrimaryOrb, Color.Transparent), center = c1, radius = r1)
+          val b1 = Brush.radialGradient(listOf(primaryOrb, Color.Transparent), center = c1, radius = r1)
 
           val c2 = Offset(size.width * 0.90f, size.height * 0.42f)
           val r2 = size.minDimension * 0.58f
@@ -109,12 +96,14 @@ fun LiquidGlassBackground(
 @Composable
 fun adaptiveListContentPadding(): PaddingValues {
   val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  return PaddingValues(
-    start = 20.dp,
-    top = 10.dp,
-    end = 20.dp,
-    bottom = navBarBottom + 104.dp,
-  )
+  return remember(navBarBottom) {
+    PaddingValues(
+      start = NextToolsSpacing.screenHorizontal,
+      top = NextToolsSpacing.screenTop,
+      end = NextToolsSpacing.screenHorizontal,
+      bottom = navBarBottom + NextToolsSpacing.bottomDockClearance,
+    )
+  }
 }
 
 /**
@@ -144,14 +133,15 @@ fun EqualHeightBentoRow(
 ) {
   Row(
     modifier = modifier.fillMaxWidth().height(IntrinsicSize.Max),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.bentoGap),
     content = content,
   )
 }
 
 /**
  * Tarjeta limpia de alta legibilidad inspirada en Material Design 3.
- * Ofrece espacios en blanco equilibrados, borde sutil y jerarquía tipográfica clara.
+ * Reutiliza tokens inmutables de superficie y `MaterialTheme.shapes.large` (24 dp) sin animadores
+ * de color por instancia para garantizar cambios de tema instantáneos y scroll fluido a 120 FPS.
  */
 @Composable
 fun GlassCard(
@@ -162,20 +152,10 @@ fun GlassCard(
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val isDark = isNextToolsDarkTheme()
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
-  val shape = remember { RoundedCornerShape(24.dp) }
-
-  val surfaceColor by animateColorAsState(
-    targetValue = if (isDark) Color(0xFF111A2B) else Color(0xFFFFFFFF),
-    animationSpec = tween(durationMillis = 260),
-    label = "SuperficieTarjeta",
-  )
-  val borderColor by animateColorAsState(
-    targetValue = if (isDark) Color(0x26FFFFFF) else Color(0xFFE4E9F2),
-    animationSpec = tween(durationMillis = 260),
-    label = "BordeTarjeta",
-  )
+  val surfaces = nextToolsSurfaceColors()
+  val border = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
+  val animatorsOn =
+    if (animateSizeChanges) remember { NextToolsMotion.areSystemAnimatorsEnabled() } else false
 
   val cardModifier =
     when {
@@ -189,15 +169,15 @@ fun GlassCard(
 
   Surface(
     modifier = cardModifier,
-    shape = shape,
-    color = surfaceColor,
-    border = BorderStroke(1.dp, borderColor),
-    shadowElevation = if (isDark) 0.dp else 1.dp,
+    shape = MaterialTheme.shapes.large,
+    color = surfaces.cardSurface,
+    border = border,
+    shadowElevation = surfaces.cardShadowElevation,
   ) {
     Column(
       modifier =
         (if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-          .padding(horizontal = 18.dp, vertical = 16.dp),
+          .padding(horizontal = NextToolsSpacing.cardHorizontal, vertical = NextToolsSpacing.cardVertical),
       verticalArrangement = if (fillHeight) Arrangement.SpaceBetween else Arrangement.Top,
     ) {
       if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) {
@@ -212,7 +192,7 @@ fun GlassCard(
             )
           }
           if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
             Text(
               text = subtitle,
               style = MaterialTheme.typography.bodyMedium,
@@ -221,7 +201,7 @@ fun GlassCard(
               overflow = TextOverflow.Ellipsis,
             )
           }
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(NextToolsSpacing.sectionGap))
         }
       }
       content()

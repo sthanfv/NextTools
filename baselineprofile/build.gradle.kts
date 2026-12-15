@@ -12,6 +12,10 @@ android {
     minSdk = 28
     targetSdk = 36
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    if (gradle.startParameter.taskNames.any { it.endsWith("runThemeTransitionBenchmark") }) {
+      testInstrumentationRunnerArguments["class"] =
+        "com.nexttools.app.baselineprofile.NextToolsMacrobenchmarkTest#frameTimingYTrazaDiagnosticaCambioTema120Fps"
+    }
   }
 
   targetProjectPath = ":app"

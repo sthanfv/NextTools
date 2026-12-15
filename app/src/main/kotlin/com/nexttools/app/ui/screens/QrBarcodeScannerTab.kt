@@ -1,7 +1,11 @@
 package com.nexttools.app.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.os.Trace
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -28,11 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.QrImageDecodeSupport
+import com.nexttools.app.data.scanner.SwappyFramePacingController
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
@@ -68,6 +69,11 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.QrAuditResultCard
 import com.nexttools.app.ui.components.QrRecentSessionCard
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFeedbackType
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileIconButton
+import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -156,7 +162,7 @@ private fun QrBarcodeScannerWorkspace(
       }
     }
 
-  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap)) {
     GlassCard(title = "Escáner QR y Barras") {
       if (hasCameraPermission && !scannerPaused) {
         CameraLivePreviewBox(
@@ -170,10 +176,10 @@ private fun QrBarcodeScannerWorkspace(
           },
           onCodeDetected = recordDetection,
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       } else if (!hasCameraPermission) {
         Surface(
-          shape = RoundedCornerShape(18.dp),
+          shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
           modifier = Modifier.fillMaxWidth(),
@@ -192,7 +198,7 @@ private fun QrBarcodeScannerWorkspace(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Button(
+            TactileButton(
               onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
               modifier = Modifier.fillMaxWidth(),
             ) {
@@ -206,7 +212,7 @@ private fun QrBarcodeScannerWorkspace(
       if (hasCameraPermission && scannerPaused) {
         AdaptiveActionRow(
           primary = { mod ->
-            Button(
+            TactileButton(
               onClick = { scannerPaused = false },
               modifier = mod,
               contentPadding = CompactButtonPadding,
@@ -217,7 +223,7 @@ private fun QrBarcodeScannerWorkspace(
             }
           },
           secondary = { mod ->
-            FilledTonalButton(
+            TactileFilledTonalButton(
               onClick = {
                 galleryPickerLauncher.launch(
                   PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -233,7 +239,7 @@ private fun QrBarcodeScannerWorkspace(
           },
         )
       } else {
-        FilledTonalButton(
+        TactileFilledTonalButton(
           onClick = {
             galleryPickerLauncher.launch(
               PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -302,9 +308,18 @@ private fun CameraLivePreviewBox(
   onCodeDetected: (QrBarcodeAuditResult) -> Unit,
 ) {
   val context = LocalContext.current
-  val previewView = remember { PreviewView(context) }
+  val previewView =
+    remember {
+      PreviewView(context).apply {
+        implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+      }
+    }
+  val pacingController = remember(context) { SwappyFramePacingController(context) }
 
   DisposableEffect(lifecycleOwner) {
+    val activityWindow = context.findHostActivity()?.window
+    pacingController.acquireForViewfinder(activityWindow, previewView)
+
     val analysisExecutor = Executors.newSingleThreadExecutor()
     val providerFuture = ProcessCameraProvider.getInstance(context)
     val mainExecutor = ContextCompat.getMainExecutor(context)
@@ -319,7 +334,9 @@ private fun CameraLivePreviewBox(
           return@Runnable
         }
         resolvedProvider = provider
-        val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+        val previewBuilder = Preview.Builder()
+        pacingController.applyCamera2HighFpsConfig(previewBuilder)
+        val preview = previewBuilder.build().also { it.surfaceProvider = previewView.surfaceProvider }
         val resolutionSelector =
           ResolutionSelector.Builder()
             .setResolutionStrategy(
@@ -332,25 +349,34 @@ private fun CameraLivePreviewBox(
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         var lastAnalyzedMs = 0L
+        var reusableYBuffer = ByteArray(0)
         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
           try {
             val now = System.currentTimeMillis()
-            if (now - lastAnalyzedMs >= 160L) {
+            if (pacingController.shouldAnalyzeFrame(now, lastAnalyzedMs)) {
               lastAnalyzedMs = now
               val plane = imageProxy.planes.firstOrNull()
               if (plane != null) {
-                val buf = plane.buffer
-                val bytes = ByteArray(buf.remaining())
-                buf.get(bytes)
-                val result =
-                  BarcodeSecurityAnalyzer.decodeYuvFrame(
-                    yBytes = bytes,
-                    width = imageProxy.width,
-                    height = imageProxy.height,
-                    rowStride = plane.rowStride,
-                    rotationDegrees = imageProxy.imageInfo.rotationDegrees,
-                  )
-                if (result != null && !disposed) mainExecutor.execute { onCodeDetected(result) }
+                runCatching { Trace.beginSection(SwappyFramePacingController.TRACE_QR_YUV_DECODE) }
+                try {
+                  val buf = plane.buffer
+                  val requiredBytes = buf.remaining()
+                  if (reusableYBuffer.size < requiredBytes) {
+                    reusableYBuffer = ByteArray(requiredBytes)
+                  }
+                  buf.get(reusableYBuffer, 0, requiredBytes)
+                  val result =
+                    BarcodeSecurityAnalyzer.decodeYuvFrame(
+                      yBytes = reusableYBuffer,
+                      width = imageProxy.width,
+                      height = imageProxy.height,
+                      rowStride = plane.rowStride,
+                      rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                    )
+                  if (result != null && !disposed) mainExecutor.execute { onCodeDetected(result) }
+                } finally {
+                  runCatching { Trace.endSection() }
+                }
               }
             }
           } finally {
@@ -366,13 +392,14 @@ private fun CameraLivePreviewBox(
     onDispose {
       disposed = true
       onCameraBound(null)
+      pacingController.release(activityWindow)
       runCatching { resolvedProvider?.unbindAll() }
       analysisExecutor.shutdownNow()
     }
   }
 
   val frameColor = MaterialTheme.colorScheme.primary
-  Box(modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(18.dp))) {
+  Box(modifier = Modifier.fillMaxWidth().height(250.dp).clip(MaterialTheme.shapes.medium)) {
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
     Canvas(modifier = Modifier.fillMaxSize()) {
       val boxSize = minOf(size.width, size.height) * 0.62f
@@ -394,11 +421,15 @@ private fun CameraLivePreviewBox(
     }
 
     Surface(
-      shape = RoundedCornerShape(14.dp),
+      shape = MaterialTheme.shapes.small,
       color = Color(0x99080D16),
-      modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+      modifier = Modifier.align(Alignment.TopEnd).padding(NextToolsSpacing.controlGap),
     ) {
-      IconButton(onClick = onToggleTorch, modifier = Modifier.size(40.dp)) {
+      TactileIconButton(
+        onClick = onToggleTorch,
+        hapticType = if (!torchEnabled) TactileFeedbackType.TOGGLE_ON else TactileFeedbackType.TOGGLE_OFF,
+        modifier = Modifier.size(40.dp),
+      ) {
         Icon(
           imageVector = if (torchEnabled) NextToolsIcons.FlashlightOn else NextToolsIcons.FlashlightOff,
           contentDescription = "Linterna del escáner",
@@ -408,3 +439,10 @@ private fun CameraLivePreviewBox(
     }
   }
 }
+
+private tailrec fun Context.findHostActivity(): Activity? =
+  when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+  }

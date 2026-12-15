@@ -3,12 +3,17 @@ package com.nexttools.app.data.storage
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.nexttools.app.core.execution.PathUnavailableException
+import com.nexttools.app.core.execution.ResourceBudget
+import com.nexttools.app.core.execution.ResourceBudgetGovernor
+import com.nexttools.app.core.execution.ResourceProtectionException
 import com.nexttools.app.domain.model.DuplicateFileGroup
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.FolderUsageSummary
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -22,7 +27,10 @@ import kotlinx.coroutines.withContext
  * 2. Hash parcial rápido de los primeros 8 KB para descartar falsos positivos en milisegundos.
  * 3. Hash SHA-256 completo en streaming solo cuando hay colisión real de tamaño + cabecera.
  */
-class DuplicateFileFinder(private val context: Context) {
+class DuplicateFileFinder(
+  private val context: Context,
+  private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
+) {
 
   private data class IndexedFile(
     val uri: Uri,
@@ -34,16 +42,25 @@ class DuplicateFileFinder(private val context: Context) {
 
   suspend fun scanDuplicatesAndFolderUsage(treeUri: Uri): DuplicateScanReport =
     withContext(Dispatchers.IO) {
+      val effectiveMaxFiles = budgetProvider().maxSafFiles.coerceIn(200, MAX_FILES)
       val rootDocId =
-        runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
-          ?: return@withContext DuplicateScanReport()
+        try {
+          DocumentsContract.getTreeDocumentId(treeUri)
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (e: Throwable) {
+          throw PathUnavailableException(
+            "La carpeta elegida para buscar repetidos ya no está disponible o perdió el permiso.",
+            e,
+          )
+        }
 
       val allFiles = mutableListOf<IndexedFile>()
       val folderAccumulator = LinkedHashMap<String, Pair<Int, Long>>()
 
       suspend fun walk(docId: String, prefix: String, topFolder: String, depth: Int) {
         currentCoroutineContext().ensureActive()
-        if (depth > MAX_DEPTH || allFiles.size >= MAX_FILES) return
+        if (depth > MAX_DEPTH || allFiles.size >= effectiveMaxFiles) return
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
         val projection =
           arrayOf(
@@ -52,15 +69,15 @@ class DuplicateFileFinder(private val context: Context) {
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_SIZE,
           )
-        runCatching {
+        try {
           context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
             val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
             val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
-            while (cursor.moveToNext() && allFiles.size < MAX_FILES) {
-              currentCoroutineContext().ensureActive()
+            while (cursor.moveToNext() && allFiles.size < effectiveMaxFiles) {
+              ResourceBudgetGovernor.cooperativeThrottleCheck(allFiles.size + 1, budgetProvider)
               val childId = if (idIdx >= 0) cursor.getString(idIdx) else continue
               val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else continue
               val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
@@ -87,6 +104,12 @@ class DuplicateFileFinder(private val context: Context) {
               }
             }
           }
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (protected: ResourceProtectionException) {
+          throw protected
+        } catch (_: Throwable) {
+          // Subcarpeta inaccesible o eliminada durante el escaneo; continuar con el resto
         }
       }
 
@@ -108,8 +131,8 @@ class DuplicateFileFinder(private val context: Context) {
 
       val duplicateGroups = mutableListOf<DuplicateFileGroup>()
 
-      for (sizeGroup in sameSizeBuckets) {
-        currentCoroutineContext().ensureActive()
+      for ((groupIdx, sizeGroup) in sameSizeBuckets.withIndex()) {
+        ResourceBudgetGovernor.cooperativeThrottleCheck(groupIdx + 1, budgetProvider)
         // Fase 2: hash parcial de los primeros 8 KB
         val partialBuckets =
           sizeGroup
@@ -120,7 +143,7 @@ class DuplicateFileFinder(private val context: Context) {
 
         // Fase 3: SHA-256 completo solo sobre colisiones reales
         for (partialGroup in partialBuckets) {
-          currentCoroutineContext().ensureActive()
+          ResourceBudgetGovernor.cooperativeThrottleCheck(groupIdx + 1, budgetProvider)
           val fullBuckets =
             partialGroup
               .mapNotNull { file -> computeUriHash(file.uri, maxBytes = Long.MAX_VALUE)?.let { it to file } }
@@ -158,23 +181,26 @@ class DuplicateFileFinder(private val context: Context) {
     }
 
   private suspend fun computeUriHash(uri: Uri, maxBytes: Long): String? =
-    runCatching {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(8 * 1024)
-        var remaining = maxBytes
-        context.contentResolver.openInputStream(uri)?.use { input ->
-          while (remaining > 0L) {
-            currentCoroutineContext().ensureActive()
-            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-            val read = input.read(buffer, 0, toRead)
-            if (read <= 0) break
-            digest.update(buffer, 0, read)
-            remaining -= read.toLong()
-          }
-        } ?: return null
-        digest.digest().joinToString("") { "%02x".format(it) }
-      }
-      .getOrNull()
+    try {
+      val digest = MessageDigest.getInstance("SHA-256")
+      val buffer = ByteArray(8 * 1024)
+      var remaining = maxBytes
+      context.contentResolver.openInputStream(uri)?.use { input ->
+        while (remaining > 0L) {
+          currentCoroutineContext().ensureActive()
+          val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+          val read = input.read(buffer, 0, toRead)
+          if (read <= 0) break
+          digest.update(buffer, 0, read)
+          remaining -= read.toLong()
+        }
+      } ?: return null
+      digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (_: Throwable) {
+      null
+    }
 
   companion object {
     private const val MAX_DEPTH = 4

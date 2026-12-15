@@ -5,19 +5,21 @@ import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
+import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Motor nativo de Modo Juegos compatible con políticas de Google Play Store (100 % APIs públicas):
- * - Activa WifiLock oficial de baja latencia (WIFI_MODE_FULL_LOW_LATENCY) para estabilizar el ping
- *   en partidas online, liberándose de forma determinística en ON_STOP.
- * - Facilita acceso directo a No Molestar oficial del sistema.
- * - Genera comandos ADB oficiales (AOT speed-profile + GameManager) validados contra bootloop
- *   listos para copiar por acción voluntaria del usuario.
+ * Motor nativo de Modo Juegos escalonado (Nivel 1 SDK público + Nivel 2 Shizuku opcional):
+ * - Activa WifiLock oficial de baja latencia (`WIFI_MODE_FULL_LOW_LATENCY`).
+ * - Si Shizuku está autorizado, ejecuta directamente compilación AOT (`speed-profile`) y Game Mode Rendimiento.
+ * - En Nivel 1, genera y copia comandos ADB oficiales validados contra bootloop.
  */
-class GameBoosterRepository(private val context: Context) {
+class GameBoosterRepository(
+  private val context: Context,
+  private val shizukuBridge: ShizukuPrivilegeBridge? = null,
+) {
 
   private val wifiManager by lazy {
     context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -68,8 +70,8 @@ class GameBoosterRepository(private val context: Context) {
   }
 
   /**
-   * Prepara el script oficial ADB de precompilación AOT (speed-profile) y GameManager API
-   * validando previamente que el paquete sea seguro mediante [UadSafetyCatalog].
+   * Ejecuta compilación AOT (`speed-profile`) + Game Mode directamente con Shizuku Nivel 2,
+   * o prepara el script ADB oficial como respaldo seguro en Nivel 1.
    */
   suspend fun optimizeGamePackage(
     packageName: String,
@@ -79,6 +81,10 @@ class GameBoosterRepository(private val context: Context) {
       ensureActive()
       if (!UadSafetyCatalog.isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Paquete protegido del sistema: optimización bloqueada por seguridad."
+      }
+      if (shizukuBridge?.isShizukuReady() == true) {
+        val (applied, msg) = shizukuBridge.optimizeGameAotAndMode(packageName)
+        if (applied) return@withContext true to msg
       }
       val adbScript =
         buildAdbGameBoostScript(packageName)

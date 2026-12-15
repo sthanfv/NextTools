@@ -51,17 +51,30 @@ class AlertPreferencesRepository(context: Context) {
     }
 
   /**
+   * Actualiza de forma síncrona y atómica el estado en RAM (sin tocar disco) para reflejar cambios
+   * de apariencia en el mismo fotograma de la pulsación del usuario.
+   */
+  fun updateInMemory(transform: (LocalAlertConfig) -> LocalAlertConfig): LocalAlertConfig =
+    synchronized(stateLock) {
+      userMutatedBeforeInitialLoad.set(true)
+      val next = sanitizeConfig(transform(_configFlow.value))
+      _configFlow.value = next
+      next
+    }
+
+  /**
+   * Persiste una configuración previamente sanitizada fuera del hilo principal.
+   */
+  suspend fun persistToDisk(config: LocalAlertConfig) {
+    withContext(Dispatchers.IO) { saveConfig(config) }
+  }
+
+  /**
    * Aplica una actualización atómica en memoria y la persiste en Dispatchers.IO.
    */
   suspend fun updateAndSave(transform: (LocalAlertConfig) -> LocalAlertConfig): LocalAlertConfig {
-    val sanitized =
-      synchronized(stateLock) {
-        userMutatedBeforeInitialLoad.set(true)
-        val next = sanitizeConfig(transform(_configFlow.value))
-        _configFlow.value = next
-        next
-      }
-    withContext(Dispatchers.IO) { saveConfig(sanitized) }
+    val sanitized = updateInMemory(transform)
+    persistToDisk(sanitized)
     return sanitized
   }
 

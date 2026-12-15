@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,11 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -33,11 +32,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.NextToolsTab
+import com.nexttools.app.ui.theme.NextToolsSheetShape
+import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
  * Entrada indexada de una utilidad o herramienta de NextTools para el buscador rápido superior.
@@ -236,6 +239,7 @@ fun QuickToolSearchSheet(
   onDismiss: () -> Unit,
   onSelectTool: (QuickToolCatalogItem) -> Unit,
 ) {
+  val view = LocalView.current
   var query by rememberSaveable { mutableStateOf("") }
   val filtered = remember(query) { QuickToolSearchCatalog.filter(query) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -243,16 +247,22 @@ fun QuickToolSearchSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
+    shape = NextToolsSheetShape,
   ) {
+    val itemShape = MaterialTheme.shapes.small
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = NextToolsSpacing.screenHorizontal)
+          .padding(bottom = 24.dp),
     ) {
       Text(
         text = "Buscar herramienta o utilidad",
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
       )
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       OutlinedTextField(
         value = query,
         onValueChange = { query = it },
@@ -260,13 +270,13 @@ fun QuickToolSearchSheet(
         leadingIcon = { Icon(NextToolsIcons.Search, contentDescription = null) },
         trailingIcon = {
           if (query.isNotEmpty()) {
-            IconButton(onClick = { query = "" }) {
+            TactileIconButton(onClick = { query = "" }) {
               Icon(NextToolsIcons.Close, contentDescription = "Limpiar búsqueda")
             }
           }
         },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = itemShape,
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(modifier = Modifier.height(10.dp))
@@ -277,11 +287,18 @@ fun QuickToolSearchSheet(
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         items(items = filtered, key = { it.id }) { tool ->
+          val rowInteraction = remember { MutableInteractionSource() }
           Row(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .clickable {
+                .tactilePressScale(rowInteraction, pressedScale = 0.985f)
+                .clip(itemShape)
+                .clickable(
+                  interactionSource = rowInteraction,
+                  indication = null,
+                ) {
+                  view.performTactileFeedback(TactileFeedbackType.CLICK)
                   onSelectTool(tool)
                   onDismiss()
                 }
@@ -289,7 +306,7 @@ fun QuickToolSearchSheet(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Surface(
-              shape = RoundedCornerShape(12.dp),
+              shape = itemShape,
               color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
               modifier = Modifier.size(38.dp),
             ) {
