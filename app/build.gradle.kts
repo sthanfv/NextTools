@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.androidx.baselineprofile)
 }
 
 val releaseKeystorePropsFile = rootProject.file("keystore.properties")
@@ -23,6 +24,12 @@ android {
     targetSdk = 36
     versionCode = 13
     versionName = "2.3.2"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  androidResources {
+    // Reduce recursos innecesarios de decenas de idiomas de librerías AndroidX/Material 3
+    localeFilters += listOf("es", "en")
   }
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")
@@ -79,7 +86,7 @@ android {
       signingConfig = fallbackSigning
     }
     release {
-      // Optimización R8 y reducción de recursos para un binario ultraligero (~3-4 MB) y fluido a 120 FPS
+      // Optimización R8 y reducción estricta de recursos para un binario ultraligero y fluido a 120 FPS
       isMinifyEnabled = true
       isShrinkResources = true
       signingConfig =
@@ -103,8 +110,22 @@ android {
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      // Elimina sondas de depuración de corrutinas y metadatos de versión redundantes sin tocar META-INF/services/
+      excludes += "/DebugProbesKt.bin"
+      excludes += "/META-INF/*.version"
     }
   }
+}
+
+baselineProfile {
+  // Fusiona los perfiles en el conjunto principal para acelerar arranque y animaciones a 120 FPS
+  mergeIntoMain = true
+  // Reordena clases de arranque en classes.dex junto a R8 (Startup Profile + DEX Layout Optimization)
+  dexLayoutOptimization = true
+  // Guarda los perfiles generados dentro de src/ para versionarlos en Git
+  saveInSrc = true
+  // Se regenera bajo demanda (:app:generateReleaseBaselineProfile) sin bloquear CI sin emulador
+  automaticGenerationDuringBuild = false
 }
 
 kotlin {
@@ -140,8 +161,9 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.zxing.core)
 
-  // Baseline Profiles para precompilación AOT tras la instalación (120 FPS sin tirones JIT)
+  // Baseline Profiles: instalador AOT en tiempo de instalación y módulo generador de perfiles
   implementation(libs.androidx.profileinstaller)
+  baselineProfile(project(":baselineprofile"))
 
   // Herramientas de inspección y vista previa en depuración
   debugImplementation(libs.androidx.compose.ui.tooling)
@@ -152,7 +174,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 
-  // Pruebas instrumentadas en Android
+  // Pruebas instrumentadas en Android (JUnit4 + Compose Test Rule)
   androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)

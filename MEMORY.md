@@ -595,3 +595,41 @@ Codemagic rechazó `linux_x2` en el plan gratuito del usuario con *"The selected
 
 ### Estado actual del sistema
 - **Validación estructural de `codemagic.yaml`, `compile_applet` y `lint_applet`:** ✅ Validado en el cierre final.
+
+---
+
+## Registro de Cierre — Baseline Profiles Oficial (120 FPS), Pruebas Instrumentadas Compose (JUnit4) y Optimización Máxima R8 / Recursos (`v2.3.2`)
+
+### Qué cambió
+1. **Baseline Profiles y Startup Profiles oficiales (`app/build.gradle.kts`, `:baselineprofile`, `baseline-prof.txt`, `startup-prof.txt`):**
+   - Se integró el plugin oficial `androidx.baselineprofile` (`1.5.0`) en `app/build.gradle.kts` con bloque `baselineProfile { mergeIntoMain = true; dexLayoutOptimization = true; saveInSrc = true; automaticGenerationDuringBuild = false }` y dependencia `baselineProfile(project(":baselineprofile"))`.
+   - Se creó el módulo dedicado `:baselineprofile` (`com.android.test`) con `BaselineProfileGenerator.kt` (UiAutomator sobre arranque en frío, scroll fling a 120 FPS, sub-pestañas, dock inferior y Buscador Rápido) y `StartupBenchmarks.kt` (`StartupTimingMetric` + `FrameTimingMetric` comparando `CompilationMode.None()` vs `BaselineProfileMode.Require`).
+   - Se enriqueció `app/src/main/baseline-prof.txt` (incluyendo rutas críticas de `androidx.compose.animation.core`, `foundation.lazy`, `foundation.pager` y `ui.graphics`) y se creó `app/src/main/startup-prof.txt` para optimizar el empaquetado DEX inicial (`classes.dex`).
+2. **Suite de Pruebas Instrumentadas JUnit4 + Compose Test Rule (`app/src/androidTest/`):**
+   - Se declaró explícitamente `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` en `app/build.gradle.kts`.
+   - Se amplió `NextToolsScreensTest.kt` (`@RunWith(AndroidJUnit4::class)` + `createAndroidComposeRule<ComponentActivity>()`) cubriendo acciones principales de `HardwareScreen` (Limpieza Rápida, Guardar, diálogo Chequeo Técnico, sub-pestañas Escudo/Limpieza/Ficha, filtro "Con avisos", Wi-Fi Gaming y búsqueda de apps), `SensorsScreen` (linterna SOS, altavoz 165 Hz, calibración de metales), `NetworkScreen` (bloqueo y desactivación de Modo Offline, Ping/DNS con entrada de dominio, Red Local), `RecordsScreen` (filtros de categoría, eliminación y confirmación de vaciado) y `QuickToolSearchSheet` (filtrado en vivo y enrutamiento exacto).
+   - Se añadió `NextToolsMainNavigationTest.kt` (`createAndroidComposeRule<MainActivity>()`) validando de extremo a extremo la navegación por el dock inferior de 4 pestañas, alternancia reversible del chip *En línea / Modo Offline* y salto directo desde el Buscador Rápido.
+3. **Reducción máxima de código y recursos sin romper librerías nativas (`app/proguard-rules.pro`, `app/src/main/res/raw/keep.xml`, `app/build.gradle.kts`):**
+   - Se ajustó `app/proguard-rules.pro` para R8 Full Mode: `-repackageclasses 'o'`, `-allowaccessmodification`, eliminación de `Log.v/d/i` y `StrictMode` en Release, conservación de atributos de Play Console (`SourceFile,LineNumberTable`) y blindaje explícito de métodos JNI `native <methods>` (protegiendo `libandroidx.graphics.path.so`, `libimage_processing_util_jni.so` y `libsurface_util_jni.so`), `@Keep`, `CameraX` (`Camera2Config$DefaultProvider`, `CameraXConfig$Provider`, `PreviewView`), `ProfileInstaller` / `androidx.startup.Initializer`, `ZXing` enums y componentes de manifiesto (`Widget`, `TileService`, `NotificationActionReceiver`).
+   - Se creó `app/src/main/res/raw/keep.xml` con `tools:shrinkMode="strict"` y se añadió `androidResources { localeFilters += listOf("es", "en") }` + exclusión de `/DebugProbesKt.bin` y `/META-INF/*.version` (preservando íntegros `META-INF/services/`).
+
+### Por qué cambió
+Solicitud directa del usuario para implementar y configurar Baseline Profiles en `app/build.gradle.kts` (arranque y animaciones 120 FPS), agregar pruebas instrumentadas JUnit4 con Compose Test Rule para interacciones principales de UI y ajustar `proguard-rules.pro` logrando reducción máxima de código y recursos sin afectar librerías nativas.
+
+### Archivos afectados
+- Configuración y perfiles: `gradle/libs.versions.toml`, `settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/baseline-prof.txt`, `app/src/main/startup-prof.txt`, `app/src/main/res/raw/keep.xml`.
+- Módulo generador y benchmarks: `baselineprofile/build.gradle.kts`, `baselineprofile/src/main/AndroidManifest.xml`, `baselineprofile/src/main/kotlin/com/nexttools/app/baselineprofile/BaselineProfileGenerator.kt`, `baselineprofile/src/main/kotlin/com/nexttools/app/baselineprofile/StartupBenchmarks.kt`.
+- Pruebas instrumentadas: `app/src/androidTest/kotlin/com/nexttools/app/NextToolsScreensTest.kt`, `app/src/androidTest/kotlin/com/nexttools/app/NextToolsMainNavigationTest.kt`.
+- Documentación sincronizada: `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **`automaticGenerationDuringBuild = false` + `saveInSrc = true`:** Evita fallos en pipelines sin emulador (GitHub Actions / Codemagic) manteniendo empaquetados y versionados `baseline-prof.txt` y `startup-prof.txt`, mientras deja lista la regeneración bajo demanda con `:app:generateReleaseBaselineProfile`.
+- **Preservación de `META-INF/services/` y métodos `native`:** Asegura que los `ServiceLoader` de Coroutines/CameraX y las librerías `.so` nativas (`libandroidx.graphics.path.so`, `libimage_processing_util_jni.so`, `libsurface_util_jni.so`) funcionen intactas bajo `-repackageclasses 'o'` y R8 Full Mode.
+
+### Estado actual del sistema
+- **Pruebas Unitarias (`:app:testDebugUnitTest`, incluye `ArchitectureStandardsTest <= 450 líneas`):** ✅ APROBADAS.
+- **Compilación de Pruebas Instrumentadas (`:app:compileDebugAndroidTestKotlin`):** ✅ EXITOSA (`0` errores).
+- **Compilación Módulo `:baselineprofile` (`:baselineprofile:compileBenchmarkReleaseKotlin`):** ✅ EXITOSA (`0` errores).
+- **Release R8 + Baseline/Startup Profile + Strict Resource Shrinking (`:app:assembleRelease -PallowUnsignedReleaseCheck=true`):** ✅ `app-release-unsigned.apk` reducido a **`2.15 MB`** con `assets/dexopt/baseline.prof`, `assets/dexopt/baseline.profm`, las 3 librerías nativas `.so` (4 ABIs) y `META-INF/services/` verificados intactos, y `DebugProbesKt.bin` eliminado.
+- **Análisis Estático (`:app:lintVitalRelease`, `compile_applet`, `lint_applet`):** ✅ `BUILD SUCCESSFUL` (`0` errores).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

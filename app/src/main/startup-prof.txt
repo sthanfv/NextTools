@@ -1,0 +1,18 @@
+# Startup Profile de NextTools para optimización de distribución DEX (dexLayoutOptimization = true)
+# Agrupa las clases del primer cuadro en classes.dex para minimizar fallos de página en arranque en frío
+
+HSPLcom/nexttools/app/NextToolsApplication;->**(**)**
+HSPLcom/nexttools/app/MainActivity;->**(**)**
+HSPLcom/nexttools/app/NavigationKt;->**(**)**
+HSPLcom/nexttools/app/core/di/AppContainer;->**(**)**
+HSPLcom/nexttools/app/data/storage/AlertPreferencesRepository;->**(**)**
+HSPLcom/nexttools/app/data/hardware/HardwareRepository;->**(**)**
+HSPLcom/nexttools/app/domain/insights/HumanInsightsEngine;->**(**)**
+HSPLcom/nexttools/app/ui/theme/**->**(**)**
+HSPLcom/nexttools/app/ui/NextToolsViewModel;->**(**)**
+HSPLcom/nexttools/app/ui/viewmodel/HardwareMaintenanceViewModel;->**(**)**
+HSPLcom/nexttools/app/ui/navigation/NavigationTabPagesKt;->**(**)**
+HSPLcom/nexttools/app/ui/components/GlassPrimitivesKt;->**(**)**
+HSPLcom/nexttools/app/ui/components/NextToolsIcons;->**(**)**
+HSPLcom/nexttools/app/ui/screens/HardwareScreenKt;->**(**)**
+HSPLcom/nexttools/app/ui/screens/HardwareHealthTabKt;->**(**)**

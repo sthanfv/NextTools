@@ -1,24 +1,58 @@
 package com.nexttools.app
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.nexttools.app.domain.model.AppSecurityAuditItem
+import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
+import com.nexttools.app.domain.model.DiagnosticRecord
+import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
+import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.NetworkSnapshot
+import com.nexttools.app.domain.model.SecurityAuditReport
+import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.domain.model.SensorsSnapshot
+import com.nexttools.app.ui.NextToolsTab
+import com.nexttools.app.ui.components.QuickToolCatalogItem
+import com.nexttools.app.ui.components.QuickToolSearchSheet
 import com.nexttools.app.ui.screens.HardwareScreen
+import com.nexttools.app.ui.screens.NetworkScreen
+import com.nexttools.app.ui.screens.RecordsScreen
+import com.nexttools.app.ui.screens.SensorsScreen
 import com.nexttools.app.ui.theme.NextToolsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /**
- * Pruebas instrumentadas de interfaz para verificar renderizado limpio y Gestor de Aplicaciones.
+ * Pruebas instrumentadas con JUnit4 y Compose Test Rule para validar las interacciones principales
+ * de cada pantalla (Mi Equipo, Herramientas, Internet, Historial y Buscador Rápido).
  */
+@RunWith(AndroidJUnit4::class)
 class NextToolsScreensTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun pantallaHardware_muestraGestorDeAplicacionesYRecursos() {
+  fun pantallaHardware_ejecutaAccionesPrincipalesYAbreChequeoTecnico() {
+    var quickCleanClicked = false
+    var saveClicked = false
+    var modalOpened = false
+
     composeTestRule.setContent {
       NextToolsTheme(dynamicColor = false) {
         HardwareScreen(
@@ -33,15 +67,310 @@ class NextToolsScreensTest {
             ),
           governance = GovernanceStatus(),
           installedApps = emptyList(),
+          onOptimizeMemoryClick = { quickCleanClicked = true },
+          onSelectCpuProfile = {},
+          onStopAppClick = {},
+          onUninstallAppClick = {},
+          onRefreshAppsClick = {},
+          onSaveSnapshotClick = { saveClicked = true },
+          onHardwareCheckModalChange = { if (it) modalOpened = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Xiaomi Redmi Note 10 Pro").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Salud de Batería").performScrollTo().assertIsDisplayed()
+
+    composeTestRule.onNodeWithText("Limpieza Rápida").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Guardar").performClick()
+    assertTrue("El botón Limpieza Rápida debe disparar onOptimizeMemoryClick", quickCleanClicked)
+    assertTrue("El botón Guardar debe disparar onSaveSnapshotClick", saveClicked)
+
+    composeTestRule.onNodeWithText("Chequeo (7)").performClick()
+    assertTrue("Debe notificarse la apertura del diálogo de Chequeo Técnico", modalOpened)
+    composeTestRule.onNodeWithText("Chequeo Técnico (0/7 aprobadas)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Cerrar").performScrollTo().performClick()
+  }
+
+  @Test
+  fun pantallaHardware_navegaPorSubPestanasYFiltraAplicacionesYEscudo() {
+    var auditStartedForUserApps = false
+    var wifiGamingEnabled = false
+
+    val sampleApps =
+      listOf(
+        ManagedAppItem(
+          packageName = "com.example.musica",
+          appName = "Reproductor HD",
+          isSystemApp = false,
+          sizeMb = 42.5f,
+        ),
+        ManagedAppItem(
+          packageName = "com.example.notas",
+          appName = "Notas Privadas",
+          isSystemApp = false,
+          sizeMb = 12.0f,
+        ),
+      )
+
+    val sampleSecurityReport =
+      SecurityAuditReport(
+        items =
+          listOf(
+            AppSecurityAuditItem(
+              appName = "App Externa",
+              packageName = "com.example.riesgo",
+              isSystemApp = false,
+              installerLabel = "Instalación APK manual",
+              isSideloaded = true,
+              isDebugSigned = false,
+              apkSha256 = "a".repeat(64),
+              riskLevel = SecurityRiskLevel.ALTO,
+              riskScore = 78,
+              riskReasons = listOf("Origen manual + permiso sensible"),
+            ),
+            AppSecurityAuditItem(
+              appName = "Calculadora Segura",
+              packageName = "com.example.segura",
+              isSystemApp = false,
+              installerLabel = "Google Play",
+              isSideloaded = false,
+              isDebugSigned = false,
+              apkSha256 = "b".repeat(64),
+              riskLevel = SecurityRiskLevel.SEGURO,
+              riskScore = 0,
+            ),
+          ),
+        highRiskCount = 1,
+      )
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        HardwareScreen(
+          snapshot = HardwareSnapshot(deviceManufacturer = "Xiaomi", deviceModel = "M2101K6R", totalCores = 8),
+          governance = GovernanceStatus(),
+          installedApps = sampleApps,
+          deviceCapabilities =
+            DeviceCapabilitiesSnapshot(
+              resolutionLabel = "1080×2400 px",
+              currentRefreshRateHz = 120f,
+              widevineSecurityLevel = "L1",
+            ),
+          securityAuditReport = sampleSecurityReport,
           onOptimizeMemoryClick = {},
           onSelectCpuProfile = {},
           onStopAppClick = {},
           onUninstallAppClick = {},
           onRefreshAppsClick = {},
+          onStartSecurityAudit = { includeSystem -> if (!includeSystem) auditStartedForUserApps = true },
+          onToggleWifiLowLatency = { wifiGamingEnabled = it },
           onSaveSnapshotClick = {},
         )
       }
     }
-    composeTestRule.onNodeWithText("Salud de Batería").assertExists()
+
+    // 1. Sub-pestaña Escudo: acción de auditoría y filtro "Con avisos"
+    composeTestRule.onNodeWithText("Escudo").performClick()
+    composeTestRule.onNodeWithText("Auditar Mis Apps").performClick()
+    assertTrue("Auditar Mis Apps debe iniciar escaneo de apps de usuario", auditStartedForUserApps)
+
+    composeTestRule.onNodeWithText("Con avisos (1)").performClick()
+    composeTestRule.onNodeWithText("App Externa").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Calculadora Segura").assertDoesNotExist()
+
+    // 2. Sub-pestaña Limpieza: Modo Juegos y búsqueda en el Gestor de Apps
+    composeTestRule.onNodeWithText("Limpieza").performClick()
+    composeTestRule.onNodeWithText("Activar Wi-Fi Gaming").performClick()
+    assertTrue("Activar Wi-Fi Gaming debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
+
+    composeTestRule.onNodeWithText("Buscar aplicación o paquete").performScrollTo().performTextInput("Notas")
+    composeTestRule.onNodeWithText("Notas Privadas").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Reproductor HD").assertDoesNotExist()
+
+    // 3. Sub-pestaña Ficha: hardware nativo y tasa de refresco
+    composeTestRule.onNodeWithText("Ficha").performClick()
+    composeTestRule.onNodeWithText("Pantalla, Códecs y DRM (Nativo)").assertIsDisplayed()
+  }
+
+  @Test
+  fun pantallaHerramientas_controlaLinternaAltavozYSubPestanas() {
+    var selectedFlashlight: FlashlightMode? = null
+    var speakerCleanerToggled = false
+    var metalCalibrated = false
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        SensorsScreen(
+          sensors =
+            SensorsSnapshot(
+              hasCompass = true,
+              azimuthDegrees = 45f,
+              cardinalDirection = "NE",
+              magneticFieldMicroTesla = 52f,
+            ),
+          gps = GpsWeatherSnapshot(hasLocationPermission = false),
+          governance = GovernanceStatus(hasFlashlightHardware = true),
+          onSetFlashlightMode = { selectedFlashlight = it },
+          onToggleSpeakerCleaner = { speakerCleanerToggled = true },
+          onResetVibrationPeak = {},
+          onCalibrateMetalDetector = { metalCalibrated = true },
+          onRequestLocationPermission = {},
+          onFetchWeatherClick = {},
+          onSaveWaypointClick = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("SOS").performClick()
+    assertEquals(FlashlightMode.SOS, selectedFlashlight)
+
+    composeTestRule.onNodeWithText("Expulsar Agua / Polvo del Altavoz (165 Hz)").performClick()
+    assertTrue("Debe disparar onToggleSpeakerCleaner", speakerCleanerToggled)
+
+    composeTestRule.onNodeWithText("Sensores").performClick()
+    composeTestRule.onNodeWithText("Detector de Metales e Imanes").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Calibrar a 0 µT").performClick()
+    assertTrue("Debe disparar calibración a 0 µT", metalCalibrated)
+  }
+
+  @Test
+  fun pantallaInternet_validaModoOfflineYSondasDeRed() {
+    var offlineDisabledClicked = false
+    var pingHost = ""
+    var dnsHost = ""
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        NetworkScreen(
+          network =
+            NetworkSnapshot(
+              transportType = "Wi-Fi",
+              isConnected = true,
+              wifiSsid = "RedPrueba5G",
+              localIpv4 = "192.168.1.35",
+              gatewayIp = "192.168.1.1",
+            ),
+          isRunningDiagnostic = false,
+          lastDiagnostic = null,
+          offlineModeEnabled = true,
+          onToggleOfflineMode = { enabled -> if (!enabled) offlineDisabledClicked = true },
+          onRunQuickCheck = {},
+          onQueryPublicIp = {},
+          onRunLatency = { pingHost = it },
+          onRunDns = { dnsHost = it },
+          onRunHttps = {},
+        )
+      }
+    }
+
+    // Con Modo Offline activo, las salidas externas deben bloquearse y ofrecer desactivación
+    composeTestRule.onNodeWithText("Modo 100 % Offline Activado").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Consultar Mi IP Pública").performScrollTo().assertIsNotEnabled()
+    composeTestRule.onNodeWithText("Desactivar Modo Offline").performScrollTo().performClick()
+    assertTrue("Debe permitir desactivar el Modo Offline desde la tarjeta", offlineDisabledClicked)
+
+    // Verificación en línea de pruebas de red (Ping y DNS) sobre dominio ingresado por el usuario
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        NetworkScreen(
+          network = NetworkSnapshot(transportType = "Wi-Fi", isConnected = true, localIpv4 = "192.168.1.35"),
+          isRunningDiagnostic = false,
+          lastDiagnostic = null,
+          offlineModeEnabled = false,
+          onRunQuickCheck = {},
+          onQueryPublicIp = {},
+          onRunLatency = { pingHost = it },
+          onRunDns = { dnsHost = it },
+          onRunHttps = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Pruebas").performClick()
+    composeTestRule.onNodeWithText("Dominio o IP (ej. cloudflare.com)").performTextClearance()
+    composeTestRule.onNodeWithText("Dominio o IP (ej. cloudflare.com)").performTextInput("1.1.1.1")
+    composeTestRule.onNodeWithText("Ping").assertIsEnabled().performClick()
+    composeTestRule.onNodeWithText("DNS").assertIsEnabled().performClick()
+
+    assertEquals("1.1.1.1", pingHost)
+    assertEquals("1.1.1.1", dnsHost)
+
+    composeTestRule.onNodeWithText("Red Local").performClick()
+    composeTestRule.onNodeWithText("Radar de Red Local (LAN)").assertIsDisplayed()
+  }
+
+  @Test
+  fun pantallaHistorial_filtraCategoriasYConfirmaVaciadoSeguro() {
+    var clearAllConfirmed = false
+    var deletedRecordId: Long? = null
+
+    val sampleRecords =
+      listOf(
+        DiagnosticRecord(
+          id = 10L,
+          createdAtMs = 1_700_000_000_000L,
+          category = "REVISIÓN",
+          title = "Revisión Xiaomi",
+          summary = "Batería 85 % • RAM 52 %",
+          payloadJson = """{"battery":85}""",
+        ),
+        DiagnosticRecord(
+          id = 20L,
+          createdAtMs = 1_700_000_060_000L,
+          category = "RED",
+          title = "Prueba DNS Cloudflare",
+          summary = "Latencia 18 ms • 0 % pérdida",
+          payloadJson = """{"host":"1.1.1.1","latencyMs":18}""",
+        ),
+      )
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        RecordsScreen(
+          records = sampleRecords,
+          onCaptureNewSnapshot = {},
+          onExportJsonFile = {},
+          onExportCsvFile = {},
+          onDeleteRecord = { deletedRecordId = it },
+          onClearAllRecords = { clearAllConfirmed = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Internet").performClick()
+    composeTestRule.onNodeWithText("Prueba DNS Cloudflare").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Revisión Xiaomi").assertDoesNotExist()
+
+    composeTestRule.onNodeWithText("Eliminar").performScrollTo().performClick()
+    assertEquals(20L, deletedRecordId)
+
+    composeTestRule.onNodeWithText("Vaciar Todo el Historial").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("¿Vaciar todo el Historial?").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Sí, vaciar").performClick()
+    assertTrue("Debe confirmar el vaciado permanente del historial", clearAllConfirmed)
+  }
+
+  @Test
+  fun buscadorRapido_filtraHerramientasYNotificaDestinoExacto() {
+    var selectedItem: QuickToolCatalogItem? = null
+    var dismissed = false
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        QuickToolSearchSheet(
+          onDismiss = { dismissed = true },
+          onSelectTool = { selectedItem = it },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Buscar herramienta o utilidad").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Ej: QR, batería, Wi-Fi, duplicados, LAN, PDF...").performTextInput("LAN")
+    composeTestRule.onNodeWithText("Radar de Red Local (LAN)").performClick()
+
+    assertNotNull("Debe devolver la herramienta seleccionada", selectedItem)
+    assertEquals(NextToolsTab.RED, selectedItem?.targetTab)
+    assertEquals(2, selectedItem?.targetSubTab)
+    assertTrue("El modal debe cerrarse al seleccionar una herramienta", dismissed)
   }
 }

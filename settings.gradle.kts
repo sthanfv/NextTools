@@ -33,3 +33,4 @@ plugins {
 rootProject.name = "NextTools"
 
 include(":app")
+include(":baselineprofile")

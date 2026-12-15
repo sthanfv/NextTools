@@ -1,10 +1,35 @@
-# Perfil base de compilación anticipada AOT (Baseline Profile) para arranque instantáneo y scroll a 120 FPS
+# Perfil base de compilación anticipada AOT (Baseline Profile) para NextTools
+# Optimiza arranque en frío, animaciones Compose a 120 FPS, gestos de scroll y cambio de pestañas
+
+# Arranque principal, DI, tema Liquid Glass / Material 3 Dynamic Color y navegación aislada
 HSPLcom/nexttools/app/NextToolsApplication;->**(**)**
 HSPLcom/nexttools/app/MainActivity;->**(**)**
 HSPLcom/nexttools/app/NavigationKt;->**(**)**
-HSPLcom/nexttools/app/core/**->**(**)**
+HSPLcom/nexttools/app/core/di/**->**(**)**
+HSPLcom/nexttools/app/core/cache/**->**(**)**
+HSPLcom/nexttools/app/core/execution/**->**(**)**
+HSPLcom/nexttools/app/core/notification/**->**(**)**
+
+# Modelos inmutables y motor de diagnósticos
 HSPLcom/nexttools/app/domain/**->**(**)**
+
+# Repositorios de ruta crítica de arranque y telemetría reactiva
+HSPLcom/nexttools/app/data/hardware/**->**(**)**
+HSPLcom/nexttools/app/data/storage/AlertPreferencesRepository**->**(**)**
+HSPLcom/nexttools/app/data/storage/DiagnosticDatabase**->**(**)**
+HSPLcom/nexttools/app/data/governance/SystemGovernanceRepository**->**(**)**
+HSPLcom/nexttools/app/data/network/NetworkRepository**->**(**)**
+
+# Interfaz Compose, ViewModels, tarjetas Liquid Glass, Canvas a 120 Hz y navegación Pager
+HSPLcom/nexttools/app/ui/theme/**->**(**)**
+HSPLcom/nexttools/app/ui/NextToolsViewModel**->**(**)**
 HSPLcom/nexttools/app/ui/navigation/**->**(**)**
+HSPLcom/nexttools/app/ui/viewmodel/**->**(**)**
 HSPLcom/nexttools/app/ui/components/**->**(**)**
 HSPLcom/nexttools/app/ui/screens/**->**(**)**
-HSPLcom/nexttools/app/ui/viewmodel/**->**(**)**
+
+# Rutas críticas de Compose para animaciones fluidas a 120 FPS, LazyColumn y HorizontalPager
+HSPLandroidx/compose/animation/core/**->**(**)**
+HSPLandroidx/compose/foundation/lazy/**->**(**)**
+HSPLandroidx/compose/foundation/pager/**->**(**)**
+HSPLandroidx/compose/ui/graphics/**->**(**)**

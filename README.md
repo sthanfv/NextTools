@@ -52,22 +52,28 @@
 | **Gradle Wrapper** | `9.3.1` |
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
 | **UI** | Jetpack Compose BOM `2026.03.01` + Material 3 + Vectores Rounded embebidos |
-| **Cámara / Códigos** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` |
+| **Cámara / Códigos / AOT** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
+| **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`:baselineprofile`) |
 | **Versión de la app** | `2.3.2` (`versionCode = 13`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
+./gradlew :app:compileDebugAndroidTestKotlin
+# Pruebas instrumentadas UI (JUnit4 + Compose Test Rule) en dispositivo/emulador conectado:
+./gradlew :app:connectedDebugAndroidTest
+# Regeneración de Baseline Profile y Startup Profile en dispositivo/emulador conectado:
+./gradlew :app:generateReleaseBaselineProfile
 ./gradlew lintDebug lintVitalRelease
 # Compilación Release firmada (requiere keystore.properties o NEXTTOOLS_KEYSTORE_PATH):
 ./gradlew assembleRelease
 ./gradlew bundleRelease
-# Verificación R8 en CI sin keystore (genera APK sin firma explícito):
+# Verificación R8 + Baseline Profile + ShrinkResources estricto en CI sin keystore:
 ./gradlew assembleRelease -PallowUnsignedReleaseCheck=true
 ```
 
-Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 y eliminación de logs de depuración) y `app/build/outputs/apk/debug/app-debug.apk`.
+Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, eliminación de logs/StrictMode y `assets/dexopt/baseline.prof` de **`2.15 MB`**) y `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Descarga verificada desde GitHub Actions (Firma e Integridad SHA-256)
 

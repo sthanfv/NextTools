@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reducción estricta de recursos (AGP Resource Shrinker):
+  Elimina todos los drawables, layouts y cadenas no referenciados estáticamente por código o manifiesto,
+  preservando explícitamente el icono adaptativo, icono de notificaciones, mosaico SOS y widget nativo.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:shrinkMode="strict"
+    tools:keep="@mipmap/ic_launcher*,@drawable/ic_launcher_*,@drawable/ic_stat_nexttools,@drawable/ic_tile_sos,@drawable/widget_bg_glass,@layout/widget_nexttools,@xml/shortcuts,@xml/nexttools_widget_info,@xml/network_security_config,@xml/backup_rules,@xml/data_extraction_rules" />

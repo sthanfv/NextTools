@@ -25,13 +25,21 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura y límite <= 450 líneas
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, movimiento y cero zonas vacías
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
-├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1
+├── gradle/libs.versions.toml                     # Compose BOM 2026.03.01, CameraX 1.4.2, ZXing 3.5.3, ProfileInstaller 1.4.1, Baseline Profile & Macrobenchmark 1.5.0
+├── baselineprofile/                              # Módulo com.android.test para generación de perfiles AOT y Macrobenchmarks (arranque + 120 FPS)
+│   ├── build.gradle.kts                          # Plugin androidx.baselineprofile + targetProjectPath = ":app"
+│   └── src/main/kotlin/com/nexttools/app/baselineprofile/
+│       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
+│       └── StartupBenchmarks.kt                  # Benchmarks StartupTimingMetric y FrameTimingMetric (120 FPS)
 └── app/
-    ├── build.gradle.kts                          # v2.3.2 (versionCode = 13), R8 + ShrinkResources + exigencia keystore en release/bundleRelease
+    ├── build.gradle.kts                          # v2.3.2 (versionCode = 13), plugin androidx.baselineprofile (dexLayoutOptimization + mergeIntoMain), localeFilters (es/en), R8 + ShrinkResources estricto
+    ├── proguard-rules.pro                        # Reglas R8 Full Mode (-repackageclasses, -allowaccessmodification, protección JNI/.so, CameraX, ZXing, ProfileInstaller)
     └── src/
         ├── main/
         │   ├── AndroidManifest.xml               # allowBackup=false, CAMERA opcional, sin KILL_BACKGROUND_PROCESSES
-        │   ├── baseline-prof.txt                 # Perfil base AOT para compilación anticipada tras instalación
+        │   ├── baseline-prof.txt                 # Perfil base AOT para arranque instantáneo y animaciones Compose a 120 FPS
+        │   ├── startup-prof.txt                  # Startup Profile para optimización DEX de clases de arranque (dexLayoutOptimization)
+        │   ├── res/raw/keep.xml                  # tools:shrinkMode="strict" protegiendo iconos adaptativos, notificaciones, widget y tile
         │   └── kotlin/com/nexttools/app/
         │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug) y onTrimMemory()
         │       ├── MainActivity.kt               # Edge-to-Edge + Material 3 Dynamic Color + App Shortcuts nativos
@@ -67,7 +75,9 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
         │   ├── ProductionSecurityHardeningTest.kt     # 6 pruebas de endurecimiento SSDP, lectura acotada, QR/USSD/Wi-Fi, galería anti-OOM y SQLite
         │   └── CriticalAuditRegressionTest.kt         # 7 pruebas adversariales de SAF, QR bypasses, concurrencia TaskOrchestrator, SQLite escape, notificaciones en español, SDKs y slow-drip
-        └── androidTest/kotlin/com/nexttools/app/NextToolsScreensTest.kt
+        └── androidTest/kotlin/com/nexttools/app/
+            ├── NextToolsScreensTest.kt                # Pruebas instrumentadas JUnit4 + Compose Test Rule de pantallas, sub-pestañas, filtros, diálogos y buscador
+            └── NextToolsMainNavigationTest.kt         # Pruebas E2E sobre MainActivity: dock 4 pestañas, chip Modo Offline y navegación desde Buscador Rápido
 ```
 
 ---
