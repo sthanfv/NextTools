@@ -116,6 +116,7 @@ class ResourceGovernorAndHumanUxTest {
   }
 
   @Test
+  @Suppress("DEPRECATION")
   fun shouldCancelHeavyBackgroundTasks_reaccionaSoloAntePresionRealDeMemoria() {
     assertTrue(
       ResourceBudgetGovernor.shouldCancelHeavyBackgroundTasks(

@@ -1,6 +1,7 @@
 package com.nexttools.app.data.network
 
 import android.os.Build
+import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.core.execution.runSuspendCatching
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.model.LanHostItem
@@ -234,8 +235,15 @@ object NetworkDiagnosticsProbes {
     gatewayIp: String,
     gatewayBssid: String = "",
     localDeviceName: String = Build.MODEL,
+    budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
   ): List<LanHostItem> =
-    LanDeviceDiscoveryEngine.scanEnrichedLan(localIpv4, gatewayIp, gatewayBssid, localDeviceName)
+    LanDeviceDiscoveryEngine.scanEnrichedLan(
+      localIpv4 = localIpv4,
+      gatewayIp = gatewayIp,
+      gatewayBssid = gatewayBssid,
+      localDeviceName = localDeviceName,
+      budgetProvider = budgetProvider,
+    )
 
   suspend fun runDnsLookup(rawHost: String): NetworkDiagnosticResult =
     withContext(Dispatchers.IO) {

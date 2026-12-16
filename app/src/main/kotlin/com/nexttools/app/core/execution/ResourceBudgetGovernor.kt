@@ -299,7 +299,7 @@ class ResourceBudgetGovernor(
       when {
         thermalStatus >= THERMAL_CRITICAL ->
           "El teléfono está demasiado caliente; pausamos los análisis pesados para enfriarlo y protegerlo."
-        isSystemLowMemory || availRamMb in 1L..EMERGENCY_AVAIL_RAM_MB ->
+        isSystemLowMemory || availRamMb in 0L..EMERGENCY_AVAIL_RAM_MB ->
           "El teléfono tiene muy poca memoria libre ahora mismo; pausamos la tarea para evitar que se trabe o cierre otras apps."
         heapUsageRatio >= EMERGENCY_HEAP_RATIO ->
           "Protegimos la memoria de la app a tiempo para evitar un cierre inesperado; intenta de nuevo en unos segundos."
@@ -325,7 +325,7 @@ class ResourceBudgetGovernor(
           "Ahorro de batería activo: reducimos el esfuerzo de los análisis para no gastar energía de más."
         isLowRamDevice || (totalRamMb in 1L..LOW_RAM_DEVICE_TOTAL_MB) ->
           "Modo ligero activado automáticamente para teléfonos con memoria ajustada."
-        availRamMb in 1L..CONSERVATIVE_AVAIL_RAM_MB || heapUsageRatio >= CONSERVATIVE_HEAP_RATIO ->
+        availRamMb in 0L..CONSERVATIVE_AVAIL_RAM_MB || heapUsageRatio >= CONSERVATIVE_HEAP_RATIO ->
           "Memoria ajustada en este momento: ejecutamos una sola tarea pesada a la vez."
         recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
           recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ->

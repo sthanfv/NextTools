@@ -220,6 +220,9 @@ class ShizukuPrivilegeBridge(private val context: Context) {
   suspend fun readDumpsysAlarm(): Pair<Boolean, String> =
     executeSafe(arrayOf("dumpsys", "alarm"))
 
+  suspend fun readDumpsysPower(): Pair<Boolean, String> =
+    executeSafe(arrayOf("dumpsys", "power"))
+
   /**
    * Ejecuta un comando validado por [PrivilegeCommandPolicy] con watchdog de llamada Binder
    * y auto-reconexión automática (hasta 2 intentos) si el sistema/OEM mató el UserService.

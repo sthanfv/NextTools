@@ -169,7 +169,7 @@ class RootPowerBackend(private val context: Context) {
           .forEach { orphanPkg ->
             currentCoroutineContext().ensureActive()
             val fullPath = "/data/media/0/Android/data/$orphanPkg"
-            if (PowerRootGuard.isSafeOrphanPath(fullPath)) {
+            if (PowerRootGuard.isSafeOrphanPath(fullPath) && isNotSymbolicLink(fullPath)) {
               val sizeKb = readSizeKb(fullPath)
               candidates.add(
                 RootOrphanCandidate(
@@ -212,6 +212,9 @@ class RootPowerBackend(private val context: Context) {
       if (!PowerRootGuard.isSafeOrphanPath(path)) {
         return@withContext false to "Ruta bloqueada por el escudo de confinamiento de NextTools."
       }
+      if (!_status.value.rootGranted && !refreshRootStatus().rootGranted) {
+        return@withContext false to "Se requiere acceso Root verificado para eliminar este residuo."
+      }
       val maybePkg = PowerRootGuard.extractAndroidDataPackage(path)
       if (maybePkg != null) {
         val stillInstalled =
@@ -219,6 +222,10 @@ class RootPowerBackend(private val context: Context) {
         if (stillInstalled) {
           return@withContext false to "Protección activa: $maybePkg sigue instalada en el equipo."
         }
+      }
+
+      if (!isNotSymbolicLink(path)) {
+        return@withContext false to "Enlace simbólico detectado y bloqueado por seguridad."
       }
 
       val existsCheck = runRootCommand("test -e '$path'")
@@ -233,7 +240,13 @@ class RootPowerBackend(private val context: Context) {
         return@withContext true to msg
       }
 
-      val result = runRootCommand("rm -rf -- '$path'")
+      val canonicalCheck = runRootCommand("readlink -f -- '$path'", timeoutMs = ROOT_FAST_TIMEOUT_MS)
+      val canonicalPath = canonicalCheck.output.lineSequence().firstOrNull()?.trim().orEmpty()
+      if (!canonicalCheck.succeeded || !PowerRootGuard.isSafeOrphanPath(canonicalPath)) {
+        return@withContext false to "La ruta real apunta fuera del área permitida; eliminación cancelada."
+      }
+
+      val result = runRootCommand("test ! -L '$canonicalPath' && rm -rf -- '$canonicalPath'")
       val message =
         if (result.succeeded) "Residuo eliminado correctamente: ${path.substringAfterLast('/')}."
         else "No se pudo eliminar el residuo: ${result.diagnosticMessage}"
@@ -295,7 +308,7 @@ class RootPowerBackend(private val context: Context) {
       .forEach { name ->
         currentCoroutineContext().ensureActive()
         val fullPath = "$baseDir/$name"
-        if (PowerRootGuard.isSafeOrphanPath(fullPath)) {
+        if (PowerRootGuard.isSafeOrphanPath(fullPath) && isNotSymbolicLink(fullPath)) {
           target.add(
             RootOrphanCandidate(
               path = fullPath,
@@ -308,8 +321,11 @@ class RootPowerBackend(private val context: Context) {
     return 0
   }
 
+  private suspend fun isNotSymbolicLink(path: String): Boolean =
+    runRootCommand("test ! -L '$path'", timeoutMs = ROOT_FAST_TIMEOUT_MS).succeeded
+
   private suspend fun readSizeKb(path: String): Long {
-    val result = runRootCommand("du -sk '$path' 2>/dev/null", timeoutMs = ROOT_FAST_TIMEOUT_MS)
+    val result = runRootCommand("du -sk -- '$path' 2>/dev/null", timeoutMs = ROOT_FAST_TIMEOUT_MS)
     if (!result.succeeded) return 0L
     return result.output.trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull() ?: 0L
   }

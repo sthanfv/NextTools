@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.nexttools.app.core.cache.TtlLruCache
+import com.nexttools.app.core.execution.ResourceBudget
+import com.nexttools.app.core.execution.ResourceBudgetGovernor
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import java.io.ByteArrayInputStream
@@ -31,6 +33,7 @@ class AppSecurityScannerRepository(
   private val context: Context,
   private val auditCache: TtlLruCache<String, AppSecurityAuditItem> =
     TtlLruCache(maxEntries = 240, defaultTtlMs = 30L * 60L * 1000L),
+  private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
 ) {
 
   /**
@@ -63,7 +66,7 @@ class AppSecurityScannerRepository(
       onProgress(0, total)
 
       packages.forEachIndexed { index, pkgInfo ->
-        ensureActive()
+        ResourceBudgetGovernor.cooperativeThrottleCheck(index, budgetProvider)
         val cacheKey = "${pkgInfo.packageName}:${pkgInfo.lastUpdateTime}"
         val audited =
           auditCache.get(cacheKey)
@@ -194,11 +197,16 @@ class AppSecurityScannerRepository(
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         FileInputStream(file).use { input ->
+          var blocksRead = 0
           while (true) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val read = input.read(buffer)
             if (read <= 0) break
             digest.update(buffer, 0, read)
+            blocksRead++
+            if (blocksRead % 64 == 0) {
+              ResourceBudgetGovernor.cooperativeThrottleCheck(blocksRead / 64, budgetProvider)
+            }
           }
         }
         digest.digest().joinToString("") { "%02x".format(it) }

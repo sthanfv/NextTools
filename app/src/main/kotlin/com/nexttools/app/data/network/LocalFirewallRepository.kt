@@ -141,11 +141,8 @@ class LocalFirewallRepository(private val context: Context) {
    * Detiene el servicio del bloqueo de Internet de forma inmediata y limpia.
    */
   fun stopFirewall() {
-    val stopIntent =
-      Intent(context, LocalFirewallVpnService::class.java).apply {
-        action = LocalFirewallVpnService.ACTION_STOP
-      }
-    runCatching { context.startService(stopIntent) }
+    val serviceIntent = Intent(context, LocalFirewallVpnService::class.java)
+    runCatching { context.stopService(serviceIntent) }
     updateRuntimeStatus(
       active = false,
       message = "Bloqueo detenido. Todas tus apps tienen acceso normal a Internet.",

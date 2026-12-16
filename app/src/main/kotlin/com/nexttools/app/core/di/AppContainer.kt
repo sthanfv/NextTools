@@ -12,6 +12,7 @@ import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.hardware.DeepBatteryDiagnosticsEngine
 import com.nexttools.app.data.hardware.DeviceCapabilitiesRepository
 import com.nexttools.app.data.hardware.HardwareRepository
+import com.nexttools.app.data.hardware.PowerConsumptionMonitorEngine
 import com.nexttools.app.data.network.CellularInspector
 import com.nexttools.app.data.network.LocalFirewallRepository
 import com.nexttools.app.data.network.NetworkRepository
@@ -48,6 +49,13 @@ class AppContainer(val application: Application) {
   val rootPowerBackend: RootPowerBackend by lazy { RootPowerBackend(application) }
   val deepBatteryDiagnosticsEngine: DeepBatteryDiagnosticsEngine by lazy {
     DeepBatteryDiagnosticsEngine(shizukuPrivilegeBridge)
+  }
+  val powerConsumptionMonitorEngine: PowerConsumptionMonitorEngine by lazy {
+    PowerConsumptionMonitorEngine(
+      context = application,
+      shizukuBridge = shizukuPrivilegeBridge,
+      budgetProvider = { resourceBudgetGovernor.currentBudget() },
+    )
   }
 
   val hardwareRepository: HardwareRepository by lazy { HardwareRepository(application) }

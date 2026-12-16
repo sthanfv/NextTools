@@ -1,6 +1,8 @@
 package com.nexttools.app.data.network
 
 import android.os.Build
+import com.nexttools.app.core.execution.ResourceBudget
+import com.nexttools.app.core.execution.ResourceBudgetGovernor
 import com.nexttools.app.core.execution.runSuspendCatching
 import com.nexttools.app.domain.model.LanHostItem
 import java.io.ByteArrayOutputStream
@@ -44,6 +46,7 @@ object LanDeviceDiscoveryEngine {
     gatewayIp: String,
     gatewayBssid: String = "",
     localDeviceName: String = Build.MODEL,
+    budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
   ): List<LanHostItem> =
     withContext(Dispatchers.IO) {
       val prefix = NetworkRepository.extractPrivateSubnetPrefix(localIpv4) ?: return@withContext emptyList()
@@ -58,8 +61,15 @@ object LanDeviceDiscoveryEngine {
       val discovered = mutableListOf<LanHostItem>()
 
       coroutineScope {
-        for (batch in (1..254).chunked(32)) {
-          ensureActive()
+        var octetCursor = 1
+        var batchIndex = 0
+        while (octetCursor <= 254) {
+          ResourceBudgetGovernor.cooperativeThrottleCheck(batchIndex, budgetProvider)
+          val step = budgetProvider().lanBatchSize.coerceIn(4, 16)
+          val batchEnd = (octetCursor + step - 1).coerceAtMost(254)
+          val batch = (octetCursor..batchEnd).toList()
+          octetCursor = batchEnd + 1
+          batchIndex++
           val results =
             batch
               .map { octet ->

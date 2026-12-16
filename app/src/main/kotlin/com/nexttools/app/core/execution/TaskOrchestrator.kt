@@ -211,7 +211,6 @@ class TaskOrchestrator(
         } catch (cancelled: CancellationException) {
           throw cancelled
         } catch (oom: OutOfMemoryError) {
-          runCatching { onEmergencyMemoryCleanup?.invoke() }
           onTimeoutOrError?.invoke(oom)
         } catch (error: Throwable) {
           onTimeoutOrError?.invoke(error)
@@ -263,11 +262,9 @@ class TaskOrchestrator(
     toCancel.forEach { it.cancel() }
   }
 
-  /** Detiene escaneos pesados no esenciales cuando Android solicita liberar memoria de emergencia. */
+  /** Detiene todos los carriles pesados (incluyendo PRIVILEGE) cuando Android solicita liberar memoria de emergencia. */
   fun cancelHeavyBackgroundLanes() {
-    cancelLane(TaskLane.STORAGE)
-    cancelLane(TaskLane.SECURITY)
-    cancelLane(TaskLane.NETWORK)
+    TaskLane.entries.filter { it.isHeavy }.forEach { cancelLane(it) }
   }
 
   /** Cancela todos los trabajos rastreados en todos los carriles (en ON_STOP o cierre). */

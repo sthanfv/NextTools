@@ -1,0 +1,270 @@
+package com.nexttools.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.PowerConsumptionReport
+import com.nexttools.app.domain.model.PowerDrainSeverity
+import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CompactButtonPadding
+import com.nexttools.app.ui.components.EqualHeightBentoRow
+import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.LiveSparklineCanvas
+import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.components.TactileOutlinedButton
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Pestaña 0 del Monitor de Energía: veredicto instantáneo, cuadrícula Bento 2×2 de reposo/consumo/procesador,
+ * gráficas en vivo y recomendaciones prácticas en español cotidiano.
+ */
+internal fun LazyListScope.powerMonitorOverviewItems(
+  isTablet: Boolean,
+  snapshot: HardwareSnapshot,
+  report: PowerConsumptionReport,
+  batteryPowerHistory: List<Float>,
+  batteryTempHistory: List<Float>,
+  cpuLoadHistory: List<Float>,
+  onRunAudit: () -> Unit,
+  onOpenBatterySaverSettings: () -> Unit,
+  onGoToBackgroundTab: () -> Unit,
+) {
+  item {
+    PowerOverviewHeroCard(
+      snapshot = snapshot,
+      report = report,
+      onRunAudit = onRunAudit,
+      onOpenBatterySaverSettings = onOpenBatterySaverSettings,
+    )
+  }
+
+  val deepSleepMain = "${report.deepSleepStats.deepSleepPercent}%"
+  val deepSleepNote =
+    "${report.deepSleepStats.deepSleepMinutes} min reposo • ${report.deepSleepStats.awakeMinutes} min activo"
+  val powerMain =
+    if (snapshot.batteryPowerWatts >= 0.2f) {
+      String.format(Locale.getDefault(), "%.1f W", snapshot.batteryPowerWatts)
+    } else "${abs(snapshot.batteryCurrentMa)} mA"
+  val powerNote =
+    if (snapshot.batteryCharging) "Cargando • ${abs(snapshot.batteryCurrentMa)} mA"
+    else "Descarga • ${abs(snapshot.batteryCurrentMa)} mA"
+  val cpuMain = "${snapshot.estimatedCpuLoadPercent.toInt()}%"
+  val cpuNote = "${report.cpuProfileLabel} • ${snapshot.totalCores.coerceAtLeast(report.cpuCores.size)} núcleos"
+  val bgMain = if (report.wakeupItems.isEmpty()) "Tranquilo" else "${report.wakeupItems.size} apps"
+  val bgNote =
+    when {
+      report.activeWakelocksCount > 0 -> "${report.activeWakelocksCount} impiden reposo ahora"
+      report.wakeupItems.isNotEmpty() -> "Toca Segundo plano para revisar"
+      else -> "Sin bloqueos activos"
+    }
+
+  if (isTablet) {
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
+        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
+        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f))
+        BentoGlassTile("Segundo plano", bgMain, bgNote, Modifier.weight(1f))
+      }
+    }
+  } else {
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
+        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
+      }
+    }
+    item {
+      EqualHeightBentoRow {
+        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f))
+        BentoGlassTile("Segundo plano", bgMain, bgNote, Modifier.weight(1f))
+      }
+    }
+  }
+
+  if (batteryPowerHistory.size >= 2 || cpuLoadHistory.size >= 2 || batteryTempHistory.size >= 2) {
+    item {
+      GlassCard(
+        title = "Tendencia en tiempo real",
+        subtitle = "Evolución reciente de potencia, procesador y temperatura",
+      ) {
+        if (batteryPowerHistory.size >= 2) {
+          LiveSparklineCanvas(
+            label = if (snapshot.batteryCharging) "Potencia de carga" else "Consumo eléctrico",
+            samples = batteryPowerHistory,
+            unit = "W",
+            lineColor = Color(0xFF22D3EE),
+            minBound = 0f,
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+        }
+        if (cpuLoadHistory.size >= 2) {
+          LiveSparklineCanvas(
+            label = "Uso del procesador",
+            samples = cpuLoadHistory,
+            unit = "%",
+            lineColor = Color(0xFF6366F1),
+            minBound = 0f,
+            maxBound = 100f,
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+        }
+        if (batteryTempHistory.size >= 2) {
+          LiveSparklineCanvas(
+            label = "Temperatura de batería",
+            samples = batteryTempHistory,
+            unit = "°C",
+            lineColor = Color(0xFFF59E0B),
+            minBound = 20f,
+            maxBound = 48f,
+          )
+        }
+      }
+    }
+  }
+
+  item {
+    GlassCard(
+      title = "Consejos para alargar tu batería",
+      subtitle = report.auditStatusNote,
+    ) {
+      val tips =
+        report.recommendations.ifEmpty {
+          listOf("Toca Auditar ahora para obtener consejos adaptados al uso real de tu teléfono.")
+        }
+      tips.forEach { tip ->
+        Text(
+          text = "• $tip",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+      }
+      if (report.wakeupItems.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(6.dp))
+        TactileFilledTonalButton(
+          onClick = onGoToBackgroundTab,
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = "Ver apps en segundo plano (${report.wakeupItems.size})",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PowerOverviewHeroCard(
+  snapshot: HardwareSnapshot,
+  report: PowerConsumptionReport,
+  onRunAudit: () -> Unit,
+  onOpenBatterySaverSettings: () -> Unit,
+) {
+  val severityColor = powerSeverityColor(report.drainSeverity)
+  GlassCard {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "${snapshot.batteryPercent}% de carga",
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text =
+            buildString {
+              append(String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius))
+              if (snapshot.batteryEtaLabel.isNotBlank()) append(" • ${snapshot.batteryEtaLabel}")
+            },
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      Surface(
+        shape = MaterialTheme.shapes.small,
+        color = severityColor.copy(alpha = 0.14f),
+      ) {
+        Text(
+          text = report.drainSeverity.label,
+          style = MaterialTheme.typography.labelMedium,
+          color = severityColor,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    AdaptiveActionRow(
+      primary = { mod ->
+        TactileButton(
+          onClick = onRunAudit,
+          enabled = !report.isAuditing,
+          modifier = mod,
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = if (report.isAuditing) "Auditando..." else "Auditar ahora",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      },
+      secondary = { mod ->
+        TactileOutlinedButton(
+          onClick = onOpenBatterySaverSettings,
+          modifier = mod,
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = "Ahorro Android",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      },
+    )
+  }
+}
+
+@Composable
+internal fun powerSeverityColor(severity: PowerDrainSeverity): Color =
+  when (severity) {
+    PowerDrainSeverity.NORMAL -> MaterialTheme.colorScheme.primary
+    PowerDrainSeverity.MODERADO -> Color(0xFFF59E0B)
+    PowerDrainSeverity.ALTO -> MaterialTheme.colorScheme.error
+  }

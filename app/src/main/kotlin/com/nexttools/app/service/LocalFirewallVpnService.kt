@@ -219,7 +219,8 @@ class LocalFirewallVpnService : VpnService() {
       )
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_tile_sos)
+      .setSmallIcon(R.drawable.ic_stat_nexttools)
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setContentTitle("Bloqueo de Internet activo")
       .setContentText("$blockedCount app(s) sin acceso a Internet • 100 % privado en tu teléfono")
       .setOngoing(true)

@@ -110,6 +110,7 @@ fun HardwareScreen(
   onScanRootOrphans: () -> Unit = {},
   onDeleteRootOrphan: (String) -> Unit = {},
   onApplyRootGovernor: (String) -> Unit = {},
+  onOpenPowerMonitor: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -229,6 +230,7 @@ fun HardwareScreen(
             onScanRootOrphans = onScanRootOrphans,
             onDeleteRootOrphan = onDeleteRootOrphan,
             onApplyRootGovernor = onApplyRootGovernor,
+            onOpenPowerMonitor = onOpenPowerMonitor,
           )
 
         1 ->

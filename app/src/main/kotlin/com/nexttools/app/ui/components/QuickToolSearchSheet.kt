@@ -53,6 +53,7 @@ data class QuickToolCatalogItem(
   val targetTab: NextToolsTab,
   val targetSubTab: Int = 0,
   val opensHardwareCheck: Boolean = false,
+  val opensPowerMonitor: Boolean = false,
 )
 
 /**
@@ -71,6 +72,15 @@ object QuickToolSearchCatalog {
         targetSubTab = 0,
       ),
       QuickToolCatalogItem(
+        id = "power_monitor",
+        title = "Monitor de Batería, Consumo y Procesador",
+        subtitle = "Utilidad dedicada • Reposo profundo, apps en segundo plano y núcleos",
+        keywords = "bateria consumo energia wakelock despertadores cpu nucleos reposo segundo plano ahorro",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 0,
+        opensPowerMonitor = true,
+      ),
+      QuickToolCatalogItem(
         id = "hw_check",
         title = "Chequeo Técnico (7 pruebas)",
         subtitle = "Mi Equipo → Salud • Pantalla, táctil, vibración, audio, micrófono, botones",
@@ -81,40 +91,40 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "apk_auditor",
-        title = "Auditor de Privacidad y Permisos APK",
-        subtitle = "Mi Equipo → Escudo • SHA-256, Split APKs y rastreadores offline",
+        title = "Revisar Privacidad de Mis Apps",
+        subtitle = "Mi Equipo → Escudo • Permisos riesgosos, firmas y rastreadores sin conexión",
         keywords = "escudo auditor privacidad apk permisos sha256 rastreadores sideload",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 1,
       ),
       QuickToolCatalogItem(
         id = "game_mode",
-        title = "Modo Juegos (Wi-Fi Gaming y AOT)",
-        subtitle = "Mi Equipo → Limpieza • Baja latencia, No Molestar y scripts ADB",
+        title = "Modo Juegos (Wi-Fi Rápido y Fluidez)",
+        subtitle = "Mi Equipo → Limpieza • Menos retraso en partidas y No Molestar",
         keywords = "juegos gamer wifi gaming baja latencia no molestar aot adb",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "saf_cleaner",
-        title = "Limpiador SAF y Duplicados Exactos",
-        subtitle = "Mi Equipo → Limpieza • APKs sobrantes, temporales y copias SHA-256",
+        title = "Limpiador de Carpetas y Archivos Duplicados",
+        subtitle = "Mi Equipo → Limpieza • Instaladores sobrantes, temporales y copias repetidas",
         keywords = "limpiador limpieza duplicados saf carpetas espacio basura",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "app_manager",
-        title = "Gestor de Apps y Guía UAD-NG",
-        subtitle = "Mi Equipo → Limpieza • Peso real, bloatware y comandos ADB reversibles",
+        title = "Gestor de Apps y Limpieza Segura",
+        subtitle = "Mi Equipo → Limpieza • Espacio real, apps que no usas y pausa reversible",
         keywords = "apps aplicaciones desinstalar bloatware uad adb",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "specs_drm",
-        title = "Ficha Técnica, Códecs, Widevine y Cámaras",
-        subtitle = "Mi Equipo → Ficha • Hz pantalla, HDR, AV1/HEVC, Camera2 y ZRAM",
+        title = "Ficha del Teléfono, Pantalla y Cámaras",
+        subtitle = "Mi Equipo → Ficha • Fluidez de pantalla, video, cámaras y procesador",
         keywords = "ficha pantalla hz hdr codecs widevine drm camaras camera2 zram cpu",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 3,
@@ -137,16 +147,16 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "sound_meter",
-        title = "Sonómetro Ambiental (dB) en RAM",
-        subtitle = "Herramientas → Utilidades • Espectro de 18 barras en vivo",
+        title = "Medidor de Ruido Ambiental (dB)",
+        subtitle = "Herramientas → Utilidades • Nivel de sonido en vivo sin grabar audio",
         keywords = "sonometro decibelios microfono ruido db audio",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "qr_scanner",
-        title = "Escáner QR y Códigos de Barras (Anti-Phishing)",
-        subtitle = "Herramientas → QR/Barras • Cámara, galería, Wi-Fi y EAN/UPC",
+        title = "Escáner QR y Códigos de Barras (Anti-Engaños)",
+        subtitle = "Herramientas → QR/Barras • Cámara, galería, Wi-Fi y productos",
         keywords = "qr codigo barras camara escaner phishing ean upc wifi url",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 1,
@@ -154,31 +164,31 @@ object QuickToolSearchCatalog {
       QuickToolCatalogItem(
         id = "sensors_lab",
         title = "Brújula 3D, Nivel y Detector de Metales",
-        subtitle = "Herramientas → Sensores • Magnetómetro calibrable, luxómetro y barómetro",
+        subtitle = "Herramientas → Sensores • Imán calibrable, medidor de luz y presión",
         keywords = "sensores brujula nivel burbuja metales iman luxometro luz barometro altitud",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "gps_weather",
-        title = "GPS GNSS Satelital y Clima Hiperlocal",
-        subtitle = "Herramientas → GPS • Coordenadas, precisión, satélites y chips",
+        title = "GPS Satelital y Clima Local",
+        subtitle = "Herramientas → GPS • Ubicación exacta, satélites y clima cercano",
         keywords = "gps gnss satelites mapa coordenadas clima altitud",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 3,
       ),
       QuickToolCatalogItem(
         id = "wifi_state",
-        title = "Estado Wi-Fi, BSSID, DNS e IP Pública",
-        subtitle = "Internet → Estado • Sparkline RSSI en vivo, banda 5/6 GHz y señal móvil",
+        title = "Estado de Wi-Fi, Señal Móvil e IP Pública",
+        subtitle = "Internet → Estado • Estabilidad en vivo, mejor canal Wi-Fi y cobertura",
         keywords = "wifi bssid ssid rssi ip publica dns router puerta enlace",
         targetTab = NextToolsTab.RED,
         targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "net_probes",
-        title = "Pruebas de Velocidad, Ping, DNS y TLS",
-        subtitle = "Internet → Pruebas • Latencia, jitter, 2 MB Cloudflare y certificado X.509",
+        title = "Pruebas de Velocidad, Estabilidad y Sitio Seguro",
+        subtitle = "Internet → Pruebas • Descarga real, tiempo de respuesta y seguridad web",
         keywords = "velocidad mbps ping latencia jitter dns https tls certificado",
         targetTab = NextToolsTab.RED,
         targetSubTab = 1,
@@ -186,7 +196,7 @@ object QuickToolSearchCatalog {
       QuickToolCatalogItem(
         id = "lan_scanner",
         title = "Radar de Red Local (LAN)",
-        subtitle = "Internet → Red Local • Nombres NetBIOS/UPnP/mDNS, MAC OUI y puertos",
+        subtitle = "Internet → Red Local • Equipos conectados en tu Wi-Fi y sus marcas",
         keywords = "lan red local dispositivos mac oui router puertos netbios upnp mdns",
         targetTab = NextToolsTab.RED,
         targetSubTab = 2,
@@ -213,7 +223,7 @@ object QuickToolSearchCatalog {
 
   fun iconFor(item: QuickToolCatalogItem): ImageVector =
     when (item.id) {
-      "health", "hw_check" -> NextToolsIcons.Battery
+      "health", "hw_check", "power_monitor" -> NextToolsIcons.Battery
       "apk_auditor" -> NextToolsIcons.Shield
       "game_mode" -> NextToolsIcons.GameMode
       "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner

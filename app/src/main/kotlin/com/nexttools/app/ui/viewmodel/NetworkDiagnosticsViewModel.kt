@@ -295,7 +295,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
           else ->
             String.format(
               Locale.getDefault(),
-              "%s → %s | Prom %d ms | Jitter %d ms | Pérdida %d%%",
+              "%s → %s | Promedio %d ms | Variación %d ms | Pérdida %d%%",
               diag.toolName,
               diag.targetHost,
               diag.averageLatencyMs,

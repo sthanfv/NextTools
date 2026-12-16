@@ -74,7 +74,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       container.notificationHelper.notifyOngoingProgress(
         notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
         title = "Analizando aplicaciones instaladas",
-        body = "Verificando permisos, certificados y SDKs de forma local...",
+        body = "Revisando permisos, firmas y rastreadores sin conexión...",
         destination = NotificationDestination.ESCUDO,
         cancelLane = TaskLane.SECURITY,
       )
@@ -103,7 +103,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
         val trackers = audited.sumOf { it.detectedTrackers.size }
         val summary =
           if (high == 0 && review == 0) {
-            "Todo limpio: ${audited.size} apps revisadas sin riesgos graves ($trackers SDKs)."
+            "Todo limpio: ${audited.size} apps revisadas sin riesgos graves ($trackers rastreadores)."
           } else {
             "${audited.size} apps revisadas: $high con riesgo alto y $review para revisar."
           }

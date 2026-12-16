@@ -51,7 +51,8 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
       }
 
     val outputLock = Any()
-    val output = StringBuilder()
+    val captureMode = resolveCaptureMode(args)
+    val accumulator = BoundedOutputAccumulator(captureMode)
     val readerThread =
       Thread(
         {
@@ -60,11 +61,7 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
               while (!Thread.currentThread().isInterrupted) {
                 val line = reader.readLine() ?: break
                 synchronized(outputLock) {
-                  if (output.length < MAX_OUTPUT_CHARS) {
-                    if (output.isNotEmpty()) output.append('\n')
-                    val remaining = MAX_OUTPUT_CHARS - output.length
-                    output.append(if (line.length <= remaining) line else line.take(remaining))
-                  }
+                  accumulator.appendLine(line)
                 }
               }
             }
@@ -85,7 +82,7 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
 
       runCatching { readerThread.join(READER_JOIN_MS) }
       val exitCode = process.exitValue()
-      val text = synchronized(outputLock) { output.toString() }
+      val text = synchronized(outputLock) { accumulator.build() }
       when {
         exitCode == 0 -> text.ifBlank { "OK" }
         exitCode >= 128 ->
@@ -117,14 +114,78 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
     runCatching { readerThread.join(120L) }
   }
 
+  internal enum class OutputCaptureMode(val maxChars: Int) {
+    STANDARD_HEAD(MAX_OUTPUT_CHARS),
+    DUMPSYS_POWER_BOUNDED(MAX_POWER_OUTPUT_CHARS),
+    DUMPSYS_ALARM_TAIL_STATS(MAX_ALARM_OUTPUT_CHARS),
+  }
+
+  /**
+   * Acumulador acotado para respuestas Binder IPC (< 192 KB) que impide el truncado silencioso
+   * de `Alarm Stats:` al final de `dumpsys alarm` en dispositivos con historiales largos.
+   */
+  internal class BoundedOutputAccumulator(private val mode: OutputCaptureMode) {
+    private val buffer = StringBuilder()
+    private var foundAlarmStatsHeader = false
+
+    fun appendLine(rawLine: String) {
+      val line = if (rawLine.length <= MAX_SINGLE_LINE_CHARS) rawLine else rawLine.take(MAX_SINGLE_LINE_CHARS)
+      if (mode == OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS) {
+        if (!foundAlarmStatsHeader && line.trimStart().startsWith(ALARM_STATS_MARKER, ignoreCase = true)) {
+          foundAlarmStatsHeader = true
+          buffer.setLength(0)
+        }
+        if (foundAlarmStatsHeader) {
+          appendWithinCap(line)
+        } else {
+          appendRollingTail(line)
+        }
+        return
+      }
+      appendWithinCap(line)
+    }
+
+    fun build(): String = buffer.toString()
+
+    private fun appendWithinCap(line: String) {
+      if (buffer.length >= mode.maxChars) return
+      if (buffer.isNotEmpty()) buffer.append('\n')
+      val remaining = mode.maxChars - buffer.length
+      if (remaining <= 0) return
+      buffer.append(if (line.length <= remaining) line else line.take(remaining))
+    }
+
+    private fun appendRollingTail(line: String) {
+      if (buffer.isNotEmpty()) buffer.append('\n')
+      buffer.append(line)
+      val overflow = buffer.length - mode.maxChars
+      if (overflow > 0) {
+        buffer.delete(0, overflow)
+      }
+    }
+  }
+
   companion object {
     const val ERROR_PREFIX = "ERR:"
     const val ERROR_TIMEOUT_PREFIX = "ERR_TIMEOUT:"
     const val ERROR_KILLED_PREFIX = "ERR_KILLED:"
     const val ERROR_DENIED_PREFIX = "ERR_DENIED:"
     const val ERROR_MISSING_PREFIX = "ERR_MISSING:"
+    private const val ALARM_STATS_MARKER = "Alarm Stats:"
     private const val COMMAND_TIMEOUT_SECONDS = 12L
     private const val READER_JOIN_MS = 350L
+    private const val MAX_SINGLE_LINE_CHARS = 2048
     private const val MAX_OUTPUT_CHARS = 65_536
+    private const val MAX_POWER_OUTPUT_CHARS = 131_072
+    private const val MAX_ALARM_OUTPUT_CHARS = 196_608
+
+    internal fun resolveCaptureMode(args: Array<String>): OutputCaptureMode =
+      when {
+        args.size == 2 && args[0] == "dumpsys" && args[1] == "alarm" ->
+          OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS
+        args.size == 2 && args[0] == "dumpsys" && args[1] == "power" ->
+          OutputCaptureMode.DUMPSYS_POWER_BOUNDED
+        else -> OutputCaptureMode.STANDARD_HEAD
+      }
   }
 }

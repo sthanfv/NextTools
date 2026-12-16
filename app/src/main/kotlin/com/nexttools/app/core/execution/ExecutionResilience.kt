@@ -22,28 +22,15 @@ import kotlinx.coroutines.ensureActive
  * Permite al motor decidir de forma determinista si reintentar, auto-reparar o abortar.
  */
 enum class ExecutionFailureKind {
-  TIMEOUT,
-  IPC_OR_SERVICE_KILLED,
-  TRANSIENT_IO,
-  PATH_MISSING_OR_CORRUPT,
-  PERMISSION_OR_POLICY_BLOCKED,
-  RESOURCE_PROTECTED,
-  CIRCUIT_OPEN,
-  UNKNOWN,
+  TIMEOUT, IPC_OR_SERVICE_KILLED, TRANSIENT_IO, PATH_MISSING_OR_CORRUPT,
+  PERMISSION_OR_POLICY_BLOCKED, RESOURCE_PROTECTED, CIRCUIT_OPEN, UNKNOWN,
 }
 
 /**
  * Ciclo de vida observable de cada carril dentro de [TaskOrchestrator].
  */
 enum class TaskLifecyclePhase {
-  IDLE,
-  RUNNING,
-  RETRYING,
-  RECOVERING,
-  COMPLETED,
-  FAILED,
-  CANCELLED,
-  CIRCUIT_OPEN,
+  IDLE, RUNNING, RETRYING, RECOVERING, COMPLETED, FAILED, CANCELLED, CIRCUIT_OPEN,
 }
 
 /**
@@ -137,7 +124,6 @@ object FailureClassifier {
           userMessage = error.message ?: "Pausamos la tarea para cuidar la memoria y temperatura de tu teléfono.",
           recommendedAction = "Cierra apps pesadas o deja descansar el equipo unos segundos.",
         )
-
       is OutOfMemoryError ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.RESOURCE_PROTECTED,
@@ -146,7 +132,6 @@ object FailureClassifier {
           userMessage = "Tu teléfono se quedó sin memoria libre. Detuvimos la tarea a tiempo para evitar que la app se cierre.",
           recommendedAction = "Libera memoria cerrando otras apps antes de volver a analizar.",
         )
-
       is CircuitBreakerOpenException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.CIRCUIT_OPEN,
@@ -155,10 +140,7 @@ object FailureClassifier {
           userMessage = error.message ?: "Pausa preventiva activa tras varios intentos fallidos.",
           recommendedAction = "Espera unos segundos antes de volver a intentarlo.",
         )
-
-      is TimeoutCancellationException,
-      is SocketTimeoutException,
-      ->
+      is TimeoutCancellationException, is SocketTimeoutException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.TIMEOUT,
           retryable = true,
@@ -166,11 +148,7 @@ object FailureClassifier {
           userMessage = "La acción tardó demasiado y la detuvimos automáticamente para no trabar el teléfono.",
           recommendedAction = "Vuelve a intentarlo cuando el teléfono o tu conexión respondan mejor.",
         )
-
-      is DeadObjectException,
-      is RemoteException,
-      is ServiceInterruptedException,
-      ->
+      is DeadObjectException, is RemoteException, is ServiceInterruptedException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.IPC_OR_SERVICE_KILLED,
           retryable = true,
@@ -178,11 +156,7 @@ object FailureClassifier {
           userMessage = error.message ?: "El teléfono cerró esta función en segundo plano para ahorrar energía.",
           recommendedAction = "Intentaremos reconectar automáticamente; si se repite, desactiva el ahorro agresivo.",
         )
-
-      is PathUnavailableException,
-      is FileNotFoundException,
-      is NoSuchFileException,
-      ->
+      is PathUnavailableException, is FileNotFoundException, is NoSuchFileException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.PATH_MISSING_OR_CORRUPT,
           retryable = false,
@@ -190,10 +164,7 @@ object FailureClassifier {
           userMessage = error.message ?: "La carpeta o archivo ya no está disponible o perdió el permiso.",
           recommendedAction = "Vuelve a elegir la carpeta o comprueba que el archivo siga ahí.",
         )
-
-      is SecurityException,
-      is AccessDeniedException,
-      ->
+      is SecurityException, is AccessDeniedException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.PERMISSION_OR_POLICY_BLOCKED,
           retryable = false,
@@ -201,7 +172,6 @@ object FailureClassifier {
           userMessage = "Android no permitió acceder a esta función por falta de permiso o seguridad del equipo.",
           recommendedAction = "Revisa que el permiso esté activado para esta herramienta.",
         )
-
       is UnknownHostException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.TRANSIENT_IO,
@@ -210,7 +180,6 @@ object FailureClassifier {
           userMessage = "No se encontró el sitio o no tienes conexión a Internet en este momento.",
           recommendedAction = "Revisa tu Wi-Fi o datos móviles e inténtalo de nuevo.",
         )
-
       is IOException ->
         ClassifiedFailure(
           kind = ExecutionFailureKind.TRANSIENT_IO,
@@ -219,7 +188,6 @@ object FailureClassifier {
           userMessage = "Hubo una interrupción momentánea al leer los datos del teléfono o de la red.",
           recommendedAction = "Volveremos a intentarlo automáticamente en un momento.",
         )
-
       else -> classifyByMessage(error)
     }
 
@@ -380,44 +348,27 @@ object ProcessWatchdogExecutor {
       val text = snapshotOutput(outputLock, outputBuffer, truncated.get(), maxOutputChars)
       val exitCode = startedProcess.exitValue()
       when {
-        exitCode == 0 ->
-          WatchedProcessResult(succeeded = true, exitCode = 0, output = text, diagnosticMessage = "Listo")
-
+        exitCode == 0 -> WatchedProcessResult(true, 0, text, diagnosticMessage = "Listo")
         exitCode >= 128 ->
           WatchedProcessResult(
-            succeeded = false,
-            exitCode = exitCode,
-            output = text,
-            failureKind = ExecutionFailureKind.IPC_OR_SERVICE_KILLED,
-            diagnosticMessage = "El teléfono cerró esta acción en segundo plano (posible ahorro de batería).",
+            false, exitCode, text, ExecutionFailureKind.IPC_OR_SERVICE_KILLED,
+            "El teléfono cerró esta acción en segundo plano (posible ahorro de batería).",
           )
-
         text.contains("Permission denied", ignoreCase = true) ||
           text.contains("SecurityException", ignoreCase = true) ->
           WatchedProcessResult(
-            succeeded = false,
-            exitCode = exitCode,
-            output = text,
-            failureKind = ExecutionFailureKind.PERMISSION_OR_POLICY_BLOCKED,
-            diagnosticMessage = "Tu teléfono bloqueó el permiso para ejecutar esta acción.",
+            false, exitCode, text, ExecutionFailureKind.PERMISSION_OR_POLICY_BLOCKED,
+            "Tu teléfono bloqueó el permiso para ejecutar esta acción.",
           )
-
         text.contains("No such file", ignoreCase = true) ->
           WatchedProcessResult(
-            succeeded = false,
-            exitCode = exitCode,
-            output = text,
-            failureKind = ExecutionFailureKind.PATH_MISSING_OR_CORRUPT,
-            diagnosticMessage = "Esta función o archivo no existe en tu modelo de teléfono.",
+            false, exitCode, text, ExecutionFailureKind.PATH_MISSING_OR_CORRUPT,
+            "Esta función o archivo no existe en tu modelo de teléfono.",
           )
-
         else ->
           WatchedProcessResult(
-            succeeded = false,
-            exitCode = exitCode,
-            output = text,
-            failureKind = ExecutionFailureKind.UNKNOWN,
-            diagnosticMessage = "No se pudo completar la acción en este teléfono.",
+            false, exitCode, text, ExecutionFailureKind.UNKNOWN,
+            "No se pudo completar la acción en este teléfono.",
           )
       }
     } catch (cancelled: CancellationException) {

@@ -25,10 +25,10 @@ object PowerRootGuard {
     )
 
   private val SAFE_ANR_OR_TMP_REGEX =
-    Regex("^/data/(anr|local/tmp)/[a-zA-Z0-9._-]{1,120}$")
+    Regex("^/data/(anr|local/tmp)/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$")
   private val SAFE_ORPHAN_ANDROID_DATA_REGEX =
     Regex("^/data/media/0/Android/data/[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
-  private val FORBIDDEN_CHARS = setOf(';', '|', '&', '$', '`', '\n', '\r', ' ', '\t', '\'', '"')
+  private val FORBIDDEN_CHARS = setOf(';', '|', '&', '$', '`', '\n', '\r', ' ', '\t', '\'', '"', '\\', '\u0000')
 
   fun isChargeLimitValid(percent: Int): Boolean =
     percent in MIN_CHARGE_LIMIT_PERCENT..MAX_CHARGE_LIMIT_PERCENT
@@ -41,10 +41,13 @@ object PowerRootGuard {
 
   /**
    * Confinamiento estricto de rutas candidatas a limpieza de residuos Root:
-   * solo permite trazas ANR, temporales `/data/local/tmp` o carpetas huérfanas de `Android/data/<pkg>`.
+   * solo permite trazas ANR, temporales `/data/local/tmp` o carpetas huérfanas de `Android/data/<pkg>`,
+   * bloqueando segmentos `.` / `..`, nombres ocultos y nombres con guion inicial (`-`).
    */
   fun isSafeOrphanPath(path: String): Boolean {
     if (path.isBlank() || path.contains("..") || path.any { it in FORBIDDEN_CHARS }) return false
+    val leaf = path.substringAfterLast('/')
+    if (leaf.isBlank() || leaf.startsWith('.') || leaf.startsWith('-')) return false
     return SAFE_ANR_OR_TMP_REGEX.matches(path) || SAFE_ORPHAN_ANDROID_DATA_REGEX.matches(path)
   }
 

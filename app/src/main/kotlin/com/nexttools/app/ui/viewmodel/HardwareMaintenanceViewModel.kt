@@ -56,6 +56,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private val _batteryPowerHistory = MutableStateFlow<List<Float>>(emptyList())
   val batteryPowerHistory: StateFlow<List<Float>> = _batteryPowerHistory.asStateFlow()
 
+  private val _cpuLoadHistory = MutableStateFlow<List<Float>>(emptyList())
+  val cpuLoadHistory: StateFlow<List<Float>> = _cpuLoadHistory.asStateFlow()
+
   private val _deviceCapabilities = MutableStateFlow(DeviceCapabilitiesSnapshot())
   val deviceCapabilities: StateFlow<DeviceCapabilitiesSnapshot> = _deviceCapabilities.asStateFlow()
 
@@ -86,6 +89,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
           _batteryTempHistory.update { appendBounded(it, hw.batteryTempCelsius) }
         }
         _batteryPowerHistory.update { appendBounded(it, hw.batteryPowerWatts) }
+        _cpuLoadHistory.update { appendBounded(it, hw.estimatedCpuLoadPercent) }
         val nowElapsed = android.os.SystemClock.elapsedRealtime()
         if (lastThermalReadElapsedMs == 0L || nowElapsed - lastThermalReadElapsedMs >= 10_000L) {
           lastThermalReadElapsedMs = nowElapsed
@@ -217,7 +221,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
           onNotify(reportOrScript)
         } else if (!hasRoot && reportOrScript.contains("adb shell")) {
           copyToClipboard("Comandos Modo Juegos NextTools", reportOrScript)
-          val msg = "Sin Root: comandos AOT/GameMode copiados para $packageName (listos para ADB/Shizuku)."
+          val msg = "Pasos avanzados copiados para acelerar $packageName con permiso extendido."
           _gameBoosterState.update {
             it.copy(isOptimizingGame = false, lastBoostSummary = msg, lastBoostedPackage = packageName)
           }
@@ -303,12 +307,12 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       val (stoppedDirectly, intent) =
         container.governanceRepository.stopAppAction(packageName, _governanceState.value.hasRootAccess)
       when {
-        stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente vía Shizuku.")
+        stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente.")
         intent != null -> {
           pendingAppRefreshAfterExternalAction = true
           runCatching { getApplication<Application>().startActivity(intent) }
         }
-        else -> onNotify("Paquete protegido del sistema: acción bloqueada por seguridad.")
+        else -> onNotify("App esencial del sistema: acción bloqueada por seguridad.")
       }
     }
   }
@@ -346,12 +350,23 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun requestRestrictBackground(packageName: String, onNotify: (String) -> Unit) {
+    if (!container.shizukuPrivilegeBridge.isShizukuReady()) {
+      val detailsIntent = container.governanceRepository.createAppDetailsIntent(packageName)
+      if (detailsIntent != null) {
+        pendingAppRefreshAfterExternalAction = true
+        runCatching { getApplication<Application>().startActivity(detailsIntent) }
+        onNotify("Abrimos los ajustes de la app para limitar su batería en segundo plano.")
+      } else {
+        onNotify("App esencial del sistema: protegida para evitar fallos.")
+      }
+      return
+    }
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.GOVERNANCE,
       timeoutMs = 10_000L,
       maxRetries = 1,
-      operationLabel = "Restringir segundo plano de $packageName",
+      operationLabel = "Limitar segundo plano",
       onTimeoutOrError = { err ->
         onNotify("Restricción interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },

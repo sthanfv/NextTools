@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
@@ -37,7 +38,10 @@ import kotlinx.coroutines.launch
  * Repositorio reactivo de conectividad (NetworkCallback + Channel.CONFLATED en Dispatchers.IO).
  * Delega las sondas activas (Latencia, Velocidad, LAN, DNS, HTTPS TLS) a [NetworkDiagnosticsProbes].
  */
-class NetworkRepository(private val context: Context) {
+class NetworkRepository(
+  private val context: Context,
+  private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
+) {
 
   private val connectivityManager by lazy {
     context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -202,7 +206,12 @@ class NetworkRepository(private val context: Context) {
     NetworkDiagnosticsProbes.runDownloadSpeedTest()
 
   suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String, gatewayBssid: String = ""): List<LanHostItem> =
-    NetworkDiagnosticsProbes.scanLocalNetwork(localIpv4, gatewayIp, gatewayBssid)
+    NetworkDiagnosticsProbes.scanLocalNetwork(
+      localIpv4 = localIpv4,
+      gatewayIp = gatewayIp,
+      gatewayBssid = gatewayBssid,
+      budgetProvider = budgetProvider,
+    )
 
   suspend fun runDnsLookup(rawHost: String): NetworkDiagnosticResult =
     NetworkDiagnosticsProbes.runDnsLookup(rawHost)

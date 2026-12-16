@@ -1,40 +1,43 @@
-# NextTools v2.3.3
+# NextTools v2.3.2
 
-**NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md) y [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md).
+**NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md), [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) y [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
-> **Estándar Inmutable de Ingeniería (`CODING_STANDARDS.md`):** Todo archivo `.kt` en `app/src/main/kotlin/` está limitado estrictamente a **≤ 450 líneas** (verificado automáticamente por `ArchitectureStandardsTest`), toda tarea pesada corre con cola serializada (`Mutex`), timeout duro, backoff exponencial y cancelación cooperativa (`TaskOrchestrator`), y la caché LRU/TTL se purga automáticamente en `onTrimMemory()`.
-
----
-
-## Arquitectura de Cumplimiento y APIs Públicas (Estándar Google Play Store)
-
-1. **100 % APIs públicas del SDK Android:** Sin invocación de binarios `su`, sin escritura directa en nodos CPU del kernel, sin `KILL_BACKGROUND_PROCESSES` ni reflexión a interfaces no-SDK restringidas (`SystemProperties`, `PowerProfile`). `android:allowBackup="false"` garantiza almacenamiento local estricto.
-2. **Material 3 Adaptive Layouts + Selector Dinámico de Tema + Movimiento Expressive:** Conmutador de tema **Sistema / Claro / Oscuro** con transiciones animadas (`260 ms`), sincronización dinámica Edge-to-Edge de barras del sistema, botón rápido animado en la `TopAppBar` y control segmentado oficial Material 3 (`SingleChoiceSegmentedButtonRow`) en *Apariencia y alertas*; transiciones fluidas Material Design 3 Expressive (`NextToolsMotion.kt` con curvas `EmphasizedDecelerate`/`EmphasizedAccelerate`, chevron con física `spring`, elevación/borde/radio sincronizados y respeto a accesibilidad) en tarjetas `CollapsibleGlassCard` y acordeones `ExpandableTechnicalSection`; escala tipográfica completa Material 3 (`headline`, `title`, `bodyMedium`, `labelLarge` con cifras tabulares `tnum`), espacios en blanco holgados anti-fatiga (`20 dp` laterales para pantallas curvas, `14 dp` entre bloques), compatibilidad universal desde `360 dp` hasta tablets y fuentes `1.15x–2.0x`, barra inferior opaca con `navigationBarsPadding` (`Equipo / Útiles / Red / Historial`), 38 vectores Material 3 Rounded en `NextToolsIcons.kt` y buscador global en la `TopAppBar`.
-3. **Guías ADB reversibles con escudo anti-bootloop:** Los comandos de precompilación AOT/GameManager y UAD-NG permanecen disponibles únicamente como guía educativa copiable bajo acción voluntaria del usuario (`UadSafetyCatalog`).
+> **Estándar Inmutable de Ingeniería (`CODING_STANDARDS.md` + `BUILD_AND_OPTIMIZATION_STANDARDS.md`):** Todo archivo `.kt` en `app/src/main/kotlin/` está limitado estrictamente a **≤ 450 líneas** (verificado automáticamente por `ArchitectureStandardsTest`), toda tarea pesada o privilegiada corre bajo el motor resiliente y consciente de RAM/temperatura (`TaskOrchestrator` + `ResourceBudgetGovernor` + `ExecutionResilience`: tope adaptativo de concurrencia global, pausas cooperativas en dispositivos con RAM ajustada o calor, contención segura ante `OutOfMemoryError` + `CoroutineExceptionHandler`, cancelación automática en `onTrimMemory()`/`ON_STOP`, 6 carriles `Mutex`, watchdog sin deadlocks y `Circuit Breaker`), toda la interfaz visible se presenta en **español cotidiano comprensible** (`HumanFriendlyLabels`), y **toda acción extra de compilación, paquetes SDK (NDK/CMake para Swappy) y optimización Release queda registrada obligatoriamente en [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md)**.
 
 ---
 
-## Módulos y Herramientas (v2.3.3)
+## Arquitectura Escalonada de 3 Niveles (Estándar Google Play + Shizuku + Root Aislado)
+
+1. **Nivel 1 — 100 % APIs públicas del SDK Android (Play Store por defecto):** Incluye almacenamiento y caché real por aplicación (`StorageStatsManager` + `PACKAGE_USAGE_STATS`), **Monitor Dedicado de Batería, Consumo y Procesador** (reposo profundo real `elapsedRealtime` vs `uptimeMillis`, consumo en Watts/mA, carga por núcleo y actividad reciente 24 h vía `UsageStatsManager`), analizador de espectro Wi-Fi 2.4 / 5 / 6 GHz (`WifiManager.scanResults`), inspector celular 4G LTE / 5G NR (`TelephonyManager.allCellInfo`), cortafuegos local por aplicación sin Root (`VpnService` en modo sumidero local sin servidores externos), auditor APK offline, escáner QR 120 FPS y limpiador SAF. El binario estándar jamás compila invocaciones `su` ni escrituras `sysfs`.
+2. **Nivel 2 — Shizuku opcional (`uid 2000` vía AIDL `UserService`):** Compatible con Google Play, GitHub y F-Droid. Cuando el usuario autoriza Shizuku (`dev.rikka.shizuku:api:13.1.5`), habilita acciones reales validadas por lista blanca estricta (`PrivilegeCommandPolicy` sin intérprete shell y con escudo anti-bootloop `UadSafetyCatalog`): `pm trim-caches 4096G`, `am force-stop`, `cmd appops` (2º plano), congelación/restauración UAD-NG reversible, compilación AOT (`speed-profile`) + Game Mode, auditoría profunda de batería BMS y despertadores en reposo (`dumpsys battery` + `dumpsys alarm`) y lectura en vivo de bloqueos activos de reposo (`dumpsys power`) en el Monitor de Energía.
+3. **Nivel 3 — Motor Root aislado en tiempo de compilación (`-PenablePowerRoot=true`):** Excluido del binario estándar mediante conjuntos fuente separados (`src/standard/kotlin` vs `src/power/kotlin`). Al compilar la edición Power para GitHub habilita límite físico de carga (`60–100 %` en nodos `sysfs` autorizados), limpieza de residuos huérfanos confinados y gobernadores de CPU bajo `PowerRootGuard`.
+4. **Material 3 Adaptive Layouts + `ThemeStateHolder` Centralizado + Hápticos Nativos & Micro-Animaciones al 100 % + Trazas 120 FPS:** Conmutador de tema **Sistema / Claro / Oscuro** gobernado por `@Stable ThemeStateHolder`, respuesta háptica nativa Android (API 26–36) y compresión táctil `spring` en fase `graphicsLayer` aplicadas al **100 %** de los controles (`TactileInteractions.kt`), esquinas y espaciado uniformes (`Theme.kt` + `NextToolsSpacing`), renderizado Canvas Zero-GC (`drawWithCache`) y `HorizontalPager` con `beyondViewportPageCount = 0`.
+
+---
+
+## Módulos y Herramientas (v2.3.2)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
-- **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling** (`PowerManager` en `Dispatchers.IO` cada 10 s), mosaicos Bento 2×2, salud real de batería por APIs públicas + `sysfs`, **Limpieza Rápida** honesta de caché temporal propia, selector dinámico de tema (**Sistema / Claro / Oscuro**) e interruptor de **Colores Dinámicos (Material 3)** y **Chequeo Técnico Completo (7 pruebas)**.
-- **Escudo (Auditor de Privacidad y Permisos APK Offline):** Escaneo 100 % local cacheado en `TtlLruCache` y lista reciclable por paquete (`items(key=...)`); calcula SHA-256 en streaming de 64 KB (hasta `1.5 GB`), inspecciona **Split APKs (App Bundles)** con firmas precisas de rutas SDK (sin falsos positivos por iconos en `res/`), verifica historial completo de certificados de firma, detecta combinaciones sensibles de permisos, `targetSdk` obsoleto, `FLAG_DEBUGGABLE`, origen *sideload* y consulta opcional por hash sin subir archivos.
+- **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`: 3 secciones *Resumen*, *Segundo plano* y *Procesador* con reposo profundo, auditoría de bloqueos activos y despertadores en segundo plano, botones seguros *Detener* / *Limitar 2º plano*, gráficas en vivo y desglose por núcleo de CPU; también indexado en el Buscador Rápido), **Limpieza Rápida** (depura caché propia y ejecuta `pm trim-caches 4096G` cuando Shizuku está autorizado), **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Motor Root Aislado (Capa 8, solo en edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (7 pruebas)**.
+- **Escudo (Auditor de Privacidad y Permisos APK Offline):** Escaneo 100 % local cacheado en `TtlLruCache`, SHA-256 en streaming de 64 KB, Split APKs, firmas SDK precisas e historial de certificados.
 - **Limpieza y Juegos:**
-  - **Modo Juegos Nativo (`GameBoosterRepository`):** Activa `WifiLock` de baja latencia (liberado automáticamente en `ON_STOP`), acceso rápido a *No Molestar* y guías ADB copiables AOT + GameManager.
-  - **Limpiador SAF + Duplicados Exactos (`DuplicateFileFinder`):** Escanea la carpeta autorizada (`OpenDocumentTree`) detectando basura segura (con verificación estricta anti-pérdida de datos que nunca marca como vacía una carpeta no legible o truncada), **duplicados exactos por tamaño → 8 KB → SHA-256**, borrado parcial exacto por URI y mapa de carpetas pesadas.
-  - **Gestor de Apps y Guía UAD-NG (`UadSafetyCatalog`):** Clasifica paquetes por nivel de seguridad (*Recomendado / Precaución / Crítico*) con escudo anti-bootloop y guía ADB copiable.
+  - **Modo Juegos Nativo (`GameBoosterRepository`):** `WifiLock` de baja latencia, *No Molestar* y ejecución directa AOT `speed-profile` + Game Mode con Shizuku (o copia de guías ADB en Nivel 1).
+  - **Almacenamiento y caché real por apps (`AppStorageStatsRepository` — Capa 1):** Desglose exacto de APK, datos y caché temporal por aplicación mediante `StorageStatsManager`, total recuperable y filtro **Mayor caché**.
+  - **Limpiador SAF + Duplicados Exactos (`DuplicateFileFinder`):** Detección en 3 etapas (tamaño → 8 KB → SHA-256) y mapa de carpetas pesadas.
+  - **Gestor de Apps y UAD-NG (`UadSafetyCatalog`):** Escudo anti-bootloop con forzar cierre, restricción de 2º plano, congelación y restauración en 1 toque vía Shizuku (o guías ADB en Nivel 1).
 - **Ficha y GPU:** Inspector nativo de **Pantalla**, **Códecs de hardware**, **Widevine DRM (`L1/L3`)**, **Cámaras reales (`Camera2`)**, ZRAM y frecuencias CPU.
 
 ### 2. Herramientas (`SensorsScreen` — 4 sub-secciones limpias sin relleno)
 - **Utilidades:** Linterna LED (**Fija / SOS / Estrobo**) + Quick Settings Tile, expulsión acústica de agua/polvo (165 Hz) y prueba estéreo con sincronización segura de `AudioTrack`, y **Sonómetro Ambiental (dB)** en RAM con espectro de 18 barras.
-- **QR / Barras (CameraX + ZXing 100 % Offline):** Escaneo en vivo con marco guía, linterna y ciclo de vida seguro de `analysisExecutor`, decodificación submuestreada desde galería (`QrImageDecodeSupport` anti-OOM), parser `WIFI:S:...` con soporte de escapes RFC (`QrPayloadParsers`), ocultamiento visual, portapapeles protegido (`EXTRA_IS_SENSITIVE`) y redacción automática antes de guardar en SQLite, confirmación explícita para enlaces de riesgo ALTO, bloqueo de URLs malformadas, barras invertidas, IPs ofuscadas (decimal/hex/abreviada), `data:/content:/vbscript:` y códigos USSD directos o codificados (`tel:*%23`), más **auditoría anti-phishing** (`http://`, IPv4/IPv6, Punycode/Unicode, `@`, acortadores, `.apk`).
+- **QR / Barras (CameraX + Android Frame Pacing Swappy 120 FPS + ZXing 100 % Offline):** Visor en vivo sincronizado a **120 FPS** mediante `SwappyFramePacingController` (`androidx.games:games-frame-pacing:2.1.3` + Prefab/CMake, `PreviewView.ImplementationMode.PERFORMANCE`, bloqueo y restauración de modo de pantalla `120 Hz`, `Surface.setFrameRate` API 30+/31+, rango AE `Camera2Interop` de alta tasa, búfer YUV reutilizable Zero-GC y cadenciamiento adaptativo VSYNC vía `Choreographer`), marco guía, linterna táctil y ciclo de vida seguro de `analysisExecutor`, decodificación submuestreada desde galería (`QrImageDecodeSupport` anti-OOM), parser `WIFI:S:...` con soporte de escapes RFC (`QrPayloadParsers`), ocultamiento visual, portapapeles protegido (`EXTRA_IS_SENSITIVE`) y redacción automática antes de guardar en SQLite, confirmación explícita para enlaces de riesgo ALTO, bloqueo de URLs malformadas, barras invertidas, IPs ofuscadas (decimal/hex/abreviada), `data:/content:/vbscript:` y códigos USSD directos o codificados (`tel:*%23`), más **auditoría anti-phishing** (`http://`, IPv4/IPv6, Punycode/Unicode, `@`, acortadores, `.apk`).
 - **Sensores:** **Detector de Metales** calibrable a `0 µT`, **Luxómetro**, **Barómetro/Altímetro**, acelerómetro, **Brújula 3D fluida** y **Nivel de Burbuja háptico**.
 - **GPS:** Coordenadas GNSS en vivo, mosaicos Bento satelitales, clima hiperlocal acotado en bytes sin redirecciones ciegas e inventario deduplicado de chips físicos.
 
-### 3. Internet (`NetworkScreen` — 3 sub-secciones equilibradas estilo WiFiman)
-- **Estado:** Conectividad reactiva (`NetworkCallback` + `FLAG_INCLUDE_LOCATION_INFO`), **SSID y MAC Router (BSSID) reales**, **Modo 100 % Offline** (insensible a mayúsculas en URLs), Wi-Fi 6E/7 con Sparkline RSSI, red móvil 4G/5G/dBm e IP pública manual validada.
-- **Pruebas:** Calidad rápida, velocidad HTTPS (2 MB en RAM con límite de duración y sin redirecciones automáticas), Ping, DNS y auditoría **HTTPS TLS X.509** con validación estricta IPv4 y notificaciones de estado en español bajo `TaskOrchestrator`.
-- **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubre nombre real, tipo de equipo (*Windows, iPhone/Mac, Smart TV, Router, Impresora, IoT*), **MAC física y fabricante OUI** combinando **NetBIOS NBSTAT (UDP 137)**, **SSDP/UPnP endurecido** (estrictamente limitado a la subred local activa y misma IP emisora, anti-CRLF, acotado en bytes y con límite de reloj anti *slow-drip*), **mDNS Bonjour (UDP 5353)**, banner HTTP acotado y 16 puertos TCP.
+### 3. Internet (`NetworkScreen` — 4 sub-secciones claras y cotidianas)
+- **Estado:** Conectividad reactiva (`NetworkCallback`), nombre real de red, **Modo 100 % Offline**, cobertura Wi-Fi con gráfica de estabilidad, **Saturación de Wi-Fi y mejor canal (Capa 2)** con recomendación sencilla, y **Calidad de señal móvil (Capa 3)** traducida a lenguaje cotidiano (fuerza, estabilidad y claridad sin siglas técnicas crudas).
+- **Pruebas:** Calidad rápida, velocidad de descarga (2 MB en RAM sin redirecciones), tiempo de respuesta (Ping), DNS y verificación de sitio seguro.
+- **Red Local Enriquecida (`LanDeviceDiscoveryEngine`):** Descubrimiento local dosificado según memoria libre (lotes dinámicos `16`/`6`), NetBIOS, SSDP endurecido, mDNS Bonjour, fabricantes y puertos.
+- **Bloqueo (`LocalFirewallVpnService` — Capa 4):** Bloqueo de Internet por aplicación sin Root ni servidores externos; solo las apps elegidas se aíslan localmente mientras el resto funciona directo sin latencia.
 
 ### 4. Historial, Notificaciones Nivel Google (`SystemNotificationHelper`) y Widget
 - **SQLite v2 en modo WAL** con paginación por defecto (`200`), retención transaccional automática (`500` registros), exportación completa verificada (**PDF A4**, **CSV endurecido** y **JSON** con comprobación real de flujo SAF) y techo estricto de payload tras escape (`128 KB`).
@@ -52,21 +55,26 @@
 | **Gradle Wrapper** | `9.3.1` |
 | **SDK Android** | `minSdk = 26` · `compileSdk / targetSdk = 36` |
 | **UI / Arranque** | Jetpack Compose BOM `2026.03.01` + Material 3 + AndroidX Core SplashScreen `1.2.0` + `ReportDrawnWhen` |
-| **Cámara / Códigos / AOT** | CameraX `1.4.2` + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
+| **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.3.3` (`versionCode = 14`) |
-| **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
+| **Versión de la app** | `2.3.2` (`versionCode = 13`) |
+| **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) |
+
+> **Importante antes de compilar en otro computador o subir a GitHub:** Revisa [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) para instalar **NDK + CMake `>= 3.22.1`** (requeridos para empaquetar `libnexttools_swappy.so` vía Prefab; usa `-PrequireSwappyNative=true` para exigirlo), configurar `keystore.properties` fuera de Git y verificar R8 + Baseline Profile.
 
 ```bash
 # Puerta integral de calidad, seguridad y rendimiento (Detekt + tests + Lint + verificación Baseline Profile):
 ./gradlew verifyPerformanceAndQuality
 # Auditoría automatizada completa de CI (Detekt + R8 Release + verificación binaria de baseline.prof y .so):
 ./scripts/verify-baseline-and-startup.sh --ci
-# Ejecución periódica de Macrobenchmarks (Startup TTID/TTFD + Frame Timing 120 FPS) con dispositivo/emulador ADB:
+# Ejecución periódica de Macrobenchmarks (Startup TTID/TTFD + Frame Timing 120 FPS + Traza de Tema) vía ADB:
 ./scripts/verify-baseline-and-startup.sh --device
-# Equivalente directo vía Gradle (requiere dispositivo/emulador conectado):
+# Ejecución exclusiva del objetivo diagnóstico de cambio de tema 120 FPS (FrameTimingMetric + Perfetto TraceSectionMetric):
+./scripts/verify-baseline-and-startup.sh --theme-trace
+# Equivalentes directos vía Gradle (requieren dispositivo/emulador conectado):
 ./gradlew runPeriodicStartupBenchmark
+./gradlew runThemeTransitionBenchmark
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ./gradlew :app:detekt :baselineprofile:detekt
@@ -84,7 +92,7 @@
 ./gradlew assembleRelease -PallowUnsignedReleaseCheck=true
 ```
 
-Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, eliminación de logs/StrictMode, protección explícita de Compose, CameraX Quirks y librerías JNI `.so`, y `assets/dexopt/baseline.prof`, `2.00 MB`) y `app/build/outputs/apk/debug/app-debug.apk`.
+Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, plegado de `BuildConfig.DEBUG`, recorte personalizado de `kotlin.jvm.internal.Intrinsics`, `ComposerKt`, `Coroutines DebugKt`, `CameraX Logger` y quirks huérfanos, protección quirúrgica JNI/IPC de Compose, CameraX, Swappy, `LocalFirewallVpnService` y Shizuku 13.1.5, y `assets/dexopt/baseline.prof`, **`2.09 MB`**) y `app/build/outputs/apk/debug/app-debug.apk`. Para compilar la edición Power Root con Nivel 3 usa `-PenablePowerRoot=true` según [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
 ### Descarga verificada desde GitHub Actions (Firma e Integridad SHA-256)
 

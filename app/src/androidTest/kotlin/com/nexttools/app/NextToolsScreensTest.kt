@@ -20,14 +20,21 @@ import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.BackgroundWakeupItem
+import com.nexttools.app.domain.model.CpuCoreSnapshot
+import com.nexttools.app.domain.model.DeepSleepStats
 import com.nexttools.app.domain.model.NetworkSnapshot
+import com.nexttools.app.domain.model.PowerConsumptionReport
+import com.nexttools.app.domain.model.PowerDrainSeverity
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.domain.model.ThemePreference
+import com.nexttools.app.domain.model.WakeupSourceKind
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.components.QuickToolCatalogItem
 import com.nexttools.app.ui.components.QuickToolSearchSheet
+import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
 import com.nexttools.app.ui.screens.HardwareScreen
 import com.nexttools.app.ui.screens.NetworkScreen
 import com.nexttools.app.ui.screens.RecordsScreen
@@ -453,5 +460,83 @@ class NextToolsScreensTest {
 
     composeTestRule.onNodeWithText("Pref:Oscuro").assertIsDisplayed()
     composeTestRule.onNodeWithText("Dark:true").assertIsDisplayed()
+  }
+
+  @Test
+  fun pantallaMonitorEnergia_muestraReposoFiltraSegundoPlanoYDetallaProcesador() {
+    var auditClicked = false
+    var stoppedPkg = ""
+
+    val sampleReport =
+      PowerConsumptionReport(
+        batteryDrainVerdict = "Actividad moderada en segundo plano",
+        drainSeverity = PowerDrainSeverity.MODERADO,
+        deepSleepStats = DeepSleepStats(totalMinutes = 120, deepSleepMinutes = 84, awakeMinutes = 36, deepSleepPercent = 70),
+        cpuOverallLoadPercent = 42f,
+        cpuProfileLabel = "Equilibrado",
+        cpuCores =
+          listOf(
+            CpuCoreSnapshot(coreIndex = 0, currentMhz = 1200, maxMhz = 1800, usagePercent = 66f, clusterLabel = "Eficiencia"),
+            CpuCoreSnapshot(coreIndex = 1, currentMhz = 2100, maxMhz = 2400, usagePercent = 87f, clusterLabel = "Principal"),
+          ),
+        wakeupItems =
+          listOf(
+            BackgroundWakeupItem(
+              appName = "Chat Vivo",
+              packageName = "com.example.chatvivo",
+              sourceKind = WakeupSourceKind.ACTIVE_WAKELOCK,
+              countOrDurationLabel = "2 bloqueos activos ahora",
+              severity = PowerDrainSeverity.ALTO,
+              impactSummary = "Mantiene el procesador despierto aunque apagues la pantalla.",
+            ),
+            BackgroundWakeupItem(
+              appName = "Notas Hoy",
+              packageName = "com.example.notas",
+              sourceKind = WakeupSourceKind.BACKGROUND_ACTIVITY,
+              countOrDurationLabel = "18 min de actividad hoy",
+              severity = PowerDrainSeverity.NORMAL,
+              impactSummary = "Actividad moderada dentro de lo esperado.",
+            ),
+          ),
+        activeWakelocksCount = 1,
+        hasUsageAccessPermission = true,
+        usedShizukuDeepAudit = true,
+        recommendations = listOf("Limita apps que impiden el reposo."),
+        lastAuditedEpochMs = 1_700_000_000_000L,
+      )
+
+    composeTestRule.setContent {
+      NextToolsTheme(dynamicColor = false) {
+        BatteryPowerMonitorScreen(
+          snapshot =
+            HardwareSnapshot(
+              batteryPercent = 74,
+              batteryPowerWatts = 2.6f,
+              batteryTempCelsius = 33.5f,
+              estimatedCpuLoadPercent = 42f,
+              totalCores = 2,
+            ),
+          report = sampleReport,
+          onNavigateBack = {},
+          onRunAudit = { auditClicked = true },
+          onStopAppClick = { stoppedPkg = it },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Monitor de Batería y Energía").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Auditar ahora").performClick()
+    assertTrue("El botón Auditar ahora debe disparar onRunAudit", auditClicked)
+
+    composeTestRule.onNodeWithText("Segundo plano").performClick()
+    composeTestRule.onNodeWithText("Chat Vivo").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Impiden reposo").performClick()
+    composeTestRule.onNodeWithText("Notas Hoy").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Detener").performScrollTo().performClick()
+    assertEquals("com.example.chatvivo", stoppedPkg)
+
+    composeTestRule.onNodeWithText("Procesador").performClick()
+    composeTestRule.onNodeWithText("Núcleos del procesador").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Núcleo 1 • Eficiencia").performScrollTo().assertIsDisplayed()
   }
 }

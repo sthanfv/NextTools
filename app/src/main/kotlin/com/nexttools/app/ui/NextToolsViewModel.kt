@@ -53,6 +53,9 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   private val _hardwareCheckModalOpen = MutableStateFlow(false)
   val hardwareCheckModalOpen: StateFlow<Boolean> = _hardwareCheckModalOpen.asStateFlow()
 
+  private val _powerMonitorOpen = MutableStateFlow(false)
+  val powerMonitorOpen: StateFlow<Boolean> = _powerMonitorOpen.asStateFlow()
+
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
@@ -82,16 +85,28 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun navigateToTool(tab: NextToolsTab, subTab: Int, opensHardwareCheck: Boolean = false) {
+  fun navigateToTool(
+    tab: NextToolsTab,
+    subTab: Int,
+    opensHardwareCheck: Boolean = false,
+    opensPowerMonitor: Boolean = false,
+  ) {
     _selectedTab.value = tab
     _subTabRequest.value = SubTabRequest(tab = tab, subTab = subTab, nonce = System.nanoTime())
     if (opensHardwareCheck) {
       setHardwareCheckModalOpen(true)
     }
+    if (opensPowerMonitor) {
+      setPowerMonitorOpen(true)
+    }
   }
 
   fun setHardwareCheckModalOpen(open: Boolean) {
     _hardwareCheckModalOpen.value = open
+  }
+
+  fun setPowerMonitorOpen(open: Boolean) {
+    _powerMonitorOpen.value = open
   }
 
   fun showBannerMessage(message: String) {
@@ -176,6 +191,10 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         selectTab(NextToolsTab.HARDWARE)
         setHardwareCheckModalOpen(true)
       }
+      SHORTCUT_POWER_MONITOR -> {
+        selectTab(NextToolsTab.HARDWARE)
+        setPowerMonitorOpen(true)
+      }
       SHORTCUT_NETWORK_TEST -> navigateToTool(NextToolsTab.RED, subTab = 1)
       SHORTCUT_SOUND_METER -> navigateToTool(NextToolsTab.SENSORES, subTab = 0)
       ROUTE_NOTIF_HEALTH -> navigateToTool(NextToolsTab.HARDWARE, subTab = 0)
@@ -195,6 +214,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val EXTRA_SHORTCUT_ACTION = "com.nexttools.app.SHORTCUT_ACTION"
     const val SHORTCUT_FLASHLIGHT_SOS = "shortcut_flashlight_sos"
     const val SHORTCUT_HARDWARE_CHECK = "shortcut_hardware_check"
+    const val SHORTCUT_POWER_MONITOR = "shortcut_power_monitor"
     const val SHORTCUT_NETWORK_TEST = "shortcut_network_test"
     const val SHORTCUT_SOUND_METER = "shortcut_sound_meter"
 

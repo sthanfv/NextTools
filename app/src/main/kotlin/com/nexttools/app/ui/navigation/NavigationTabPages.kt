@@ -4,14 +4,21 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
+import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
 import com.nexttools.app.ui.screens.HardwareScreen
 import com.nexttools.app.ui.screens.NetworkAdvancedToolsBindings
 import com.nexttools.app.ui.screens.NetworkScreen
@@ -157,7 +164,79 @@ internal fun HardwareTabPage(
     onScanRootOrphans = { privilegeVm.scanRootOrphans(notify) },
     onDeleteRootOrphan = { path -> privilegeVm.deleteRootOrphan(path, notify) },
     onApplyRootGovernor = { gov -> privilegeVm.applyRootCpuGovernor(gov, notify) },
+    onOpenPowerMonitor = { viewModel.setPowerMonitorOpen(true) },
     onNotifyMessage = notify,
+  )
+}
+
+/**
+ * Página dedicada aislada para el Monitor de Batería, Consumo y Procesador.
+ */
+@Composable
+internal fun BatteryPowerMonitorPage(
+  hardwareVm: HardwareMaintenanceViewModel,
+  privilegeVm: PrivilegeAndPowerViewModel,
+  onNavigateBack: () -> Unit,
+  notify: (String) -> Unit,
+) {
+  val hardware by hardwareVm.hardwareState.collectAsStateWithLifecycle()
+  val batteryPowerHistory by hardwareVm.batteryPowerHistory.collectAsStateWithLifecycle()
+  val batteryTempHistory by hardwareVm.batteryTempHistory.collectAsStateWithLifecycle()
+  val cpuLoadHistory by hardwareVm.cpuLoadHistory.collectAsStateWithLifecycle()
+  val report by privilegeVm.powerConsumptionReport.collectAsStateWithLifecycle()
+  val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var pendingSettingsRefresh by remember { mutableStateOf(false) }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer =
+      LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME && pendingSettingsRefresh) {
+          pendingSettingsRefresh = false
+          privilegeVm.runPowerConsumptionAudit(
+            snapshot = hardwareVm.hardwareState.value,
+            onNotify = {},
+            refreshPrivilegeFirst = true,
+          )
+        }
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  BatteryPowerMonitorScreen(
+    snapshot = hardware,
+    report = report,
+    batteryPowerHistory = batteryPowerHistory,
+    batteryTempHistory = batteryTempHistory,
+    cpuLoadHistory = cpuLoadHistory,
+    shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
+    onNavigateBack = onNavigateBack,
+    onRunAudit = { privilegeVm.runPowerConsumptionAudit(hardware, notify) },
+    onStopAppClick = { pkg ->
+      pendingSettingsRefresh = true
+      hardwareVm.requestStopApp(pkg, notify)
+    },
+    onRestrictBackgroundClick = { pkg ->
+      pendingSettingsRefresh = true
+      hardwareVm.requestRestrictBackground(pkg, notify)
+    },
+    onOpenUsageAccessSettings = {
+      pendingSettingsRefresh = true
+      hardwareVm.openUsageAccessSettings()
+    },
+    onRequestShizukuPermission = {
+      pendingSettingsRefresh = true
+      privilegeVm.requestShizukuPermission(notify)
+    },
+    onOpenBatterySaverSettings = {
+      pendingSettingsRefresh = true
+      privilegeVm.openBatterySaverSettings()
+    },
+    onOpenBatteryOptimizationSettings = {
+      pendingSettingsRefresh = true
+      privilegeVm.openBatteryOptimizationSettings()
+    },
   )
 }
 

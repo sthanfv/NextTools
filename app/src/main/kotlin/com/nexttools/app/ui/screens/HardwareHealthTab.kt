@@ -79,6 +79,7 @@ fun LazyListScope.hardwareHealthItems(
   onScanRootOrphans: () -> Unit = {},
   onDeleteRootOrphan: (String) -> Unit = {},
   onApplyRootGovernor: (String) -> Unit = {},
+  onOpenPowerMonitor: () -> Unit = {},
 ) {
   if (activeAlerts.isNotEmpty()) {
     item {
@@ -308,8 +309,8 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
-  // 3. Salud de Batería esencial
-  item { BatteryHealthSummaryCard(snapshot = snapshot) }
+  // 3. Salud de Batería esencial con acceso directo al Monitor Dedicado de Energía y CPU
+  item { BatteryHealthSummaryCard(snapshot = snapshot, onOpenPowerMonitor = onOpenPowerMonitor) }
 
   // 4. Acordeón independiente: Gráficas en vivo (Watts y °C)
   if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
@@ -376,7 +377,10 @@ fun LazyListScope.hardwareHealthItems(
 }
 
 @androidx.compose.runtime.Composable
-private fun BatteryHealthSummaryCard(snapshot: HardwareSnapshot) {
+private fun BatteryHealthSummaryCard(
+  snapshot: HardwareSnapshot,
+  onOpenPowerMonitor: () -> Unit = {},
+) {
   GlassCard(title = "Salud de Batería") {
     val capacityValue =
       when {
@@ -411,5 +415,19 @@ private fun BatteryHealthSummaryCard(snapshot: HardwareSnapshot) {
         append(String.format(Locale.getDefault(), "%.2f V", snapshot.batteryVoltageMv / 1000f))
       }
     MetricKeyValueRow("Ritmo de carga y batería", electricalInfo)
+
+    Spacer(modifier = Modifier.height(12.dp))
+    TactileFilledTonalButton(
+      onClick = onOpenPowerMonitor,
+      modifier = Modifier.fillMaxWidth(),
+      contentPadding = CompactButtonPadding,
+    ) {
+      Text(
+        text = "Monitor de Energía y Procesador",
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }

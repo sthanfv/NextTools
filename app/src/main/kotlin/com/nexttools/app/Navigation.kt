@@ -1,6 +1,7 @@
 package com.nexttools.app
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -45,6 +46,7 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.QuickToolSearchSheet
+import com.nexttools.app.ui.navigation.BatteryPowerMonitorPage
 import com.nexttools.app.ui.navigation.HardwareTabPage
 import com.nexttools.app.ui.navigation.NetworkTabPage
 import com.nexttools.app.ui.navigation.NextToolsBottomDock
@@ -82,6 +84,7 @@ fun MainNavigation(
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val subTabRequest by viewModel.subTabRequest.collectAsStateWithLifecycle()
   val hardwareCheckModalOpen by viewModel.hardwareCheckModalOpen.collectAsStateWithLifecycle()
+  val powerMonitorOpen by viewModel.powerMonitorOpen.collectAsStateWithLifecycle()
   val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
   var quickSearchOpen by remember { mutableStateOf(false) }
 
@@ -124,14 +127,18 @@ fun MainNavigation(
   val notify = viewModel::showBannerMessage
   val haptic = viewModel::triggerSoftHaptic
 
-  LaunchedEffect(selectedTab, hardwareCheckModalOpen) {
+  BackHandler(enabled = powerMonitorOpen) {
+    viewModel.setPowerMonitorOpen(false)
+  }
+
+  LaunchedEffect(selectedTab, hardwareCheckModalOpen, powerMonitorOpen) {
     bottomDockVisible = true
-    hardwareVm.setTabActive(selectedTab == NextToolsTab.HARDWARE)
+    hardwareVm.setTabActive(selectedTab == NextToolsTab.HARDWARE || powerMonitorOpen)
     toolsVm.setActiveContext(
-      toolsTabOpen = selectedTab == NextToolsTab.SENSORES,
+      toolsTabOpen = selectedTab == NextToolsTab.SENSORES && !powerMonitorOpen,
       checkModalOpen = hardwareCheckModalOpen,
     )
-    networkVm.setTabActive(selectedTab == NextToolsTab.RED)
+    networkVm.setTabActive(selectedTab == NextToolsTab.RED && !powerMonitorOpen)
   }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -197,94 +204,107 @@ fun MainNavigation(
           .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
           .nestedScroll(bottomDockScrollConnection),
     ) {
-      Scaffold(
-        containerColor = Color.Transparent,
-        snackbarHost = {
-          SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.navigationBarsPadding().padding(bottom = if (bottomDockVisible) 88.dp else 12.dp),
-          )
-        },
-        topBar = {
-          NextToolsTopBar(
-            offline = offline,
-            scrollBehavior = topBarScrollBehavior,
-            onThemeSwitched = viewModel::notifyThemeSwitched,
-            onOpenQuickSearch = { quickSearchOpen = true },
-            onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
-          )
-        },
-      ) { innerPadding ->
-        HorizontalPager(
-          state = pagerState,
-          modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
-          beyondViewportPageCount = 0,
-          key = { tabs[it].name },
-        ) { pageIndex ->
-          when (tabs[pageIndex]) {
-            NextToolsTab.HARDWARE ->
-              HardwareTabPage(
-                viewModel = viewModel,
-                hardwareVm = hardwareVm,
-                storageSecVm = storageSecVm,
-                toolsVm = toolsVm,
-                recordsVm = recordsVm,
-                hardwareCheckModalOpen = hardwareCheckModalOpen,
-                subTabRequest = subTabRequest,
-                onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                haptic = haptic,
-                notify = notify,
-                privilegeVm = privilegeVm,
-              )
+      if (powerMonitorOpen) {
+        BatteryPowerMonitorPage(
+          hardwareVm = hardwareVm,
+          privilegeVm = privilegeVm,
+          onNavigateBack = { viewModel.setPowerMonitorOpen(false) },
+          notify = notify,
+        )
+        SnackbarHost(
+          hostState = snackbarHostState,
+          modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        )
+      } else {
+        Scaffold(
+          containerColor = Color.Transparent,
+          snackbarHost = {
+            SnackbarHost(
+              hostState = snackbarHostState,
+              modifier = Modifier.navigationBarsPadding().padding(bottom = if (bottomDockVisible) 88.dp else 12.dp),
+            )
+          },
+          topBar = {
+            NextToolsTopBar(
+              offline = offline,
+              scrollBehavior = topBarScrollBehavior,
+              onThemeSwitched = viewModel::notifyThemeSwitched,
+              onOpenQuickSearch = { quickSearchOpen = true },
+              onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
+            )
+          },
+        ) { innerPadding ->
+          HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+            beyondViewportPageCount = 0,
+            key = { tabs[it].name },
+          ) { pageIndex ->
+            when (tabs[pageIndex]) {
+              NextToolsTab.HARDWARE ->
+                HardwareTabPage(
+                  viewModel = viewModel,
+                  hardwareVm = hardwareVm,
+                  storageSecVm = storageSecVm,
+                  toolsVm = toolsVm,
+                  recordsVm = recordsVm,
+                  hardwareCheckModalOpen = hardwareCheckModalOpen,
+                  subTabRequest = subTabRequest,
+                  onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                  haptic = haptic,
+                  notify = notify,
+                  privilegeVm = privilegeVm,
+                )
 
-            NextToolsTab.SENSORES ->
-              SensorsTabPage(
-                hardwareVm = hardwareVm,
-                toolsVm = toolsVm,
-                recordsVm = recordsVm,
-                offline = offline,
-                subTabRequest = subTabRequest,
-                onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                haptic = haptic,
-                notify = notify,
-              )
+              NextToolsTab.SENSORES ->
+                SensorsTabPage(
+                  hardwareVm = hardwareVm,
+                  toolsVm = toolsVm,
+                  recordsVm = recordsVm,
+                  offline = offline,
+                  subTabRequest = subTabRequest,
+                  onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                  haptic = haptic,
+                  notify = notify,
+                )
 
-            NextToolsTab.RED ->
-              NetworkTabPage(
-                viewModel = viewModel,
-                networkVm = networkVm,
-                recordsVm = recordsVm,
-                offline = offline,
-                subTabRequest = subTabRequest,
-                notify = notify,
-              )
+              NextToolsTab.RED ->
+                NetworkTabPage(
+                  viewModel = viewModel,
+                  networkVm = networkVm,
+                  recordsVm = recordsVm,
+                  offline = offline,
+                  subTabRequest = subTabRequest,
+                  notify = notify,
+                )
 
-            NextToolsTab.ARCHIVOS ->
-              RecordsTabPage(
-                toolsVm = toolsVm,
-                networkVm = networkVm,
-                recordsVm = recordsVm,
-                notify = notify,
-              )
+              NextToolsTab.ARCHIVOS ->
+                RecordsTabPage(
+                  toolsVm = toolsVm,
+                  networkVm = networkVm,
+                  recordsVm = recordsVm,
+                  notify = notify,
+                )
+            }
           }
         }
-      }
 
-      NextToolsBottomDock(
-        pagerState = pagerState,
-        visible = bottomDockVisible,
-        modifier = Modifier.align(Alignment.BottomCenter),
-        onSelectTab = { index, tab ->
-          bottomDockVisible = true
-          viewModel.selectTab(tab)
-          coroutineScope.launch {
-            pagerState.animateScrollToPage(
-              page = index,
-              animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            )
-          }
-        },
-      )
+        NextToolsBottomDock(
+          pagerState = pagerState,
+          visible = bottomDockVisible,
+          modifier = Modifier.align(Alignment.BottomCenter),
+          onSelectTab = { index, tab ->
+            bottomDockVisible = true
+            viewModel.selectTab(tab)
+            coroutineScope.launch {
+              pagerState.animateScrollToPage(
+                page = index,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+              )
+            }
+          },
+        )
+      }
 
       if (quickSearchOpen) {
         QuickToolSearchSheet(
@@ -295,6 +315,7 @@ fun MainNavigation(
               tab = tool.targetTab,
               subTab = tool.targetSubTab,
               opensHardwareCheck = tool.opensHardwareCheck,
+              opensPowerMonitor = tool.opensPowerMonitor,
             )
           },
         )

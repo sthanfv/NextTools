@@ -111,34 +111,34 @@ internal fun LazyListScope.networkLanTabItems(
     when {
       network.wifiBssid.isNotBlank() && gwVendor.isNotBlank() -> "${network.wifiBssid} • $gwVendor"
       network.wifiBssid.isNotBlank() -> "MAC ${network.wifiBssid}"
-      else -> "Puerta de enlace"
+      else -> "Router de tu red"
     }
 
   val ownIpMain = network.localIpv4
   val ownIpNote = "${network.wifiStandard.ifBlank { network.transportType }} • Canal ${network.wifiChannel}"
   val dnsMain = network.dnsServers.substringBefore(",").trim().ifBlank { "Automático" }
-  val dnsNote = "DNS primario"
+  val dnsNote = "Servidor de nombres"
 
   if (isTablet) {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Nodos Activos", countMain, countNote, Modifier.weight(1f))
-        BentoGlassTile("Router / Gateway", gwMain, gwNote, Modifier.weight(1f))
-        BentoGlassTile("Este Equipo", ownIpMain, ownIpNote, Modifier.weight(1f))
-        BentoGlassTile("DNS Primario", dnsMain, dnsNote, Modifier.weight(1f))
+        BentoGlassTile("Equipos activos", countMain, countNote, Modifier.weight(1f))
+        BentoGlassTile("Router principal", gwMain, gwNote, Modifier.weight(1f))
+        BentoGlassTile("Este teléfono", ownIpMain, ownIpNote, Modifier.weight(1f))
+        BentoGlassTile("DNS", dnsMain, dnsNote, Modifier.weight(1f))
       }
     }
   } else {
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Nodos Activos", countMain, countNote, Modifier.weight(1f))
-        BentoGlassTile("Router / Gateway", gwMain, gwNote, Modifier.weight(1f))
+        BentoGlassTile("Equipos activos", countMain, countNote, Modifier.weight(1f))
+        BentoGlassTile("Router principal", gwMain, gwNote, Modifier.weight(1f))
       }
     }
     item {
       EqualHeightBentoRow {
-        BentoGlassTile("Este Equipo", ownIpMain, ownIpNote, Modifier.weight(1f))
-        BentoGlassTile("DNS Primario", dnsMain, dnsNote, Modifier.weight(1f))
+        BentoGlassTile("Este teléfono", ownIpMain, ownIpNote, Modifier.weight(1f))
+        BentoGlassTile("DNS", dnsMain, dnsNote, Modifier.weight(1f))
       }
     }
   }

@@ -10,11 +10,14 @@ import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.model.DeepBatteryReport
+import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.PowerConsumptionReport
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * ViewModel modular para Capas 5, 7 y 8:
@@ -39,6 +42,9 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
 
   private val _isRunningPowerRoot = MutableStateFlow(false)
   val isRunningPowerRoot: StateFlow<Boolean> = _isRunningPowerRoot.asStateFlow()
+
+  private val _powerConsumptionReport = MutableStateFlow(PowerConsumptionReport())
+  val powerConsumptionReport: StateFlow<PowerConsumptionReport> = _powerConsumptionReport.asStateFlow()
 
   fun refreshPrivilegeState(onNotify: ((String) -> Unit)? = null) {
     orchestrator.launchTracked(
@@ -109,6 +115,66 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     }
   }
 
+  /**
+   * Ejecuta la auditoría dedicada de consumo eléctrico, bloqueos de reposo en segundo plano y uso de CPU
+   * bajo el carril protegido [TaskLane.PRIVILEGE] con watchdog duro y reintento seguro.
+   */
+  fun runPowerConsumptionAudit(
+    snapshot: HardwareSnapshot,
+    onNotify: (String) -> Unit,
+    refreshPrivilegeFirst: Boolean = false,
+  ) {
+    if (_powerConsumptionReport.value.isAuditing) return
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.PRIVILEGE,
+      timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
+      maxRetries = 1,
+      operationLabel = "Auditoría de consumo y segundo plano",
+      onBeforeRetry = { _, failure, _ ->
+        if (failure.kind == ExecutionFailureKind.IPC_OR_SERVICE_KILLED ||
+          failure.kind == ExecutionFailureKind.TIMEOUT
+        ) {
+          container.shizukuPrivilegeBridge.resetConnection()
+        }
+      },
+      onTimeoutOrError = { err ->
+        val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
+        val msg = "La auditoría de energía se detuvo: $reason."
+        _powerConsumptionReport.update { it.copy(isAuditing = false, auditStatusNote = msg) }
+        onNotify(msg)
+      },
+    ) {
+      _powerConsumptionReport.update { it.copy(isAuditing = true) }
+      try {
+        if (refreshPrivilegeFirst) {
+          container.shizukuPrivilegeBridge.refreshState(rootGranted = powerRootStatus.value.rootGranted)
+        }
+        val report = container.powerConsumptionMonitorEngine.runPowerAudit(snapshot)
+        _powerConsumptionReport.value = report
+        onNotify(report.auditStatusNote)
+      } finally {
+        _powerConsumptionReport.update { it.copy(isAuditing = false) }
+      }
+    }
+  }
+
+  fun openBatterySaverSettings() {
+    runCatching {
+      getApplication<Application>().startActivity(
+        container.powerConsumptionMonitorEngine.createBatterySaverSettingsIntent(),
+      )
+    }
+  }
+
+  fun openBatteryOptimizationSettings() {
+    runCatching {
+      getApplication<Application>().startActivity(
+        container.powerConsumptionMonitorEngine.createBatteryOptimizationSettingsIntent(),
+      )
+    }
+  }
+
   fun refreshRootStatus(onNotify: (String) -> Unit) {
     runPowerRootAction(
       operationLabel = "Comprobar control total",
@@ -169,6 +235,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     orchestrator.cancelLane(TaskLane.PRIVILEGE)
     _isRunningDeepBattery.value = false
     _isRunningPowerRoot.value = false
+    _powerConsumptionReport.update { it.copy(isAuditing = false) }
   }
 
   private fun runPowerRootAction(

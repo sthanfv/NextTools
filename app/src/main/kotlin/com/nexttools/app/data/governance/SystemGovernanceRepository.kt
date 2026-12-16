@@ -47,7 +47,8 @@ class SystemGovernanceRepository(
       val tier =
         when {
           rootActive -> GovernanceTier.NIVEL_3_ROOT
-          privilege?.shizukuPermissionGranted == true || shizukuInstalled -> GovernanceTier.NIVEL_2_SHIZUKU
+          privilege?.shizukuBinderAlive == true && privilege.shizukuPermissionGranted ->
+            GovernanceTier.NIVEL_2_SHIZUKU
           else -> GovernanceTier.NIVEL_1_ESTANDAR
         }
 
@@ -134,12 +135,12 @@ class SystemGovernanceRepository(
       if (shizukuBridge?.isShizukuReady() == true) {
         val (ok, detail) = shizukuBridge.freezeOrUninstallForUser0(packageName, uninstallForUser0 = false)
         return@withContext if (ok) {
-          true to "App $packageName congelada con Shizuku (reversible en 1 toque)."
+          true to "App $packageName pausada con el modo avanzado (reversible en 1 toque)."
         } else {
-          false to "Shizuku no pudo congelar $packageName: $detail"
+          false to "No se pudo pausar $packageName: $detail"
         }
       }
-      false to "Modo seguro Play Store: usa el botón ADB para copiar el comando reversible de desactivación."
+      false to "En modo estándar puedes copiar la guía segura de desactivación reversible."
     }
 
   suspend fun restorePackageWithShizuku(packageName: String): Pair<Boolean, String> =
@@ -147,24 +148,32 @@ class SystemGovernanceRepository(
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Paquete protegido del sistema."
       }
-      val bridge = shizukuBridge ?: return@withContext false to "Shizuku no disponible."
+      val bridge = shizukuBridge ?: return@withContext false to "El modo avanzado no está disponible."
       bridge.restorePackage(packageName)
     }
 
   suspend fun setAppBackgroundRestriction(packageName: String, restrict: Boolean): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
-        return@withContext false to "Escudo anti-bootloop: paquete crítico protegido."
+        return@withContext false to "Escudo de protección: app esencial del sistema bloqueada."
       }
-      val bridge = shizukuBridge ?: return@withContext false to "Activa Shizuku para controlar ejecución en segundo plano."
+      val bridge = shizukuBridge ?: return@withContext false to "Activa el modo avanzado para limitar apps en segundo plano."
       val (ok, detail) = bridge.setBackgroundRestricted(packageName, restrict)
       if (ok) {
-        val verb = if (restrict) "restringida" else "restaurada"
-        true to "Ejecución en segundo plano $verb para $packageName vía Shizuku."
+        val verb = if (restrict) "limitada" else "restaurada"
+        true to "Actividad en segundo plano $verb para $packageName."
       } else {
         false to detail
       }
     }
+
+  fun createAppDetailsIntent(packageName: String): Intent? {
+    if (!isPackageSafeToTrim(packageName, context.packageName)) return null
+    return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+      data = Uri.parse("package:$packageName")
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+  }
 
   fun createUninstallIntent(packageName: String): Intent? {
     if (!isPackageSafeToTrim(packageName, context.packageName)) return null
@@ -195,9 +204,9 @@ class SystemGovernanceRepository(
       val androidRelease = Build.VERSION.RELEASE ?: "actual"
 
       if (shizukuTrimmed) {
-        "Limpieza global Shizuku completada (`pm trim-caches` ejecutado • $cacheKb KB propios • $availMb MB RAM libre en Android $androidRelease)."
+        "Limpieza global completada ($cacheKb KB temporales propios liberados • $availMb MB de memoria libre en Android $androidRelease)."
       } else {
-        "Limpieza rápida completada ($cacheKb KB temporales propios • $availMb MB RAM libre en Android $androidRelease). Activa Shizuku para vaciar caché global de apps."
+        "Limpieza rápida completada ($cacheKb KB temporales propios • $availMb MB de memoria libre en Android $androidRelease). Activa el modo avanzado para limpiar cachés de todas tus apps."
       }
     }
 
@@ -210,8 +219,7 @@ class SystemGovernanceRepository(
       if (rootBackend != null && rootBackend.status.value.isPowerBuild && rootBackend.status.value.rootGranted) {
         return@withContext rootBackend.applyCpuGovernor(targetGovernor)
       }
-      val active = readCurrentCpuGovernor().ifBlank { "automático del kernel" }
-      false to "Modo estándar seguro: Android administra el gobernador ($active) sin escritura directa en kernel."
+      false to "Modo estándar seguro: Android administra automáticamente la energía del procesador."
     }
 
   fun setFlashlightState(enabled: Boolean): Boolean = actuators.setFlashlightState(enabled)
