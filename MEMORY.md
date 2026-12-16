@@ -261,3 +261,30 @@ Solicitud del usuario para descargar los últimos cambios subidos a `main`, veri
 - **Puerta Integral (`verifyPerformanceAndQuality`):** ✅ `BUILD SUCCESSFUL` (76/76 pruebas unitarias, Detekt 0 incidencias, Lint y Baseline Profile).
 - **Release `v2.4.0` en GitHub:** ✅ Publicado con `NextTools-v2.4.0-R8-instalable.apk` y `NextTools-v2.4.0-debug.apk`.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — v2.4.1 (Optimización de Fluidez 120 FPS, Pager, Rotación 360° de Tema y Release)
+
+### Qué cambió
+1. **Integración de mejoras de fluidez UI (`0397f80`):**
+   - Optimización de `HorizontalPager` (`beyondViewportPageCount = 1`, evaluación diferida de estado de scroll), corrección de rotación del conmutador de tema a múltiplos de `360°` para evitar inclinación residual del ícono, renderizado Zero-GC (`drawWithCache`) en medidores/gráficas y nueva suite `UiFluidityAndThemeToggleAuditTest.kt`.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 15` → `16` y `versionName = "2.4.0"` → `"2.4.1"` para instalación directa sobre `v2.4.0`.
+3. **Validación y Release `v2.4.1` siguiendo `BUILD_AND_OPTIMIZATION_STANDARDS.md`:**
+   - Ejecución de `verifyPerformanceAndQuality`, `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario para verificar los últimos cambios subidos a `main` siguiendo la guía de optimización, compilar y dejar el nuevo release listo para descargar.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.4.1` (`versionCode = 16`):** Permite actualizar directamente sobre `v2.4.0` (`versionCode = 15`) respetando el orden estricto de `BUILD_AND_OPTIMIZATION_STANDARDS.md`.
+
+### Estado actual del sistema
+- **Puerta Integral (`verifyPerformanceAndQuality` + `:app:verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.4.1` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

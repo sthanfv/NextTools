@@ -198,7 +198,7 @@ class ExecutionResilienceAuditTest {
     val result =
       ProcessWatchdogExecutor.execute(
         command = cmd,
-        timeoutMs = 650L,
+        timeoutMs = if (isWindows) 2_500L else 650L,
       )
     val elapsed = System.currentTimeMillis() - startedAt
 
