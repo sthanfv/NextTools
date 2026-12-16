@@ -145,3 +145,31 @@ El usuario solicitó explícitamente una auditoría forense completa del paquete
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
 
+
+---
+
+## Registro de Cierre — v2.4.0 (Consolidación Integral, Pruebas Multiplataforma y Release Oficial)
+
+### Qué cambió
+1. **Corrección multiplataforma en pruebas de resiliencia (`ExecutionResilienceAuditTest.kt`):**
+   - Adaptación de los casos `processWatchdogExecutorMataSubprocesoColgadoConStdoutAbiertoSinDeadlock` y `processWatchdogExecutorDetectaBinarioInexistenteYSalidaExitosa` para soportar ejecución nativa en Windows (`powershell` / `cmd /c`) además de POSIX (`sh -c`), evitando falsos negativos por ausencia de `sh` o procesos hijos `ping` heredando pipes de salida.
+2. **Actualización de versión para instalación continua (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 13` → `15` y `versionName = "2.3.2"` → `"2.4.0"` sobre `v2.3.3` (`versionCode = 14`), consolidando toda la suite de 8 capas (Monitor Dedicado de Batería/Consumo/CPU, Gobernador Adaptativo de Recursos `ResourceBudgetGovernor`, Lenguaje Cotidiano `HumanFriendlyLabels`, Swappy 120 FPS, Shizuku `uid 2000`, Cortafuegos VPN local, Analizador Wi-Fi 2.4/5/6 GHz, Inspector Celular 4G/5G y aislamiento Root por sabores).
+3. **Validación integral y Release `v2.4.0` en GitHub:**
+   - Ejecución completa de `verifyPerformanceAndQuality`, compilación `assembleDebug` y `assembleRelease -PallowUnsignedReleaseCheck=true`, firma de `NextTools-v2.4.0-R8-instalable.apk` con `apksigner` y publicación del release `v2.4.0` en GitHub.
+
+### Por qué cambió
+Solicitud del usuario para descargar los últimos cambios subidos a `main`, verificar/completar la compilación y dejar el release listo para descargar en remoto.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `app/src/test/kotlin/com/nexttools/app/ExecutionResilienceAuditTest.kt`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.4.0` (`versionCode = 15`):** Al existir ya `v2.3.3` (`versionCode = 14`) en GitHub, incrementar a `versionCode = 15` garantiza actualización directa en Android sin desinstalar y refleja el salto funcional de las nuevas 8 capas.
+
+### Estado actual del sistema
+- **Puerta Integral (`verifyPerformanceAndQuality`):** ✅ `BUILD SUCCESSFUL` (76/76 pruebas unitarias, Detekt 0 incidencias, Lint y Baseline Profile).
+- **Release `v2.4.0` en GitHub:** ✅ Publicado con `NextTools-v2.4.0-R8-instalable.apk` y `NextTools-v2.4.0-debug.apk`.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

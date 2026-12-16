@@ -1,4 +1,4 @@
-# NextTools v2.3.2
+# NextTools v2.4.0
 
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md), [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) y [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
@@ -15,7 +15,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.3.2)
+## Módulos y Herramientas (v2.4.0)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`: 3 secciones *Resumen*, *Segundo plano* y *Procesador* con reposo profundo, auditoría de bloqueos activos y despertadores en segundo plano, botones seguros *Detener* / *Limitar 2º plano*, gráficas en vivo y desglose por núcleo de CPU; también indexado en el Buscador Rápido), **Limpieza Rápida** (depura caché propia y ejecuta `pm trim-caches 4096G` cuando Shizuku está autorizado), **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Motor Root Aislado (Capa 8, solo en edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (7 pruebas)**.
@@ -58,7 +58,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.3.2` (`versionCode = 13`) |
+| **Versión de la app** | `2.4.0` (`versionCode = 15`) |
 | **Estándares oficiales** | [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) |
 
 > **Importante antes de compilar en otro computador o subir a GitHub:** Revisa [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) para instalar **NDK + CMake `>= 3.22.1`** (requeridos para empaquetar `libnexttools_swappy.so` vía Prefab; usa `-PrequireSwappyNative=true` para exigirlo), configurar `keystore.properties` fuera de Git y verificar R8 + Baseline Profile.

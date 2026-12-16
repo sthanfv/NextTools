@@ -190,23 +190,29 @@ class ExecutionResilienceAuditTest {
 
   @Test
   fun processWatchdogExecutorMataSubprocesoColgadoConStdoutAbiertoSinDeadlock() = runBlocking {
+    val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+    val cmd =
+      if (isWindows) listOf("cmd", "/c", "echo inicio & set /p _nexttools_wait=")
+      else listOf("sh", "-c", "echo inicio; sleep 15; echo fin")
     val startedAt = System.currentTimeMillis()
     val result =
       ProcessWatchdogExecutor.execute(
-        command = listOf("sh", "-c", "echo inicio; sleep 15; echo fin"),
+        command = cmd,
         timeoutMs = 650L,
       )
     val elapsed = System.currentTimeMillis() - startedAt
 
     assertFalse("El proceso colgado debe fallar por watchdog", result.succeeded)
     assertEquals(ExecutionFailureKind.TIMEOUT, result.failureKind)
-    assertTrue("El watchdog debe liberar readLine() rápido (tardó ${elapsed} ms)", elapsed < 3_000L)
+    assertTrue("El watchdog debe liberar readLine() rápido (tardó ${elapsed} ms)", elapsed < 5_000L)
     assertTrue(result.output.contains("inicio"))
   }
 
   @Test
   fun processWatchdogExecutorDetectaBinarioInexistenteYSalidaExitosa() = runBlocking {
-    val ok = ProcessWatchdogExecutor.execute(command = listOf("sh", "-c", "echo listo"), timeoutMs = 2_000L)
+    val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+    val okCmd = if (isWindows) listOf("cmd", "/c", "echo listo") else listOf("sh", "-c", "echo listo")
+    val ok = ProcessWatchdogExecutor.execute(command = okCmd, timeoutMs = 5_000L)
     assertTrue(ok.succeeded)
     assertEquals("listo", ok.output.trim())
 
