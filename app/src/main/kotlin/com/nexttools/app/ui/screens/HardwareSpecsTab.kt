@@ -40,7 +40,7 @@ fun LazyListScope.hardwareSpecsItems(
 
   // 1. Resumen Bento 2x2 de un vistazo
   if (isTablet) {
-    item {
+    item(key = "hw_specs_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Pantalla", refreshHz, resolutionShort, Modifier.weight(1f))
         BentoGlassTile("Multimedia", drmShort, deviceCapabilities.hdrCapabilities, Modifier.weight(1f))
@@ -49,13 +49,13 @@ fun LazyListScope.hardwareSpecsItems(
       }
     }
   } else {
-    item {
+    item(key = "hw_specs_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Pantalla", refreshHz, resolutionShort, Modifier.weight(1f))
         BentoGlassTile("Multimedia", drmShort, deviceCapabilities.hdrCapabilities, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "hw_specs_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Procesador", socShort, socNote, Modifier.weight(1f))
         BentoGlassTile("Sistema", osShort, osNote, Modifier.weight(1f))
@@ -64,7 +64,7 @@ fun LazyListScope.hardwareSpecsItems(
   }
 
   // 2. Acordeón: Pantalla, Códecs y DRM
-  item {
+  item(key = "hw_specs_display_drm", contentType = "collapsible_card") {
     CollapsibleGlassCard(
       title = "Pantalla, Códecs y DRM",
       subtitle = "Resolución, HDR, gama de color y decodificadores",
@@ -96,7 +96,7 @@ fun LazyListScope.hardwareSpecsItems(
 
   // 3. Acordeón: Cámaras Reales (Camera2)
   if (deviceCapabilities.cameraLenses.isNotEmpty()) {
-    item {
+    item(key = "hw_specs_cameras", contentType = "collapsible_card") {
       CollapsibleGlassCard(
         title = "Cámaras Reales (Camera2)",
         subtitle = "Sensores ópticos detectados sin abrir cámara",
@@ -119,7 +119,7 @@ fun LazyListScope.hardwareSpecsItems(
   }
 
   // 4. Acordeón: Procesador, ZRAM y Frecuencias
-  item {
+  item(key = "hw_specs_cpu_zram", contentType = "collapsible_card") {
     CollapsibleGlassCard(
       title = "Procesador y Memoria ZRAM",
       subtitle = snapshot.deviceModel.ifBlank { snapshot.socHardware },

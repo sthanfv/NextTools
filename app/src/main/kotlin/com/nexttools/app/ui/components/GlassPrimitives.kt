@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -33,10 +32,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
@@ -107,18 +108,19 @@ fun adaptiveListContentPadding(): PaddingValues {
 }
 
 /**
- * Contenedor adaptativo Celular / Tablet que centra el contenido hasta 920 dp.
+ * Contenedor adaptativo Celular / Tablet que centra el contenido hasta 920 dp
+ * leyendo el ancho desde [LocalConfiguration] sin `SubcomposeLayout` (cero jank al cambiar pestaña).
  */
 @Composable
 fun AdaptiveScreenContainer(
   modifier: Modifier = Modifier,
   content: @Composable (isTablet: Boolean) -> Unit,
 ) {
-  BoxWithConstraints(
+  val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+  Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
-    val isTablet = maxWidth >= 600.dp
     Box(modifier = Modifier.widthIn(max = 920.dp).fillMaxSize()) { content(isTablet) }
   }
 }
@@ -154,8 +156,7 @@ fun GlassCard(
 ) {
   val surfaces = nextToolsSurfaceColors()
   val border = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
-  val animatorsOn =
-    if (animateSizeChanges) remember { NextToolsMotion.areSystemAnimatorsEnabled() } else false
+  val animatorsOn = if (animateSizeChanges) LocalSystemAnimatorsEnabled.current else false
 
   val cardModifier =
     when {

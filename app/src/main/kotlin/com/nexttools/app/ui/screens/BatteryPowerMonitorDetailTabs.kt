@@ -2,6 +2,8 @@ package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +36,13 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
  * Pestaña 1 del Monitor de Energía: lista filtrable de aplicaciones que mantienen despierto el equipo
  * o registran actividad exigente, con botones seguros para detener o limitar en segundo plano.
  */
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.powerMonitorBackgroundItems(
   report: PowerConsumptionReport,
   filteredItems: List<BackgroundWakeupItem>,
@@ -52,7 +56,7 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
   onStopAppClick: (String) -> Unit,
   onRestrictBackgroundClick: (String) -> Unit,
 ) {
-  item {
+  item(key = "power_bg_header", contentType = "power_bg_header") {
     GlassCard(
       title = "Actividad que impide el reposo",
       subtitle = report.auditStatusNote,
@@ -124,10 +128,11 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
     }
   }
 
-  item {
-    Row(
+  item(key = "power_bg_filters", contentType = "filter_chips") {
+    FlowRow(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
     ) {
       TactileFilterChip(
         selected = selectedFilter == 0,
@@ -151,7 +156,7 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
   }
 
   if (filteredItems.isEmpty()) {
-    item {
+    item(key = "power_bg_empty", contentType = "empty_card") {
       GlassCard(title = "Sin hallazgos para este filtro") {
         Text(
           text =
@@ -166,7 +171,11 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
       }
     }
   } else {
-    items(items = filteredItems, key = { "${it.packageName}_${it.sourceKind.name}" }) { item ->
+    items(
+      items = filteredItems,
+      key = { "${it.packageName}_${it.sourceKind.name}" },
+      contentType = { "wakeup_item_card" },
+    ) { item ->
       WakeupItemCard(
         item = item,
         onStopAppClick = { onStopAppClick(item.packageName) },
@@ -186,7 +195,7 @@ internal fun LazyListScope.powerMonitorCpuItems(
   cpuCores: List<CpuCoreSnapshot>,
   cpuLoadHistory: List<Float>,
 ) {
-  item {
+  item(key = "power_cpu_summary", contentType = "cpu_summary") {
     val cpuPercent = snapshot.estimatedCpuLoadPercent.coerceIn(0f, 100f)
     GlassCard(
       title = "Actividad del procesador",
@@ -218,7 +227,7 @@ internal fun LazyListScope.powerMonitorCpuItems(
     }
   }
 
-  item {
+  item(key = "power_cpu_cores", contentType = "cpu_cores") {
     GlassCard(
       title = "Núcleos del procesador",
       subtitle = "Frecuencia en vivo y reparto entre núcleos de ahorro y potencia",

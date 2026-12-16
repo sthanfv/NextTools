@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -129,8 +130,12 @@ internal fun ManagedAppItemCard(
   onRestoreAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
 ) {
-  val uadTier = UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
-  val specificNote = UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
+  val uadTier = remember(app.packageName, app.isSystemApp) {
+    UadSafetyCatalog.classifySafetyTier(app.packageName, app.isSystemApp)
+  }
+  val specificNote = remember(app.packageName, app.isSystemApp) {
+    UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
+  }
   val tierColor =
     when (uadTier) {
       UadSafetyTier.RECOMENDADO -> Color(0xFF059669)

@@ -43,6 +43,8 @@ import com.nexttools.app.ui.components.TactileTextButton
 import java.util.Locale
 import kotlin.math.abs
 
+private val FlashlightActionModes = listOf(FlashlightMode.FIJA, FlashlightMode.SOS, FlashlightMode.ESTROBO)
+
 /**
  * Sub-pestaña Utilidades Físicas con diseño "Dato primero" sin texto redundante:
  * 1) Linterna LED + Altavoz 165 Hz · 2) Bento 2x2 · 3) Sonómetro Ambiental (dB).
@@ -56,13 +58,13 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   onToggleSpeakerCleaner: () -> Unit,
   onToggleSoundMeter: () -> Unit,
 ) {
-  item {
+  item(key = "util_flashlight_speaker", contentType = "flashlight_card") {
     GlassCard(title = "Linterna LED y Altavoz 165 Hz") {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        listOf(FlashlightMode.FIJA, FlashlightMode.SOS, FlashlightMode.ESTROBO).forEach { mode ->
+        FlashlightActionModes.forEach { mode ->
           val active = governance.flashlightMode == mode
           if (active) {
             TactileButton(
@@ -131,7 +133,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   val peakNote = "Solo en RAM"
 
   if (isTablet) {
-    item {
+    item(key = "util_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
         BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
@@ -140,13 +142,13 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
       }
     }
   } else {
-    item {
+    item(key = "util_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
         BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "util_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Ruido", dbMain, dbNote, Modifier.weight(1f))
         BentoGlassTile("Pico", peakMain, peakNote, Modifier.weight(1f))
@@ -154,7 +156,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
     }
   }
 
-  item {
+  item(key = "util_sound_meter", contentType = "sound_meter_card") {
     GlassCard(title = "Sonómetro (dB)") {
       AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
 
@@ -214,7 +216,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
   onResetMetalCalibration: () -> Unit,
   onResetVibrationPeak: () -> Unit,
 ) {
-  item {
+  item(key = "sensors_metal_detector", contentType = "metal_detector_card") {
     val rawUt = sensors.magneticFieldMicroTesla
     val deltaUt =
       if (magneticBaselineMicroTesla != null) abs(rawUt - magneticBaselineMicroTesla)
@@ -297,7 +299,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     sensors.proximityCm?.let { if (it < 2f) "Cubierto" else "Libre" } ?: "Sensores"
 
   if (isTablet) {
-    item {
+    item(key = "sensors_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Luz", lightValue, lightNote, Modifier.weight(1f))
         BentoGlassTile("Barómetro", baroValue, baroNote, Modifier.weight(1f))
@@ -306,13 +308,13 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       }
     }
   } else {
-    item {
+    item(key = "sensors_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Luz", lightValue, lightNote, Modifier.weight(1f))
         BentoGlassTile("Barómetro", baroValue, baroNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "sensors_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Vibración", accelValue, accelNote, Modifier.weight(1f))
         BentoGlassTile("Proximidad", proxValue, proxNote, Modifier.weight(1f))
@@ -321,7 +323,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
   }
 
   if (sensors.peakVibrationMs2 > 0.5f) {
-    item {
+    item(key = "sensors_reset_vibration", contentType = "action_row") {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TactileTextButton(onClick = onResetVibrationPeak) {
           Text("Reiniciar pico (${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)})")
@@ -330,7 +332,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     }
   }
 
-  item {
+  item(key = "sensors_compass", contentType = "compass_card") {
     GlassCard(
       title = "Brújula 3D",
       subtitle = HumanInsightsEngine.describeCompassCalibration(sensors.compassAccuracyLevel),
@@ -356,7 +358,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     }
   }
 
-  item {
+  item(key = "sensors_bubble_level", contentType = "bubble_level_card") {
     GlassCard(
       title = "Nivel de Burbuja",
       subtitle = if (sensors.isSurfaceLevel) "Nivelado" else null,

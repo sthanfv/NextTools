@@ -77,7 +77,7 @@ fun LazyListScope.hardwareMaintenanceItems(
   onRefreshAppsClick: () -> Unit,
 ) {
   // 1. Modo Juegos
-  item {
+  item(key = "mgr_game_mode", contentType = "game_mode") {
     GlassCard(title = "Modo Juegos") {
       AdaptiveActionRow(
         primary = { mod ->
@@ -142,7 +142,7 @@ fun LazyListScope.hardwareMaintenanceItems(
   }
 
   // 2. Limpiador SAF y Duplicados Exactos SHA-256 con acordeones limpios
-  item {
+  item(key = "mgr_storage_cleaner", contentType = "storage_cleaner") {
     GlassCard(title = "Limpiador y Duplicados") {
       if (storageCleanReport.isScanning || duplicateScanReport.isScanning) {
         Text("Analizando archivos y duplicados...", style = MaterialTheme.typography.bodyMedium)
@@ -261,7 +261,7 @@ fun LazyListScope.hardwareMaintenanceItems(
   }
 
   // 2.5 Desglose real de caché y almacenamiento por apps (Capa 1 · StorageStatsManager)
-  item(key = "app_storage_summary_banner") {
+  item(key = "app_storage_summary_banner", contentType = "storage_summary") {
     AppStorageSummaryBannerCard(
       summary = appStorageSummary,
       onOpenUsageAccessSettings = onOpenUsageAccessSettings,
@@ -269,7 +269,7 @@ fun LazyListScope.hardwareMaintenanceItems(
   }
 
   // 3. Aplicaciones con FlowRow anti-truncado para chips y acciones
-  item(key = "mgr_filter_header") {
+  item(key = "mgr_filter_header", contentType = "mgr_filter_header") {
     GlassCard(title = "Aplicaciones (${filteredApps.size})") {
       OutlinedTextField(
         value = appSearchQuery,
@@ -317,7 +317,11 @@ fun LazyListScope.hardwareMaintenanceItems(
   }
 
   val displayedApps = if (showAllApps) filteredApps else filteredApps.take(12)
-  items(items = displayedApps, key = { "mgr_app_${it.packageName}" }) { app ->
+  items(
+    items = displayedApps,
+    key = { "mgr_app_${it.packageName}" },
+    contentType = { "managed_app_card" },
+  ) { app ->
     ManagedAppItemCard(
       app = app,
       isOptimizingGame = gameBoosterState.isOptimizingGame,
@@ -332,7 +336,7 @@ fun LazyListScope.hardwareMaintenanceItems(
   }
 
   if (installedApps.isNotEmpty()) {
-    item(key = "mgr_footer_actions") {
+    item(key = "mgr_footer_actions", contentType = "mgr_footer") {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (filteredApps.size > 12) {
           TactileTextButton(onClick = onToggleShowAllApps) {

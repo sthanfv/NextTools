@@ -64,12 +64,22 @@ object NextToolsMotion {
       spring(dampingRatio = 0.62f, stiffness = 920f)
     }
 
+  /** Giro completo exacto en grados para garantizar que el icono de tema descanse siempre recto (0° mod 360°). */
+  const val THEME_TOGGLE_FULL_TURN_DEGREES = 360f
+
+  /**
+   * Calcula el ángulo objetivo para el botón superior de tema: siempre un múltiplo exacto de 360°
+   * para evitar iconos torcidos (120°/240°) al alternar entre Sistema, Claro y Oscuro.
+   */
+  fun resolveThemeToggleTargetRotation(toggleCount: Int, animatorsEnabled: Boolean): Float =
+    if (animatorsEnabled && toggleCount > 0) toggleCount * THEME_TOGGLE_FULL_TURN_DEGREES else 0f
+
   /** Resorte expresivo para rotación del icono en el conmutador dinámico de tema. */
   fun themeToggleRotationSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
     if (!animatorsEnabled) {
       tween(durationMillis = 0)
     } else {
-      spring(dampingRatio = 0.64f, stiffness = 560f)
+      spring(dampingRatio = 0.72f, stiffness = 480f)
     }
 
   /** Transición fluida de escala y fundido para el cambio de icono Sistema / Claro / Oscuro. */

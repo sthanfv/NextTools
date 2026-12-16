@@ -3,6 +3,7 @@ package com.nexttools.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,7 @@ import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.SecurityAuditReport
+import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanReport
@@ -120,11 +122,21 @@ fun HardwareScreen(
     remember(snapshot, alertConfig) { HumanInsightsEngine.evaluateLocalAlerts(snapshot, alertConfig) }
 
   var subTab by rememberSaveable { mutableIntStateOf(0) }
+  val listState = rememberLazyListState()
   LaunchedEffect(requestedSubTabNonce) {
     if (requestedSubTab != null && requestedSubTabNonce > 0L) {
       subTab = requestedSubTab.coerceIn(0, 3)
     }
   }
+  LaunchedEffect(subTab) {
+    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+      listState.scrollToItem(0)
+    }
+  }
+  val securityFindings =
+    remember(securityAuditReport.items) {
+      securityAuditReport.items.filter { it.riskLevel != SecurityRiskLevel.SEGURO || it.riskReasons.isNotEmpty() }
+    }
   var showAllApps by rememberSaveable { mutableStateOf(false) }
   var appSearchQuery by rememberSaveable { mutableStateOf("") }
   var appFilterMode by rememberSaveable { mutableIntStateOf(0) }
@@ -133,8 +145,17 @@ fun HardwareScreen(
 
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner) {
+    var hasPaused = false
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_RESUME) onResumeRefreshApps()
+      when (event) {
+        Lifecycle.Event.ON_PAUSE -> hasPaused = true
+        Lifecycle.Event.ON_RESUME ->
+          if (hasPaused) {
+            hasPaused = false
+            onResumeRefreshApps()
+          }
+        else -> Unit
+      }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -185,11 +206,12 @@ fun HardwareScreen(
 
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
-      item {
+      item(key = "hw_subtabs", contentType = "segmented_control") {
         GlassSegmentedControl(
           options = HardwareSubTabs,
           selectedIndex = subTab,
@@ -237,6 +259,7 @@ fun HardwareScreen(
           hardwareSecurityItems(
             context = context,
             report = securityAuditReport,
+            findingsList = securityFindings,
             offlineModeEnabled = alertConfig.offlineModeEnabled,
             onlyFindings = securityOnlyFindings,
             onToggleOnlyFindings = { securityOnlyFindings = it },

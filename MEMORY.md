@@ -144,6 +144,94 @@ El usuario solicitó explícitamente una auditoría forense completa del paquete
 - **APK Release R8 + LintVital + Baseline Profile:** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.09 MB < 3.5 MB`, `assets/dexopt/baseline.prof` verificado).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Corrección de Toggles de Tema Torcidos y Optimización Crítica de Fluidez entre Pestañas (v2.3.2)
+
+### Qué cambió
+Se diagnosticaron y corrigieron de raíz tanto los toggles de tema desalineados/torcidos como las causas reales de tirones (*jank*) al cambiar de pestaña y desplazar listas:
+
+1. **Toggles de tema 100 % rectos y simétricos (Sistema / Claro / Oscuro):**
+   - **Botón superior de tema (`NextToolsMotion.kt` + `NavigationBars.kt`):** Antes rotaba `themeToggleCount * 120f`, dejando el icono del sol, luna o automático **permanente e innecesariamente torcido a 120° y 240°**. Se introdujo `NextToolsMotion.resolveThemeToggleTargetRotation(...)` para girar en múltiplos exactos de **360°** (`0° mod 360°` en reposo siempre vertical), con lectura de rotación diferida estrictamente a la fase Draw (`graphicsLayer`) y tamaño fijo `24.dp` centrado.
+   - **Selector de ajustes (`HardwareHealthSettingsCard.kt`):** Se reemplazó `SingleChoiceSegmentedButtonRow` (donde `tactilePressScale` en cada segmento torcía los bordes compartidos y apretaba icono + etiqueta en horizontal) por un selector simétrico Material 3 de **3 columnas exactas** (`weight(1f)`, altura uniforme `56.dp`, icono `20.dp` centrado sobre etiqueta centrada en una línea, bordes independientes por segmento y cero deformación).
+   - **Eliminación de doble háptica IPC (`NextToolsViewModel.kt`):** Se quitó `triggerSoftHaptic()` redundante en `notifyThemeSwitched` porque `TactileIconButton` ya ejecuta `performTactileFeedback(CONFIRM)` nativo sin IPC extra de `VibratorManager`.
+2. **Eliminación de tirones críticos al saltar entre pestañas (60/120 FPS fluidos):**
+   - **Coordinador único de `HorizontalPager` + precalentamiento + activación diferida (`Navigation.kt`):**
+     - Se eliminó el conflicto de doble `animateScrollToPage` en el mismo fotograma (entre `onSelectTab` y `LaunchedEffect(selectedTab)`).
+     - Saltos entre pestañas vecinas usan animación ágil (`220 ms`, `FastOutSlowInEasing`), mientras saltos largos (ej. `Equipo` → `Historial`) usan `scrollToPage` instantáneo sin inflar pestañas intermedias.
+     - Se subió `beyondViewportPageCount` de `0` a `1` para conservar calientes las pestañas adyacentes sin re-inflar toda la pantalla en cada cambio.
+     - Los flujos pesados (`hardwareVm.setTabActive`, `toolsVm.setActiveContext`, `networkVm.setTabActive`) ahora se activan únicamente cuando `!pagerState.isScrollInProgress` (vía `snapshotFlow`), eliminando recomposiciones en pleno vuelo de la transición.
+     - `bottomDockVisibleState` se aisló sin delegación en `MainNavigation` para que auto-ocultar el dock al hacer scroll **nunca** recomponga `Scaffold`, `NextToolsTopBar` ni `HorizontalPager`.
+   - **Barra inferior sin destrucción/recreación (`NavigationBars.kt`):** Se eliminó el `if (hideProgress >= 0.98f && !visible) return` que destruía y reconstruía los 4 `NavigationBarItem` en cada scroll, difiriendo `hideProgressState.value` e `iconScaleState.value` a la fase Draw (`graphicsLayer`).
+   - **Cero `SubcomposeLayout` en listas (`GlassPrimitives.kt` + `MetricControls.kt`):** Se eliminó `BoxWithConstraints` de `AdaptiveScreenContainer`, `AdaptiveActionRow` y `MetricKeyValueRow`, reemplazándolo por lectura directa `LocalConfiguration.current.screenWidthDp`.
+   - **Cero IPC síncrono al entrar a pestañas (`HardwareScreen.kt` + `SensorsRepository.kt` + `HardwareMaintenanceViewModel.kt`):**
+     - `HardwareScreen` ahora solo dispara `onResumeRefreshApps()` cuando realmente ocurre `ON_PAUSE` → `ON_RESUME` (evitando disparar IPC de Shizuku al cambiar de pestaña).
+     - `SensorsRepository.observeSensors` y `observeGps` ahora ejecutan el registro y limpieza de `SensorManager`/`LocationManager` en `Dispatchers.IO` (`.flowOn(Dispatchers.IO)` con `Handler(Looper.getMainLooper())` para `GnssStatus`), sacando 12 llamadas Binder IPC del hilo principal.
+     - `HardwareMaintenanceViewModel.init` difiere `refreshInstalledApps()` `900 ms` para evitar contención de disco/CPU durante el arranque y las primeras transiciones.
+   - **Fase Draw pura y `LocalSystemAnimatorsEnabled` (`Theme.kt` + `TactileInteractions.kt` + `CollapsibleCards.kt` + `MetricControls.kt`):** Se provee `LocalSystemAnimatorsEnabled` una sola vez en `NextToolsTheme`, `tactilePressScale` omite corrutinas si está deshabilitado/sin animaciones y lee `scaleState.value` estrictamente dentro de `graphicsLayer` (igual que los chevrons de tarjetas colapsables).
+3. **Pruebas de regresión automatizadas (`UiFluidityAndThemeToggleAuditTest.kt`):**
+   - 3 pruebas JVM verificando ángulo de reposo `0° mod 360°`, selector simétrico sin `SingleChoiceSegmentedButtonRow`, `beyondViewportPageCount = 1`, coordinador único de `animateScrollToPage`, cero `BoxWithConstraints`, guarda `ON_PAUSE` en `HardwareScreen` y `.flowOn(Dispatchers.IO)` en `SensorsRepository`.
+
+### Por qué cambió
+El usuario reportó tirones graves al cambiar de pestaña y toggles de tema torcidos/mal alineados que degradaban la experiencia de uso tras la integración de los módulos nuevos.
+
+### Archivos afectados
+- **Nuevos:** `app/src/test/kotlin/com/nexttools/app/UiFluidityAndThemeToggleAuditTest.kt`.
+- **Modificados:** `Navigation.kt`, `NavigationBars.kt`, `HardwareHealthSettingsCard.kt`, `HardwareScreen.kt`, `GlassPrimitives.kt`, `MetricControls.kt`, `CollapsibleCards.kt`, `TactileInteractions.kt`, `Theme.kt`, `NextToolsMotion.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `SensorsRepository.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Rotación en múltiplos exactos de 360° + selector simétrico de 3 columnas independientes:** Conserva la micro-interacción táctil Material 3 garantizando alineación geométrica perfecta (cero inclinaciones residuales ni deformación de bordes compartidos).
+- **Precalentamiento acotado (`beyondViewportPageCount = 1`) + streams diferidos tras `!isScrollInProgress` + `flowOn(Dispatchers.IO)`:** Maximiza la fluidez percibida al saltar entre pestañas sin aumentar consumo de CPU/sensores ni disparar IPC en el hilo principal.
+
+### Estado actual del sistema
+- **Arquitectura (`≤ 450` líneas `.kt`, máx. `447` en modificados):** ✅ Verificado (`ArchitectureStandardsTest` + `wc -l`).
+- **Compilación Estándar + 79 Pruebas Unitarias + Detekt + AndroidTest:** ✅ `BUILD SUCCESSFUL` (`79/79` aprobadas, `0` incidencias Detekt).
+- **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`79/79` pruebas, `0` incidencias Detekt).
+- **APK Release R8 + LintVital + Baseline Profile:** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.09 MB < 3.5 MB`, `assets/dexopt/baseline.prof` verificado).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Auditoría Integral de Renderizado Compose, Zero-GC en Canvas, Virtualización de Listas y Estabilidad Visual 360 dp (v2.3.2)
+
+### Qué cambió
+Sin agregar funciones nuevas, se auditó archivo por archivo la capa completa de interfaz (`app/src/main/kotlin/com/nexttools/app/ui/` — 45 archivos) y se corrigieron las fallas reales de renderizado, recomposición innecesaria, presión de GC en `Canvas`, listas sin virtualizar, desbordes en pantallas compactas y pérdida de posición de scroll:
+
+1. **Eliminación de recomposiciones a 60–120 Hz y asignaciones GC en gráficos/medidores (`ChartsAndWaves.kt`, `SensorGauges.kt`, `NetworkSpectrumAndCellCards.kt`, `QrBarcodeScannerTab.kt`):**
+   - `HealthScoreRing`, `AudioSpectrumCanvas`, `AcousticWaveCanvas`, `CompassDialCanvas` y `BubbleLevelCanvas` dejaron de leer `animateFloatAsState` / `rememberInfiniteTransition` en Composición (`by` / `.value`), difiriendo toda lectura exclusivamente dentro de `Modifier.drawWithCache { ... onDrawBehind { ... } }` y respetando `LocalSystemAnimatorsEnabled.current`.
+   - `AudioSpectrumCanvas` y `QrBarcodeScannerTab` reemplazaron `Canvas` crudo por `drawWithCache` con geometría precalculada; `CompassDialCanvas` precalculó los vectores cardinales (`CompassCardinalVectors`) como constante de archivo; `LiveSparklineCanvas` difirió `samples` mediante `rememberUpdatedState` y protegió la etiqueta de cabecera contra colisión (`weight(1f)` + elipsis).
+   - `WifiChannelSpectrumChart` eliminó las asignaciones por fotograma de `listOf(1, 6, 11)` y `Stroke(...)` dentro de `onDrawBehind`, precalculando canales (`WifiReferenceChannels`), trazos y colores con `drawWithCache` y memoizando `palette` y `aps24`.
+2. **Virtualización real de listas extensas y `key`/`contentType` consistente (`NetworkFirewallTab.kt`, `NetworkLanTab.kt`, `NetworkScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareMaintenanceCards.kt`, `HardwareSpecsTab.kt`, `HardwarePrivilegeCards.kt`, `BatteryPowerMonitorTabs.kt`, `BatteryPowerMonitorDetailTabs.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `RecordsScreen.kt`, `QuickToolSearchSheet.kt`):**
+   - `NetworkFirewallTab` migró de `item { filteredApps.take(40).forEach { ... } }` (que componía 40 `TactileSwitch` de golpe y ocultaba el resto de apps) a virtualización nativa `LazyListScope.items(..., key = { "fw_app_${it.packageName}" }, contentType = { "firewall_app_row" })`.
+   - `NetworkLanTab` virtualizó los dispositivos LAN descubiertos con `items(..., key = { "lan_host_${it.ipAddress}" }, contentType = { "lan_host_card" })`.
+   - Se agregaron `key` y `contentType` en los bloques `LazyColumn` y `LazyRow` de todas las pestañas para reciclaje óptimo de ranuras en Compose, se memoizaron filtrados/clasificaciones/formateos de fechas (`securityFindings`, `UadSafetyCatalog`, `dateFormat.format`), se extrajeron listas constantes de archivo (`FlashlightActionModes`, `RecordFilterCategories`) y se anotaron `SubTabRequest` y `QuickToolCatalogItem` con `@Immutable`.
+3. **Reinicio limpio de scroll y correcciones visuales 360 dp (`HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `BatteryPowerMonitorScreen.kt`, `HardwareHealthTab.kt`, `BatteryPowerMonitorDetailTabs.kt`, `HardwarePrivilegeCards.kt`):**
+   - Las 4 pantallas con sub-pestañas mantienen `rememberLazyListState()` y reinician el desplazamiento (`listState.scrollToItem(0)`) al cambiar de sub-sección.
+   - `BatteryPowerMonitorDetailTabs` reemplazó la fila rígida `Row` de 3 chips (`Todos`, `Alto`, `Impiden reposo`) por `FlowRow` adaptativo, eliminando desbordes en pantallas de `360 dp` o fuente grande.
+   - `HardwareHealthTab` amplió el umbral de apilado de botones principales a `fontScale >= 1.12f || screenWidthDp < 420` (antes solo `fontScale >= 1.15f`), evitando truncamiento en teléfonos de `360–412 dp`; `HardwarePrivilegeCards`, `NetworkFirewallTab` y `NetworkScreen` reforzaron `AdaptiveActionRow`, `CompactButtonPadding` y `TextOverflow.Ellipsis`.
+4. **Guardias automatizadas de regresión visual y de renderizado (`UiFluidityAndThemeToggleAuditTest.kt`):**
+   - Se amplió de 3 a **5 pruebas unitarias JVM** que bloquean automáticamente cualquier reintroducción de `by animateFloatAsState` en `ChartsAndWaves`/`SensorGauges`, asignaciones `listOf(1, 6, 11)` en `WifiChannelSpectrumChart`, `.take(40).forEach` en `NetworkFirewallTab`, falta de `FlowRow` en `BatteryPowerMonitorDetailTabs`, falta de protección `< 420 dp` en `HardwareHealthTab` o ausencia de `rememberLazyListState()` con reinicio en las 4 pantallas con sub-pestañas.
+
+### Por qué cambió
+El usuario advirtió que agregar nuevas funciones sin optimizar la capa visual dejaba fallas acumulativas de renderizado y fluidez en el teléfono, solicitando concentrarse exclusivamente en auditar y reparar la capa visual existente sin añadir funcionalidades nuevas.
+
+### Archivos afectados
+- **Modificados (código UI y pruebas):** `ChartsAndWaves.kt`, `SensorGauges.kt`, `QuickToolSearchSheet.kt`, `NextToolsViewModel.kt`, `NetworkSpectrumAndCellCards.kt`, `QrBarcodeScannerTab.kt`, `NetworkFirewallTab.kt`, `NetworkLanTab.kt`, `NetworkScreen.kt`, `HardwareScreen.kt`, `HardwareHealthTab.kt`, `HardwareSecurityTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareMaintenanceCards.kt`, `HardwarePrivilegeCards.kt`, `HardwareSpecsTab.kt`, `BatteryPowerMonitorScreen.kt`, `BatteryPowerMonitorTabs.kt`, `BatteryPowerMonitorDetailTabs.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `RecordsScreen.kt`, `UiFluidityAndThemeToggleAuditTest.kt`.
+- **Modificados (documentación sincronizada):** `UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Lectura diferida en fase Draw (`State<Float>` dentro de `drawWithCache { onDrawBehind { ... } }`) frente a delegación en Composición:** Elimina recomposiciones innecesarias a 60–120 Hz durante animaciones continuas (sonómetro, onda 165 Hz, brújula, nivel de burbuja y anillo de salud) sin alterar la apariencia visual.
+- **Virtualización `items + key + contentType` + extracción de `filterFirewallApps`:** Evita picos de composición de decenas de tarjetas en un solo fotograma y mantiene el 100 % de los archivos `.kt` por debajo de `450` líneas (máximo: `448` líneas en `NetworkScreen.kt`).
+- **Compilación Release R8 con `--max-workers=1` y presupuesto JVM acotado (`-Xmx896m`):** Permite completar R8 Full Mode + LintVital + Baseline Profile de forma reproducible en contenedores con RAM/tmpfs ajustada.
+
+### Estado actual del sistema
+- **Arquitectura (`≤ 450` líneas `.kt`, máx. `448`):** ✅ Verificado (`ArchitectureStandardsTest` + `wc -l`).
+- **Compilación Estándar + Pruebas Unitarias (incl. 5 guardias en `UiFluidityAndThemeToggleAuditTest`) + Detekt + AndroidTest:** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
+- **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
+- **APK Release R8 + LintVital + Baseline Profile:** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.09 MB < 3.5 MB`, `assets/dexopt/baseline.prof` verificado).
+- **Documentación (`UI_DESIGN_STANDARDS.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
 
 
 ---

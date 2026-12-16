@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +83,7 @@ fun LazyListScope.hardwareHealthItems(
   onOpenPowerMonitor: () -> Unit = {},
 ) {
   if (activeAlerts.isNotEmpty()) {
-    item {
+    item(key = "health_alerts", contentType = "alert_card") {
       GlassCard(title = "Aviso Preventivo") {
         activeAlerts.forEach { msg ->
           Text(
@@ -98,7 +99,7 @@ fun LazyListScope.hardwareHealthItems(
   }
 
   // 1. Tarjeta principal limpia con jerarquía Material 3 (headlineSmall -> bodyMedium -> labelLarge)
-  item {
+  item(key = "health_hero", contentType = "hero_card") {
     val tierShort =
       when (governance.activeTier) {
         GovernanceTier.NIVEL_3_ROOT -> "Control total"
@@ -156,8 +157,9 @@ fun LazyListScope.hardwareHealthItems(
       }
 
       Spacer(modifier = Modifier.height(16.dp))
-      val compactFontScale = LocalDensity.current.fontScale >= 1.15f
-      if (compactFontScale) {
+      val useStackedActions =
+        LocalDensity.current.fontScale >= 1.12f || LocalConfiguration.current.screenWidthDp < 420
+      if (useStackedActions) {
         TactileButton(
           onClick = onOptimizeMemoryClick,
           enabled = !governance.isExecutingAction,
@@ -286,7 +288,7 @@ fun LazyListScope.hardwareHealthItems(
     )
 
   if (isTablet) {
-    item {
+    item(key = "health_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
         BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
@@ -295,13 +297,13 @@ fun LazyListScope.hardwareHealthItems(
       }
     }
   } else {
-    item {
+    item(key = "health_bento_row_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
         BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "health_bento_row_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
         BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
@@ -310,11 +312,13 @@ fun LazyListScope.hardwareHealthItems(
   }
 
   // 3. Salud de Batería esencial con acceso directo al Monitor Dedicado de Energía y CPU
-  item { BatteryHealthSummaryCard(snapshot = snapshot, onOpenPowerMonitor = onOpenPowerMonitor) }
+  item(key = "health_battery_summary", contentType = "battery_summary") {
+    BatteryHealthSummaryCard(snapshot = snapshot, onOpenPowerMonitor = onOpenPowerMonitor)
+  }
 
   // 4. Acordeón independiente: Gráficas en vivo (Watts y °C)
   if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
-    item {
+    item(key = "health_live_charts", contentType = "collapsible_card") {
       CollapsibleGlassCard(
         title = "Gráficas en vivo",
         subtitle = "Cambios de carga y temperatura",
@@ -359,7 +363,7 @@ fun LazyListScope.hardwareHealthItems(
   )
 
   // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
-  item {
+  item(key = "health_appearance_alerts", contentType = "collapsible_card") {
     val activeThemeLabel = LocalThemeStateHolder.current.uiState.preference.label
     CollapsibleGlassCard(
       title = "Apariencia y alertas",

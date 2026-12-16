@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
@@ -29,6 +30,7 @@ enum class NextToolsTab(val label: String) {
 /**
  * Solicitud puntual para enfocar una sub-pestaña específica desde el buscador global superior.
  */
+@Immutable
 data class SubTabRequest(
   val tab: NextToolsTab,
   val subTab: Int,
@@ -146,7 +148,6 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun notifyThemeSwitched(preference: ThemePreference) {
-    triggerSoftHaptic()
     showBannerMessage("Tema cambiado a: ${preference.label}")
   }
 

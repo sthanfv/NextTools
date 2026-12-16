@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,12 @@ fun BatteryPowerMonitorScreen(
 ) {
   var selectedSection by rememberSaveable { mutableIntStateOf(0) }
   var backgroundFilter by rememberSaveable { mutableIntStateOf(0) }
+  val listState = rememberLazyListState()
+  LaunchedEffect(selectedSection) {
+    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+      listState.scrollToItem(0)
+    }
+  }
 
   // Lanza una primera auditoría automática al abrir la pantalla si aún no existe un reporte previo.
   LaunchedEffect(Unit) {
@@ -170,11 +177,12 @@ fun BatteryPowerMonitorScreen(
   ) { innerPadding ->
     AdaptiveScreenContainer(modifier = Modifier.padding(top = innerPadding.calculateTopPadding())) { isTablet ->
       LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
       ) {
-        item {
+        item(key = "power_sections", contentType = "segmented_control") {
           GlassSegmentedControl(
             options = PowerMonitorSections,
             selectedIndex = selectedSection,

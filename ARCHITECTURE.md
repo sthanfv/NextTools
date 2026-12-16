@@ -57,7 +57,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   └── kotlin/com/nexttools/app/
         │       ├── NextToolsApplication.kt       # AppContainer, StrictMode (debug), onTrimMemory/onLowMemory graduado y guardia segura de cierre
         │       ├── MainActivity.kt               # AndroidX Core SplashScreen (installSplashScreen + salida 120 FPS), ReportDrawnWhen (TTFD), rememberThemeStateHolder centralizado, Edge-to-Edge sincronizado y App Shortcuts
-        │       ├── Navigation.kt                 # Contenedor MainNavigation con HorizontalPager (beyondViewportPageCount = 0), libre de colectores de tema redundantes, buscador y ciclo de vida ON_STOP
+        │       ├── Navigation.kt                 # Contenedor MainNavigation con HorizontalPager (beyondViewportPageCount = 1), coordinador único de saltos, activación diferida (!isScrolling), aislamiento de bottomDockVisible y ON_STOP
         │       ├── core/
         │       │   ├── execution/ResourceBudgetGovernor.kt # Gobernador adaptativo de RAM, heap, temperatura y ahorro de batería (NORMAL / CONSERVATIVE / EMERGENCY_THROTTLE) y pausas cooperativas
         │       │   ├── execution/TaskOrchestrator.kt  # 6 carriles Mutex, tope adaptativo global de tareas pesadas, contención OutOfMemoryError + CoroutineExceptionHandler, cancelHeavyBackgroundLanes(), reintentos y Circuit Breaker
@@ -82,7 +82,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── security/                      # AppSecurityScannerRepository (firmas SDK precisas, historial de firmas y pausa cooperativa anti-OOM)
         │       │   ├── storage/                       # StorageCleanerRepository (anti-pérdida SAF + tope adaptativo de archivos), AppStorageStatsRepository, DuplicateFileFinder (pausa cooperativa), DiagnosticDatabase, PdfReportGenerator, AlertPreferencesRepository
         │       │   ├── governance/                    # SystemGovernanceRepository (Nivel 1 + ejecución real Nivel 2 vía Shizuku), UadSafetyCatalog, GameBoosterRepository, HardwareActuatorController
-        │       │   ├── sensors/                       # SensorsRepository (HandlerThread + clima acotado), AudioMeterRepository (RAM)
+        │       │   ├── sensors/                       # SensorsRepository (HandlerThread + flowOn(Dispatchers.IO) en sensores/GPS + clima acotado), AudioMeterRepository (RAM)
         │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes, LanDeviceDiscoveryEngine (lotes dinámicos por memoria), LanVendorAndProtocolParser, WifiSpectrumAnalyzer, CellularInspector y LocalFirewallRepository
         │       └── ui/
         │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest, powerMonitorOpen, persistThemeSettings (RAM síncrono + IO asíncrono) y configFlow reactivo sin carreras
@@ -102,7 +102,8 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
         │   ├── ProductionSecurityHardeningTest.kt     # 6 pruebas de endurecimiento SSDP, lectura acotada, QR/USSD/Wi-Fi, galería anti-OOM y SQLite
         │   ├── CriticalAuditRegressionTest.kt         # 7 pruebas adversariales de SAF, QR bypasses, concurrencia TaskOrchestrator, SQLite escape, notificaciones en español, SDKs y slow-drip
-        │   └── ForensicPreReleaseAuditTest.kt         # 4 pruebas forenses pre-GitHub: confinamiento Root anti-punto/guion, bypass 0 MB RAM, cola Alarm Stats en Shizuku y cancelación de PRIVILEGE en emergencia
+        │   ├── ForensicPreReleaseAuditTest.kt         # 4 pruebas forenses pre-GitHub: confinamiento Root anti-punto/guion, bypass 0 MB RAM, cola Alarm Stats en Shizuku y cancelación de PRIVILEGE en emergencia
+        │   └── UiFluidityAndThemeToggleAuditTest.kt   # 5 pruebas de regresión: rotación recta 360° en toggles de tema, selector simétrico 3 columnas, beyondViewportPageCount=1, cero BoxWithConstraints, ON_RESUME tras ON_PAUSE, flowOn(Dispatchers.IO), gráficos/medidores sin recomposición en drawWithCache, listas virtualizadas, FlowRow 360dp y reinicio de scroll en sub-pestañas
         └── androidTest/kotlin/com/nexttools/app/
             ├── NextToolsScreensTest.kt                # Pruebas instrumentadas JUnit4 + Compose Test Rule (incl. BatteryPowerMonitorScreen) sincronizadas con textos cotidianos
             └── NextToolsMainNavigationTest.kt         # Pruebas E2E sobre MainActivity: dock 4 pestañas, chip Modo Offline y navegación desde Buscador Rápido
@@ -133,7 +134,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 
 ## 4. Controles de Seguridad, Integridad y Carga Cero
 
-- **Guardia automatizada de arquitectura:** `ArchitectureStandardsTest` impide que la suite de pruebas pase si cualquier archivo `.kt` en `app/src/main/kotlin` supera las 450 líneas (máximo actual: `448` líneas en `QrBarcodeScannerTab.kt` y `442` en `TaskOrchestrator.kt`).
+- **Guardia automatizada de arquitectura:** `ArchitectureStandardsTest` impide que la suite de pruebas pase si cualquier archivo `.kt` en `app/src/main/kotlin` supera las 450 líneas (máximo actual: `448` líneas en `NetworkScreen.kt` y `447` en `SensorsRepository.kt` / `HardwareMaintenanceViewModel.kt`).
 - **Aislamiento de privilegios y lista blanca cerrada:** `PrivilegeCommandPolicy` rechaza cualquier binario fuera de lista blanca, cualquier metacaracter de shell y cualquier paquete protegido por `UadSafetyCatalog`; `AdvancedToolsLayersTest` verifica estáticamente que `src/standard/kotlin` no contiene referencias a `su` ni `ProcessBuilder` para garantizar cumplimiento estricto de Google Play Store.
 - **Protección anti-pérdida de datos y concurrencia nativa:** `StorageCleanerRepository` solo marca una carpeta como `CARPETA_VACIA` cuando el cursor SAF se abre sin errores y completa el recorrido con 0 entradas; `HardwareActuatorController` serializa el audio con `Mutex` y restringe `AudioTrack.release()` exclusivamente al hilo propietario; `TaskOrchestrator` registra múltiples trabajos por carril con `CoroutineStart.LAZY` para que `cancelLane`/`cancelAll` nunca pierdan referencias.
 - **Notificaciones estándar Google Android (100 % en español, cero spam):** `SystemNotificationHelper` + `NotificationActionReceiver` usan el ícono monocromo oficial `ic_stat_nexttools` (24 dp), 3 canales calibrados (`HIGH` alertas críticas, `LOW` progreso silencioso con botón *Cancelar*, `DEFAULT` resultados agrupados con expiración), `VISIBILITY_PRIVATE`, conciencia de primer plano (`NextToolsApplication`) para no spammear acciones inmediatas ni cancelaciones, `InboxStyle` en Escudo APK/LAN, botones *Abrir*/*Compartir* en reportes exportados, *Silenciar 1 h* en alertas preventivas y deep-linking exacto por sub-pestaña.

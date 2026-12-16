@@ -32,6 +32,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -231,7 +232,7 @@ class SensorsRepository(private val context: Context) {
       sensorManager.unregisterListener(listener)
       sensorThread.quitSafely()
     }
-  }
+  }.flowOn(Dispatchers.IO)
 
   /**
    * Verifica si el usuario otorgó permiso de ubicación precisa o aproximada.
@@ -336,7 +337,7 @@ class SensorsRepository(private val context: Context) {
           Looper.getMainLooper(),
         )
       }
-      locationManager.registerGnssStatusCallback(gnssCallback, null)
+      locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
     } catch (_: SecurityException) {
       trySend(GpsWeatherSnapshot(hasLocationPermission = false, isGpsProviderEnabled = gpsEnabled))
     }
@@ -347,7 +348,7 @@ class SensorsRepository(private val context: Context) {
         locationManager.unregisterGnssStatusCallback(gnssCallback)
       } catch (_: Exception) {}
     }
-  }
+  }.flowOn(Dispatchers.IO)
 
   /**
    * Consulta condiciones meteorológicas reales mediante HTTPS a Open-Meteo usando coordenadas GPS.

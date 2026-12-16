@@ -29,7 +29,9 @@ import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.DeepBatteryReport
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -56,14 +58,14 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
   onDeleteRootOrphan: (String) -> Unit,
   onApplyRootGovernor: (String) -> Unit,
 ) {
-  item(key = "privilege_center_card") {
+  item(key = "privilege_center_card", contentType = "collapsible_card") {
     PrivilegeCenterCard(
       privilegeState = privilegeState,
       onRequestShizukuPermission = onRequestShizukuPermission,
       onRefreshPrivilegeState = onRefreshPrivilegeState,
     )
   }
-  item(key = "deep_battery_card") {
+  item(key = "deep_battery_card", contentType = "collapsible_card") {
     DeepBatteryDiagnosticsCard(
       report = deepBatteryReport,
       isRunningAudit = isRunningDeepBattery,
@@ -72,7 +74,7 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
     )
   }
   if (powerRootStatus.isPowerBuild) {
-    item(key = "power_root_card") {
+    item(key = "power_root_card", contentType = "collapsible_card") {
       PowerRootControlCard(
         status = powerRootStatus,
         isBusy = isRunningPowerRoot,
@@ -122,23 +124,51 @@ internal fun PrivilegeCenterCard(
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
-    ) {
-      if (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) {
-        TactileButton(
-          onClick = onRequestShizukuPermission,
-          modifier = Modifier.weight(1f),
-        ) {
-          Text("Activar permiso", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-      }
+    if (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) {
+      AdaptiveActionRow(
+        primary = { mod ->
+          TactileButton(
+            onClick = onRequestShizukuPermission,
+            modifier = mod,
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              "Activar permiso",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+        secondary = { mod ->
+          TactileOutlinedButton(
+            onClick = onRefreshPrivilegeState,
+            modifier = mod,
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              "Comprobar estado",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+      )
+    } else {
       TactileOutlinedButton(
         onClick = onRefreshPrivilegeState,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = CompactButtonPadding,
       ) {
-        Text("Comprobar estado", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(
+          "Comprobar estado",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }
@@ -169,11 +199,13 @@ internal fun DeepBatteryDiagnosticsCard(
       onClick = onRunDeepBatteryAudit,
       enabled = shizukuReady && !isRunningAudit,
       modifier = Modifier.fillMaxWidth(),
+      contentPadding = CompactButtonPadding,
     ) {
       Text(
         if (isRunningAudit) "Revisando batería..." else "Revisar desgaste y gasto en reposo",
         style = MaterialTheme.typography.labelLarge,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
 
@@ -314,8 +346,14 @@ internal fun PowerRootControlCard(
         onClick = onScanOrphans,
         enabled = !isBusy,
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = CompactButtonPadding,
       ) {
-        Text("Buscar archivos sobrantes del sistema", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(
+          "Buscar archivos sobrantes del sistema",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
 
       if (status.orphanCandidates.isNotEmpty()) {

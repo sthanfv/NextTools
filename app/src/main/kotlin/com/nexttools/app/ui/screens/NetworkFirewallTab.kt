@@ -6,42 +6,61 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.LocalFirewallState
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileSwitch
-import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
- * Elementos LazyColumn para la sub-pestaña de Capa 4: Cortafuegos local por aplicación (VpnService).
+ * Filtra y ordena las aplicaciones instaladas priorizando primero las bloqueadas en el cortafuegos local.
+ */
+internal fun filterFirewallApps(
+  apps: List<ManagedAppItem>,
+  searchQuery: String,
+  blockedPackages: Set<String>,
+): List<ManagedAppItem> {
+  val query = searchQuery.trim()
+  return apps
+    .filter { app ->
+      query.isBlank() ||
+        app.appName.contains(query, ignoreCase = true) ||
+        app.packageName.contains(query, ignoreCase = true)
+    }
+    .sortedWith(
+      compareByDescending<ManagedAppItem> { blockedPackages.contains(it.packageName) }
+        .thenBy { it.appName.lowercase() },
+    )
+}
+
+/**
+ * Elementos LazyColumn virtualizados para la sub-pestaña de Capa 4: Cortafuegos local por aplicación (VpnService).
+ * Cada aplicación se compone bajo demanda (`items` + `key` + `contentType`) evitando picos de composición en un solo frame.
  */
 internal fun LazyListScope.networkFirewallTabItems(
   firewallState: LocalFirewallState,
   installedApps: List<ManagedAppItem>,
+  filteredApps: List<ManagedAppItem>,
+  searchQuery: String,
+  onSearchQueryChange: (String) -> Unit,
   onLoadApps: () -> Unit,
   onTogglePackage: (String) -> Unit,
   onPrepareVpnIntent: () -> Intent?,
@@ -49,7 +68,7 @@ internal fun LazyListScope.networkFirewallTabItems(
   onStopFirewall: () -> Unit,
   onClearAllRules: () -> Unit,
 ) {
-  item(key = "firewall_controls") {
+  item(key = "firewall_controls", contentType = "firewall_controls") {
     NetworkFirewallControlCard(
       firewallState = firewallState,
       onPrepareVpnIntent = onPrepareVpnIntent,
@@ -59,13 +78,50 @@ internal fun LazyListScope.networkFirewallTabItems(
     )
   }
 
-  item(key = "firewall_apps_list") {
-    NetworkFirewallAppsCard(
-      firewallState = firewallState,
-      installedApps = installedApps,
-      onLoadApps = onLoadApps,
-      onTogglePackage = onTogglePackage,
-    )
+  item(key = "firewall_search_header", contentType = "firewall_search") {
+    LaunchedEffect(installedApps.isEmpty()) {
+      if (installedApps.isEmpty()) onLoadApps()
+    }
+    GlassCard(
+      title = "Elegir apps sin Internet (${firewallState.blockedPackages.size} bloqueadas)",
+      subtitle = "Las apps que marques quedarán sin Wi-Fi ni datos. Las demás seguirán funcionando con normalidad.",
+    ) {
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = onSearchQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        label = { Text("Buscar una app") },
+      )
+    }
+  }
+
+  if (filteredApps.isEmpty()) {
+    item(key = "firewall_empty_state", contentType = "firewall_empty") {
+      GlassCard {
+        Text(
+          text =
+            if (installedApps.isEmpty()) "Cargando aplicaciones instaladas..."
+            else "No encontramos aplicaciones con ese nombre.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  } else {
+    items(
+      items = filteredApps,
+      key = { "fw_app_${it.packageName}" },
+      contentType = { "firewall_app_row" },
+    ) { app ->
+      val blocked = firewallState.blockedPackages.contains(app.packageName)
+      FirewallAppToggleRowCard(
+        app = app,
+        blocked = blocked,
+        onToggle = { onTogglePackage(app.packageName) },
+      )
+    }
   }
 }
 
@@ -88,126 +144,119 @@ private fun NetworkFirewallControlCard(
     title = if (firewallState.isActive) "Bloqueo de Internet · ACTIVO" else "Bloquear Internet por app",
     subtitle = firewallState.lastStatusMessage,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
-    ) {
-      if (firewallState.isActive) {
-        TactileFilledTonalButton(
-          onClick = onStopFirewall,
-          modifier = Modifier.weight(1f),
-        ) {
-          Text("Apagar bloqueo", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-      } else {
-        TactileButton(
-          onClick = {
-            val consent = onPrepareVpnIntent()
-            if (consent != null) {
-              vpnConsentLauncher.launch(consent)
-            } else {
-              onStartFirewall()
-            }
-          },
-          enabled = firewallState.blockedPackages.isNotEmpty(),
-          modifier = Modifier.weight(1f),
-        ) {
-          Text(
-            "Activar (${firewallState.blockedPackages.size})",
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+    if (firewallState.blockedPackages.isNotEmpty()) {
+      AdaptiveActionRow(
+        primary = { mod ->
+          FirewallPrimaryActionButton(
+            firewallState = firewallState,
+            modifier = mod,
+            onStopFirewall = onStopFirewall,
+            onActivate = {
+              val consent = onPrepareVpnIntent()
+              if (consent != null) vpnConsentLauncher.launch(consent) else onStartFirewall()
+            },
           )
-        }
-      }
-      if (firewallState.blockedPackages.isNotEmpty()) {
-        TactileOutlinedButton(
-          onClick = onClearAllRules,
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-          Text("Quitar todo", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-      }
+        },
+        secondary = { mod ->
+          TactileOutlinedButton(
+            onClick = onClearAllRules,
+            modifier = mod,
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              "Quitar todo",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+      )
+    } else {
+      FirewallPrimaryActionButton(
+        firewallState = firewallState,
+        modifier = Modifier.fillMaxWidth(),
+        onStopFirewall = onStopFirewall,
+        onActivate = {
+          val consent = onPrepareVpnIntent()
+          if (consent != null) vpnConsentLauncher.launch(consent) else onStartFirewall()
+        },
+      )
     }
   }
 }
 
 @Composable
-private fun NetworkFirewallAppsCard(
+private fun FirewallPrimaryActionButton(
   firewallState: LocalFirewallState,
-  installedApps: List<ManagedAppItem>,
-  onLoadApps: () -> Unit,
-  onTogglePackage: (String) -> Unit,
+  modifier: Modifier,
+  onStopFirewall: () -> Unit,
+  onActivate: () -> Unit,
 ) {
-  var searchQuery by rememberSaveable { mutableStateOf("") }
-
-  LaunchedEffect(installedApps.isEmpty()) {
-    if (installedApps.isEmpty()) onLoadApps()
-  }
-
-  val filteredApps =
-    remember(installedApps, searchQuery, firewallState.blockedPackages) {
-      val query = searchQuery.trim()
-      installedApps
-        .filter { app ->
-          query.isBlank() ||
-            app.appName.contains(query, ignoreCase = true) ||
-            app.packageName.contains(query, ignoreCase = true)
-        }
-        .sortedWith(
-          compareByDescending<ManagedAppItem> { firewallState.blockedPackages.contains(it.packageName) }
-            .thenBy { it.appName.lowercase() },
-        )
-    }
-
-  GlassCard(
-    title = "Elegir apps sin Internet (${firewallState.blockedPackages.size} bloqueadas)",
-    subtitle = "Las apps que marques quedarán sin Wi-Fi ni datos. Las demás seguirán funcionando con normalidad.",
-  ) {
-    OutlinedTextField(
-      value = searchQuery,
-      onValueChange = { searchQuery = it },
-      modifier = Modifier.fillMaxWidth(),
-      singleLine = true,
-      shape = MaterialTheme.shapes.small,
-      label = { Text("Buscar una app") },
-    )
-    Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-
-    if (filteredApps.isEmpty()) {
+  if (firewallState.isActive) {
+    TactileFilledTonalButton(
+      onClick = onStopFirewall,
+      modifier = modifier,
+      contentPadding = CompactButtonPadding,
+    ) {
       Text(
-        text = "No encontramos aplicaciones con ese nombre.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        "Apagar bloqueo",
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
       )
-    } else {
-      filteredApps.take(40).forEach { app ->
-        val blocked = firewallState.blockedPackages.contains(app.packageName)
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(
-              text = app.appName,
-              style = MaterialTheme.typography.titleSmall,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = if (blocked) "Sin acceso a Internet" else "Con acceso normal",
-              style = MaterialTheme.typography.bodySmall,
-              color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-          TactileSwitch(
-            checked = blocked,
-            onCheckedChange = { onTogglePackage(app.packageName) },
-          )
-        }
+    }
+  } else {
+    TactileButton(
+      onClick = onActivate,
+      enabled = firewallState.blockedPackages.isNotEmpty(),
+      modifier = modifier,
+      contentPadding = CompactButtonPadding,
+    ) {
+      Text(
+        "Activar (${firewallState.blockedPackages.size})",
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun FirewallAppToggleRowCard(
+  app: ManagedAppItem,
+  blocked: Boolean,
+  onToggle: () -> Unit,
+) {
+  GlassCard {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        Text(
+          text = app.appName,
+          style = MaterialTheme.typography.titleSmall,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = if (blocked) "Sin acceso a Internet" else "Con acceso normal",
+          style = MaterialTheme.typography.bodySmall,
+          color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
+      TactileSwitch(
+        checked = blocked,
+        onCheckedChange = { onToggle() },
+      )
     }
   }
 }

@@ -137,6 +137,12 @@ val LocalNextToolsDarkTheme = compositionLocalOf { false }
  */
 val LocalNextToolsSurfaces = compositionLocalOf { LightSurfaceColors }
 
+/**
+ * Indica si el sistema operativo tiene las animaciones habilitadas (leído una sola vez en la raíz
+ * del tema para evitar consultas repetidas por cada botón, chip o acordeón en pantalla).
+ */
+val LocalSystemAnimatorsEnabled = compositionLocalOf { true }
+
 /** Devuelve si la interfaz actual de NextTools está operando en tema oscuro. */
 @Composable
 fun isNextToolsDarkTheme(): Boolean = LocalNextToolsDarkTheme.current
@@ -186,10 +192,13 @@ fun NextToolsTheme(
     }
   }
 
+  val animatorsEnabled = androidx.compose.runtime.remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+
   CompositionLocalProvider(
     LocalThemeStateHolder provides stateHolder,
     LocalNextToolsDarkTheme provides themeState.isDarkTheme,
     LocalNextToolsSurfaces provides themeState.surfaces,
+    LocalSystemAnimatorsEnabled provides animatorsEnabled,
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

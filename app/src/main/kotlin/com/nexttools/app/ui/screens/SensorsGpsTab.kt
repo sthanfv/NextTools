@@ -46,7 +46,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
   val lat = gps.latitude
   val lon = gps.longitude
 
-  item {
+  item(key = "gps_main_card", contentType = "gps_card") {
     GlassCard(
       title = "GPS y Clima",
       subtitle = if (offlineModeEnabled) "Modo Offline activo" else null,
@@ -176,7 +176,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
   val weatherNote = gps.weatherSummary ?: "Bajo demanda"
 
   if (isTablet) {
-    item {
+    item(key = "gps_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Satélites", satMain, satNote, Modifier.weight(1f))
         BentoGlassTile("Precisión", accMain, accNote, Modifier.weight(1f))
@@ -185,13 +185,13 @@ internal fun LazyListScope.sensorsGpsTabItems(
       }
     }
   } else {
-    item {
+    item(key = "gps_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Satélites", satMain, satNote, Modifier.weight(1f))
         BentoGlassTile("Precisión", accMain, accNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "gps_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Altitud", altMain, altNote, Modifier.weight(1f))
         BentoGlassTile("Clima", weatherMain, weatherNote, Modifier.weight(1f))
@@ -200,7 +200,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
   }
 
   // Inventario crudo de sensores agrupado en acordeón limpio (cero ruido técnico en portada)
-  item {
+  item(key = "gps_sensor_inventory", contentType = "collapsible_card") {
     CollapsibleGlassCard(
       title = "Sensores físicos",
       subtitle = "Chips detectados en la placa del dispositivo",

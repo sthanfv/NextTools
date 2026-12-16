@@ -124,7 +124,10 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   init {
     refreshCapabilitiesAndGovernance()
-    refreshInstalledApps()
+    viewModelScope.launch {
+      kotlinx.coroutines.delay(900L)
+      refreshInstalledApps()
+    }
   }
 
   fun setTabActive(active: Boolean) {

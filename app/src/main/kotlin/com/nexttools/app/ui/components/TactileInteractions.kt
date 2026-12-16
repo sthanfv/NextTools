@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 
 /**
@@ -87,7 +88,8 @@ fun View.performTactileFeedback(type: TactileFeedbackType) {
 
 /**
  * Micro-animación de pulsación diferida estrictamente a la fase Draw (`graphicsLayer`) con física `spring`.
- * Cero re-layout, cero recomposición de hijos y degradación automática si el usuario desactiva animaciones.
+ * Lee el estado animado dentro de `graphicsLayer` (cero recomposiciones de hijos durante el toque)
+ * y omite por completo las corrutinas cuando el control está deshabilitado o las animaciones están apagadas.
  */
 @Composable
 fun Modifier.tactilePressScale(
@@ -95,14 +97,17 @@ fun Modifier.tactilePressScale(
   pressedScale: Float = NextToolsMotion.TACTILE_PRESSED_SCALE_BUTTON,
   enabled: Boolean = true,
 ): Modifier {
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  if (!enabled || !animatorsOn) return this
   val isPressed by interactionSource.collectIsPressedAsState()
-  val scale by animateFloatAsState(
-    targetValue = if (enabled && isPressed) pressedScale else 1f,
-    animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
-    label = TactileInteractions.PRESS_SCALE_ANIMATION_LABEL,
-  )
+  val scaleState =
+    animateFloatAsState(
+      targetValue = if (isPressed) pressedScale else 1f,
+      animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsEnabled = true),
+      label = TactileInteractions.PRESS_SCALE_ANIMATION_LABEL,
+    )
   return this.graphicsLayer {
+    val scale = scaleState.value
     scaleX = scale
     scaleY = scale
   }

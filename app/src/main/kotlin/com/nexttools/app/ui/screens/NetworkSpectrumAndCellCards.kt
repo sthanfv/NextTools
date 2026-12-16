@@ -13,6 +13,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -23,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.content.Intent
-import androidx.compose.runtime.Immutable
 import com.nexttools.app.data.network.WifiSpectrumAnalyzer
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.CellularCellSnapshot
@@ -76,7 +77,10 @@ internal fun WifiSpectrumCard(
   onRequestLocationPermission: () -> Unit,
   onScanSpectrum: () -> Unit,
 ) {
-  val aps24 = report.accessPoints.filter { it.bandLabel == WifiSpectrumAnalyzer.BAND_2_4_GHZ }
+  val aps24 =
+    remember(report.accessPoints) {
+      report.accessPoints.filter { it.bandLabel == WifiSpectrumAnalyzer.BAND_2_4_GHZ }
+    }
   val badge =
     report.recommendations.firstOrNull()?.let { "Canal ${it.bestChannel}" }
       ?: if (report.accessPoints.isNotEmpty()) "${report.accessPoints.size} redes" else "Wi-Fi"
@@ -91,19 +95,27 @@ internal fun WifiSpectrumCard(
       TactileOutlinedButton(
         onClick = onRequestLocationPermission,
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
       ) {
-        Text("Permitir ubicación para revisar tu Wi-Fi", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(
+          "Permitir ubicación para revisar tu Wi-Fi",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     } else {
       TactileFilledTonalButton(
         onClick = onScanSpectrum,
         enabled = !isScanning,
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
       ) {
         Text(
           if (isScanning) "Revisando redes cercanas..." else "Buscar mejor canal Wi-Fi",
           style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -166,20 +178,22 @@ internal fun WifiSpectrumCard(
   }
 }
 
+private val WifiReferenceChannels = intArrayOf(1, 6, 11)
+
 /**
- * Gráfica vectorial Zero-GC (drawWithCache) que dibuja curvas de solapamiento por canal Wi-Fi 2.4 GHz.
+ * Gráfica vectorial Zero-GC (drawWithCache) que dibuja curvas de solapamiento por canal Wi-Fi 2.4 GHz
+ * sin asignaciones de listas ni trazos dentro de `onDrawBehind`.
  */
 @Composable
 private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
   val gridColor = MaterialTheme.colorScheme.outlineVariant
+  val primary = MaterialTheme.colorScheme.primary
+  val secondary = MaterialTheme.colorScheme.secondary
+  val tertiary = MaterialTheme.colorScheme.tertiary
   val palette =
-    listOf(
-      MaterialTheme.colorScheme.primary,
-      MaterialTheme.colorScheme.secondary,
-      MaterialTheme.colorScheme.tertiary,
-      Color(0xFF059669),
-      Color(0xFFD97706),
-    )
+    remember(primary, secondary, tertiary) {
+      listOf(primary, secondary, tertiary, Color(0xFF059669), Color(0xFFD97706))
+    }
 
   Box(
     modifier =
@@ -189,6 +203,12 @@ private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
         val baseY = h - 10.dp.toPx()
         val topY = 8.dp.toPx()
         val usableH = (baseY - topY).coerceAtLeast(1f)
+        val gridStrokePx = 1.dp.toPx()
+        val curveStroke = Stroke(width = 2.dp.toPx())
+        val gridMinorColor = gridColor.copy(alpha = 0.55f)
+        val refChannelXs = FloatArray(WifiReferenceChannels.size) { idx ->
+          ((WifiReferenceChannels[idx] - 1) / 13f) * w
+        }
         val curves =
           accessPoints.take(8).mapIndexed { index, ap ->
             val centerX = ((ap.channel.coerceIn(1, 14) - 1) / 13f) * w
@@ -215,7 +235,8 @@ private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
                   baseY,
                 )
               }
-            strokePath to palette[index % palette.size]
+            val color = palette[index % palette.size]
+            Triple(strokePath, color, color.copy(alpha = 0.22f))
           }
 
         onDrawBehind {
@@ -223,20 +244,20 @@ private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
             color = gridColor,
             start = Offset(0f, baseY),
             end = Offset(w, baseY),
-            strokeWidth = 1.dp.toPx(),
+            strokeWidth = gridStrokePx,
           )
-          for (ch in listOf(1, 6, 11)) {
-            val x = ((ch - 1) / 13f) * w
+          for (i in refChannelXs.indices) {
+            val x = refChannelXs[i]
             drawLine(
-              color = gridColor.copy(alpha = 0.55f),
+              color = gridMinorColor,
               start = Offset(x, topY),
               end = Offset(x, baseY),
-              strokeWidth = 1.dp.toPx(),
+              strokeWidth = gridStrokePx,
             )
           }
-          curves.forEach { (path, color) ->
-            drawPath(path = path, color = color.copy(alpha = 0.22f))
-            drawPath(path = path, color = color, style = Stroke(width = 2.dp.toPx()))
+          curves.forEach { (path, strokeColor, fillColor) ->
+            drawPath(path = path, color = fillColor)
+            drawPath(path = path, color = strokeColor, style = curveStroke)
           }
         }
       },
@@ -268,8 +289,14 @@ internal fun CellularInspectorCard(
       TactileOutlinedButton(
         onClick = onRequestLocationPermission,
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
       ) {
-        Text("Permitir ubicación para medir señal móvil", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(
+          "Permitir ubicación para medir señal móvil",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     } else {
       TactileFilledTonalButton(
@@ -282,6 +309,7 @@ internal fun CellularInspectorCard(
           if (isInspecting) "Midiendo señal..." else "Revisar señal móvil",
           style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }

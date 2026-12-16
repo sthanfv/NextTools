@@ -23,8 +23,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -59,13 +59,16 @@ import com.nexttools.app.ui.viewmodel.PrivilegeAndPowerViewModel
 import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
 import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
 import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
+import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
+
+private const val TAB_TRANSITION_DURATION_MS = 220
 
 /**
  * Contenedor principal Liquid Glass Material 3 con encabezado limpio, selector rápido de tema,
- * barras auto-ocultables al hacer scroll vertical y aislamiento a 120 FPS.
+ * barras auto-ocultables aisladas y transiciones de pestaña a 60/120 FPS sin re-inflación.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,10 +101,10 @@ fun MainNavigation(
   val deviceMood by moodFlow.collectAsStateWithLifecycle(initialValue = HealthMood.OPTIMO)
 
   val snackbarHostState = remember { SnackbarHostState() }
-  val coroutineScope = rememberCoroutineScope()
   val pagerState = rememberPagerState(initialPage = selectedTab.ordinal) { tabs.size }
   val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-  var bottomDockVisible by remember { mutableStateOf(true) }
+  // Estado encapsulado sin delegado `by` para que ocultar el dock no recomponga HorizontalPager ni Scaffold
+  val bottomDockVisibleState = remember { mutableStateOf(true) }
 
   val bottomDockScrollConnection = remember {
     object : NestedScrollConnection {
@@ -113,10 +116,10 @@ fun MainNavigation(
         }
         accumulatedDy += available.y
         if (accumulatedDy < -32f) {
-          bottomDockVisible = false
+          if (bottomDockVisibleState.value) bottomDockVisibleState.value = false
           accumulatedDy = 0f
         } else if (accumulatedDy > 28f) {
-          bottomDockVisible = true
+          if (!bottomDockVisibleState.value) bottomDockVisibleState.value = true
           accumulatedDy = 0f
         }
         return Offset.Zero
@@ -131,14 +134,24 @@ fun MainNavigation(
     viewModel.setPowerMonitorOpen(false)
   }
 
-  LaunchedEffect(selectedTab, hardwareCheckModalOpen, powerMonitorOpen) {
-    bottomDockVisible = true
-    hardwareVm.setTabActive(selectedTab == NextToolsTab.HARDWARE || powerMonitorOpen)
-    toolsVm.setActiveContext(
-      toolsTabOpen = selectedTab == NextToolsTab.SENSORES && !powerMonitorOpen,
-      checkModalOpen = hardwareCheckModalOpen,
-    )
-    networkVm.setTabActive(selectedTab == NextToolsTab.RED && !powerMonitorOpen)
+  // Activa flujos de hardware/sensores/red solo cuando el Pager está asentado (0 recomposiciones en vuelo)
+  LaunchedEffect(pagerState, hardwareCheckModalOpen, powerMonitorOpen) {
+    snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+      .distinctUntilChanged()
+      .filter { (_, isScrolling) -> !isScrolling }
+      .collect { (settledIndex, _) ->
+        val activeTab = tabs[settledIndex]
+        bottomDockVisibleState.value = true
+        if (activeTab != viewModel.selectedTab.value) {
+          viewModel.selectTab(activeTab)
+        }
+        hardwareVm.setTabActive(activeTab == NextToolsTab.HARDWARE || powerMonitorOpen)
+        toolsVm.setActiveContext(
+          toolsTabOpen = activeTab == NextToolsTab.SENSORES && !powerMonitorOpen,
+          checkModalOpen = hardwareCheckModalOpen,
+        )
+        networkVm.setTabActive(activeTab == NextToolsTab.RED && !powerMonitorOpen)
+      }
   }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -163,16 +176,20 @@ fun MainNavigation(
     }
   }
 
+  // Única fuente de verdad para cambiar de página: transición suave en vecinas e instantánea en saltos largos
   LaunchedEffect(selectedTab) {
-    if (pagerState.currentPage != selectedTab.ordinal) {
-      pagerState.animateScrollToPage(selectedTab.ordinal)
+    val targetPage = selectedTab.ordinal
+    if (pagerState.currentPage != targetPage) {
+      val pageDelta = abs(targetPage - pagerState.currentPage)
+      if (pageDelta == 1) {
+        pagerState.animateScrollToPage(
+          page = targetPage,
+          animationSpec = tween(durationMillis = TAB_TRANSITION_DURATION_MS, easing = FastOutSlowInEasing),
+        )
+      } else {
+        pagerState.scrollToPage(targetPage)
+      }
     }
-  }
-
-  LaunchedEffect(pagerState.settledPage) {
-    bottomDockVisible = true
-    val settledTab = tabs[pagerState.settledPage]
-    if (settledTab != selectedTab) viewModel.selectTab(settledTab)
   }
 
   LaunchedEffect(banner) {
@@ -221,7 +238,10 @@ fun MainNavigation(
           snackbarHost = {
             SnackbarHost(
               hostState = snackbarHostState,
-              modifier = Modifier.navigationBarsPadding().padding(bottom = if (bottomDockVisible) 88.dp else 12.dp),
+              modifier =
+                Modifier
+                  .navigationBarsPadding()
+                  .padding(bottom = if (bottomDockVisibleState.value) 88.dp else 12.dp),
             )
           },
           topBar = {
@@ -237,7 +257,7 @@ fun MainNavigation(
           HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
-            beyondViewportPageCount = 0,
+            beyondViewportPageCount = 1,
             key = { tabs[it].name },
           ) { pageIndex ->
             when (tabs[pageIndex]) {
@@ -291,17 +311,11 @@ fun MainNavigation(
 
         NextToolsBottomDock(
           pagerState = pagerState,
-          visible = bottomDockVisible,
+          visibleProvider = { bottomDockVisibleState.value },
           modifier = Modifier.align(Alignment.BottomCenter),
-          onSelectTab = { index, tab ->
-            bottomDockVisible = true
+          onSelectTab = { _, tab ->
+            bottomDockVisibleState.value = true
             viewModel.selectTab(tab)
-            coroutineScope.launch {
-              pagerState.animateScrollToPage(
-                page = index,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-              )
-            }
           },
         )
       }
@@ -310,7 +324,7 @@ fun MainNavigation(
         QuickToolSearchSheet(
           onDismiss = { quickSearchOpen = false },
           onSelectTool = { tool ->
-            bottomDockVisible = true
+            bottomDockVisibleState.value = true
             viewModel.navigateToTool(
               tab = tool.targetTab,
               subTab = tool.targetSubTab,

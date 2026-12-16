@@ -4,32 +4,40 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.NextToolsApplication
@@ -47,6 +55,7 @@ import com.nexttools.app.ui.components.tactilePressScale
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
  * Contenido del acordeón de apariencia Material Design 3 (selector Claro / Oscuro / Sistema,
@@ -61,7 +70,7 @@ internal fun HealthAlertsAndAppearanceSection(
 ) {
   val ctx = LocalContext.current
   val view = LocalView.current
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val surfaces = nextToolsSurfaceColors()
   val notifHelper =
     remember(ctx) {
       (ctx.applicationContext as? NextToolsApplication)?.container?.notificationHelper
@@ -74,64 +83,97 @@ internal fun HealthAlertsAndAppearanceSection(
       }
     }
 
-  // Selector segmentado oficial Material Design 3 (Sistema / Claro / Oscuro) con háptica y micro-animación
+  // Selector simétrico Material Design 3 de 3 columnas (Sistema / Claro / Oscuro) sin deformación de bordes
   val themeStateHolder = LocalThemeStateHolder.current
   val themeState = themeStateHolder.uiState
+  val containerBorder = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
+  val primaryColor = MaterialTheme.colorScheme.primary
+  val activeBorder = remember(primaryColor) { BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)) }
+
   Text(
     text = "Tema de la aplicación",
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.onSurface,
   )
   Spacer(modifier = Modifier.height(8.dp))
-  val themeOptions = ThemePreference.entries
-  SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-    themeOptions.forEachIndexed { index, option ->
-      val selected = themeState.preference == option
-      val interactionSource = remember { MutableInteractionSource() }
-      val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.12f else 1.0f,
-        animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
-        label = "EscalaIconoTemaSegmento",
-      )
-      val icon =
-        when (option) {
-          ThemePreference.SISTEMA -> NextToolsIcons.BrightnessAuto
-          ThemePreference.CLARO -> NextToolsIcons.LightMode
-          ThemePreference.OSCURO -> NextToolsIcons.DarkMode
-        }
-      SegmentedButton(
-        selected = selected,
-        onClick = {
-          view.performTactileFeedback(TactileFeedbackType.SEGMENT)
-          themeStateHolder.selectThemePreference(option)
-          onUpdateAlertConfig(alertConfig.copy(themePreference = option))
-        },
-        modifier = Modifier.tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP),
-        interactionSource = interactionSource,
-        shape = SegmentedButtonDefaults.itemShape(index = index, count = themeOptions.size),
-        icon = {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+    border = containerBorder,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      ThemePreference.entries.forEach { option ->
+        val isSelected = themeState.preference == option
+        val interactionSource = remember { MutableInteractionSource() }
+        val icon =
+          when (option) {
+            ThemePreference.SISTEMA -> NextToolsIcons.BrightnessAuto
+            ThemePreference.CLARO -> NextToolsIcons.LightMode
+            ThemePreference.OSCURO -> NextToolsIcons.DarkMode
+          }
+        val segmentBg =
+          if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+        val contentTint =
+          if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+          else MaterialTheme.colorScheme.onSurfaceVariant
+
+        Surface(
+          modifier =
+            Modifier
+              .weight(1f)
+              .fillMaxHeight()
+              .heightIn(min = 56.dp)
+              .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP),
+          shape = MaterialTheme.shapes.small,
+          color = segmentBg,
+          border = if (isSelected) activeBorder else null,
+        ) {
+          Column(
             modifier =
               Modifier
-                .size(18.dp)
-                .graphicsLayer {
-                  scaleX = iconScale
-                  scaleY = iconScale
-                },
-          )
-        },
-        label = {
-          Text(
-            text = option.label,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-      )
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .clip(MaterialTheme.shapes.small)
+                .background(Color.Transparent)
+                .semantics { selected = isSelected }
+                .clickable(
+                  interactionSource = interactionSource,
+                  indication = null,
+                  role = Role.Tab,
+                ) {
+                  view.performTactileFeedback(TactileFeedbackType.SEGMENT)
+                  themeStateHolder.selectThemePreference(option)
+                  onUpdateAlertConfig(alertConfig.copy(themePreference = option))
+                }
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint = contentTint,
+              modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = option.label,
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+              color = contentTint,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
     }
   }
   Spacer(modifier = Modifier.height(14.dp))

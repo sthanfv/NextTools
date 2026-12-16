@@ -48,7 +48,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
   onOpenBatterySaverSettings: () -> Unit,
   onGoToBackgroundTab: () -> Unit,
 ) {
-  item {
+  item(key = "power_overview_hero", contentType = "power_hero") {
     PowerOverviewHeroCard(
       snapshot = snapshot,
       report = report,
@@ -78,7 +78,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
     }
 
   if (isTablet) {
-    item {
+    item(key = "power_overview_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
         BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
@@ -87,13 +87,13 @@ internal fun LazyListScope.powerMonitorOverviewItems(
       }
     }
   } else {
-    item {
+    item(key = "power_overview_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
         BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "power_overview_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f))
         BentoGlassTile("Segundo plano", bgMain, bgNote, Modifier.weight(1f))
@@ -102,7 +102,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
   }
 
   if (batteryPowerHistory.size >= 2 || cpuLoadHistory.size >= 2 || batteryTempHistory.size >= 2) {
-    item {
+    item(key = "power_overview_trends", contentType = "sparkline_card") {
       GlassCard(
         title = "Tendencia en tiempo real",
         subtitle = "Evolución reciente de potencia, procesador y temperatura",
@@ -142,7 +142,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
     }
   }
 
-  item {
+  item(key = "power_overview_tips", contentType = "tips_card") {
     GlassCard(
       title = "Consejos para alargar tu batería",
       subtitle = report.auditStatusNote,
@@ -239,6 +239,7 @@ private fun PowerOverviewHeroCard(
             text = if (report.isAuditing) "Auditando..." else "Auditar ahora",
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
           )
         }
@@ -253,6 +254,7 @@ private fun PowerOverviewHeroCard(
             text = "Ahorro Android",
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
           )
         }

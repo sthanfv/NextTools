@@ -50,6 +50,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val RecordFilterCategories =
+  listOf(
+    "TODAS" to "Todas",
+    "REVISIÓN" to "Equipo",
+    "CHEQUEO" to "Chequeos",
+    "RED" to "Red",
+    "UBICACIÓN" to "GPS",
+  )
+
 /**
  * Pestaña 4 (Historial): Exportación PDF/CSV/JSON agrupada bajo acordeón limpio,
  * comparador colapsable Antes vs. Después y registros con espacios en blanco optimizados.
@@ -122,7 +131,7 @@ fun RecordsScreen(
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
       // 1. Panel limpio con acción primaria y exportaciones colapsables
-      item {
+      item(key = "records_header", contentType = "records_header") {
         GlassCard(
           title = "Mi Historial Privado",
           subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
@@ -194,7 +203,7 @@ fun RecordsScreen(
         val ramDelta = latest.ramUsagePercent - previous.ramUsagePercent
         val storageDelta = latest.freeStorageGb - previous.freeStorageGb
 
-        item {
+        item(key = "records_comparator", contentType = "collapsible_card") {
           CollapsibleGlassCard(
             title = "Comparador de revisiones",
             subtitle = "Evolución entre tus dos últimas capturas",
@@ -223,20 +232,12 @@ fun RecordsScreen(
 
       // 3. Filtros por Categoría
       if (records.isNotEmpty()) {
-        item {
-          val categories =
-            listOf(
-              "TODAS" to "Todas",
-              "REVISIÓN" to "Equipo",
-              "CHEQUEO" to "Chequeos",
-              "RED" to "Red",
-              "UBICACIÓN" to "GPS",
-            )
+        item(key = "records_filter_chips", contentType = "filter_row") {
           LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
           ) {
-            items(categories) { (key, label) ->
+            items(items = RecordFilterCategories, key = { it.first }, contentType = { "category_chip" }) { (key, label) ->
               TactileFilterChip(
                 selected = selectedCategory == key,
                 onClick = { selectedCategory = key },
@@ -249,7 +250,7 @@ fun RecordsScreen(
 
       // 4. Listado de Registros con Detalle Desplegable y Compartir
       if (filteredRecords.isEmpty()) {
-        item {
+        item(key = "records_empty", contentType = "empty_card") {
           GlassCard(
             title = if (records.isEmpty()) "Sin revisiones todavía" else "Sin registros en esta categoría",
             subtitle = "Tus datos permanecen siempre en este dispositivo",
@@ -267,10 +268,11 @@ fun RecordsScreen(
           }
         }
       } else {
-        items(filteredRecords, key = { it.id }) { record ->
+        items(items = filteredRecords, key = { it.id }, contentType = { "diagnostic_record_card" }) { record ->
+          val formattedDate = remember(record.createdAtMs) { dateFormat.format(Date(record.createdAtMs)) }
           GlassCard(
             title = record.title,
-            subtitle = "${record.category} • ${dateFormat.format(Date(record.createdAtMs))}",
+            subtitle = "${record.category} • $formattedDate",
           ) {
             Text(
               text = record.summary,

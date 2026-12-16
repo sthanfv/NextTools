@@ -47,6 +47,8 @@ import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileIconButton
 import com.nexttools.app.ui.components.performTactileFeedback
+import androidx.compose.foundation.layout.size
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import com.nexttools.app.ui.theme.NextToolsDockShape
 import com.nexttools.app.ui.theme.NextToolsMotion
@@ -57,7 +59,7 @@ private val SmoothDockEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
 /**
  * Barra superior Material Design 3 con selector atómico de tema (Sistema / Claro / Oscuro)
- * dotado de micro-animación rotacional `spring` y háptica nativa, buscador global y chip Offline.
+ * que rota en múltiplos exactos de 360° (siempre recto al reposar), buscador global y chip Offline.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,14 +72,15 @@ fun NextToolsTopBar(
 ) {
   val themeStateHolder = LocalThemeStateHolder.current
   val themePreference = themeStateHolder.uiState.preference
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val switchThemeLabel = stringResource(R.string.action_switch_theme)
   var themeToggleCount by remember { mutableIntStateOf(0) }
-  val themeRotation by animateFloatAsState(
-    targetValue = if (animatorsOn) themeToggleCount * 120f else 0f,
-    animationSpec = NextToolsMotion.themeToggleRotationSpec(animatorsOn),
-    label = "RotacionToggleTema",
-  )
+  val themeRotationState =
+    animateFloatAsState(
+      targetValue = NextToolsMotion.resolveThemeToggleTargetRotation(themeToggleCount, animatorsOn),
+      animationSpec = NextToolsMotion.themeToggleRotationSpec(animatorsOn),
+      label = "RotacionToggleTema",
+    )
   val themeTint =
     if (themePreference == ThemePreference.SISTEMA) {
       MaterialTheme.colorScheme.onSurfaceVariant
@@ -109,6 +112,7 @@ fun NextToolsTopBar(
         AnimatedContent(
           targetState = themePreference,
           transitionSpec = { NextToolsMotion.themeIconTransitionSpec(animatorsOn) },
+          contentAlignment = Alignment.Center,
           label = "IconoToggleTema",
         ) { pref ->
           val icon =
@@ -121,7 +125,10 @@ fun NextToolsTopBar(
             imageVector = icon,
             contentDescription = "$switchThemeLabel: ${pref.label}",
             tint = themeTint,
-            modifier = Modifier.graphicsLayer { rotationZ = themeRotation },
+            modifier =
+              Modifier
+                .size(24.dp)
+                .graphicsLayer { rotationZ = themeRotationState.value },
           )
         }
       }
@@ -151,36 +158,38 @@ fun NextToolsTopBar(
 }
 
 /**
- * Barra inferior flotante Material Design 3 con auto-ocultamiento suave en fase Draw (`graphicsLayer`),
- * retroalimentación háptica por pestaña y cambio de tema atómico sincronizado mediante [nextToolsSurfaceColors].
+ * Barra inferior flotante Material Design 3 con auto-ocultamiento 100 % en fase Draw (`graphicsLayer`)
+ * sin destruir ni recrear los ítems de navegación al hacer scroll vertical.
  */
 @Composable
 fun NextToolsBottomDock(
   pagerState: PagerState,
-  visible: Boolean,
+  visibleProvider: () -> Boolean,
   onSelectTab: (Int, NextToolsTab) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val view = LocalView.current
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val surfaces = nextToolsSurfaceColors()
   val dockBorder = remember(surfaces.dockBorder) { BorderStroke(1.dp, surfaces.dockBorder) }
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
-  val hideProgress by animateFloatAsState(
-    targetValue = if (visible) 0f else 1f,
-    animationSpec = tween(durationMillis = 360, easing = SmoothDockEasing),
-    label = "DeslizamientoDockInferior",
-  )
-
-  if (hideProgress >= 0.98f && !visible) return
+  val visible = visibleProvider()
+  val hideProgressState =
+    animateFloatAsState(
+      targetValue = if (visible) 0f else 1f,
+      animationSpec = if (animatorsOn) tween(durationMillis = 280, easing = SmoothDockEasing) else tween(0),
+      label = "DeslizamientoDockInferior",
+    )
 
   Surface(
     modifier =
       modifier
         .fillMaxWidth()
         .graphicsLayer {
-          translationY = hideProgress * (size.height + 24f)
+          val progress = hideProgressState.value
+          translationY = progress * (size.height + 24f)
+          alpha = (1f - progress * 0.25f).coerceIn(0f, 1f)
         },
     shape = NextToolsDockShape,
     color = surfaces.dockSurface,
@@ -204,14 +213,15 @@ fun NextToolsBottomDock(
           val targetScale =
             when {
               isPressed -> NextToolsMotion.TACTILE_PRESSED_SCALE_ICON
-              isSelected -> 1.12f
+              isSelected -> 1.10f
               else -> 1.0f
             }
-          val iconScale by animateFloatAsState(
-            targetValue = targetScale,
-            animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
-            label = "EscalaIconoPestana",
-          )
+          val iconScaleState =
+            animateFloatAsState(
+              targetValue = targetScale,
+              animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
+              label = "EscalaIconoPestana",
+            )
           val icon =
             when (tab) {
               NextToolsTab.HARDWARE -> NextToolsIcons.HardwareChip
@@ -239,8 +249,9 @@ fun NextToolsBottomDock(
                 contentDescription = labelText,
                 modifier =
                   Modifier.graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
+                    val scale = iconScaleState.value
+                    scaleX = scale
+                    scaleY = scale
                   },
               )
             },

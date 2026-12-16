@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
 /**
  * Entrada indexada de una utilidad o herramienta de NextTools para el buscador rápido superior.
  */
+@Immutable
 data class QuickToolCatalogItem(
   val id: String,
   val title: String,
@@ -296,7 +298,7 @@ fun QuickToolSearchSheet(
         contentPadding = PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
-        items(items = filtered, key = { it.id }) { tool ->
+        items(items = filtered, key = { it.id }, contentType = { "search_tool_row" }) { tool ->
           val rowInteraction = remember { MutableInteractionSource() }
           Row(
             modifier =

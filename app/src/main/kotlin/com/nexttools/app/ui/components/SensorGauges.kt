@@ -4,8 +4,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -28,11 +30,24 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val CompassCardinalMarks = listOf(0f to "N", 90f to "E", 180f to "S", 270f to "O")
+private data class CompassCardinalVector(val letter: String, val cos: Float, val sin: Float, val isNorth: Boolean)
+
+private val CompassCardinalVectors =
+  listOf(0f to "N", 90f to "E", 180f to "S", 270f to "O").map { (deg, letter) ->
+    val rad = Math.toRadians((deg - 90f).toDouble())
+    CompassCardinalVector(
+      letter = letter,
+      cos = cos(rad).toFloat(),
+      sin = sin(rad).toFloat(),
+      isNorth = letter == "N",
+    )
+  }
+
 private val CompassRingStroke = Stroke(width = 4.5f)
 private val LevelOuterStroke = Stroke(width = 4f)
 private val LevelInnerStroke = Stroke(width = 2.5f)
@@ -41,13 +56,15 @@ private val CompassNorthRed = Color(0xFFEF4444)
 
 /**
  * Brújula Liquid Glass con interpolación angular continua (sin salto 359°→0°),
- * constantes de dibujo preasignadas (0 GC por frame) y micro-háptica en Norte.
+ * `drawWithCache` con lectura diferida en fase Draw (0 recomposiciones y 0 GC por frame)
+ * y micro-háptica en Norte.
  */
 @Composable
 fun CompassDialCanvas(
   azimuthDegrees: Float,
   modifier: Modifier = Modifier,
 ) {
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val ringColor = MaterialTheme.colorScheme.outlineVariant
   val southColor = MaterialTheme.colorScheme.primary
   val textColor = MaterialTheme.colorScheme.onSurface
@@ -69,11 +86,12 @@ fun CompassDialCanvas(
     wasAlignedNorth = isAlignedNorth
   }
 
-  val smoothRotation by animateFloatAsState(
-    targetValue = -unwrappedTarget,
-    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-    label = "RotacionBrujulaFluida",
-  )
+  val smoothRotationState =
+    animateFloatAsState(
+      targetValue = -unwrappedTarget,
+      animationSpec = if (animatorsOn) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap(),
+      label = "RotacionBrujulaFluida",
+    )
 
   val cardinalPaint =
     remember(textColor) {
@@ -84,8 +102,9 @@ fun CompassDialCanvas(
     }
   val northArgb = remember { CompassNorthRed.toArgb() }
   val textArgb = remember(textColor) { textColor.toArgb() }
+  val outerRingColor = ringColor.copy(alpha = 0.55f)
 
-  Canvas(
+  Box(
     modifier =
       modifier
         .size(164.dp)
@@ -96,72 +115,79 @@ fun CompassDialCanvas(
               "Brújula apuntando a %.0f grados, aguja roja indica el Norte",
               azimuthDegrees,
             )
-        },
-  ) {
-    val radius = size.minDimension / 2f
-    val center = Offset(size.width / 2f, size.height / 2f)
-
-    drawLine(
-      color = CompassNorthRed,
-      start = Offset(center.x, 2f),
-      end = Offset(center.x, 15f),
-      strokeWidth = 6f,
-      cap = StrokeCap.Round,
-    )
-    drawCircle(
-      color = ringColor.copy(alpha = 0.55f),
-      radius = radius - 10f,
-      center = center,
-      style = CompassRingStroke,
-    )
-
-    rotate(degrees = smoothRotation, pivot = center) {
-      for (angle in 0 until 360 step 30) {
-        rotate(degrees = angle.toFloat(), pivot = center) {
-          val isCardinal = angle % 90 == 0
-          val tickLength = if (isCardinal) 14f else 8f
-          drawLine(
-            color = if (angle == 0) CompassNorthRed else ringColor,
-            start = Offset(center.x, center.y - radius + 14f),
-            end = Offset(center.x, center.y - radius + 14f + tickLength),
-            strokeWidth = if (isCardinal) 5f else 2.2f,
-            cap = StrokeCap.Round,
-          )
         }
-      }
+        .drawWithCache {
+          val radius = size.minDimension / 2f
+          val center = Offset(size.width / 2f, size.height / 2f)
+          val textSizePx = 13.dp.toPx()
+          cardinalPaint.textSize = textSizePx
+          val labelRadius = radius - 38f
+          val textBaselineOffset = textSizePx * 0.35f
+          val northNeedleEnd = Offset(center.x, center.y - radius * 0.45f)
+          val southNeedleEnd = Offset(center.x, center.y + radius * 0.38f)
 
-      cardinalPaint.textSize = 13.dp.toPx()
-      val labelRadius = radius - 38f
-      CompassCardinalMarks.forEach { (deg, letter) ->
-        val rad = Math.toRadians((deg - 90f).toDouble())
-        val lx = center.x + (labelRadius * cos(rad)).toFloat()
-        val ly = center.y + (labelRadius * sin(rad)).toFloat() + (cardinalPaint.textSize * 0.35f)
-        cardinalPaint.color = if (letter == "N") northArgb else textArgb
-        drawContext.canvas.nativeCanvas.drawText(letter, lx, ly, cardinalPaint)
-      }
+          onDrawBehind {
+            drawLine(
+              color = CompassNorthRed,
+              start = Offset(center.x, 2f),
+              end = Offset(center.x, 15f),
+              strokeWidth = 6f,
+              cap = StrokeCap.Round,
+            )
+            drawCircle(
+              color = outerRingColor,
+              radius = radius - 10f,
+              center = center,
+              style = CompassRingStroke,
+            )
 
-      drawLine(
-        color = CompassNorthRed,
-        start = center,
-        end = Offset(center.x, center.y - radius * 0.45f),
-        strokeWidth = 8.5f,
-        cap = StrokeCap.Round,
-      )
-      drawLine(
-        color = southColor,
-        start = center,
-        end = Offset(center.x, center.y + radius * 0.38f),
-        strokeWidth = 6.5f,
-        cap = StrokeCap.Round,
-      )
-    }
+            rotate(degrees = smoothRotationState.value, pivot = center) {
+              for (angle in 0 until 360 step 30) {
+                rotate(degrees = angle.toFloat(), pivot = center) {
+                  val isCardinal = angle % 90 == 0
+                  val tickLength = if (isCardinal) 14f else 8f
+                  drawLine(
+                    color = if (angle == 0) CompassNorthRed else ringColor,
+                    start = Offset(center.x, center.y - radius + 14f),
+                    end = Offset(center.x, center.y - radius + 14f + tickLength),
+                    strokeWidth = if (isCardinal) 5f else 2.2f,
+                    cap = StrokeCap.Round,
+                  )
+                }
+              }
 
-    drawCircle(color = textColor, radius = 7.5f, center = center)
-  }
+              CompassCardinalVectors.forEach { vec ->
+                val lx = center.x + labelRadius * vec.cos
+                val ly = center.y + labelRadius * vec.sin + textBaselineOffset
+                cardinalPaint.color = if (vec.isNorth) northArgb else textArgb
+                drawContext.canvas.nativeCanvas.drawText(vec.letter, lx, ly, cardinalPaint)
+              }
+
+              drawLine(
+                color = CompassNorthRed,
+                start = center,
+                end = northNeedleEnd,
+                strokeWidth = 8.5f,
+                cap = StrokeCap.Round,
+              )
+              drawLine(
+                color = southColor,
+                start = center,
+                end = southNeedleEnd,
+                strokeWidth = 6.5f,
+                cap = StrokeCap.Round,
+              )
+            }
+
+            drawCircle(color = textColor, radius = 7.5f, center = center)
+          }
+        },
+  )
 }
 
 /**
- * Nivel de burbuja 2D con física de resorte, trazos estáticos (0 GC por frame) y micro-vibración háptica.
+ * Nivel de burbuja 2D con física de resorte diferida a fase Draw (0 recomposiciones y 0 GC por frame)
+ * y micro-vibración háptica al nivelarse.
  */
 @Composable
 fun BubbleLevelCanvas(
@@ -170,6 +196,7 @@ fun BubbleLevelCanvas(
   isLevel: Boolean,
   modifier: Modifier = Modifier,
 ) {
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val haptic = LocalHapticFeedback.current
   var wasLevel by remember { mutableStateOf(isLevel) }
 
@@ -180,43 +207,50 @@ fun BubbleLevelCanvas(
     wasLevel = isLevel
   }
 
-  val smoothRoll by animateFloatAsState(
-    targetValue = rollDegrees,
-    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-    label = "BurbujaRoll",
-  )
-  val smoothPitch by animateFloatAsState(
-    targetValue = pitchDegrees,
-    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-    label = "BurbujaPitch",
-  )
+  val animSpec = if (animatorsOn) spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow) else snap()
+  val smoothRollState =
+    animateFloatAsState(
+      targetValue = rollDegrees,
+      animationSpec = animSpec,
+      label = "BurbujaRoll",
+    )
+  val smoothPitchState =
+    animateFloatAsState(
+      targetValue = pitchDegrees,
+      animationSpec = animSpec,
+      label = "BurbujaPitch",
+    )
 
   val ringColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.outlineVariant
+  val innerRingColor = ringColor.copy(alpha = 0.4f)
   val bubbleColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.primary
 
-  Canvas(
+  Box(
     modifier =
       modifier
         .size(106.dp)
         .semantics {
           contentDescription =
             if (isLevel) "Superficie recta y nivelada" else "Nivel de burbuja activo"
+        }
+        .drawWithCache {
+          val radius = size.minDimension / 2f
+          val center = Offset(size.width / 2f, size.height / 2f)
+          val maxOffset = radius * 0.6f
+
+          onDrawBehind {
+            drawCircle(color = ringColor, radius = radius - 4f, center = center, style = LevelOuterStroke)
+            drawCircle(
+              color = innerRingColor,
+              radius = radius * 0.35f,
+              center = center,
+              style = LevelInnerStroke,
+            )
+
+            val dx = (-smoothRollState.value / 45f).coerceIn(-1f, 1f) * maxOffset
+            val dy = (smoothPitchState.value / 45f).coerceIn(-1f, 1f) * maxOffset
+            drawCircle(color = bubbleColor, radius = 14f, center = Offset(center.x + dx, center.y + dy))
+          }
         },
-  ) {
-    val radius = size.minDimension / 2f
-    val center = Offset(size.width / 2f, size.height / 2f)
-
-    drawCircle(color = ringColor, radius = radius - 4f, center = center, style = LevelOuterStroke)
-    drawCircle(
-      color = ringColor.copy(alpha = 0.4f),
-      radius = radius * 0.35f,
-      center = center,
-      style = LevelInnerStroke,
-    )
-
-    val maxOffset = radius * 0.6f
-    val dx = (-smoothRoll / 45f).coerceIn(-1f, 1f) * maxOffset
-    val dy = (smoothPitch / 45f).coerceIn(-1f, 1f) * maxOffset
-    drawCircle(color = bubbleColor, radius = 14f, center = Offset(center.x + dx, center.y + dy))
-  }
+  )
 }

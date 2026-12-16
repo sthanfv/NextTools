@@ -19,7 +19,6 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -90,13 +90,8 @@ fun LazyListScope.sensorsQrScannerTabItems(
   onHaptic: () -> Unit,
   onNotify: (String) -> Unit,
 ) {
-  item(key = "qr_scanner_workspace") {
-    QrBarcodeScannerWorkspace(
-      offlineModeEnabled = offlineModeEnabled,
-      onSaveScanToHistory = onSaveScanToHistory,
-      onHaptic = onHaptic,
-      onNotify = onNotify,
-    )
+  item(key = "qr_scanner_workspace", contentType = "qr_workspace") {
+    QrBarcodeScannerWorkspace(offlineModeEnabled, onSaveScanToHistory, onHaptic, onNotify)
   }
 }
 
@@ -178,10 +173,12 @@ private fun QrBarcodeScannerWorkspace(
         )
         Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       } else if (!hasCameraPermission) {
+        val outlineColor = MaterialTheme.colorScheme.outline
+        val placeholderBorder = remember(outlineColor) { BorderStroke(1.dp, outlineColor.copy(alpha = 0.4f)) }
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+          border = placeholderBorder,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -224,11 +221,7 @@ private fun QrBarcodeScannerWorkspace(
           },
           secondary = { mod ->
             TactileFilledTonalButton(
-              onClick = {
-                galleryPickerLauncher.launch(
-                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-              },
+              onClick = { galleryPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
               modifier = mod,
               contentPadding = CompactButtonPadding,
             ) {
@@ -240,11 +233,7 @@ private fun QrBarcodeScannerWorkspace(
         )
       } else {
         TactileFilledTonalButton(
-          onClick = {
-            galleryPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-          },
+          onClick = { galleryPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
           modifier = Modifier.fillMaxWidth(),
           contentPadding = CompactButtonPadding,
         ) {
@@ -308,12 +297,7 @@ private fun CameraLivePreviewBox(
   onCodeDetected: (QrBarcodeAuditResult) -> Unit,
 ) {
   val context = LocalContext.current
-  val previewView =
-    remember {
-      PreviewView(context).apply {
-        implementationMode = PreviewView.ImplementationMode.PERFORMANCE
-      }
-    }
+  val previewView = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE } }
   val pacingController = remember(context) { SwappyFramePacingController(context) }
 
   DisposableEffect(lifecycleOwner) {
@@ -401,24 +385,28 @@ private fun CameraLivePreviewBox(
   val frameColor = MaterialTheme.colorScheme.primary
   Box(modifier = Modifier.fillMaxWidth().height(250.dp).clip(MaterialTheme.shapes.medium)) {
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val boxSize = minOf(size.width, size.height) * 0.62f
-      val left = (size.width - boxSize) / 2f
-      val top = (size.height - boxSize) / 2f
-      val right = left + boxSize
-      val bottom = top + boxSize
-      val corner = 24.dp.toPx()
-      val stroke = 3.5.dp.toPx()
-
-      drawLine(frameColor, Offset(left, top), Offset(left + corner, top), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(left, top), Offset(left, top + corner), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(right, top), Offset(right - corner, top), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(right, top), Offset(right, top + corner), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(left, bottom), Offset(left + corner, bottom), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(left, bottom), Offset(left, bottom - corner), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(right, bottom), Offset(right - corner, bottom), stroke, StrokeCap.Round)
-      drawLine(frameColor, Offset(right, bottom), Offset(right, bottom - corner), stroke, StrokeCap.Round)
-    }
+    Box(
+      modifier =
+        Modifier.fillMaxSize().drawWithCache {
+          val boxSize = minOf(size.width, size.height) * 0.62f
+          val left = (size.width - boxSize) / 2f
+          val top = (size.height - boxSize) / 2f
+          val right = left + boxSize
+          val bottom = top + boxSize
+          val corner = 24.dp.toPx()
+          val stroke = 3.5.dp.toPx()
+          onDrawBehind {
+            drawLine(frameColor, Offset(left, top), Offset(left + corner, top), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(left, top), Offset(left, top + corner), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(right, top), Offset(right - corner, top), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(right, top), Offset(right, top + corner), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(left, bottom), Offset(left + corner, bottom), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(left, bottom), Offset(left, bottom - corner), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(right, bottom), Offset(right - corner, bottom), stroke, StrokeCap.Round)
+            drawLine(frameColor, Offset(right, bottom), Offset(right, bottom - corner), stroke, StrokeCap.Round)
+          }
+        },
+    )
 
     Surface(
       shape = MaterialTheme.shapes.small,

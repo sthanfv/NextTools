@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
@@ -46,7 +47,7 @@ import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 /**
  * Tarjeta acordeón colapsable Material Design 3 optimizada para cero jank en 60/120 Hz:
  * - Cambio de tema 100 % atómico mediante [nextToolsSurfaceColors] y `MaterialTheme.shapes.large` (24 dp).
- * - Rotación del chevron diferida a la fase Draw (`graphicsLayer`) con física `spring` (0° → 180°).
+ * - Rotación del chevron diferida estrictamente a la fase Draw (`graphicsLayer`) con física `spring` (0° → 180°).
  * - Expansión vertical `EmphasizedDecelerate` y contracción `EmphasizedAccelerate` sin recortes.
  * - Accesibilidad TalkBack (`stateDescription`) y degradación limpia si las animaciones están desactivadas.
  */
@@ -62,15 +63,16 @@ fun CollapsibleGlassCard(
   val view = LocalView.current
   val isDark = isNextToolsDarkTheme()
   val surfaces = nextToolsSurfaceColors()
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val headerInteraction = remember { MutableInteractionSource() }
   var expanded by rememberSaveable(title) { mutableStateOf(initialExpanded) }
 
-  val chevronRotation by animateFloatAsState(
-    targetValue = if (expanded) 180f else 0f,
-    animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
-    label = "RotacionAcordeonTarjeta",
-  )
+  val chevronRotationState =
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
+      label = "RotacionAcordeonTarjeta",
+    )
 
   val primaryAccent = MaterialTheme.colorScheme.primary
   val cardShape = MaterialTheme.shapes.large
@@ -162,7 +164,7 @@ fun CollapsibleGlassCard(
               modifier =
                 Modifier
                   .size(20.dp)
-                  .graphicsLayer { rotationZ = chevronRotation },
+                  .graphicsLayer { rotationZ = chevronRotationState.value },
             )
           }
         }

@@ -12,12 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +44,7 @@ import com.nexttools.app.ui.components.performTactileFeedback
 
 /**
  * Sub-pestaña 2 de Red: Escáner LAN enriquecido con resumen Bento 2×2,
- * inventario limpio de dispositivos y protocolos técnicos en acordeón Material 3.
+ * inventario virtualizado de dispositivos (`items` + `key` + `contentType`) y protocolos colapsables.
  */
 internal fun LazyListScope.networkLanTabItems(
   context: Context,
@@ -59,7 +60,7 @@ internal fun LazyListScope.networkLanTabItems(
   val subnetCidr = if (subnetPrefix != null) "$subnetPrefix.0/24" else "Conecta Wi-Fi privado"
 
   // Bloque 1: Acción principal y progreso
-  item {
+  item(key = "lan_radar_controls", contentType = "lan_controls") {
     GlassCard(title = "Radar de Red Local (LAN)") {
       MetricKeyValueRow("Subred", subnetCidr)
       if (network.wifiSsid.isNotBlank() && !network.wifiSsid.contains("concede Ubicación")) {
@@ -120,7 +121,7 @@ internal fun LazyListScope.networkLanTabItems(
   val dnsNote = "Servidor de nombres"
 
   if (isTablet) {
-    item {
+    item(key = "lan_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Equipos activos", countMain, countNote, Modifier.weight(1f))
         BentoGlassTile("Router principal", gwMain, gwNote, Modifier.weight(1f))
@@ -129,13 +130,13 @@ internal fun LazyListScope.networkLanTabItems(
       }
     }
   } else {
-    item {
+    item(key = "lan_bento_row_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Equipos activos", countMain, countNote, Modifier.weight(1f))
         BentoGlassTile("Router principal", gwMain, gwNote, Modifier.weight(1f))
       }
     }
-    item {
+    item(key = "lan_bento_row_2", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Este teléfono", ownIpMain, ownIpNote, Modifier.weight(1f))
         BentoGlassTile("DNS", dnsMain, dnsNote, Modifier.weight(1f))
@@ -143,101 +144,23 @@ internal fun LazyListScope.networkLanTabItems(
     }
   }
 
-  // Bloque 3: Lista de dispositivos descubiertos o protocolos colapsables
+  // Bloque 3: Lista virtualizada de dispositivos descubiertos o protocolos colapsables
   if (lanHosts.isNotEmpty()) {
-    item {
+    item(key = "lan_hosts_summary", contentType = "lan_header") {
       GlassCard(
         title = "Dispositivos (${lanHosts.size})",
-        subtitle = "Toca un equipo para copiar su ficha completa",
-      ) {
-        val view = LocalView.current
-        lanHosts.forEachIndexed { idx, host ->
-          if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-          val primaryTitle =
-            if (host.hostName.isNotBlank()) "${host.hostName} • ${host.deviceType}"
-            else host.deviceType
-
-          val latencyBadge = if (host.latencyMs == 0L) "Local" else "${host.latencyMs} ms"
-          val macAndVendorLine =
-            buildString {
-              append(host.ipAddress)
-              if (host.macAddress.isNotBlank()) append(" • MAC ${host.macAddress}")
-              if (host.vendorName.isNotBlank()) append(" • ${host.vendorName}")
-            }
-
-          Column(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.small)
-                .clickable {
-                  view.performTactileFeedback(TactileFeedbackType.CLICK)
-                  val clipText =
-                    "$primaryTitle | IP: ${host.ipAddress}" +
-                      (if (host.macAddress.isNotBlank()) " | MAC: ${host.macAddress}" else "") +
-                      (if (host.vendorName.isNotBlank()) " | Fabricante: ${host.vendorName}" else "") +
-                      " | Servicios: ${host.servicesSummary}"
-                  runCatching {
-                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cb.setPrimaryClip(ClipData.newPlainText("Dispositivo LAN", clipText))
-                    onNotify("Ficha copiada: ${host.ipAddress}")
-                  }
-                }
-                .padding(vertical = 4.dp),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = primaryTitle,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 10.dp),
-              )
-              Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-              ) {
-                Text(
-                  text = latencyBadge,
-                  style = MaterialTheme.typography.labelMedium,
-                  color = MaterialTheme.colorScheme.primary,
-                  fontWeight = FontWeight.SemiBold,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = macAndVendorLine,
-              style = MaterialTheme.typography.bodySmall,
-              fontFamily = FontFamily.Monospace,
-              color = Color(0xFF059669),
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-
-            if (host.servicesSummary.isNotBlank()) {
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                text = "Servicios: ${host.servicesSummary}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-        }
-      }
+        subtitle = "Toca cualquier equipo para copiar su ficha completa",
+      ) {}
+    }
+    items(
+      items = lanHosts,
+      key = { "lan_host_${it.ipAddress}" },
+      contentType = { "lan_host_card" },
+    ) { host ->
+      LanHostItemCard(context = context, host = host, onNotify = onNotify)
     }
   } else {
-    item {
+    item(key = "lan_protocols_card", contentType = "collapsible_card") {
       CollapsibleGlassCard(
         title = "Protocolos de descubrimiento",
         subtitle = "Cómo identifica equipos en tu red local",
@@ -248,6 +171,96 @@ internal fun LazyListScope.networkLanTabItems(
         MetricKeyValueRow("UPnP / SSDP", "Smart TV, Router y Consolas")
         MetricKeyValueRow("mDNS Bonjour", "Apple, Linux e impresoras")
         MetricKeyValueRow("TCP (16 puertos)", "SSH, SMB, HTTP/TLS y OUI")
+      }
+    }
+  }
+}
+
+@Composable
+private fun LanHostItemCard(
+  context: Context,
+  host: LanHostItem,
+  onNotify: (String) -> Unit,
+) {
+  val view = LocalView.current
+  val primaryTitle =
+    if (host.hostName.isNotBlank()) "${host.hostName} • ${host.deviceType}"
+    else host.deviceType
+  val latencyBadge = if (host.latencyMs == 0L) "Local" else "${host.latencyMs} ms"
+  val macAndVendorLine =
+    buildString {
+      append(host.ipAddress)
+      if (host.macAddress.isNotBlank()) append(" • MAC ${host.macAddress}")
+      if (host.vendorName.isNotBlank()) append(" • ${host.vendorName}")
+    }
+
+  GlassCard {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(MaterialTheme.shapes.small)
+          .clickable {
+            view.performTactileFeedback(TactileFeedbackType.CLICK)
+            val clipText =
+              "$primaryTitle | IP: ${host.ipAddress}" +
+                (if (host.macAddress.isNotBlank()) " | MAC: ${host.macAddress}" else "") +
+                (if (host.vendorName.isNotBlank()) " | Fabricante: ${host.vendorName}" else "") +
+                " | Servicios: ${host.servicesSummary}"
+            runCatching {
+              val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+              cb.setPrimaryClip(ClipData.newPlainText("Dispositivo LAN", clipText))
+              onNotify("Ficha copiada: ${host.ipAddress}")
+            }
+          }
+          .padding(vertical = 2.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = primaryTitle,
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 10.dp),
+        )
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        ) {
+          Text(
+            text = latencyBadge,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+      Text(
+        text = macAndVendorLine,
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = Color(0xFF059669),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      if (host.servicesSummary.isNotBlank()) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "Servicios: ${host.servicesSummary}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }

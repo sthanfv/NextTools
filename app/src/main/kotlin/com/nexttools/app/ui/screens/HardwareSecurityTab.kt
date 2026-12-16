@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.security.AppSecurityScannerRepository
+import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.AdaptiveActionRow
@@ -50,6 +51,8 @@ import java.util.Locale
 fun LazyListScope.hardwareSecurityItems(
   context: Context,
   report: SecurityAuditReport,
+  findingsList: List<AppSecurityAuditItem> =
+    report.items.filter { it.riskLevel != SecurityRiskLevel.SEGURO || it.riskReasons.isNotEmpty() },
   offlineModeEnabled: Boolean,
   onlyFindings: Boolean = false,
   onToggleOnlyFindings: (Boolean) -> Unit = {},
@@ -59,7 +62,7 @@ fun LazyListScope.hardwareSecurityItems(
   onUninstallAppClick: (String) -> Unit,
   onNotify: (String) -> Unit,
 ) {
-  item(key = "sec_header") {
+  item(key = "sec_header", contentType = "sec_header") {
     GlassCard(
       title = "Seguridad de tus apps",
       subtitle = "Revisa permisos delicados, apps externas y rastreadores sin usar Internet",
@@ -131,11 +134,9 @@ fun LazyListScope.hardwareSecurityItems(
   }
 
   if (report.items.isNotEmpty()) {
-    val findingsList =
-      report.items.filter { it.riskLevel != SecurityRiskLevel.SEGURO || it.riskReasons.isNotEmpty() }
     val visibleItems = if (onlyFindings) findingsList else report.items
 
-    item(key = "sec_filters") {
+    item(key = "sec_filters", contentType = "sec_filters") {
       GlassCard(title = "Resultados (${visibleItems.size})") {
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
@@ -164,7 +165,11 @@ fun LazyListScope.hardwareSecurityItems(
       }
     }
 
-    items(items = visibleItems, key = { "sec_item_${it.packageName}" }) { app ->
+    items(
+      items = visibleItems,
+      key = { "sec_item_${it.packageName}" },
+      contentType = { "security_app_card" },
+    ) { app ->
       val riskColor =
         when (app.riskLevel) {
           SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error

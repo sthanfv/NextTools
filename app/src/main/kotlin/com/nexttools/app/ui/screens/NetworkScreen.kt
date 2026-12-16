@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -87,18 +88,30 @@ fun NetworkScreen(
     }
   }
   var targetHost by rememberSaveable { mutableStateOf("cloudflare.com") }
+  var firewallSearchQuery by rememberSaveable { mutableStateOf("") }
+  val listState = rememberLazyListState()
+  LaunchedEffect(subTab) {
+    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+      listState.scrollToItem(0)
+    }
+  }
   val verdict =
     remember(network, lastDiagnostic) {
       HumanInsightsEngine.evaluateNetwork(network, lastDiagnostic)
     }
+  val filteredFirewallApps =
+    remember(advancedTools.firewallApps, firewallSearchQuery, advancedTools.firewallState.blockedPackages) {
+      filterFirewallApps(advancedTools.firewallApps, firewallSearchQuery, advancedTools.firewallState.blockedPackages)
+    }
 
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
-      item {
+      item(key = "net_subtabs", contentType = "segmented_control") {
         GlassSegmentedControl(
           options = NetworkSubTabs,
           selectedIndex = subTab,
@@ -107,7 +120,7 @@ fun NetworkScreen(
       }
 
       if (offlineModeEnabled) {
-        item {
+        item(key = "net_offline_banner", contentType = "offline_banner") {
           GlassCard(
             title = "Modo 100 % Offline Activado",
             subtitle = "Tráfico externo bloqueado por software",
@@ -121,7 +134,7 @@ fun NetworkScreen(
 
       when (subTab) {
         0 -> {
-          item {
+          item(key = "net_status_main", contentType = "status_card") {
             val shortSignal =
               when {
                 !network.isConnected -> "Sin señal"
@@ -182,7 +195,7 @@ fun NetworkScreen(
           }
 
           if (network.wifiFrequencyMhz > 0) {
-            item {
+            item(key = "net_wifi_bento", contentType = "bento_row") {
               EqualHeightBentoRow {
                 BentoGlassTile(
                   label = "Velocidad de conexión",
@@ -201,7 +214,7 @@ fun NetworkScreen(
               }
             }
 
-            item {
+            item(key = "net_wifi_sparkline", contentType = "sparkline_card") {
               GlassCard(title = "Cobertura Wi-Fi") {
                 LiveSparklineCanvas(
                   label = "Estabilidad de señal",
@@ -214,7 +227,7 @@ fun NetworkScreen(
               }
             }
           } else {
-            item {
+            item(key = "net_mobile_bento", contentType = "bento_row") {
               EqualHeightBentoRow {
                 BentoGlassTile(
                   label = "Red móvil",
@@ -238,7 +251,7 @@ fun NetworkScreen(
             }
           }
 
-          item(key = "wifi_spectrum_card") {
+          item(key = "wifi_spectrum_card", contentType = "collapsible_card") {
             WifiSpectrumCard(
               report = advancedTools.wifiSpectrumReport,
               isScanning = advancedTools.isScanningSpectrum,
@@ -247,7 +260,7 @@ fun NetworkScreen(
             )
           }
 
-          item(key = "cellular_inspector_card") {
+          item(key = "cellular_inspector_card", contentType = "collapsible_card") {
             CellularInspectorCard(
               report = advancedTools.cellularReport,
               isInspecting = advancedTools.isInspectingCellular,
@@ -259,7 +272,7 @@ fun NetworkScreen(
 
         1 -> {
           // Bloque 1: Panel de ejecución de sondas
-          item {
+          item(key = "net_probes_controls", contentType = "probes_card") {
             GlassCard(title = "Pruebas de Red") {
               AdaptiveActionRow(
                 primary = { mod ->
@@ -312,25 +325,19 @@ fun NetworkScreen(
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
                   contentPadding = CompactButtonPadding,
-                ) {
-                  Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
+                ) { Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 TactileFilledTonalButton(
                   onClick = { onRunDns(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
                   contentPadding = CompactButtonPadding,
-                ) {
-                  Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
+                ) { Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 TactileFilledTonalButton(
                   onClick = { onRunHttps(targetHost) },
                   enabled = !isRunningDiagnostic && !offlineModeEnabled,
                   modifier = Modifier.weight(1f),
                   contentPadding = CompactButtonPadding,
-                ) {
-                  Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
+                ) { Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
               }
             }
           }
@@ -347,7 +354,7 @@ fun NetworkScreen(
           val tlsNote = lastDiagnostic?.tlsCertIssuer ?: "Seguridad del sitio web"
 
           if (isTablet) {
-            item {
+            item(key = "net_probes_bento_tablet", contentType = "bento_row") {
               EqualHeightBentoRow {
                 BentoGlassTile("Tiempo de respuesta", latMain, latNote, Modifier.weight(1f))
                 BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
@@ -356,13 +363,13 @@ fun NetworkScreen(
               }
             }
           } else {
-            item {
+            item(key = "net_probes_bento_1", contentType = "bento_row") {
               EqualHeightBentoRow {
                 BentoGlassTile("Tiempo de respuesta", latMain, latNote, Modifier.weight(1f))
                 BentoGlassTile("Estabilidad", jitMain, jitNote, Modifier.weight(1f))
               }
             }
-            item {
+            item(key = "net_probes_bento_2", contentType = "bento_row") {
               EqualHeightBentoRow {
                 BentoGlassTile("Velocidad", spdMain, spdNote, Modifier.weight(1f))
                 BentoGlassTile("Sitio seguro", tlsMain, tlsNote, Modifier.weight(1f))
@@ -372,7 +379,7 @@ fun NetworkScreen(
 
           // Bloque 3: Resultado de sonda o guía colapsable de referencia
           if (lastDiagnostic != null) {
-            item {
+            item(key = "net_probes_result", contentType = "diagnostic_result") {
               GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
                 Surface(
                   color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -394,7 +401,7 @@ fun NetworkScreen(
               }
             }
           } else {
-            item {
+            item(key = "net_probes_guide", contentType = "collapsible_card") {
               CollapsibleGlassCard(
                 title = "Guía rápida de calidad",
                 subtitle = "Valores recomendados para juegos, llamadas y video",
@@ -425,6 +432,9 @@ fun NetworkScreen(
           networkFirewallTabItems(
             firewallState = advancedTools.firewallState,
             installedApps = advancedTools.firewallApps,
+            filteredApps = filteredFirewallApps,
+            searchQuery = firewallSearchQuery,
+            onSearchQueryChange = { firewallSearchQuery = it },
             onLoadApps = advancedTools.onLoadFirewallApps,
             onTogglePackage = advancedTools.onToggleFirewallPackage,
             onPrepareVpnIntent = advancedTools.onPrepareFirewallVpnIntent,

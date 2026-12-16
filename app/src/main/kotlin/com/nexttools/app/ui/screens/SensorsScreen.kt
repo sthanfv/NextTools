@@ -3,6 +3,7 @@ package com.nexttools.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,20 +58,27 @@ fun SensorsScreen(
 ) {
   val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
+  val listState = rememberLazyListState()
 
   LaunchedEffect(requestedSubTabNonce) {
     if (requestedSubTab != null && requestedSubTabNonce > 0L) {
       subTab = requestedSubTab.coerceIn(0, 3)
     }
   }
+  LaunchedEffect(subTab) {
+    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+      listState.scrollToItem(0)
+    }
+  }
 
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
-      item {
+      item(key = "sensors_subtabs", contentType = "segmented_control") {
         GlassSegmentedControl(
           options = SensorsSubTabs,
           selectedIndex = subTab,

@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -44,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.util.Locale
@@ -131,7 +132,7 @@ fun GlassSegmentedControl(
 
 /**
  * Par de acciones adaptativo que mantiene altura idéntica en horizontal y se apila automáticamente
- * en vertical cuando el ancho es compacto o la escala de fuente del sistema supera 1.2x.
+ * en vertical en pantallas compactas o con escala de fuente >= 1.22x sin usar `SubcomposeLayout`.
  */
 @Composable
 fun AdaptiveActionRow(
@@ -140,25 +141,24 @@ fun AdaptiveActionRow(
   secondary: @Composable (Modifier) -> Unit,
 ) {
   val fontScale = LocalDensity.current.fontScale
-  BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-    val stackVertically = fontScale >= 1.22f || maxWidth < 290.dp
-    if (stackVertically) {
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        primary(Modifier.fillMaxWidth())
-        secondary(Modifier.fillMaxWidth())
-      }
-    } else {
-      Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        primary(Modifier.weight(1f).fillMaxHeight())
-        secondary(Modifier.weight(1f).fillMaxHeight())
-      }
+  val screenWidthDp = LocalConfiguration.current.screenWidthDp
+  val stackVertically = fontScale >= 1.22f || screenWidthDp < 360
+  if (stackVertically) {
+    Column(
+      modifier = modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      primary(Modifier.fillMaxWidth())
+      secondary(Modifier.fillMaxWidth())
+    }
+  } else {
+    Row(
+      modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      primary(Modifier.weight(1f).fillMaxHeight())
+      secondary(Modifier.weight(1f).fillMaxHeight())
     }
   }
 }
@@ -172,7 +172,7 @@ fun AnimatedMetricText(
   modifier: Modifier = Modifier,
   color: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   if (!animatorsOn) {
     Text(
       text = text,
@@ -205,7 +205,7 @@ fun AnimatedMetricText(
 
 /**
  * Acordeón interno Material Design 3 de revelación progresiva con transición fluida Expressive,
- * chevron diferido a la fase Draw con física `spring` y cambio de tema instantáneo sin sobrecarga.
+ * chevron diferido estrictamente a la fase Draw con física `spring` y cambio de tema instantáneo.
  */
 @Composable
 fun ExpandableTechnicalSection(
@@ -215,15 +215,16 @@ fun ExpandableTechnicalSection(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val view = LocalView.current
-  val animatorsOn = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val headerInteraction = remember { MutableInteractionSource() }
   var expanded by rememberSaveable(toggleTitle) { mutableStateOf(initialExpanded) }
 
-  val chevronRotation by animateFloatAsState(
-    targetValue = if (expanded) 180f else 0f,
-    animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
-    label = "RotacionAcordeonInterno",
-  )
+  val chevronRotationState =
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
+      label = "RotacionAcordeonInterno",
+    )
 
   val primaryAccent = MaterialTheme.colorScheme.primary
   val headerBg = primaryAccent.copy(alpha = if (expanded) 0.15f else 0.08f)
@@ -277,7 +278,7 @@ fun ExpandableTechnicalSection(
           modifier =
             Modifier
               .size(20.dp)
-              .graphicsLayer { rotationZ = chevronRotation },
+              .graphicsLayer { rotationZ = chevronRotationState.value },
         )
       }
     }
@@ -292,62 +293,62 @@ fun ExpandableTechnicalSection(
 }
 
 /**
- * Fila clave-valor adaptativa a prueba de pantallas compactas (360 dp) y fuentes grandes (fontScale >= 1.15x).
+ * Fila clave-valor adaptativa a prueba de pantallas compactas (360 dp) y fuentes grandes (fontScale >= 1.18x)
+ * sin `SubcomposeLayout` (cero subcomposición en fase Measure durante el scroll de LazyColumn).
  */
 @Composable
 fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
   val fontScale = LocalDensity.current.fontScale
-  BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-    val shouldStack =
-      fontScale >= 1.18f ||
-        maxWidth < 280.dp ||
-        value.length > 22 ||
-        (label.length + value.length) > 34
+  val screenWidthDp = LocalConfiguration.current.screenWidthDp
+  val shouldStack =
+    fontScale >= 1.18f ||
+      screenWidthDp < 350 ||
+      value.length > 22 ||
+      (label.length + value.length) > 34
 
-    if (shouldStack) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-          text = value,
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    } else {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(0.44f),
-        )
-        Text(
-          text = value,
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurface,
-          textAlign = TextAlign.End,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(0.56f),
-        )
-      }
+  if (shouldStack) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(modifier = Modifier.height(3.dp))
+      Text(
+        text = value,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  } else {
+    Row(
+      modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(0.44f),
+      )
+      Text(
+        text = value,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.End,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(0.56f),
+      )
     }
   }
 }
