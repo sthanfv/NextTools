@@ -295,11 +295,18 @@ class RootPowerBackend(private val context: Context) {
       val script =
         "written=0; for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do " +
           "if [ -w \"\$f\" ] && printf '%s' '$governor' > \"\$f\"; then written=\$((written+1)); fi; " +
-          "done; [ \"\$written\" -gt 0 ]"
+          "done; echo \"\$written\"; [ \"\$written\" -gt 0 ]"
       val result = runRootCommand(script)
+      val appliedCores = result.output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }?.toIntOrNull()
       val message =
-        if (result.succeeded) "Gobernador de CPU aplicado en los núcleos disponibles: $governor."
-        else "Ningún núcleo aceptó el gobernador $governor: ${result.diagnosticMessage}"
+        when {
+          result.succeeded && appliedCores != null && appliedCores > 0 ->
+            "Gobernador de CPU aplicado en $appliedCores núcleo(s): $governor."
+          result.succeeded ->
+            "Gobernador de CPU aplicado en los núcleos disponibles: $governor."
+          else ->
+            "Ningún núcleo aceptó el gobernador $governor: ${result.diagnosticMessage}"
+        }
       _status.update {
         it.copy(
           currentGovernor = if (result.succeeded) governor else it.currentGovernor,

@@ -187,6 +187,7 @@ internal fun BatteryPowerMonitorPage(
   val cpuLoadHistory by hardwareVm.cpuLoadHistory.collectAsStateWithLifecycle()
   val report by privilegeVm.powerConsumptionReport.collectAsStateWithLifecycle()
   val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
+  val powerRootStatus by privilegeVm.powerRootStatus.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   var pendingSettingsRefresh by rememberSaveable { mutableStateOf(false) }
 
@@ -206,39 +207,23 @@ internal fun BatteryPowerMonitorPage(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
+  val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
+  val privilegedReady = shizukuReady || powerRootStatus.rootGranted
   BatteryPowerMonitorScreen(
     snapshot = hardware,
     report = report,
     batteryPowerHistory = batteryPowerHistory,
     batteryTempHistory = batteryTempHistory,
     cpuLoadHistory = cpuLoadHistory,
-    shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
+    shizukuReady = privilegedReady,
     onNavigateBack = onNavigateBack,
     onRunAudit = { privilegeVm.runPowerConsumptionAudit(hardware, notify) },
-    onStopAppClick = { pkg ->
-      pendingSettingsRefresh = true
-      hardwareVm.requestStopApp(pkg, notify)
-    },
-    onRestrictBackgroundClick = { pkg ->
-      pendingSettingsRefresh = true
-      hardwareVm.requestRestrictBackground(pkg, notify)
-    },
-    onOpenUsageAccessSettings = {
-      pendingSettingsRefresh = true
-      hardwareVm.openUsageAccessSettings()
-    },
-    onRequestShizukuPermission = {
-      pendingSettingsRefresh = true
-      privilegeVm.requestShizukuPermission(notify)
-    },
-    onOpenBatterySaverSettings = {
-      pendingSettingsRefresh = true
-      privilegeVm.openBatterySaverSettings()
-    },
-    onOpenBatteryOptimizationSettings = {
-      pendingSettingsRefresh = true
-      privilegeVm.openBatteryOptimizationSettings()
-    },
+    onStopAppClick = { pkg -> pendingSettingsRefresh = true; hardwareVm.requestStopApp(pkg, notify) },
+    onRestrictBackgroundClick = { pkg -> pendingSettingsRefresh = true; hardwareVm.requestRestrictBackground(pkg, notify) },
+    onOpenUsageAccessSettings = { pendingSettingsRefresh = true; hardwareVm.openUsageAccessSettings() },
+    onRequestShizukuPermission = { pendingSettingsRefresh = true; privilegeVm.requestShizukuPermission(notify) },
+    onOpenBatterySaverSettings = { pendingSettingsRefresh = true; privilegeVm.openBatterySaverSettings() },
+    onOpenBatteryOptimizationSettings = { pendingSettingsRefresh = true; privilegeVm.openBatteryOptimizationSettings() },
   )
 }
 

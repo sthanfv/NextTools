@@ -115,15 +115,16 @@ internal fun CleanableFileRow(
 
 /**
  * Tarjeta individual de aplicación gestionada con desglose real APK/Datos/Caché,
- * nivel de seguridad UAD-NG y acciones adaptadas a Nivel 1 (SDK) o Nivel 2 (Shizuku).
+ * nivel de seguridad UAD-NG y acciones adaptadas a Nivel 1 (SDK) o Niveles 2/3 (Shizuku/Root).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ManagedAppItemCard(
   app: ManagedAppItem,
   isOptimizingGame: Boolean,
-  shizukuReady: Boolean = false,
+  privilegedReady: Boolean = false,
   onStopAppClick: (String) -> Unit,
+  onOpenAppDetailsClick: (String) -> Unit = onStopAppClick,
   onOptimizeGamePackage: (String) -> Unit,
   onFreezeOrAdbAppClick: (String) -> Unit,
   onRestrictBackgroundClick: (String) -> Unit = {},
@@ -206,11 +207,14 @@ internal fun ManagedAppItemCard(
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       TactileFilledTonalButton(
-        onClick = { onStopAppClick(app.packageName) },
+        onClick = {
+          if (privilegedReady) onStopAppClick(app.packageName)
+          else onOpenAppDetailsClick(app.packageName)
+        },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
       ) {
         Text(
-          if (shizukuReady) "Cerrar app" else "Ajustes",
+          if (privilegedReady) "Cerrar app" else "Ajustes",
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
         )
@@ -221,12 +225,12 @@ internal fun ManagedAppItemCard(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
       ) {
         Text(
-          if (shizukuReady) "Acelerar juego" else "Pasos rápidos",
+          if (privilegedReady) "Acelerar juego" else "Pasos rápidos",
           style = MaterialTheme.typography.labelMedium,
           maxLines = 1,
         )
       }
-      if (shizukuReady) {
+      if (privilegedReady) {
         TactileOutlinedButton(
           onClick = { onRestrictBackgroundClick(app.packageName) },
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -237,15 +241,15 @@ internal fun ManagedAppItemCard(
       if (app.isSystemApp) {
         TactileOutlinedButton(
           onClick = {
-            if (shizukuReady && app.isDisabled) onRestoreAppClick(app.packageName)
+            if (privilegedReady && app.isDisabled) onRestoreAppClick(app.packageName)
             else onFreezeOrAdbAppClick(app.packageName)
           },
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
           val label =
             when {
-              shizukuReady && app.isDisabled -> "Reactivar"
-              shizukuReady -> "Pausar app"
+              privilegedReady && app.isDisabled -> "Reactivar"
+              privilegedReady -> "Pausar app"
               else -> "Cómo pausar"
             }
           Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)

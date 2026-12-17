@@ -103,6 +103,9 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun setTabActive(active: Boolean) {
     isTabActive.value = active
+    if (active) {
+      viewModelScope.launch { container.localFirewallRepository.ensureLoaded() }
+    }
   }
 
   private fun blockIfOffline(offlineMode: Boolean, onNotify: (String) -> Unit): Boolean {
@@ -215,6 +218,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       return
     }
     val startedAtMs = SystemClock.elapsedRealtime()
+    var finalNotificationPosted = false
     _isScanningLan.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
@@ -232,6 +236,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
           isError = true,
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
+        finalNotificationPosted = true
         onNotify(msg)
       },
     ) {
@@ -261,9 +266,13 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
           inboxLines = inboxLines,
         )
+        finalNotificationPosted = true
         onNotify(body)
       } finally {
         _isScanningLan.value = false
+        if (!finalNotificationPosted) {
+          container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
+        }
       }
     }
   }
@@ -379,6 +388,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       timeoutMs = 12_000L,
       operationLabel = "Cargar apps para cortafuegos",
     ) {
+      container.localFirewallRepository.ensureLoaded()
       _firewallApps.value = container.governanceRepository.loadManageableApps()
     }
   }

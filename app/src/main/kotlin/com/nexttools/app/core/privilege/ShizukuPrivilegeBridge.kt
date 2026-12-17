@@ -174,19 +174,19 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     return current.shizukuBinderAlive && current.shizukuPermissionGranted
   }
 
-  /**
-   * Fuerza el cierre limpio y reconexión del UserService remoto (usado como auto-reparación).
-   */
+  /** Fuerza el cierre limpio y reconexión del UserService remoto (usado como auto-reparación). */
   suspend fun resetConnection() {
-    bindMutex.withLock {
-      invalidateAndUnbindLocked()
-    }
+    bindMutex.withLock { invalidateAndUnbindLocked() }
     refreshState()
   }
 
-  /**
-   * Desregistra listeners globales de Shizuku, desenlaza el servicio y libera el pool daemon.
-   */
+  /** Desenlaza el UserService remoto al cerrar la interfaz sin destruir listeners ni el ejecutor del singleton. */
+  fun unbindTransientService() {
+    invalidateAndUnbindLocked()
+    refreshState()
+  }
+
+  /** Desregistra listeners globales de Shizuku, desenlaza el servicio y libera el pool daemon. */
   fun dispose() {
     runCatching { Shizuku.removeBinderReceivedListener(binderReceivedListener) }
     runCatching { Shizuku.removeBinderDeadListener(binderDeadListener) }

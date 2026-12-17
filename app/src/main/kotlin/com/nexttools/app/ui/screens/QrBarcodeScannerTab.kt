@@ -118,13 +118,23 @@ private fun QrBarcodeScannerWorkspace(
   val recentResults = remember { mutableStateListOf<QrBarcodeAuditResult>() }
 
   DisposableEffect(lifecycleOwner, context) {
+    val resetTorch = {
+      torchEnabled = false
+      runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+    }
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_RESUME) {
-        hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+      when (event) {
+        Lifecycle.Event.ON_RESUME ->
+          hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        Lifecycle.Event.ON_STOP -> resetTorch()
+        else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    onDispose {
+      resetTorch()
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
   }
 
   val recordDetection: (QrBarcodeAuditResult) -> Unit = { detected ->
@@ -159,11 +169,7 @@ private fun QrBarcodeScannerWorkspace(
           withContext(Dispatchers.IO) {
             runCatching {
               val bmp = QrImageDecodeSupport.decodeGalleryBitmapSafely(context.contentResolver, uri) ?: return@runCatching null
-              try {
-                BarcodeSecurityAnalyzer.decodeBitmap(bmp)
-              } finally {
-                if (!bmp.isRecycled) bmp.recycle()
-              }
+              try { BarcodeSecurityAnalyzer.decodeBitmap(bmp) } finally { if (!bmp.isRecycled) bmp.recycle() }
             }.getOrNull()
           }
         if (decoded != null) recordDetection(decoded)

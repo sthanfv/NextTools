@@ -124,9 +124,11 @@ class ResourceBudgetGovernor(
   val currentBudgetFlow: StateFlow<ResourceBudget> = _currentBudget.asStateFlow()
 
   /**
-   * Registra una señal real de presión de memoria del sistema (`onTrimMemory` / `onLowMemory`).
+   * Registra una señal real de presión de memoria del sistema (`onTrimMemory` / `onLowMemory`),
+   * ignorando `TRIM_MEMORY_UI_HIDDEN` (minimización normal) para no sobrescribir alertas activas.
    */
   fun notifyMemoryPressure(trimLevel: Int) {
+    if (!isMemoryPressureSignal(trimLevel)) return
     lastTrimLevel = trimLevel
     lastTrimTimestampMs = nowMsProvider()
     currentBudget()
@@ -257,6 +259,15 @@ class ResourceBudgetGovernor(
 
       return ResourceBudget.normal()
     }
+
+    /**
+     * Indica si una señal `onTrimMemory(level)` representa presión real de memoria y no una simple
+     * ocultación de la interfaz (`TRIM_MEMORY_UI_HIDDEN = 20`) al cambiar de aplicación.
+     */
+    @Suppress("DEPRECATION")
+    fun isMemoryPressureSignal(trimLevel: Int): Boolean =
+      trimLevel >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE &&
+        trimLevel != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
 
     /**
      * Indica si una señal `onTrimMemory(level)` amerita cancelar de inmediato escaneos pesados

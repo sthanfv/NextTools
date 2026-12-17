@@ -57,13 +57,6 @@ internal object SwappyNativeBridge {
     return runCatching { nativeConfigureSwapInterval(swapIntervalNs) }.getOrDefault(false)
   }
 
-  fun swappyVersion(): Int {
-    if (!ensureLoaded()) return 0
-    return runCatching { nativeGetSwappyVersion() }.getOrDefault(0)
-  }
-
-  private external fun nativeGetSwappyVersion(): Int
-
   private external fun nativeConfigureSwapInterval(swapIntervalNs: Long): Boolean
 }
 

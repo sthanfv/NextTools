@@ -13,13 +13,18 @@ import com.nexttools.app.data.security.ApkTrackerSignatureScanner
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.ExportPrivacyRedactor
 import com.nexttools.app.domain.model.DiagnosticRecord
+import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
+import com.nexttools.app.domain.model.HardwareCheckState
+import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.domain.model.StorageCleanCategory
 import com.nexttools.app.domain.model.WifiAccessPointInfo
+import com.nexttools.app.ui.viewmodel.HardwareMaintenanceHelpers
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -62,6 +67,22 @@ class SecurityAndResilienceAuditTest {
     val encodedUssdSms = BarcodeSecurityAnalyzer.inspectAndClassify("smsto:%2A%2306%23:hola", "Código QR")
     assertEquals(SecurityRiskLevel.ALTO, encodedUssdSms.securityRisk)
     assertNull(encodedUssdSms.actionableUrl)
+
+    val validGeo = BarcodeSecurityAnalyzer.inspectAndClassify("geo:19.4326,-99.1332", "Código QR")
+    assertEquals(SecurityRiskLevel.SEGURO, validGeo.securityRisk)
+    assertEquals("geo:19.4326,-99.1332", validGeo.actionableUrl)
+
+    val injectedGeo = BarcodeSecurityAnalyzer.inspectAndClassify("geo:19.43,-99.13\njavascript:alert(1)", "Código QR")
+    assertEquals(SecurityRiskLevel.ALTO, injectedGeo.securityRisk)
+    assertNull(injectedGeo.actionableUrl)
+
+    val validMailto = BarcodeSecurityAnalyzer.inspectAndClassify("mailto:soporte@nexttools.example", "Código QR")
+    assertEquals(SecurityRiskLevel.SEGURO, validMailto.securityRisk)
+    assertEquals("mailto:soporte@nexttools.example", validMailto.actionableUrl)
+
+    val malformedMailto = BarcodeSecurityAnalyzer.inspectAndClassify("mailto:bad\r\ncc:evil@x.com", "Código QR")
+    assertEquals(SecurityRiskLevel.ALTO, malformedMailto.securityRisk)
+    assertNull(malformedMailto.actionableUrl)
   }
 
   @Test
@@ -141,6 +162,20 @@ class SecurityAndResilienceAuditTest {
     assertFalse(csv.contains("192.168.1.45"))
     assertTrue(csv.contains(ExportPrivacyRedactor.REDACTED_PLACEHOLDER))
     assertEquals("Duplicado exacto", StorageCleanCategory.DUPLICADO.label)
+
+    val redactedMac = ExportPrivacyRedactor.redactSummaryText("Router AA:BB:CC:DD:EE:FF en 192.168.0.1")
+    assertFalse("MAC/BSSID debe redactarse", redactedMac.contains("AA:BB:CC:DD:EE:FF"))
+    assertFalse("IPv4 debe redactarse", redactedMac.contains("192.168.0.1"))
+
+    val netJson =
+      DiagnosticDatabase.buildNetworkDiagnosticJson(
+        network = NetworkSnapshot(wifiSsid = "RedCasaPrivada"),
+        diagnostic = NetworkDiagnosticResult(reportLog = "Gateway AA:11:22:33:44:55 • 10.0.0.1"),
+        redactSensitiveData = true,
+      )
+    assertFalse(netJson.contains("RedCasaPrivada"))
+    assertFalse(netJson.contains("AA:11:22:33:44:55"))
+    assertFalse(netJson.contains("10.0.0.1"))
   }
 
   @Test
@@ -238,6 +273,107 @@ class SecurityAndResilienceAuditTest {
     val extractionRules = File(projectRoot, "app/src/main/res/xml/data_extraction_rules.xml").readText()
     assertTrue(backupRules.contains("domain=\"sharedpref\""))
     assertTrue(extractionRules.contains("domain=\"sharedpref\""))
+  }
+
+  @Test
+  fun forensicReleaseP0ToP3RegressionsRemainClosed() {
+    assertEquals(GovernanceTier.NIVEL_3_ROOT, HardwareMaintenanceHelpers.resolveGovernanceTier(true, false))
+    assertEquals(GovernanceTier.NIVEL_2_SHIZUKU, HardwareMaintenanceHelpers.resolveGovernanceTier(false, true))
+    assertEquals(GovernanceTier.NIVEL_1_ESTANDAR, HardwareMaintenanceHelpers.resolveGovernanceTier(false, false))
+    val summary =
+      HardwareMaintenanceHelpers.buildChecklistSummary(
+        HardwareChecklistReport(mapOf("Pantalla" to HardwareCheckState.APROBADO, "Audio" to HardwareCheckState.REVISAR)),
+        HardwareSnapshot(commercialName = "Pixel 9"),
+      )
+    assertTrue(summary.contains("Aprobadas: 1/2"))
+
+    val root = resolveProjectRoot()
+    val toolsVm =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/ToolsSensorsViewModel.kt")
+        .readText()
+        .replace("\r\n", "\n")
+    assertTrue(toolsVm.contains("if (_flashlightMode.value != FlashlightMode.APAGADA)"))
+    assertTrue(toolsVm.contains("lane = TaskLane.NETWORK,\n      replaceExisting = false,"))
+
+    val recordsVm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/RecordsHistoryViewModel.kt").readText()
+    assertEquals(3, Regex("replaceExisting = false").findAll(recordsVm).count())
+
+    val gpsTab = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/SensorsGpsTab.kt").readText()
+    assertTrue(gpsTab.contains("enabled = !offlineModeEnabled"))
+
+    val qrCard = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/QrScannerResultCards.kt").readText()
+    assertFalse(qrCard.contains("rememberCoroutineScope"))
+    assertFalse(qrCard.contains("showHighRiskDialog"))
+    assertTrue(qrCard.contains("scheduleSensitiveClipboardClear"))
+
+    val maintCards = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareMaintenanceCards.kt").readText()
+    assertTrue(maintCards.contains("if (privilegedReady) onStopAppClick(app.packageName)"))
+    assertTrue(maintCards.contains("else onOpenAppDetailsClick(app.packageName)"))
+  }
+
+  @Test
+  fun secondPassForensicAuditRegressionsRemainClosed() {
+    assertFalse(ResourceBudgetGovernor.isMemoryPressureSignal(20))
+    assertTrue(ResourceBudgetGovernor.isMemoryPressureSignal(5))
+    assertTrue(ResourceBudgetGovernor.isMemoryPressureSignal(15))
+    assertTrue(ResourceBudgetGovernor.isMemoryPressureSignal(80))
+
+    val redactedJson =
+      ExportPrivacyRedactor.redactPayloadJson(
+        """{"gatewayIp":"192.168.1.1","dnsServers":"8.8.8.8","wifiBssid":"AA:BB:CC:DD:EE:FF"}""",
+      )
+    assertFalse(redactedJson.contains("192.168.1.1"))
+    assertFalse(redactedJson.contains("8.8.8.8"))
+    assertFalse(redactedJson.contains("AA:BB:CC:DD:EE:FF"))
+
+    assertEquals(
+      "PC / Equipo Windows",
+      LanVendorAndProtocolParser.classifyDeviceType("192.168.1.15", "192.168.1.1", listOf(445), "", ""),
+    )
+    assertEquals(
+      "Smart TV / Multimedia",
+      LanVendorAndProtocolParser.classifyDeviceType("192.168.1.22", "192.168.1.1", listOf(8009), "", ""),
+    )
+    assertEquals(
+      "Impresora de Red",
+      LanVendorAndProtocolParser.classifyDeviceType("192.168.1.30", "192.168.1.1", listOf(9100), "", ""),
+    )
+
+    val root = resolveProjectRoot()
+    val mainVm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/NextToolsViewModel.kt").readText()
+    assertTrue(mainVm.contains("releaseActiveHardwareResources(preserveStorageWrites = true)"))
+
+    val appContainer = File(root, "app/src/main/kotlin/com/nexttools/app/core/di/AppContainer.kt").readText()
+    assertTrue(appContainer.contains("unbindTransientService()"))
+
+    val storageVm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/StorageAndSecurityViewModel.kt").readText()
+    assertEquals(2, Regex("if \\(!finalNotificationPosted\\)").findAll(storageVm).count())
+
+    val networkVm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/NetworkDiagnosticsViewModel.kt").readText()
+    assertTrue(networkVm.contains("if (!finalNotificationPosted)"))
+    assertTrue(networkVm.contains("localFirewallRepository.ensureLoaded()"))
+
+    val firewallRepo = File(root, "app/src/main/kotlin/com/nexttools/app/data/network/LocalFirewallRepository.kt").readText()
+    assertFalse("LocalFirewallRepository no debe leer SharedPreferences en init", firewallRepo.contains("init {"))
+    assertTrue(firewallRepo.contains("suspend fun ensureLoaded()"))
+
+    val recordsVm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/RecordsHistoryViewModel.kt").readText()
+    assertTrue(recordsVm.contains("ExportPrivacyRedactor.redactSummaryText(record.summary)"))
+
+    val pdfGen = File(root, "app/src/main/kotlin/com/nexttools/app/data/storage/PdfReportGenerator.kt").readText()
+    assertTrue(pdfGen.contains("ExportPrivacyRedactor.redactSummaryText(lastNetworkDiagnostic.targetHost)"))
+
+    val appClass = File(root, "app/src/main/kotlin/com/nexttools/app/NextToolsApplication.kt").readText()
+    assertTrue(appClass.contains("level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN"))
+
+    val qrTab = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/QrBarcodeScannerTab.kt").readText()
+    assertTrue(qrTab.contains("Lifecycle.Event.ON_STOP"))
+
+    val codemagic = File(root, "codemagic.yaml").readText()
+    val releaseAssembleIdx = codemagic.indexOf("./gradlew assembleRelease --no-daemon")
+    val releaseVerifyIdx = codemagic.lastIndexOf(":app:verifyBaselineProfilePackaging")
+    assertTrue("verifyBaselineProfilePackaging debe correr después de assembleRelease en Codemagic", releaseVerifyIdx > releaseAssembleIdx)
+    assertTrue(codemagic.contains("-PenablePowerRoot=true"))
   }
 
   private fun resolveProjectRoot(): File {

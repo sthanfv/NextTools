@@ -1,9 +1,6 @@
 package com.nexttools.app.ui.viewmodel
 
 import android.app.Application
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
@@ -26,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
@@ -86,47 +84,39 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       .onEach { hw ->
         lastHardwareSnapshot = hw
         if (hw.batteryTempCelsius > 0f) {
-          _batteryTempHistory.update { appendBounded(it, hw.batteryTempCelsius) }
+          _batteryTempHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryTempCelsius) }
         }
-        _batteryPowerHistory.update { appendBounded(it, hw.batteryPowerWatts) }
-        _cpuLoadHistory.update { appendBounded(it, hw.estimatedCpuLoadPercent) }
+        _batteryPowerHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryPowerWatts) }
+        _cpuLoadHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.estimatedCpuLoadPercent) }
         val nowElapsed = android.os.SystemClock.elapsedRealtime()
         if (lastThermalReadElapsedMs == 0L || nowElapsed - lastThermalReadElapsedMs >= 10_000L) {
           lastThermalReadElapsedMs = nowElapsed
           val thermal = withContext(Dispatchers.IO) { container.capabilitiesRepository.readThermalStatus() }
           _deviceCapabilities.update { it.copy(thermalStatus = thermal) }
         }
-        val cfg = container.alertPreferencesRepository.currentConfig
-        if (cfg.alertsEnabled) {
-          if (hw.batteryTempCelsius >= cfg.thermalThresholdCelsius) {
-            val tempLabel = String.format(java.util.Locale.getDefault(), "%.1f °C", hw.batteryTempCelsius)
-            container.notificationHelper.notifyPreventiveAlert(
-              alertKey = "thermal_high",
-              title = "Batería sobrecalentada ($tempLabel)",
-              body =
-                "Supera tu límite de ${cfg.thermalThresholdCelsius.toInt()} °C en " +
-                  "${hw.commercialName.ifBlank { "tu equipo" }}. Evita carga rápida o juegos intensivos.",
-              isCritical = true,
-            )
-          }
-          if (hw.batteryCharging && hw.batteryPowerWatts in 0.4f..cfg.minChargerWattsThreshold) {
-            val wattsText = String.format(java.util.Locale.getDefault(), "%.1f W", hw.batteryPowerWatts)
-            container.notificationHelper.notifyPreventiveAlert(
-              alertKey = "slow_charger",
-              title = "Cargador lento detectado ($wattsText)",
-              body = "Por debajo de tu mínimo configurado de ${cfg.minChargerWattsThreshold.toInt()} W. Revisa el cable o adaptador.",
-              isCritical = false,
-            )
-          }
-        }
+        HardwareMaintenanceHelpers.dispatchHardwarePreventiveAlerts(
+          hw = hw,
+          cfg = container.alertPreferencesRepository.currentConfig,
+          notificationHelper = container.notificationHelper,
+        )
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastHardwareSnapshot)
 
   init {
     refreshCapabilitiesAndGovernance()
+    observePrivilegeStatusChanges()
     viewModelScope.launch {
       kotlinx.coroutines.delay(900L)
       refreshInstalledApps()
+    }
+  }
+
+  private fun observePrivilegeStatusChanges() {
+    viewModelScope.launch {
+      combine(container.rootPowerBackend.status, container.shizukuPrivilegeBridge.state, ::Pair)
+        .collect { (root, shizuku) ->
+          _governanceState.update { HardwareMaintenanceHelpers.mergePrivilegeState(it, root, shizuku) }
+        }
     }
   }
 
@@ -200,11 +190,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun optimizeGamePackage(packageName: String, onNotify: (String) -> Unit) {
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 20_000L,
-      maxRetries = 0,
+      scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 20_000L, maxRetries = 0,
       onTimeoutOrError = {
         _gameBoosterState.update { it.copy(isOptimizingGame = false) }
         onNotify("Optimización de juego detenida por timeout.")
@@ -212,24 +198,14 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     ) {
       _gameBoosterState.update { it.copy(isOptimizingGame = true) }
       try {
-        val hasRoot = _governanceState.value.hasRootAccess
-        val (applied, reportOrScript) =
-          container.gameBoosterRepository.optimizeGamePackage(packageName, hasRoot)
+        val (applied, reportOrScript) = container.gameBoosterRepository.optimizeGamePackage(packageName)
         if (applied) {
-          _gameBoosterState.update {
-            it.copy(
-              isOptimizingGame = false,
-              lastBoostSummary = reportOrScript,
-              lastBoostedPackage = packageName,
-            )
-          }
+          _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = reportOrScript, lastBoostedPackage = packageName) }
           onNotify(reportOrScript)
-        } else if (!hasRoot && reportOrScript.contains("adb shell")) {
-          copyToClipboard("Comandos Modo Juegos NextTools", reportOrScript)
+        } else if (reportOrScript.contains("adb shell")) {
+          HardwareMaintenanceHelpers.copyTextToClipboard(getApplication(), "Comandos Modo Juegos NextTools", reportOrScript)
           val msg = "Pasos avanzados copiados para acelerar $packageName con permiso extendido."
-          _gameBoosterState.update {
-            it.copy(isOptimizingGame = false, lastBoostSummary = msg, lastBoostedPackage = packageName)
-          }
+          _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = msg, lastBoostedPackage = packageName) }
           onNotify(msg)
         } else {
           _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = reportOrScript) }
@@ -260,7 +236,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       _governanceState.update { it.copy(isExecutingAction = true) }
       onHaptic()
       try {
-        val report = container.governanceRepository.runSafeSystemOptimization(_governanceState.value.hasRootAccess)
+        val report = container.governanceRepository.runSafeSystemOptimization()
         _governanceState.update { it.copy(isExecutingAction = false, lastActionReport = report) }
         onNotify(report)
       } finally {
@@ -311,8 +287,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         onNotify("No se pudo detener $packageName: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      val (stoppedDirectly, intent) =
-        container.governanceRepository.stopAppAction(packageName, _governanceState.value.hasRootAccess)
+      val (stoppedDirectly, intent) = container.governanceRepository.stopAppAction(packageName)
       when {
         stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente.")
         intent != null -> {
@@ -337,7 +312,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       },
     ) {
       if (_governanceState.value.hasRootAccess || container.shizukuPrivilegeBridge.isShizukuReady()) {
-        val (ok, msg) = container.governanceRepository.freezeAppWithRoot(packageName, true)
+        val (ok, msg) = container.governanceRepository.freezeAppWithRoot(packageName)
         onNotify(msg)
         if (ok) refreshInstalledApps()
       } else {
@@ -346,8 +321,11 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
           onNotify("Escudo anti-bootloop: paquete crítico protegido.")
           return@launchTracked
         }
-        val text = "# Desactivar sin Root (reversible):\n${cmds.disableCommand}\n\n# Restaurar:\n${cmds.restoreCommand}"
-        copyToClipboard("Comando ADB Seguro NextTools", text)
+        HardwareMaintenanceHelpers.copyTextToClipboard(
+          getApplication(),
+          "Comando ADB Seguro NextTools",
+          HardwareMaintenanceHelpers.formatDebloatClipboardScript(cmds),
+        )
         onNotify("Comandos ADB seguros (desactivar + restaurar) copiados para $packageName.")
       }
     }
@@ -374,7 +352,6 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         container.governanceRepository.setAppBackgroundRestriction(
           packageName = packageName,
           restrict = true,
-          hasRoot = _governanceState.value.hasRootAccess,
         )
       onNotify(msg)
     }
@@ -392,8 +369,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         onNotify("Restauración interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      val (ok, msg) =
-        container.governanceRepository.restorePackageWithShizuku(packageName, _governanceState.value.hasRootAccess)
+      val (ok, msg) = container.governanceRepository.restorePackageWithShizuku(packageName)
       onNotify(msg)
       if (ok) refreshInstalledApps()
     }
@@ -421,10 +397,8 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     viewModelScope.launch {
       val report = _hardwareChecklist.value
       val hw = withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() }
-      val approved = report.items.values.count { it == HardwareCheckState.APROBADO }
-      val review = report.items.values.count { it == HardwareCheckState.REVISAR }
       val payload = DiagnosticDatabase.buildHardwareChecklistJson(report, hw)
-      val summary = "Aprobadas: $approved/${report.items.size} • Revisar: $review • ${hw.commercialName.ifBlank { hw.deviceModel }}"
+      val summary = HardwareMaintenanceHelpers.buildChecklistSummary(report, hw)
       container.diagnosticDatabase.insertRecord("CHEQUEO", "Chequeo Técnico de Hardware", summary, payload)
       onSaved()
       onNotify("Chequeo técnico guardado en tu Historial.")
@@ -437,14 +411,4 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     _governanceState.update { it.copy(isExecutingAction = false) }
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = false, isOptimizingGame = false) }
   }
-
-  private fun copyToClipboard(label: String, text: String) {
-    runCatching {
-      val cb = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      cb.setPrimaryClip(ClipData.newPlainText(label, text))
-    }
-  }
-
-  private fun appendBounded(current: List<Float>, nextValue: Float, maxSize: Int = 24): List<Float> =
-    (current + nextValue).let { if (it.size > maxSize) it.takeLast(maxSize) else it }
 }

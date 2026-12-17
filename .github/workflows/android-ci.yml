@@ -43,6 +43,9 @@ jobs:
       - name: Ejecutar Detekt, guardia <= 450 líneas, pruebas unitarias, compilación UI/Benchmark, Lint y Baseline Profile
         run: ./gradlew verifyPerformanceAndQuality --no-daemon
 
+      - name: Compilar y probar edición Power Root (-PenablePowerRoot=true)
+        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true --no-daemon
+
       - name: Compilar APK Debug instalable (firmado para pruebas en teléfono)
         run: ./gradlew assembleDebug --no-daemon
 

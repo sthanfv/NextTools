@@ -197,6 +197,23 @@ internal object LanVendorAndProtocolParser {
     }
   }
 
+  private val WINDOWS_PORTS = setOf(135, 139, 445, 3389)
+  private val WINDOWS_HINTS = listOf("desktop-", "windows")
+  private val SMART_TV_PORTS = setOf(8008, 8009)
+  private val SMART_TV_HINTS = listOf("tv", "webos", "tizen", "roku", "cast")
+  private val PRINTER_PORTS = setOf(631, 9100)
+  private val PRINTER_HINTS = listOf("printer", "epson", "hp ")
+  private val CAMERA_HINTS = listOf("ipcam", "hikvision", "dahua")
+  private val WEB_IOT_PORTS = setOf(80, 443, 8080, 8443)
+  private val MOBILE_HINTS = listOf("mac privada", "xiaomi", "samsung")
+
+  private fun matchesHostSignature(
+    openPorts: List<Int>,
+    hint: String,
+    ports: Set<Int>,
+    hints: List<String>,
+  ): Boolean = openPorts.any { it in ports } || hints.any { it in hint }
+
   fun classifyDeviceType(
     ip: String,
     gatewayIp: String,
@@ -210,16 +227,13 @@ internal object LanVendorAndProtocolParser {
     return when {
       62078 in openPorts || "iphone" in hint || "ipad" in hint -> "Apple iPhone / iPad"
       548 in openPorts || "macbook" in hint || "imac" in hint -> "Apple Mac"
-      135 in openPorts || 139 in openPorts || 445 in openPorts || 3389 in openPorts || "desktop-" in hint || "windows" in hint ->
-        "PC / Equipo Windows"
-      8008 in openPorts || 8009 in openPorts || "tv" in hint || "webos" in hint || "tizen" in hint || "roku" in hint || "cast" in hint ->
-        "Smart TV / Multimedia"
-      631 in openPorts || 9100 in openPorts || "printer" in hint || "epson" in hint || "hp " in hint ->
-        "Impresora de Red"
-      554 in openPorts || "ipcam" in hint || "hikvision" in hint || "dahua" in hint -> "Cámara IP"
+      matchesHostSignature(openPorts, hint, WINDOWS_PORTS, WINDOWS_HINTS) -> "PC / Equipo Windows"
+      matchesHostSignature(openPorts, hint, SMART_TV_PORTS, SMART_TV_HINTS) -> "Smart TV / Multimedia"
+      matchesHostSignature(openPorts, hint, PRINTER_PORTS, PRINTER_HINTS) -> "Impresora de Red"
+      554 in openPorts || CAMERA_HINTS.any { it in hint } -> "Cámara IP"
       22 in openPorts -> "Servidor Linux / NAS"
-      80 in openPorts || 443 in openPorts || 8080 in openPorts || 8443 in openPorts -> "Panel Web / Equipo IoT"
-      "mac privada" in hint || "xiaomi" in hint || "samsung" in hint -> "Teléfono / Dispositivo Wi-Fi"
+      openPorts.any { it in WEB_IOT_PORTS } -> "Panel Web / Equipo IoT"
+      MOBILE_HINTS.any { it in hint } -> "Teléfono / Dispositivo Wi-Fi"
       else -> "Dispositivo Wi-Fi Activo"
     }
   }

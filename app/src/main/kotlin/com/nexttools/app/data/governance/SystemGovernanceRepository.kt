@@ -131,14 +131,14 @@ class SystemGovernanceRepository(
       )
     }
 
-  suspend fun stopAppAction(packageName: String, hasRoot: Boolean): Pair<Boolean, Intent?> =
+  suspend fun stopAppAction(packageName: String): Pair<Boolean, Intent?> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) return@withContext false to null
       if (shizukuBridge?.isShizukuReady() == true) {
         val (stopped, _) = shizukuBridge.forceStopPackage(packageName)
         if (stopped) return@withContext true to null
       }
-      if (hasRoot && isRootBackendReady()) {
+      if (isRootBackendReady()) {
         val (stopped, _) =
           rootPowerBackend!!.executeGovernanceCommand(arrayOf("am", "force-stop", packageName))
         if (stopped) return@withContext true to null
@@ -151,7 +151,7 @@ class SystemGovernanceRepository(
       false to intent
     }
 
-  suspend fun freezeAppWithRoot(packageName: String, hasRoot: Boolean): Pair<Boolean, String> =
+  suspend fun freezeAppWithRoot(packageName: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo anti-bootloop: paquete crítico del sistema protegido."
@@ -164,7 +164,7 @@ class SystemGovernanceRepository(
           false to "No se pudo pausar $packageName: $detail"
         }
       }
-      if (hasRoot && isRootBackendReady()) {
+      if (isRootBackendReady()) {
         val (ok, detail) =
           rootPowerBackend!!.executeGovernanceCommand(
             arrayOf("pm", "disable-user", "--user", "0", packageName),
@@ -245,7 +245,7 @@ class SystemGovernanceRepository(
    * Ejecuta limpieza rápida: depura temporales propios y, si Shizuku o Root están autorizados,
    * ejecuta `pm trim-caches 4096G` para liberar cachés globales de aplicaciones en Android.
    */
-  suspend fun runSafeSystemOptimization(hasRoot: Boolean): String =
+  suspend fun runSafeSystemOptimization(): String =
     withContext(Dispatchers.IO) {
       ensureActive()
       val cacheCleanedBytes =
@@ -253,7 +253,7 @@ class SystemGovernanceRepository(
       val globalTrimmed =
         when {
           shizukuBridge?.isShizukuReady() == true -> shizukuBridge.trimAllAppCaches().first
-          hasRoot && isRootBackendReady() ->
+          isRootBackendReady() ->
             rootPowerBackend!!.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
           else -> false
         }

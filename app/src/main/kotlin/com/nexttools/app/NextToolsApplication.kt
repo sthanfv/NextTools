@@ -96,6 +96,7 @@ class NextToolsApplication : Application() {
     super.onTrimMemory(level)
     if (!::container.isInitialized) return
     when {
+      level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> container.onTrimMemory()
       level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> container.onMemoryPressure(level)
       else -> container.onTrimMemory()
     }

@@ -22,9 +22,10 @@ workflows:
           fi
           chmod +x gradlew
 
-      - name: Ejecutar Detekt, pruebas unitarias (<= 450 líneas) y validación de Baseline Profile
+      - name: Ejecutar Detekt, pruebas unitarias (<= 450 líneas), sabor Power y Baseline Profile
         script: |
           ./gradlew :app:detekt :baselineprofile:detekt testDebugUnitTest :app:verifyBaselineProfilePackaging --no-daemon
+          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true --no-daemon
 
       - name: Compilar APK instalable (Debug firmado para pruebas en teléfono)
         script: |
@@ -79,11 +80,12 @@ workflows:
           fi
           chmod +x gradlew
 
-      - name: Ejecutar Detekt, pruebas unitarias, Lint Release y validación de Baseline Profile
+      - name: Ejecutar Detekt, pruebas unitarias (estándar y Power) y Lint Release
         script: |
-          ./gradlew :app:detekt :baselineprofile:detekt testDebugUnitTest lintVitalRelease :app:verifyBaselineProfilePackaging --no-daemon
+          ./gradlew :app:detekt :baselineprofile:detekt testDebugUnitTest lintVitalRelease --no-daemon
+          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true --no-daemon
 
-      - name: Compilar, firmar y verificar APK Release R8 (con limpieza segura del keystore)
+      - name: Compilar, auditar Baseline Profile/R8, firmar y verificar APK Release (con limpieza segura del keystore)
         script: |
           set -euo pipefail
           if [ -z "${NEXTTOOLS_KEYSTORE_BASE64:-}" ] || [ -z "${NEXTTOOLS_KEYSTORE_PASSWORD:-}" ] \
@@ -100,6 +102,7 @@ workflows:
 
           export NEXTTOOLS_KEYSTORE_PATH="$KEYSTORE_TMP"
           ./gradlew assembleRelease --no-daemon
+          ./gradlew :app:verifyBaselineProfilePackaging --no-daemon
 
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
           OUT_DIR="app/build/outputs/apk/release"

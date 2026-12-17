@@ -167,41 +167,48 @@ object BarcodeSecurityAnalyzer {
           securitySummary = "Contacto estructurado legible sin enlaces ejecutables.",
         )
       lower.startsWith("geo:") ->
-        QrBarcodeAuditResult(
-          rawValue = text,
-          formatLabel = formatLabel,
-          semanticCategory = "Coordenadas geográficas",
-          securityRisk = SecurityRiskLevel.SEGURO,
-          securitySummary = "Ubicación geográfica segura lista para mapas.",
-          actionableUrl = text,
-        )
+        auditExternalUriScheme(text, "geo", formatLabel, "Coordenadas geográficas", "Ubicación geográfica segura lista para mapas.")
       lower.startsWith("tel:") -> auditTelScheme(text, formatLabel)
       lower.startsWith("smsto:") || lower.startsWith("sms:") -> auditSmsScheme(text, formatLabel)
       lower.startsWith("mailto:") ->
-        QrBarcodeAuditResult(
-          rawValue = text,
-          formatLabel = formatLabel,
-          semanticCategory = "Acción de correo",
-          securityRisk = SecurityRiskLevel.SEGURO,
-          securitySummary = "Acceso directo de correo electrónico sin redirecciones web.",
-          actionableUrl = text,
-        )
+        auditExternalUriScheme(text, "mailto", formatLabel, "Acción de correo", "Acceso directo de correo electrónico sin redirecciones web.")
       isProductBarcodeFormat(formatLabel) ->
         QrBarcodeAuditResult(
-          rawValue = text,
-          formatLabel = formatLabel,
-          semanticCategory = "Código de producto / inventario",
-          securityRisk = SecurityRiskLevel.SEGURO,
-          securitySummary = "Código comercial válido de producto ($formatLabel).",
+          rawValue = text, formatLabel = formatLabel, semanticCategory = "Código de producto / inventario",
+          securityRisk = SecurityRiskLevel.SEGURO, securitySummary = "Código comercial válido de producto ($formatLabel).",
         )
       else ->
         QrBarcodeAuditResult(
-          rawValue = text,
-          formatLabel = formatLabel,
-          semanticCategory = "Texto plano / identificador",
-          securityRisk = SecurityRiskLevel.SEGURO,
-          securitySummary = "Texto verificado localmente sin enlaces ni comandos ocultos.",
+          rawValue = text, formatLabel = formatLabel, semanticCategory = "Texto plano / identificador",
+          securityRisk = SecurityRiskLevel.SEGURO, securitySummary = "Texto verificado localmente sin enlaces ni comandos ocultos.",
         )
+    }
+  }
+
+  private fun auditExternalUriScheme(
+    raw: String,
+    expectedScheme: String,
+    formatLabel: String,
+    safeCategory: String,
+    safeSummary: String,
+  ): QrBarcodeAuditResult {
+    val hasControl = raw.any { it.code < 0x20 || it.code == 0x7F }
+    val parsed = runCatching { URI(raw) }.getOrNull()
+    val payload = raw.substringAfter(':', "").substringBefore('?').trim()
+    val valid = !hasControl && parsed != null && parsed.scheme.equals(expectedScheme, ignoreCase = true) && payload.isNotEmpty()
+    return if (!valid) {
+      QrBarcodeAuditResult(
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = "$safeCategory (URI inválido)",
+        securityRisk = SecurityRiskLevel.ALTO,
+        securitySummary = "Riesgo alto: el esquema $expectedScheme: está malformado o contiene caracteres de control.",
+        securityWarnings = listOf("Contenido bloqueado para evitar inyección o redirecciones inesperadas."),
+        actionableUrl = null,
+      )
+    } else {
+      QrBarcodeAuditResult(
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = safeCategory,
+        securityRisk = SecurityRiskLevel.SEGURO, securitySummary = safeSummary, actionableUrl = raw,
+      )
     }
   }
 

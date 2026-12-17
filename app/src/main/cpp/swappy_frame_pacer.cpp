@@ -8,21 +8,11 @@ namespace {
 // contexto EGL, por lo que SwappyGL_* (diseñado para motores OpenGL ES / Vulkan propios) no debe
 // interceptar su swapchain. El pacing real del visor se realiza mediante APIs oficiales de plataforma
 // (Surface.setFrameRate API 30+/31+, Camera2Interop AE FPS y Choreographer VSYNC en Kotlin), mientras
-// este puente NDK expone la versión del paquete Swappy y valida el intervalo objetivo en nanosegundos.
+// este puente NDK valida el intervalo objetivo en nanosegundos contra los límites de Swappy.
 std::atomic<int64_t> gTargetSwapIntervalNs{8333333LL};
 }  // namespace
 
 extern "C" {
-
-/**
- * Devuelve la versión empaquetada de la librería oficial Android Frame Pacing (Swappy).
- */
-JNIEXPORT jint JNICALL
-Java_com_nexttools_app_data_scanner_SwappyNativeBridge_nativeGetSwappyVersion(
-    JNIEnv*,
-    jobject) {
-  return static_cast<jint>(SWAPPY_PACKED_VERSION);
-}
 
 /**
  * Configura y valida el intervalo de fotogramas objetivo (entre 16.67 ms a 60 Hz y 8.33 ms a 120 Hz).

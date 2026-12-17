@@ -11,6 +11,7 @@ import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.storage.DiagnosticDatabase
+import com.nexttools.app.data.storage.ExportPrivacyRedactor
 import com.nexttools.app.data.storage.PdfReportGenerator
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
@@ -103,16 +104,19 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
 
   fun shareRecord(record: DiagnosticRecord) {
     runCatching {
+      val redact = _redactSensitiveOnExport.value
+      val safeTitle = if (redact) ExportPrivacyRedactor.redactSummaryText(record.title) else record.title
+      val safeSummary = if (redact) ExportPrivacyRedactor.redactSummaryText(record.summary) else record.summary
       val shareText =
         buildString {
-          appendLine("NextTools • ${record.title}")
+          appendLine("NextTools • $safeTitle")
           appendLine("Categoría: ${record.category}")
-          appendLine("Resumen: ${record.summary}")
+          appendLine("Resumen: $safeSummary")
         }
       val sendIntent =
         Intent(Intent.ACTION_SEND).apply {
           type = "text/plain"
-          putExtra(Intent.EXTRA_SUBJECT, "NextTools • ${record.title}")
+          putExtra(Intent.EXTRA_SUBJECT, "NextTools • $safeTitle")
           putExtra(Intent.EXTRA_TEXT, shareText)
         }
       val chooser =
@@ -150,6 +154,7 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     container.taskOrchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.REPORTS,
+      replaceExisting = false,
       timeoutMs = 20_000L,
       onTimeoutOrError = { err ->
         val msg = "Exportación $formatLabel detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
@@ -219,6 +224,7 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     container.taskOrchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.REPORTS,
+      replaceExisting = false,
       timeoutMs = 25_000L,
       onTimeoutOrError = { err ->
         val msg = "Generación de PDF detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."

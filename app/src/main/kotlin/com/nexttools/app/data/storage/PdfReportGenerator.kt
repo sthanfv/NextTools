@@ -247,9 +247,15 @@ object PdfReportGenerator {
         bodyPaint,
       )
       if (lastNetworkDiagnostic != null) {
+        val targetHostLabel =
+          if (redactSensitiveData) {
+            ExportPrivacyRedactor.redactSummaryText(lastNetworkDiagnostic.targetHost)
+          } else {
+            lastNetworkDiagnostic.targetHost
+          }
         val diagSummary =
           buildString {
-            append("Última prueba (${lastNetworkDiagnostic.toolName} → ${lastNetworkDiagnostic.targetHost}): ")
+            append("Última prueba (${lastNetworkDiagnostic.toolName} → $targetHostLabel): ")
             if (lastNetworkDiagnostic.downloadSpeedMbps != null) {
               append(String.format(Locale.getDefault(), "%.1f Mbps", lastNetworkDiagnostic.downloadSpeedMbps))
             } else {

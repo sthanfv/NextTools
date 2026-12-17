@@ -15,9 +15,23 @@ object ExportPrivacyRedactor {
   const val REDACTED_PLACEHOLDER = "[Oculto por privacidad]"
 
   private val SENSITIVE_JSON_KEYS =
-    setOf("latitud", "longitud", "altitudM", "wifiSsid", "ipv4Local", "ipPublica")
+    setOf(
+      "latitud",
+      "longitud",
+      "altitudM",
+      "wifiSsid",
+      "wifiBssid",
+      "ipv4Local",
+      "ipPublica",
+      "gatewayIp",
+      "dnsServers",
+      "bssid",
+      "mac",
+      "macAddress",
+    )
 
   private val IPV4_REGEX = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
+  private val MAC_BSSID_REGEX = Regex("\\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\\b")
   private val IPV6_REGEX = Regex("\\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\\b")
   private val GPS_PAIR_REGEX = Regex("-?\\d{1,2}\\.\\d{3,}\\s*,\\s*-?\\d{1,3}\\.\\d{3,}")
 
@@ -65,11 +79,12 @@ object ExportPrivacyRedactor {
       .getOrElse { redactSummaryText(payloadJson) }
 
   /**
-   * Oculta direcciones IPv4, IPv6 y pares de coordenadas decimales dentro de resúmenes o textos planos.
+   * Oculta direcciones MAC/BSSID, IPv4, IPv6 y pares de coordenadas decimales dentro de textos planos.
    */
   fun redactSummaryText(text: String): String =
     text
       .replace(GPS_PAIR_REGEX, REDACTED_PLACEHOLDER)
+      .replace(MAC_BSSID_REGEX, REDACTED_PLACEHOLDER)
       .replace(IPV4_REGEX, REDACTED_PLACEHOLDER)
       .replace(IPV6_REGEX, REDACTED_PLACEHOLDER)
 

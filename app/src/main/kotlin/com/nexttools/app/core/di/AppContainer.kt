@@ -1,6 +1,10 @@
 package com.nexttools.app.core.di
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.ResourceBudgetGovernor
 import com.nexttools.app.core.execution.TaskLane
@@ -28,12 +32,21 @@ import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.DuplicateFileFinder
 import com.nexttools.app.data.storage.StorageCleanerRepository
 import com.nexttools.app.domain.model.AppSecurityAuditItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Contenedor único de inyección de dependencias (AppContainer) siguiendo el estándar oficial Android.
  * Centraliza el gobernador adaptativo de RAM/temperatura, cachés purgables y cancelación de procesos.
  */
 class AppContainer(val application: Application) {
+
+  private val clipboardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  @Volatile private var pendingClipboardClearJob: Job? = null
 
   val resourceBudgetGovernor: ResourceBudgetGovernor = ResourceBudgetGovernor(application)
 
@@ -76,7 +89,7 @@ class AppContainer(val application: Application) {
     )
   }
   val gameBoosterRepository: GameBoosterRepository by lazy {
-    GameBoosterRepository(application, shizukuPrivilegeBridge)
+    GameBoosterRepository(application, shizukuPrivilegeBridge, rootPowerBackend)
   }
   val appStorageStatsRepository: AppStorageStatsRepository by lazy {
     AppStorageStatsRepository(application)
@@ -149,8 +162,33 @@ class AppContainer(val application: Application) {
   }
 
   /**
+   * Programa la limpieza diferida de un secreto copiado (p. ej. contraseña Wi-Fi de un QR) fuera
+   * del ciclo de vida de la composición UI para que sobreviva a cambios de pestaña o pantalla.
+   */
+  fun scheduleSensitiveClipboardClear(secretText: String, ttlMs: Long = 45_000L) {
+    pendingClipboardClearJob?.cancel()
+    pendingClipboardClearJob =
+      clipboardScope.launch {
+        delay(ttlMs)
+        runCatching {
+          val cb = application.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runCatching
+          val currentText = cb.primaryClip?.getItemAt(0)?.coerceToText(application)?.toString()
+          if (currentText == secretText) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+              cb.clearPrimaryClip()
+            } else {
+              cb.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+          }
+        }
+      }
+  }
+
+  /**
    * Libera actuadores físicos (linterna, altavoz, Wi-Fi Lock) y cancela carriles activos.
-   * Si [preserveStorageWrites] es `true`, evita abortar borrados SAF en curso en [TaskLane.STORAGE_WRITE].
+   * Si [preserveStorageWrites] es `true` (cierre de Activity con proceso vivo), evita abortar
+   * borrados SAF en [TaskLane.STORAGE_WRITE] y solo desenlaza el UserService transitorio de Shizuku
+   * sin destruir listeners ni el ejecutor del singleton.
    */
   fun releaseActiveHardwareResources(preserveStorageWrites: Boolean = false) {
     if (preserveStorageWrites) {
@@ -161,8 +199,12 @@ class AppContainer(val application: Application) {
     runCatching { actuatorController.setFlashlightState(false) }
     actuatorController.stopSpeakerAudio()
     gameBoosterRepository.releaseAll()
-    if (!preserveStorageWrites && shizukuBridgeLazy.isInitialized()) {
-      runCatching { shizukuBridgeLazy.value.dispose() }
+    if (shizukuBridgeLazy.isInitialized()) {
+      if (preserveStorageWrites) {
+        runCatching { shizukuBridgeLazy.value.unbindTransientService() }
+      } else {
+        runCatching { shizukuBridgeLazy.value.dispose() }
+      }
     }
   }
 }

@@ -49,6 +49,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
    */
   fun runSecurityAudit(includeSystemApps: Boolean, onNotify: (String) -> Unit) {
     val startedAtMs = SystemClock.elapsedRealtime()
+    var finalNotificationPosted = false
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.SECURITY,
@@ -65,6 +66,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           isError = true,
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
+        finalNotificationPosted = true
         onNotify(msg)
       },
     ) {
@@ -139,9 +141,13 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
           inboxLines = inboxLines,
         )
+        finalNotificationPosted = true
         onNotify(summary)
       } finally {
         _securityAuditReport.update { it.copy(isScanning = false) }
+        if (!finalNotificationPosted) {
+          container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_SECURITY_SCAN)
+        }
       }
     }
   }
@@ -165,6 +171,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       runCatching { treeUri.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Carpeta elegida" } }
         .getOrNull() ?: "Carpeta elegida"
     val startedAtMs = SystemClock.elapsedRealtime()
+    var finalNotificationPosted = false
 
     orchestrator.launchTracked(
       scope = viewModelScope,
@@ -183,6 +190,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           isError = true,
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
+        finalNotificationPosted = true
         onNotify(msg)
       },
     ) {
@@ -217,10 +225,14 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           destination = NotificationDestination.LIMPIEZA,
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
         )
+        finalNotificationPosted = true
         onNotify(msg)
       } finally {
         _storageCleanReport.update { it.copy(isScanning = false) }
         _duplicateScanReport.update { it.copy(isScanning = false) }
+        if (!finalNotificationPosted) {
+          container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_STORAGE_SCAN)
+        }
       }
     }
   }

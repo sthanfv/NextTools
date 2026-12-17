@@ -6,19 +6,21 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
+import com.nexttools.app.data.privilege.RootPowerBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Motor nativo de Modo Juegos escalonado (Nivel 1 SDK público + Nivel 2 Shizuku opcional):
+ * Motor nativo de Modo Juegos escalonado (Nivel 1 SDK público, Nivel 2 Shizuku y Nivel 3 Root):
  * - Activa WifiLock oficial de baja latencia (`WIFI_MODE_FULL_LOW_LATENCY`).
- * - Si Shizuku está autorizado, ejecuta directamente compilación AOT (`speed-profile`) y Game Mode Rendimiento.
+ * - Si Shizuku o Root están autorizados, ejecuta compilación AOT (`speed-profile`) y Game Mode Rendimiento.
  * - En Nivel 1, genera y copia comandos ADB oficiales validados contra bootloop.
  */
 class GameBoosterRepository(
   private val context: Context,
   private val shizukuBridge: ShizukuPrivilegeBridge? = null,
+  private val rootPowerBackend: RootPowerBackend? = null,
 ) {
 
   private val wifiManager by lazy {
@@ -77,13 +79,10 @@ class GameBoosterRepository(
   }
 
   /**
-   * Ejecuta compilación AOT (`speed-profile`) + Game Mode directamente con Shizuku Nivel 2,
+   * Ejecuta compilación AOT (`speed-profile`) + Game Mode directamente con Shizuku Nivel 2 o Root Nivel 3,
    * o prepara el script ADB oficial como respaldo seguro en Nivel 1.
    */
-  suspend fun optimizeGamePackage(
-    packageName: String,
-    @Suppress("UNUSED_PARAMETER") hasRoot: Boolean,
-  ): Pair<Boolean, String> =
+  suspend fun optimizeGamePackage(packageName: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       ensureActive()
       if (!UadSafetyCatalog.isPackageSafeToTrim(packageName, context.packageName)) {
@@ -92,6 +91,21 @@ class GameBoosterRepository(
       if (shizukuBridge?.isShizukuReady() == true) {
         val (applied, msg) = shizukuBridge.optimizeGameAotAndMode(packageName)
         if (applied) return@withContext true to msg
+      }
+      val rootStatus = rootPowerBackend?.status?.value
+      if (rootStatus != null && rootStatus.isPowerBuild && rootStatus.rootGranted) {
+        val aot =
+          rootPowerBackend.executeGovernanceCommand(
+            arrayOf("cmd", "package", "compile", "-m", "speed-profile", "-f", packageName),
+          )
+        val gameMode =
+          rootPowerBackend.executeGovernanceCommand(
+            arrayOf("cmd", "game", "mode", "performance", packageName),
+          )
+        if (aot.first || gameMode.first) {
+          return@withContext true to
+            "Modo Juegos aplicado con acceso Root en $packageName (AOT + perfil de rendimiento)."
+        }
       }
       val adbScript =
         buildAdbGameBoostScript(packageName)

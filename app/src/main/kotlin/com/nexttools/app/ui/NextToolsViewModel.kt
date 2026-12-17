@@ -207,7 +207,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   override fun onCleared() {
-    container.releaseActiveHardwareResources()
+    container.releaseActiveHardwareResources(preserveStorageWrites = true)
     super.onCleared()
   }
 

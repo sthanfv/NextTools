@@ -374,4 +374,118 @@ Solicitud explícita del usuario para cerrar de forma técnica, rigurosa y basad
 - **Guía de verificación y QA del APK (`VERIFICATION_AND_APK_QA_GUIDE.md`):** ✅ Creada y enlazada desde `README.md` y `ARCHITECTURE.md` (incluye comandos de pruebas dirigidas, puerta exhaustiva en sabores estándar y Power Root, verificación de firma/Baseline Profile, pruebas ADB/Macrobenchmark, checklist QA módulo por módulo en teléfono real y diagnóstico de errores frecuentes).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `VERIFICATION_AND_APK_QA_GUIDE.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Remediación Quirúrgica Pre-Release Fases P0–P3 (v2.4.1)
+
+### Qué cambió
+Se ejecutó íntegramente el plan de remediación forense pre-release en 4 fases (P0 bloqueantes de compilación, P1 funcionalidad/energía, P2 seguridad/concurrencia y P3 higiene/CI/pruebas):
+
+1. **Fase P0 — Bloqueo de compilación Kotlin y margen Detekt (`≤ 450` líneas):**
+   - `SystemGovernanceRepository.kt`: unificada la detección de Root Nivel 3 mediante `isRootBackendReady()`, eliminando el parámetro redundante `hasRoot` en `stopAppAction`, `freezeAppWithRoot` y `runSafeSystemOptimization`.
+   - `GameBoosterRepository.kt` y `AppContainer.kt`: eliminado el parámetro muerto `hasRoot` en `optimizeGamePackage`, inyectado `rootPowerBackend` opcional y añadida ejecución real en Nivel 3 Root (`cmd package compile -m speed-profile -f` + `cmd game mode performance` bajo `PrivilegeCommandPolicy`).
+   - `HardwareMaintenanceViewModel.kt` + nuevo `HardwareMaintenanceHelpers.kt`: corregidas las firmas rotas de `setAppBackgroundRestriction`, `restorePackageWithShizuku` y las demás acciones de gobernanza/juegos; eliminada la copia de scripts ADB crudos al portapapeles con fallback en Toast cuando Root está activo; extraídos helpers puros dejando `HardwareMaintenanceViewModel.kt` en `414` líneas (`36` líneas de margen frente al techo de `450`).
+
+2. **Fase P1 — Sincronización Root en vivo, botón *Ajustes* limpio y linterna `FIJA` en `ON_STOP`:**
+   - `HardwareMaintenanceViewModel.kt`: nueva suscripción reactiva `observePrivilegeStatusChanges()` que combina `rootPowerBackend.status` y `shizukuPrivilegeBridge.state` para actualizar en vivo `activeTier`, `hasRootAccess`, `isShizukuInstalled` y gobernadores CPU.
+   - `HardwareScreen.kt`, `HardwareMaintenanceTab.kt`, `HardwareMaintenanceCards.kt` y `NavigationTabPages.kt`: propagado `privilegedReady = shizukuReady || governance.hasRootAccess || powerRootStatus.rootGranted` a las tarjetas de apps y al Monitor de Energía; en Nivel 1 (`privilegedReady == false`), el botón *"Ajustes"* invoca exclusivamente `onOpenAppDetailsClick` y jamás `onStopAppClick`.
+   - `ToolsSensorsViewModel.kt`: `onAppBackgrounded()` ahora apaga cualquier modo activo de linterna (`if (_flashlightMode.value != FlashlightMode.APAGADA)`), evitando drenaje térmico/batería con linterna `FIJA` en segundo plano.
+
+3. **Fase P2 — Privacidad de portapapeles, concurrencia y endurecimiento Offline/QR:**
+   - `AppContainer.kt` y `QrScannerResultCards.kt`: limpieza automática del portapapeles a los `45 s` trasladada al ámbito de aplicación (`scheduleSensitiveClipboardClear`), eliminando `rememberCoroutineScope()`, el diálogo muerto `showHighRiskDialog` y `clearClipboardIfMatches`; añadida validación `java.net.URI` antes de `Uri.parse`.
+   - `RecordsHistoryViewModel.kt` y `ToolsSensorsViewModel.kt`: `replaceExisting = false` en exportaciones JSON/CSV/PDF (`TaskLane.REPORTS`) y en clima GPS (`TaskLane.NETWORK`) para evitar cancelación cruzada.
+   - `SensorsGpsTab.kt` y `BarcodeSecurityAnalyzer.kt`: botón *"Mapas"* deshabilitado y protegido en Modo Offline; nueva validación `auditExternalUriScheme` para `geo:` y `mailto:` bloqueando caracteres de control, payloads vacíos o URIs malformadas con riesgo `ALTO` y `actionableUrl = null`.
+
+4. **Fase P3 — Redacción MAC/BSSID, higiene JNI/Root, CI Power y pruebas de regresión:**
+   - `ExportPrivacyRedactor.kt` y `DiagnosticDatabase.kt`: añadida redacción de direcciones MAC/BSSID (`MAC_BSSID_REGEX` previo a `IPV6_REGEX` y claves `"bssid"`, `"mac"`, `"macAddress"`) y parámetro opcional `redactSensitiveData` en `buildNetworkDiagnosticJson`.
+   - `SwappyFramePacingController.kt` y `swappy_frame_pacer.cpp`: eliminado el código muerto `swappyVersion()` / `nativeGetSwappyVersion()`.
+   - `src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`: `applyCpuGovernor` informa el número real de núcleos actualizados (`$written`) en el mensaje de confirmación.
+   - `.github/workflows/android-ci.yml`: añadido paso de CI `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true --no-daemon` para evitar futuras regresiones en el sabor Power.
+   - `SecurityAndResilienceAuditTest.kt`: ampliado a 12 pruebas JVM cubriendo `geo:`/`mailto:` válidos y maliciosos, redacción MAC/BSSID + `buildNetworkDiagnosticJson`, `HardwareMaintenanceHelpers` y verificaciones de regresión de las fases P0–P3 (con normalización CRLF multiplataforma).
+
+### Por qué cambió
+Remediación quirúrgica del informe forense pre-release (`nexttools_informe_forense_release.md`) para garantizar compilación limpia en sabores `standard` y `power`, respeto estricto a Detekt (`≤ 450` líneas), coherencia de privilegios Root/Shizuku y cero fugas de energía o privacidad antes de generar el APK Release.
+
+### Archivos afectados
+- **Nuevo:** `app/src/main/kotlin/com/nexttools/app/ui/viewmodel/HardwareMaintenanceHelpers.kt`.
+- **Modificados:** `SystemGovernanceRepository.kt`, `GameBoosterRepository.kt`, `HardwareMaintenanceViewModel.kt`, `HardwareScreen.kt`, `HardwareMaintenanceTab.kt`, `HardwareMaintenanceCards.kt`, `NavigationTabPages.kt`, `ToolsSensorsViewModel.kt`, `AppContainer.kt`, `QrScannerResultCards.kt`, `RecordsHistoryViewModel.kt`, `SensorsGpsTab.kt`, `BarcodeSecurityAnalyzer.kt`, `ExportPrivacyRedactor.kt`, `DiagnosticDatabase.kt`, `SwappyFramePacingController.kt`, `swappy_frame_pacer.cpp`, `src/power/.../RootPowerBackend.kt`, `.github/workflows/android-ci.yml`, `SecurityAndResilienceAuditTest.kt`, `ARCHITECTURE.md`, `README.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Fuente única de verdad de privilegios:** Cada repositorio consulta directamente `isRootBackendReady()` en lugar de depender de banderas `hasRoot` transmitidas desde UI/ViewModel, evitando desincronización entre `standard` y `power`.
+- **Parámetros con valor por defecto en `hardwareMaintenanceItems` (`privilegedReady = false`, `onOpenAppDetailsClick = onStopAppClick`):** Preserva el cumplimiento de `LongParameterList` en Detekt (`ignoreDefaultParameters: true`) sin romper llamadores existentes.
+- **Compatibilidad de pruebas instrumentadas:** En `WakeupItemCard` se mantuvo la etiqueta *"Detener"* exigida por `NextToolsThemeAndPowerScreensTest` mientras la propagación `privilegedReady` habilita Root Nivel 3.
+
+### Estado actual del sistema
+- **Auditoría estática completa sobre todo `app/src` (incl. `main`, `power`, `standard`, `test`, `androidTest`) y `swappy_frame_pacer.cpp`:** ✅ `0` archivos `> 450` líneas, `0` líneas `> 160` caracteres, `0` saltos EOF faltantes, `0` imports wildcard/duplicados, `0` referencias obsoletas a firmas antiguas o a `swappyVersion`/`nativeGetSwappyVersion`.
+- **Compilación Gradle / pruebas JVM e instrumentadas:** ⚠️ Pendiente de ejecutar en entorno con JDK 17 + Android SDK/NDK o en GitHub Actions (este contenedor no dispone de JDK, Android SDK, Gradle ni `.git`).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Remediación de Segunda Auditoría Forense (v2.4.1)
+
+### Qué cambió
+Se aplicaron y verificaron de forma quirúrgica los **8 hallazgos** detectados en la segunda auditoría forense de extremo a extremo (4 Altos/Críticos y 4 Medios/CI):
+
+1. **Ciclo de vida seguro de `ShizukuPrivilegeBridge` y preservación de escrituras SAF (`NextToolsViewModel.kt`, `AppContainer.kt`, `ShizukuPrivilegeBridge.kt`):**
+   - `NextToolsViewModel.onCleared()` invoca `container.releaseActiveHardwareResources(preserveStorageWrites = true)`, preservando borrados SAF activos en `TaskLane.STORAGE_WRITE`.
+   - `ShizukuPrivilegeBridge` incorpora `unbindTransientService()` (invocado desde `AppContainer` al cerrar una `Activity`), evitando destruir el `binderExecutor` y los listeners globales del singleton cuando el proceso Android permanece vivo en caché (`dispose()` queda reservado a la salida definitiva/crash guard).
+2. **Eliminación de notificaciones `setOngoing(true)` zombis ante cancelación externa (`StorageAndSecurityViewModel.kt`, `NetworkDiagnosticsViewModel.kt`):**
+   - `runSecurityAudit` (`ID_SECURITY_SCAN`), `scanAuthorizedStorageTree` (`ID_STORAGE_SCAN`) y `runLanScan` (`ID_LAN_SCAN`) rastrean `finalNotificationPosted` y cancelan su notificación en `finally` si la tarea fue cancelada externamente (por `onTrimMemory` o Modo Offline) sin publicar notificación final.
+3. **Arranque frío sin lectura síncrona de disco en el hilo principal (`LocalFirewallRepository.kt`, `NetworkDiagnosticsViewModel.kt`):**
+   - Se eliminó la lectura de `SharedPreferences` en `LocalFirewallRepository.init` (que violaba `StrictMode.detectDiskReads()` durante el arranque frío) y se sustituyó por `suspend fun ensureLoaded()` bajo `Dispatchers.IO` + `Mutex` (preservando mutaciones previas a la carga inicial), disparado al activar la pestaña Red o cargar apps del cortafuegos.
+4. **Cumplimiento estricto de `ComplexCondition` de Detekt (`LanVendorAndProtocolParser.kt`, `PowerConsumptionMonitorEngine.kt`):**
+   - Se extrajeron conjuntos/predicados (`WINDOWS_PORTS`, `SMART_TV_PORTS`, `PRINTER_PORTS`, `matchesHostSignature`, `highSeverity`, `moderateWakeup`) eliminando las 5 expresiones con más de 4 condiciones booleanas en código de producción.
+5. **Blindaje completo de privacidad en compartir, PDF y JSON (`RecordsHistoryViewModel.kt`, `PdfReportGenerator.kt`, `ExportPrivacyRedactor.kt`):**
+   - `shareRecord` aplica `ExportPrivacyRedactor.redactSummaryText` a título y resumen cuando el interruptor de privacidad está activo; `PdfReportGenerator` redacta `lastNetworkDiagnostic.targetHost`; `ExportPrivacyRedactor.SENSITIVE_JSON_KEYS` incorpora `"gatewayIp"`, `"dnsServers"` y `"wifiBssid"`.
+6. **Filtrado de `TRIM_MEMORY_UI_HIDDEN` (`NextToolsApplication.kt`, `ResourceBudgetGovernor.kt`):**
+   - `NextToolsApplication.onTrimMemory` y `ResourceBudgetGovernor.isMemoryPressureSignal` ignoran `TRIM_MEMORY_UI_HIDDEN (20)` como señal de presión de RAM (solo purgan caché sin sobrescribir alertas recientes ni disparar IPC de `ActivityManager`/`PowerManager` en Main thread al minimizar la app).
+7. **Sincronización de linterna del escáner QR (`QrBarcodeScannerTab.kt`):**
+   - `QrBarcodeScannerWorkspace` reinicia `torchEnabled = false` y apaga el LED en `Lifecycle.Event.ON_STOP` y `onDispose`.
+8. **Paridad de sabor Power y orden correcto de Baseline Profile en CI (`codemagic.yaml`, `scripts/verify-baseline-and-startup.sh`) + Pruebas (`SecurityAndResilienceAuditTest.kt`):**
+   - En `codemagic.yaml`, ambos flujos validan `-PenablePowerRoot=true` y el flujo Release ejecuta `:app:verifyBaselineProfilePackaging` **después** de `assembleRelease`.
+   - En `scripts/verify-baseline-and-startup.sh --ci`, se agregó la validación de compilación, pruebas unitarias y Detekt del sabor Power.
+   - Se agregó la prueba `secondPassForensicAuditRegressionsRemainClosed()` en `SecurityAndResilienceAuditTest.kt` (13 pruebas en total).
+
+### Por qué cambió
+A solicitud explícita del usuario tras detectar 8 brechas residuales de ciclo de vida, notificaciones persistentes, `StrictMode` en arranque frío, `ComplexCondition` en Detekt, redacción de privacidad y paridad CI durante la segunda auditoría forense.
+
+### Archivos afectados
+- **Código Kotlin y pruebas:** `NextToolsViewModel.kt`, `AppContainer.kt`, `ShizukuPrivilegeBridge.kt`, `NextToolsApplication.kt`, `ResourceBudgetGovernor.kt`, `StorageAndSecurityViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `LocalFirewallRepository.kt`, `RecordsHistoryViewModel.kt`, `PdfReportGenerator.kt`, `ExportPrivacyRedactor.kt`, `LanVendorAndProtocolParser.kt`, `PowerConsumptionMonitorEngine.kt`, `QrBarcodeScannerTab.kt`, `SecurityAndResilienceAuditTest.kt`.
+- **CI y documentación:** `codemagic.yaml`, `scripts/verify-baseline-and-startup.sh`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Desenlace transitorio vs destrucción definitiva del puente Shizuku:** Separar `unbindTransientService()` (Activity `onCleared`) de `dispose()` (salida definitiva/crash guard) evita que `AppContainer` pierda su `binderExecutor` mientras el proceso sigue vivo en caché de Android.
+- **Carga diferida en `Dispatchers.IO` con `Mutex` en `LocalFirewallRepository`:** Sigue el mismo patrón probado en `AlertPreferencesRepository`, manteniendo el hilo principal 100 % libre de lecturas de disco en arranque frío.
+
+### Estado actual del sistema
+- **Auditoría estática automatizada completa (`119` archivos `.kt`, `codemagic.yaml`, `scripts/verify-baseline-and-startup.sh`):** ✅ `0` errores (`0` archivos `> 450` líneas, `0` líneas `> 160` caracteres fuera de íconos vectoriales, `0` violaciones `ComplexCondition`, `0` wildcard imports, `0` `;` innecesarios, sintaxis Bash válida).
+- **Compilación Gradle / Detekt / pruebas JVM en entorno Android:** ⚠️ Pendiente de ejecutar en tu equipo Android o CI (este contenedor no dispone de JDK, Android SDK, Gradle ni `.git`). Comando dirigido: `./gradlew :app:testDebugUnitTest --tests "com.nexttools.app.SecurityAndResilienceAuditTest" :app:detekt`.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Guía Rápida de Entrada para Compilación (`LEEME_PRIMERO_COMPILACION.md`)
+
+### Qué cambió
+- Se creó [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) en la raíz del proyecto como documento breve e independiente que indica exactamente qué instructivos leer y en qué orden (`VERIFICATION_AND_APK_QA_GUIDE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `CODING_STANDARDS.md` y documentación viva), junto con el resumen exprés de comandos locales y en la nube (GitHub Actions / Codemagic) para compilar y generar el APK sin fallos.
+- Se enlazó desde `README.md` y `ARCHITECTURE.md`.
+
+### Por qué cambió
+Solicitud explícita del usuario de contar con un documento pequeño y separado dentro del repositorio que indique qué leer para seguir el instructivo de compilación y generación correcta del APK.
+
+### Archivos afectados
+- **Nuevo:** `LEEME_PRIMERO_COMPILACION.md`.
+- **Modificados:** `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Documento raíz breve en español (`LEEME_PRIMERO_COMPILACION.md`):** Evita duplicar las guías extensas manteniendo una única fuente de verdad en `VERIFICATION_AND_APK_QA_GUIDE.md` y `BUILD_AND_OPTIMIZATION_STANDARDS.md`, mientras ofrece un punto de entrada inmediato visible en la raíz del proyecto.
+
+### Estado actual del sistema
+- **Enlaces y estructura Markdown:** ✅ Verificados todos los archivos referenciados en la raíz del repositorio.
+- **Documentación (`LEEME_PRIMERO_COMPILACION.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+
+
 

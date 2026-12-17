@@ -340,6 +340,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     container.taskOrchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
+      replaceExisting = false,
       timeoutMs = 10_000L,
       maxRetries = 1,
       onTimeoutOrError = { err ->
@@ -394,7 +395,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     _isSpeakerCleaning.value = false
     _isStereoTesting.value = false
 
-    if (_flashlightMode.value == FlashlightMode.SOS || _flashlightMode.value == FlashlightMode.ESTROBO) {
+    if (_flashlightMode.value != FlashlightMode.APAGADA) {
       flashlightJob?.cancel()
       flashlightJob = null
       container.governanceRepository.setFlashlightState(false)

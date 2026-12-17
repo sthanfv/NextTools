@@ -137,6 +137,10 @@ internal fun LazyListScope.sensorsGpsTabItems(
             secondary = { mod ->
               TactileOutlinedButton(
                 onClick = {
+                  if (offlineModeEnabled) {
+                    onNotifyMessage("Modo 100 % Offline activo: apertura de mapas externos bloqueada.")
+                    return@TactileOutlinedButton
+                  }
                   val geoUri =
                     Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
                   val intent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -144,11 +148,12 @@ internal fun LazyListScope.sensorsGpsTabItems(
                     onNotifyMessage("No se encontró una aplicación de mapas instalada.")
                   }
                 },
+                enabled = !offlineModeEnabled,
                 modifier = mod,
                 contentPadding = CompactButtonPadding,
               ) {
                 Text(
-                  text = "Mapas",
+                  text = if (offlineModeEnabled) "Offline" else "Mapas",
                   style = MaterialTheme.typography.labelLarge,
                   maxLines = 1,
                   softWrap = false,

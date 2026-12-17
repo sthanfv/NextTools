@@ -425,12 +425,12 @@ class PowerConsumptionMonitorEngine(
       if (recs.isEmpty()) {
         recs.add("Tu consumo está equilibrado y el teléfono entra en reposo de forma saludable.")
       }
+      val highSeverity = activeWakelocksCount >= 2 || highDrainAppsCount >= 2 || warmBattery
+      val moderateWakeup = activeWakelocksCount == 1 || highDrainAppsCount == 1 || lowDeepSleep
       val severity =
         when {
-          activeWakelocksCount >= 2 || highDrainAppsCount >= 2 || (highWattsDrain && highCpu) || warmBattery ->
-            PowerDrainSeverity.ALTO
-          activeWakelocksCount == 1 || lowDeepSleep || highWattsDrain || highCpu || highDrainAppsCount == 1 ->
-            PowerDrainSeverity.MODERADO
+          highSeverity || (highWattsDrain && highCpu) -> PowerDrainSeverity.ALTO
+          moderateWakeup || highWattsDrain || highCpu -> PowerDrainSeverity.MODERADO
           else -> PowerDrainSeverity.NORMAL
         }
       val verdict =

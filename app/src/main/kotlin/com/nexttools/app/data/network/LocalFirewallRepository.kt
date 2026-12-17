@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -26,14 +28,33 @@ class LocalFirewallRepository(private val context: Context) {
 
   val state: StateFlow<LocalFirewallState> = sharedState.asStateFlow()
 
-  init {
-    val saved =
-      prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())
-        .orEmpty()
-        .filter { isPackageEligibleForFirewall(it, context.packageName) }
-        .toSet()
-    sharedState.update { current ->
-      current.copy(blockedPackages = saved)
+  private val ioMutex = Mutex()
+  @Volatile private var loadedFromDisk = false
+  @Volatile private var mutatedBeforeLoad = false
+
+  /**
+   * Carga las reglas persistidas en [Dispatchers.IO] sin bloquear el hilo principal durante el
+   * arranque frío (cumple `StrictMode.detectDiskReads()`). Preserva ediciones locales previas.
+   */
+  suspend fun ensureLoaded() {
+    if (loadedFromDisk) return
+    withContext(Dispatchers.IO) {
+      ioMutex.withLock {
+        if (loadedFromDisk) return@withLock
+        val saved =
+          runCatching {
+            prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())
+              .orEmpty()
+              .filter { isPackageEligibleForFirewall(it, context.packageName) }
+              .toSet()
+          }.getOrDefault(emptySet())
+        if (!mutatedBeforeLoad) {
+          sharedState.update { current ->
+            if (current.blockedPackages.isEmpty()) current.copy(blockedPackages = saved) else current
+          }
+        }
+        loadedFromDisk = true
+      }
     }
   }
 
@@ -48,6 +69,7 @@ class LocalFirewallRepository(private val context: Context) {
    */
   suspend fun togglePackageBlocked(packageName: String): Boolean =
     withContext(Dispatchers.IO) {
+      ensureLoaded()
       if (!isPackageEligibleForFirewall(packageName, context.packageName)) {
         sharedState.update {
           it.copy(
@@ -58,29 +80,33 @@ class LocalFirewallRepository(private val context: Context) {
         return@withContext false
       }
 
-      val updated = sharedState.value.blockedPackages.toMutableSet()
-      val added = if (updated.contains(packageName)) {
-        updated.remove(packageName)
-        false
-      } else {
-        updated.add(packageName)
-        true
-      }
-
-      prefs.edit().putStringSet(KEY_BLOCKED_PACKAGES, updated).apply()
-      val message =
-        if (added) {
-          "App agregada: quedará sin Internet cuando actives el bloqueo."
-        } else {
-          "App liberada: ya puede usar Internet normalmente."
+      val updated =
+        ioMutex.withLock {
+          mutatedBeforeLoad = true
+          val mutable = sharedState.value.blockedPackages.toMutableSet()
+          val added =
+            if (mutable.contains(packageName)) {
+              mutable.remove(packageName)
+              false
+            } else {
+              mutable.add(packageName)
+              true
+            }
+          prefs.edit().putStringSet(KEY_BLOCKED_PACKAGES, mutable).apply()
+          val message =
+            if (added) {
+              "App agregada: quedará sin Internet cuando actives el bloqueo."
+            } else {
+              "App liberada: ya puede usar Internet normalmente."
+            }
+          sharedState.update {
+            it.copy(
+              blockedPackages = mutable.toSet(),
+              lastStatusMessage = message,
+            )
+          }
+          mutable.toSet()
         }
-
-      sharedState.update {
-        it.copy(
-          blockedPackages = updated.toSet(),
-          lastStatusMessage = message,
-        )
-      }
 
       if (sharedState.value.isActive) {
         if (updated.isEmpty()) {
@@ -97,12 +123,16 @@ class LocalFirewallRepository(private val context: Context) {
    */
   suspend fun clearAllBlockedPackages() =
     withContext(Dispatchers.IO) {
-      prefs.edit().remove(KEY_BLOCKED_PACKAGES).apply()
-      sharedState.update {
-        it.copy(
-          blockedPackages = emptySet(),
-          lastStatusMessage = "Se quitaron todos los bloqueos de Internet.",
-        )
+      ioMutex.withLock {
+        mutatedBeforeLoad = true
+        loadedFromDisk = true
+        prefs.edit().remove(KEY_BLOCKED_PACKAGES).apply()
+        sharedState.update {
+          it.copy(
+            blockedPackages = emptySet(),
+            lastStatusMessage = "Se quitaron todos los bloqueos de Internet.",
+          )
+        }
       }
       if (sharedState.value.isActive) {
         stopFirewall()

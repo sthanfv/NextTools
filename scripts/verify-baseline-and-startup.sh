@@ -69,12 +69,15 @@ verificar_dispositivo_adb() {
 }
 
 if [ "$MODO" = "--ci" ]; then
-  echo ">>> [1/2] Ejecutando Detekt, pruebas unitarias (<= 450 líneas), Lint y compilación Release R8..."
+  echo ">>> [1/3] Ejecutando Detekt, pruebas unitarias (<= 450 líneas), Lint y compilación Release R8..."
   ./gradlew verifyPerformanceAndQuality :app:assembleRelease -PallowUnsignedReleaseCheck=true --no-daemon
 
-  echo ">>> [2/2] Auditando empaquetado binario de assets/dexopt/baseline.prof, librerías .so y peso R8..."
+  echo ">>> [2/3] Validando compilación, pruebas unitarias y Detekt del sabor Power (-PenablePowerRoot=true)..."
+  ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon
+
+  echo ">>> [3/3] Auditando empaquetado binario de assets/dexopt/baseline.prof, librerías .so y peso R8..."
   ./gradlew :app:verifyBaselineProfilePackaging --no-daemon
-  echo ">>> Auditoría CI de Baseline Profile, Detekt y R8 finalizada con éxito."
+  echo ">>> Auditoría CI de Baseline Profile, Detekt, sabor Power y R8 finalizada con éxito."
   exit 0
 fi
 

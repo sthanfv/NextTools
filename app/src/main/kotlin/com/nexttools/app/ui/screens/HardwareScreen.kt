@@ -271,14 +271,16 @@ fun HardwareScreen(
             onNotify = onNotifyMessage,
           )
 
-        2 ->
+        2 -> {
+          val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
+          val privilegedReady = shizukuReady || governance.hasRootAccess || powerRootStatus.rootGranted
           hardwareMaintenanceItems(
             governance = governance,
             gameBoosterState = gameBoosterState,
             storageCleanReport = storageCleanReport,
             duplicateScanReport = duplicateScanReport,
             appStorageSummary = appStorageSummary,
-            shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
+            privilegedReady = privilegedReady,
             installedApps = installedApps,
             filteredApps = filteredApps,
             appSearchQuery = appSearchQuery,
@@ -296,12 +298,14 @@ fun HardwareScreen(
             onDeleteStorageCandidate = onDeleteStorageCandidate,
             onCleanSafeJunkClick = onCleanSafeJunkClick,
             onStopAppClick = onStopAppClick,
+            onOpenAppDetailsClick = onOpenAppDetailsClick,
             onFreezeOrAdbAppClick = onFreezeOrAdbAppClick,
             onRestrictBackgroundClick = onRestrictBackgroundClick,
             onRestoreAppClick = onRestoreAppClick,
             onUninstallAppClick = onUninstallAppClick,
             onRefreshAppsClick = onRefreshAppsClick,
           )
+        }
 
         else ->
           hardwareSpecsItems(

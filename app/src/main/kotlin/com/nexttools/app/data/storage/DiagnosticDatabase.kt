@@ -299,9 +299,10 @@ class DiagnosticDatabase(context: Context) :
     fun buildNetworkDiagnosticJson(
       network: NetworkSnapshot,
       diagnostic: NetworkDiagnosticResult,
+      redactSensitiveData: Boolean = false,
     ): String {
-      return JSONObject()
-        .apply {
+      val root =
+        JSONObject().apply {
           put("aplicacion", "NextTools")
           put("version", BuildConfig.VERSION_NAME)
           put("marcaTemporalMs", diagnostic.timestampMs)
@@ -319,7 +320,8 @@ class DiagnosticDatabase(context: Context) :
           put("certificadoTlsEmisor", diagnostic.tlsCertIssuer ?: JSONObject.NULL)
           put("detalle", diagnostic.reportLog)
         }
-        .toString(2)
+      val output = if (redactSensitiveData) ExportPrivacyRedactor.redactJsonObject(root) else root
+      return output.toString(2)
     }
 
     /**
