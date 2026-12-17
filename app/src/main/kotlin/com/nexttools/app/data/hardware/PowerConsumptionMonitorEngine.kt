@@ -163,7 +163,7 @@ class PowerConsumptionMonitorEngine(
     runCatching {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
         val now = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - WINDOW_24H_MS, now).orEmpty()
+        val stats = usm.queryAndAggregateUsageStats(now - WINDOW_24H_MS, now).orEmpty().values
         val aggregatedMs = LinkedHashMap<String, Long>()
         stats.forEach { entry ->
           val pkg = entry.packageName.orEmpty()
@@ -228,7 +228,7 @@ class PowerConsumptionMonitorEngine(
         RegexOption.IGNORE_CASE,
       )
     private val PKG_ATTR_REGEX = Regex("\\bpkg=([a-zA-Z0-9_.]+)")
-    private val PACKAGE_FALLBACK_REGEX = Regex("\\b([a-z][a-z0-9_]*(?:\\.[a-z0-9_]+){2,})\\b")
+    private val PACKAGE_FALLBACK_REGEX = Regex("\\b([a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*)\\b")
 
     /**
      * Calcula de forma pura y determinista cuánto tiempo descansó el teléfono en reposo profundo

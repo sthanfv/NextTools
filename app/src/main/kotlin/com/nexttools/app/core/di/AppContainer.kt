@@ -3,6 +3,7 @@ package com.nexttools.app.core.di
 import android.app.Application
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.ResourceBudgetGovernor
+import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
@@ -45,7 +46,8 @@ class AppContainer(val application: Application) {
       onEmergencyMemoryCleanup = { onEmergencyMemoryRecovery() },
     )
 
-  val shizukuPrivilegeBridge: ShizukuPrivilegeBridge by lazy { ShizukuPrivilegeBridge(application) }
+  private val shizukuBridgeLazy = lazy { ShizukuPrivilegeBridge(application) }
+  val shizukuPrivilegeBridge: ShizukuPrivilegeBridge by shizukuBridgeLazy
   val rootPowerBackend: RootPowerBackend by lazy { RootPowerBackend(application) }
   val deepBatteryDiagnosticsEngine: DeepBatteryDiagnosticsEngine by lazy {
     DeepBatteryDiagnosticsEngine(shizukuPrivilegeBridge)
@@ -147,11 +149,20 @@ class AppContainer(val application: Application) {
   }
 
   /**
-   * Libera bloqueos físicos y cancela carriles activos al pasar a segundo plano.
+   * Libera actuadores físicos (linterna, altavoz, Wi-Fi Lock) y cancela carriles activos.
+   * Si [preserveStorageWrites] es `true`, evita abortar borrados SAF en curso en [TaskLane.STORAGE_WRITE].
    */
-  fun releaseActiveHardwareResources() {
-    taskOrchestrator.cancelAll()
+  fun releaseActiveHardwareResources(preserveStorageWrites: Boolean = false) {
+    if (preserveStorageWrites) {
+      TaskLane.entries.filter { it != TaskLane.STORAGE_WRITE }.forEach { taskOrchestrator.cancelLane(it) }
+    } else {
+      taskOrchestrator.cancelAll()
+    }
+    runCatching { actuatorController.setFlashlightState(false) }
     actuatorController.stopSpeakerAudio()
     gameBoosterRepository.releaseAll()
+    if (!preserveStorageWrites && shizukuBridgeLazy.isInitialized()) {
+      runCatching { shizukuBridgeLazy.value.dispose() }
+    }
   }
 }

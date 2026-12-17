@@ -42,6 +42,7 @@ import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileSwitch
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -57,6 +58,7 @@ private val RecordFilterCategories =
     "CHEQUEO" to "Chequeos",
     "RED" to "Red",
     "UBICACIÓN" to "GPS",
+    "ESCÁNER QR" to "QR",
   )
 
 /**
@@ -73,6 +75,8 @@ fun RecordsScreen(
   onShareRecord: (DiagnosticRecord) -> Unit = {},
   onDeleteRecord: (Long) -> Unit,
   onClearAllRecords: () -> Unit,
+  redactSensitiveOnExport: Boolean = true,
+  onToggleRedactSensitiveOnExport: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • h:mm a", Locale.getDefault()) }
@@ -141,6 +145,22 @@ fun RecordsScreen(
           }
           Spacer(modifier = Modifier.height(10.dp))
           ExpandableTechnicalSection(toggleTitle = "Exportar o vaciar historial") {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Ocultar GPS, Wi-Fi e IPs al exportar",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+              )
+              TactileSwitch(
+                checked = redactSensitiveOnExport,
+                onCheckedChange = onToggleRedactSensitiveOnExport,
+              )
+            }
             TactileFilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
               Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }

@@ -218,6 +218,7 @@ class DiagnosticDatabase(context: Context) :
       sensors: SensorsSnapshot,
       gps: GpsWeatherSnapshot,
       network: NetworkSnapshot,
+      redactSensitiveData: Boolean = false,
     ): String {
       val root = JSONObject()
       root.put("aplicacion", "NextTools")
@@ -234,16 +235,16 @@ class DiagnosticDatabase(context: Context) :
           put("sdk", hardware.sdkInt)
           put("soc", hardware.socHardware)
           put("nucleosCpu", hardware.totalCores)
-          put("cargaCpuPorcentaje", hardware.estimatedCpuLoadPercent.toDouble())
+          put("cargaCpuPorcentaje", hardware.estimatedCpuLoadPercent.finiteJsonDouble())
           put("ramUsadaMb", hardware.usedRamMb)
           put("ramTotalMb", hardware.totalRamMb)
-          put("ramUsoPorcentaje", hardware.ramUsagePercent.toDouble())
+          put("ramUsoPorcentaje", hardware.ramUsagePercent.finiteJsonDouble())
           put("almacenamientoLibreBytes", hardware.internalFreeBytes)
           put("bateriaPorcentaje", hardware.batteryPercent)
-          put("bateriaTempC", hardware.batteryTempCelsius.toDouble())
+          put("bateriaTempC", hardware.batteryTempCelsius.finiteJsonDouble())
           put("bateriaVoltajeMv", hardware.batteryVoltageMv)
           put("bateriaCorrienteMa", hardware.batteryCurrentMa)
-          put("bateriaPotenciaW", hardware.batteryPowerWatts.toDouble())
+          put("bateriaPotenciaW", hardware.batteryPowerWatts.finiteJsonDouble())
           put("bateriaCapacidadEstimadaMah", hardware.batteryEstimatedFullMah)
           put("bateriaCiclos", hardware.batteryCycleCount ?: JSONObject.NULL)
         },
@@ -252,25 +253,25 @@ class DiagnosticDatabase(context: Context) :
       root.put(
         "sensores",
         JSONObject().apply {
-          put("acimutGrados", sensors.azimuthDegrees.toDouble())
+          put("acimutGrados", sensors.azimuthDegrees.finiteJsonDouble())
           put("rumboCardinal", sensors.cardinalDirection)
-          put("inclinacionPitch", sensors.pitchDegrees.toDouble())
-          put("inclinacionRoll", sensors.rollDegrees.toDouble())
-          put("campoMagneticoUt", sensors.magneticFieldMicroTesla.toDouble())
-          put("presionHpa", sensors.pressureHpa?.toDouble() ?: JSONObject.NULL)
-          put("luzLux", sensors.lightLux?.toDouble() ?: JSONObject.NULL)
+          put("inclinacionPitch", sensors.pitchDegrees.finiteJsonDouble())
+          put("inclinacionRoll", sensors.rollDegrees.finiteJsonDouble())
+          put("campoMagneticoUt", sensors.magneticFieldMicroTesla.finiteJsonDouble())
+          put("presionHpa", sensors.pressureHpa.finiteJsonOrNull())
+          put("luzLux", sensors.lightLux.finiteJsonOrNull())
         },
       )
 
       root.put(
         "gpsClima",
         JSONObject().apply {
-          put("latitud", gps.latitude ?: JSONObject.NULL)
-          put("longitud", gps.longitude ?: JSONObject.NULL)
-          put("altitudM", gps.altitudeMeters ?: JSONObject.NULL)
+          put("latitud", gps.latitude.finiteJsonOrNull())
+          put("longitud", gps.longitude.finiteJsonOrNull())
+          put("altitudM", gps.altitudeMeters.finiteJsonOrNull())
           put("satelitesFijados", gps.fixedSatellites)
           put("climaResumen", gps.weatherSummary ?: JSONObject.NULL)
-          put("climaTempC", gps.weatherTempCelsius ?: JSONObject.NULL)
+          put("climaTempC", gps.weatherTempCelsius.finiteJsonOrNull())
         },
       )
 
@@ -288,7 +289,8 @@ class DiagnosticDatabase(context: Context) :
         },
       )
 
-      return root.toString(2)
+      val output = if (redactSensitiveData) ExportPrivacyRedactor.redactJsonObject(root) else root
+      return output.toString(2)
     }
 
     /**
@@ -312,7 +314,7 @@ class DiagnosticDatabase(context: Context) :
           put("latenciaPromMs", diagnostic.averageLatencyMs)
           put("jitterMs", diagnostic.jitterMs)
           put("perdidaPaquetesPorcentaje", diagnostic.packetLossPercent)
-          put("velocidadDescargaMbps", diagnostic.downloadSpeedMbps?.toDouble() ?: JSONObject.NULL)
+          put("velocidadDescargaMbps", diagnostic.downloadSpeedMbps.finiteJsonOrNull())
           put("certificadoTlsDiasRestantes", diagnostic.tlsCertDaysRemaining ?: JSONObject.NULL)
           put("certificadoTlsEmisor", diagnostic.tlsCertIssuer ?: JSONObject.NULL)
           put("detalle", diagnostic.reportLog)
@@ -370,12 +372,11 @@ class DiagnosticDatabase(context: Context) :
         }
         .getOrNull()
 
-    /**
-     * Serializa una lista de registros SQLite en un archivo JSON completo listo para guardar en disco.
-     */
-    fun exportRecordsAsJson(records: List<DiagnosticRecord>): String {
+    /** Serializa registros SQLite a JSON aplicando redacción de privacidad opcional. */
+    fun exportRecordsAsJson(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String {
       val array = JSONArray()
-      records.forEach { rec ->
+      records.forEach { rawRec ->
+        val rec = if (redactSensitiveData) ExportPrivacyRedactor.redactRecord(rawRec) else rawRec
         array.put(
           JSONObject().apply {
             put("id", rec.id)
@@ -383,56 +384,50 @@ class DiagnosticDatabase(context: Context) :
             put("categoria", rec.category)
             put("titulo", rec.title)
             put("resumen", rec.summary)
-            put(
-              "datos",
-              runCatching { JSONObject(rec.payloadJson) }.getOrElse { rec.payloadJson },
-            )
+            put("datos", runCatching { JSONObject(rec.payloadJson) }.getOrElse { rec.payloadJson })
           }
         )
       }
       return JSONObject()
         .apply {
           put("exportadoPor", "NextTools v${BuildConfig.VERSION_NAME}")
+          put("privacidadAplicada", redactSensitiveData)
           put("totalRegistros", records.size)
           put("registros", array)
         }
         .toString(2)
     }
 
-    /**
-     * Serializa una lista de registros SQLite en formato CSV compatible con hojas de cálculo.
-     */
-    fun exportRecordsAsCsv(records: List<DiagnosticRecord>): String {
+    /** Serializa registros SQLite a CSV compatible con hojas de cálculo (con redacción opcional). */
+    fun exportRecordsAsCsv(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String {
       val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
       val sb = StringBuilder("ID,Fecha,Categoria,Titulo,Resumen\n")
-      records.forEach { rec ->
-        val dateStr = formatter.format(Date(rec.createdAtMs))
+      records.forEach { rawRec ->
+        val rec = if (redactSensitiveData) ExportPrivacyRedactor.redactRecord(rawRec) else rawRec
         sb.append(rec.id).append(',')
-        sb.append(escapeCsvField(dateStr)).append(',')
-        sb.append(escapeCsvField(rec.category)).append(',')
-        sb.append(escapeCsvField(rec.title)).append(',')
-        sb.append(escapeCsvField(rec.summary)).append('\n')
+          .append(escapeCsvField(formatter.format(Date(rec.createdAtMs)))).append(',')
+          .append(escapeCsvField(rec.category)).append(',')
+          .append(escapeCsvField(rec.title)).append(',')
+          .append(escapeCsvField(rec.summary)).append('\n')
       }
       return sb.toString()
     }
 
-    /**
-     * Escapa comillas y saltos de línea según RFC 4180 y neutraliza fórmulas CSV
-     * (=, +, -, @, tabulador, retorno de carro e intentos con espacios iniciales).
-     */
+    /** Escapa RFC 4180 y neutraliza fórmulas CSV (=, +, -, @, tabulador, retorno de carro). */
     fun escapeCsvField(raw: String): String {
-      val trimmedLeading = raw.trimStart(' ', '\t', '\r', '\n')
-      val startsWithFormulaTrigger =
-        raw.startsWith("\t") ||
-          raw.startsWith("\r") ||
-          trimmedLeading.startsWith("=") ||
-          trimmedLeading.startsWith("+") ||
-          trimmedLeading.startsWith("-") ||
-          trimmedLeading.startsWith("@")
-      val safeFormula = if (startsWithFormulaTrigger) "'$raw" else raw
-      val escaped =
-        safeFormula.replace("\"", "\"\"").replace("\n", " ").replace("\r", " ").replace("\t", " ")
+      val trimmed = raw.trimStart(' ', '\t', '\r', '\n')
+      val trigger =
+        raw.startsWith("\t") || raw.startsWith("\r") ||
+          trimmed.startsWith("=") || trimmed.startsWith("+") || trimmed.startsWith("-") || trimmed.startsWith("@")
+      val safe = if (trigger) "'$raw" else raw
+      val escaped = safe.replace("\"", "\"\"").replace("\n", " ").replace("\r", " ").replace("\t", " ")
       return "\"$escaped\""
     }
+
+    private fun Float.finiteJsonDouble(): Double = if (isFinite()) toDouble() else 0.0
+
+    private fun Float?.finiteJsonOrNull(): Any = if (this != null && isFinite()) toDouble() else JSONObject.NULL
+
+    private fun Double?.finiteJsonOrNull(): Any = if (this != null && isFinite()) this else JSONObject.NULL
   }
 }

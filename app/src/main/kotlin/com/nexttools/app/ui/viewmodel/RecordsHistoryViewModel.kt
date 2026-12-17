@@ -36,6 +36,13 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
   private val _savedRecords = MutableStateFlow<List<DiagnosticRecord>>(emptyList())
   val savedRecords: StateFlow<List<DiagnosticRecord>> = _savedRecords.asStateFlow()
 
+  private val _redactSensitiveOnExport = MutableStateFlow(true)
+  val redactSensitiveOnExport: StateFlow<Boolean> = _redactSensitiveOnExport.asStateFlow()
+
+  fun setRedactSensitiveOnExport(enabled: Boolean) {
+    _redactSensitiveOnExport.value = enabled
+  }
+
   init {
     refreshRecords()
   }
@@ -49,7 +56,16 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     gps: GpsWeatherSnapshot,
     onNotify: (String) -> Unit,
   ) {
-    container.taskOrchestrator.launchTracked(scope = viewModelScope, lane = TaskLane.REPORTS, timeoutMs = 15_000L) {
+    container.taskOrchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.REPORTS,
+      replaceExisting = false,
+      timeoutMs = 15_000L,
+      operationLabel = "Guardar revisión general",
+      onTimeoutOrError = { err ->
+        onNotify("No se pudo guardar la revisión: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
       val hw = withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() }
       val net = withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() }
       val payload = DiagnosticDatabase.buildFullSnapshotJson(hw, sensors, gps, net)
@@ -148,15 +164,16 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
       },
     ) {
       val currentRecords = container.diagnosticDatabase.getAllRecordsForExport()
+      val redact = _redactSensitiveOnExport.value
       val content =
         if (asCsv) {
-          DiagnosticDatabase.exportRecordsAsCsv(currentRecords)
+          DiagnosticDatabase.exportRecordsAsCsv(currentRecords, redactSensitiveData = redact)
         } else if (currentRecords.isNotEmpty()) {
-          DiagnosticDatabase.exportRecordsAsJson(currentRecords)
+          DiagnosticDatabase.exportRecordsAsJson(currentRecords, redactSensitiveData = redact)
         } else {
           val hw = withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() }
           val net = withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() }
-          DiagnosticDatabase.buildFullSnapshotJson(hw, sensors, gps, net)
+          DiagnosticDatabase.buildFullSnapshotJson(hw, sensors, gps, net, redactSensitiveData = redact)
         }
 
       val written =
@@ -229,6 +246,7 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
                   network = net,
                   lastNetworkDiagnostic = lastNetworkDiagnostic,
                   recentRecords = currentRecords,
+                  redactSensitiveData = _redactSensitiveOnExport.value,
                 )
               }
               true

@@ -375,8 +375,12 @@ object ProcessWatchdogExecutor {
       terminateProcessTreeCleanly(startedProcess, readerThread)
       throw cancelled
     } finally {
-      if (!finished || startedProcess.isAlive) {
+      if (!finished || startedProcess.isAlive || readerThread.isAlive) {
         terminateProcessTreeCleanly(startedProcess, readerThread)
+      } else {
+        runCatching { startedProcess.outputStream.close() }
+        runCatching { startedProcess.inputStream.close() }
+        runCatching { startedProcess.errorStream.close() }
       }
     }
   }

@@ -1,13 +1,17 @@
 package com.nexttools.app.data.security
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import com.nexttools.app.core.cache.TtlLruCache
 import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.core.execution.ResourceBudgetGovernor
+import com.nexttools.app.core.execution.ResourceProtectionException
+import com.nexttools.app.core.execution.runSuspendCatching
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import java.io.ByteArrayInputStream
@@ -17,7 +21,6 @@ import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.Locale
-import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -61,16 +64,22 @@ class AppSecurityScannerRepository(
           includeSystemApps || !isSystem
         }
 
+      val accessibilityPackages = resolveAccessibilityServicePackages()
       val total = packages.size
       val results = mutableListOf<AppSecurityAuditItem>()
       onProgress(0, total)
 
       packages.forEachIndexed { index, pkgInfo ->
         ResourceBudgetGovernor.cooperativeThrottleCheck(index, budgetProvider)
-        val cacheKey = "${pkgInfo.packageName}:${pkgInfo.lastUpdateTime}"
+        val hasAccessibility = pkgInfo.packageName in accessibilityPackages
+        val cacheKey = "${pkgInfo.packageName}:${pkgInfo.lastUpdateTime}:$hasAccessibility"
         val audited =
           auditCache.get(cacheKey)
-            ?: auditSinglePackage(pm, pkgInfo).also { auditCache.put(cacheKey, it) }
+            ?: auditSinglePackage(pm, pkgInfo, hasAccessibility).also { item ->
+              if (item.apkSha256.isNotBlank() || pkgInfo.applicationInfo?.sourceDir.isNullOrBlank()) {
+                auditCache.put(cacheKey, item)
+              }
+            }
         results.add(audited)
         onProgress(index + 1, total)
       }
@@ -83,7 +92,11 @@ class AppSecurityScannerRepository(
       )
     }
 
-  private suspend fun auditSinglePackage(pm: PackageInfoProvider, pkgInfo: PackageInfo): AppSecurityAuditItem {
+  private suspend fun auditSinglePackage(
+    pm: PackageInfoProvider,
+    pkgInfo: PackageInfo,
+    hasAccessibilityService: Boolean,
+  ): AppSecurityAuditItem {
     val appInfo = pkgInfo.applicationInfo
     val pkg = pkgInfo.packageName
     val label = appInfo?.let { pm.labelOf(it, pkg) } ?: pkg
@@ -95,7 +108,11 @@ class AppSecurityScannerRepository(
     val (installerLabel, isSideloaded) = classifyInstallerSource(installerPkg, isSystem)
     val isDebugSigned = isSignedWithDebugCert(pkgInfo)
 
-    val requestedPerms = pkgInfo.requestedPermissions?.toList().orEmpty()
+    val requestedPerms =
+      buildList {
+        pkgInfo.requestedPermissions?.let { addAll(it) }
+        if (hasAccessibilityService) add("android.permission.BIND_ACCESSIBILITY_SERVICE")
+      }
     val dangerousPerms = extractSensitivePermissions(requestedPerms)
 
     val baseApkPath = appInfo?.sourceDir.orEmpty()
@@ -138,7 +155,11 @@ class AppSecurityScannerRepository(
     )
   }
 
-  private suspend fun auditSinglePackage(pm: PackageManager, pkgInfo: PackageInfo): AppSecurityAuditItem =
+  private suspend fun auditSinglePackage(
+    pm: PackageManager,
+    pkgInfo: PackageInfo,
+    hasAccessibilityService: Boolean,
+  ): AppSecurityAuditItem =
     auditSinglePackage(
       object : PackageInfoProvider {
         override fun labelOf(appInfo: ApplicationInfo, fallback: String): String =
@@ -147,7 +168,18 @@ class AppSecurityScannerRepository(
         override fun installerOf(pkg: String): String? = readInstallerPackageSafe(pm, pkg)
       },
       pkgInfo,
+      hasAccessibilityService,
     )
+
+  private fun resolveAccessibilityServicePackages(): Set<String> =
+    runCatching {
+      val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+      manager
+        ?.getInstalledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        ?.mapNotNull { it.resolveInfo?.serviceInfo?.packageName }
+        ?.toSet()
+        .orEmpty()
+    }.getOrDefault(emptySet())
 
   private interface PackageInfoProvider {
     fun labelOf(appInfo: ApplicationInfo, fallback: String): String
@@ -193,7 +225,7 @@ class AppSecurityScannerRepository(
     if (apkPath.isBlank()) return ""
     val file = File(apkPath)
     if (!file.exists() || !file.canRead() || file.length() > MAX_APK_HASH_BYTES) return ""
-    return runCatching {
+    return runSuspendCatching {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         FileInputStream(file).use { input ->
@@ -211,30 +243,16 @@ class AppSecurityScannerRepository(
         }
         digest.digest().joinToString("") { "%02x".format(it) }
       }
+      .onFailure { if (it is ResourceProtectionException) throw it }
       .getOrDefault("")
   }
 
   private suspend fun scanApkFilesForTrackersSafe(apkPaths: List<String>): List<String> {
     if (apkPaths.isEmpty()) return emptyList()
-    return runCatching {
-        val found = LinkedHashSet<String>()
-        var totalInspected = 0
-        for (path in apkPaths) {
-          if (totalInspected >= MAX_ZIP_ENTRIES_SCAN) break
-          val file = File(path)
-          if (!file.exists() || !file.canRead()) continue
-          ZipFile(file).use { zip ->
-            val entries = zip.entries()
-            while (entries.hasMoreElements() && totalInspected < MAX_ZIP_ENTRIES_SCAN) {
-              kotlinx.coroutines.currentCoroutineContext().ensureActive()
-              val name = entries.nextElement().name
-              totalInspected++
-              matchTrackerInApkEntry(name)?.let { found.add(it) }
-            }
-          }
-        }
-        found.toList()
+    return runSuspendCatching {
+        ApkTrackerSignatureScanner.scanApkFilesForTrackers(apkPaths, budgetProvider)
       }
+      .onFailure { if (it is ResourceProtectionException) throw it }
       .getOrDefault(emptyList())
   }
 
@@ -249,7 +267,6 @@ class AppSecurityScannerRepository(
   companion object {
     // Streaming de 64 KB constante en RAM: permite hashear APKs grandes hasta 1.5 GB sin truncar Facebook/Brave/juegos
     private const val MAX_APK_HASH_BYTES = 1536L * 1024L * 1024L
-    private const val MAX_ZIP_ENTRIES_SCAN = 2200
 
     private val TRUSTED_INSTALLERS =
       mapOf(
@@ -282,40 +299,12 @@ class AppSecurityScannerRepository(
         "android.permission.ACCESS_BACKGROUND_LOCATION" to "Ubicación en segundo plano",
       )
 
-    private val TRACKER_APK_SIGNATURES =
-      listOf(
-        "com/appsflyer/" to "AppsFlyer",
-        "appsflyer.properties" to "AppsFlyer",
-        "adjust_config.properties" to "Adjust",
-        "com/adjust/sdk/" to "Adjust",
-        "com/facebook/appevents/" to "Meta SDK",
-        "com/facebook/ads/" to "Meta Ads SDK",
-        "facebook-core.properties" to "Meta SDK",
-        "facebook-android-sdk.properties" to "Meta SDK",
-        "meta-inf/com.facebook.android_" to "Meta SDK",
-        "com/onesignal/" to "OneSignal",
-        "onesignal.properties" to "OneSignal",
-        "com/applovin/" to "AppLovin Ads",
-        "applovin.properties" to "AppLovin Ads",
-        "com/ironsource/" to "IronSource Ads",
-        "com/unity3d/ads/" to "Unity Ads",
-        "com/bytedance/sdk/" to "ByteDance Pangle",
-        "firebase-analytics.properties" to "Firebase Analytics",
-        "firebase-crashlytics.properties" to "Crashlytics",
-        "com/google/firebase/crashlytics/" to "Crashlytics",
-        "com/mixpanel/android/" to "Mixpanel",
-        "io/branch/referral/" to "Branch Tracker",
-      )
-
     /**
      * Evalúa una ruta interna de entrada ZIP de un APK y devuelve el SDK rastreador solo cuando
      * coincide con artefactos reales del SDK (descarta recursos visuales como ic_facebook.png).
      */
-    fun matchTrackerInApkEntry(entryPath: String): String? {
-      val normalized = entryPath.trim().lowercase(Locale.ROOT)
-      if (normalized.isBlank() || normalized.startsWith("res/")) return null
-      return TRACKER_APK_SIGNATURES.firstOrNull { (marker, _) -> normalized.contains(marker) }?.second
-    }
+    fun matchTrackerInApkEntry(entryPath: String): String? =
+      ApkTrackerSignatureScanner.matchTrackerInApkEntry(entryPath)
 
     private val KNOWN_MALWARE_SHA256 =
       setOf(

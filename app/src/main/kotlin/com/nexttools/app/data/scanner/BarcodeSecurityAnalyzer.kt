@@ -246,6 +246,21 @@ object BarcodeSecurityAnalyzer {
 
   private fun auditSmsScheme(raw: String, formatLabel: String): QrBarcodeAuditResult {
     val payload = raw.substringAfter(':', "")
+    val recipientRaw = payload.substringBefore(':').substringBefore('?').trim()
+    val decodedRecipient = QrPayloadParsers.decodePercentBasic(recipientRaw)
+    if (decodedRecipient.contains('*') || decodedRecipient.contains('#') ||
+      recipientRaw.contains('*') || recipientRaw.contains('#')
+    ) {
+      return QrBarcodeAuditResult(
+        rawValue = raw,
+        formatLabel = formatLabel,
+        semanticCategory = "Código USSD / servicio en esquema SMS",
+        securityRisk = SecurityRiskLevel.ALTO,
+        securitySummary = "Riesgo alto: bloqueado destinatario con símbolos de servicio (* o #).",
+        securityWarnings = listOf("El destinatario contiene símbolos USSD/MMI (* o #), incluso codificados."),
+        actionableUrl = null,
+      )
+    }
     val hasPrefilledBody = payload.contains(':') || payload.contains("body=", ignoreCase = true)
     return if (hasPrefilledBody) {
       QrBarcodeAuditResult(
@@ -291,7 +306,8 @@ object BarcodeSecurityAnalyzer {
           .substringBefore('#')
           .lowercase(Locale.ROOT)
 
-    val isMalformed = parsed == null || hostCandidate.isBlank() || hasBackslashTrick
+    val hasControlOrSpace = urlText.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }
+    val isMalformed = parsed == null || hostCandidate.isBlank() || hasBackslashTrick || hasControlOrSpace
     val hasNonAsciiHost = hostCandidate.any { it.code > 127 }
     val isIpLiteral = QrPayloadParsers.isObfuscatedOrLiteralIpHost(hostCandidate)
     val pointsToExecutable = EXECUTABLE_EXTENSIONS.any { rawPath.endsWith(it) }
@@ -348,7 +364,7 @@ object BarcodeSecurityAnalyzer {
       securityRisk = riskLevel,
       securitySummary = summary,
       securityWarnings = warnings,
-      actionableUrl = if (isMalformed) null else urlText,
+      actionableUrl = if (isMalformed || riskLevel == SecurityRiskLevel.ALTO) null else urlText,
     )
   }
 

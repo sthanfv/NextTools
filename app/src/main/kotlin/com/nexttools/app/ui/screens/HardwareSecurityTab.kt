@@ -58,7 +58,7 @@ fun LazyListScope.hardwareSecurityItems(
   onToggleOnlyFindings: (Boolean) -> Unit = {},
   onStartSecurityAudit: (includeSystemApps: Boolean) -> Unit,
   onCancelSecurityAudit: () -> Unit,
-  onStopAppClick: (String) -> Unit,
+  onOpenAppDetailsClick: (String) -> Unit,
   onUninstallAppClick: (String) -> Unit,
   onNotify: (String) -> Unit,
 ) {
@@ -302,7 +302,7 @@ fun LazyListScope.hardwareSecurityItems(
               }
             } else {
               TactileFilledTonalButton(
-                onClick = { onStopAppClick(app.packageName) },
+                onClick = { onOpenAppDetailsClick(app.packageName) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
               ) {
                 Text("Ajustes", style = MaterialTheme.typography.labelMedium, maxLines = 1)

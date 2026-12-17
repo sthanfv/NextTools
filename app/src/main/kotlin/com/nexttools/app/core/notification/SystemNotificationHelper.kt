@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -94,30 +95,21 @@ class SystemNotificationHelper(private val context: Context) {
     if (!shouldEmitPreventiveAlert(lastAlertTimestampByKey[alertKey], snoozedUntilByKey[alertKey], now, cooldownMs)) {
       return false
     }
-    lastAlertTimestampByKey[alertKey] = now
-    val notificationId = (alertKey.hashCode() and 0x7FFFFFFF).coerceAtLeast(2000)
+    val notificationId = (alertKey.hashCode() and 0x0FFFFFFF).coerceAtLeast(2000)
 
     return runCatching {
         ensureChannelsCreated()
         val openPending = buildDeepLinkPendingIntent(notificationId, NotificationDestination.SALUD)
         val snoozePending =
           buildReceiverPendingIntent(
-            notificationId + 10_000,
-            NotificationActionReceiver.ACTION_SNOOZE_ALERT,
-            notificationId,
-            NotificationActionReceiver.EXTRA_ALERT_KEY,
-            alertKey,
+            notificationId + 10_000, NotificationActionReceiver.ACTION_SNOOZE_ALERT,
+            notificationId, NotificationActionReceiver.EXTRA_ALERT_KEY, alertKey,
           )
         val notification =
           baseBuilder(
-              CHANNEL_HEALTH_ALERTS,
-              title,
-              body,
-              NotificationDestination.SALUD.subTextEs,
+              CHANNEL_HEALTH_ALERTS, title, body, NotificationDestination.SALUD.subTextEs,
               if (isCritical) COLOR_CRITICAL_RED else COLOR_WARNING_AMBER,
-              NotificationCompat.CATEGORY_STATUS,
-              openPending,
-              "Alerta preventiva disponible en NextTools",
+              NotificationCompat.CATEGORY_STATUS, openPending, "Alerta preventiva disponible en NextTools",
             )
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -126,6 +118,7 @@ class SystemNotificationHelper(private val context: Context) {
             .addAction(0, "Silenciar 1 h", snoozePending)
             .build()
         NotificationManagerCompat.from(context).notify(notificationId, notification)
+        lastAlertTimestampByKey[alertKey] = now
         true
       }
       .getOrDefault(false)
@@ -148,22 +141,13 @@ class SystemNotificationHelper(private val context: Context) {
         val openPending = buildDeepLinkPendingIntent(notificationId, destination)
         val cancelPending =
           buildReceiverPendingIntent(
-            notificationId + 20_000,
-            NotificationActionReceiver.ACTION_CANCEL_LANE,
-            notificationId,
-            NotificationActionReceiver.EXTRA_TASK_LANE,
-            cancelLane.name,
+            notificationId + 20_000, NotificationActionReceiver.ACTION_CANCEL_LANE,
+            notificationId, NotificationActionReceiver.EXTRA_TASK_LANE, cancelLane.name,
           )
         val notification =
           baseBuilder(
-              CHANNEL_ONGOING_PROGRESS,
-              title,
-              body,
-              destination.subTextEs,
-              COLOR_BRAND_CYAN,
-              NotificationCompat.CATEGORY_PROGRESS,
-              openPending,
-              "Análisis en curso en NextTools",
+              CHANNEL_ONGOING_PROGRESS, title, body, destination.subTextEs,
+              COLOR_BRAND_CYAN, NotificationCompat.CATEGORY_PROGRESS, openPending, "Análisis en curso en NextTools",
             )
             .setProgress(progressMax.coerceAtLeast(0), progressCurrent.coerceAtLeast(0), progressMax <= 0)
             .setOngoing(true)
@@ -276,8 +260,8 @@ class SystemNotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setTimeoutAfter(RESULT_TIMEOUT_MS)
             .setGroup(GROUP_KEY_RESULTS)
-            .addAction(0, "Abrir", buildChooserPendingIntent(ID_REPORT_EXPORT + 30_000, viewIntent, "Abrir reporte"))
-            .addAction(0, "Compartir", buildChooserPendingIntent(ID_REPORT_EXPORT + 40_000, shareIntent, "Compartir"))
+            .addAction(0, "Abrir", buildChooserPendingIntent(ID_REPORT_EXPORT + 30_000, viewIntent, "Abrir reporte", fileUri))
+            .addAction(0, "Compartir", buildChooserPendingIntent(ID_REPORT_EXPORT + 40_000, shareIntent, "Compartir", fileUri))
             .build()
         NotificationManagerCompat.from(context).notify(ID_REPORT_EXPORT, notification)
         postGroupSummaryIfNeeded()
@@ -360,8 +344,19 @@ class SystemNotificationHelper(private val context: Context) {
     return PendingIntent.getActivity(context, requestCode, intent, PENDING_FLAGS)
   }
 
-  private fun buildChooserPendingIntent(requestCode: Int, target: Intent, chooserTitle: String): PendingIntent =
-    PendingIntent.getActivity(context, requestCode, Intent.createChooser(target, chooserTitle), PENDING_FLAGS)
+  private fun buildChooserPendingIntent(
+    requestCode: Int,
+    target: Intent,
+    chooserTitle: String,
+    fileUri: Uri? = null,
+  ): PendingIntent {
+    val chooser =
+      Intent.createChooser(target, chooserTitle).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (fileUri != null) clipData = ClipData.newRawUri("", fileUri)
+      }
+    return PendingIntent.getActivity(context, requestCode, chooser, PENDING_FLAGS)
+  }
 
   private fun buildReceiverPendingIntent(
     requestCode: Int,

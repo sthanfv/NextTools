@@ -101,6 +101,72 @@ internal object LanVendorAndProtocolParser {
     return workstationName to mac
   }
 
+  /**
+   * Decodifica el primer nombre `.local` válido desde una respuesta mDNS PTR (RFC 1035 / RFC 6762),
+   * respetando etiquetas con prefijo de longitud y punteros de compresión (0xC0).
+   */
+  fun parseMdnsPtrResponse(buf: ByteArray, length: Int): String {
+    if (length < 12) return ""
+    val qdCount = ((buf[4].toInt() and 0xFF) shl 8) or (buf[5].toInt() and 0xFF)
+    val anCount = ((buf[6].toInt() and 0xFF) shl 8) or (buf[7].toInt() and 0xFF)
+    if (anCount <= 0) return ""
+    var offset = 12
+    repeat(qdCount) {
+      offset = skipDnsName(buf, length, offset)
+      if (offset < 0 || offset + 4 > length) return ""
+      offset += 4
+    }
+    repeat(anCount) {
+      offset = skipDnsName(buf, length, offset)
+      if (offset < 0 || offset + 10 > length) return ""
+      val type = ((buf[offset].toInt() and 0xFF) shl 8) or (buf[offset + 1].toInt() and 0xFF)
+      val rdLength = ((buf[offset + 8].toInt() and 0xFF) shl 8) or (buf[offset + 9].toInt() and 0xFF)
+      offset += 10
+      if (offset + rdLength > length) return ""
+      if (type == 12) {
+        val domain = decodeDnsName(buf, length, offset)
+        val clean = domain.removeSuffix(".local").trim()
+        if (clean.length in 2..48 && !clean.equals("in-addr", true) && !clean.equals("arpa", true)) {
+          return clean
+        }
+      }
+      offset += rdLength
+    }
+    return ""
+  }
+
+  private fun skipDnsName(buf: ByteArray, length: Int, start: Int): Int {
+    var pos = start
+    var guard = 0
+    while (pos < length && guard++ < 64) {
+      val len = buf[pos].toInt() and 0xFF
+      if (len == 0) return pos + 1
+      if ((len and 0xC0) == 0xC0) return if (pos + 2 <= length) pos + 2 else -1
+      pos += 1 + len
+    }
+    return -1
+  }
+
+  private fun decodeDnsName(buf: ByteArray, length: Int, start: Int): String {
+    val labels = mutableListOf<String>()
+    var pos = start
+    var jumps = 0
+    while (pos in 0 until length && jumps < 16) {
+      val len = buf[pos].toInt() and 0xFF
+      if (len == 0) break
+      if ((len and 0xC0) == 0xC0) {
+        if (pos + 1 >= length) break
+        pos = ((len and 0x3F) shl 8) or (buf[pos + 1].toInt() and 0xFF)
+        jumps++
+        continue
+      }
+      if (pos + 1 + len > length) break
+      labels.add(String(buf, pos + 1, len, Charsets.UTF_8))
+      pos += 1 + len
+    }
+    return labels.joinToString(".")
+  }
+
   fun normalizeMac(raw: String): String {
     val clean = raw.trim().uppercase(Locale.ROOT).replace("-", ":")
     return if (Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$").matches(clean)) clean else ""

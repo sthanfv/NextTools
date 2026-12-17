@@ -94,7 +94,7 @@ class HardwareActuatorController(private val context: Context) {
     }
 
   suspend fun runSpeakerWaterEjection(durationSeconds: Int = 6): String =
-    withContext(Dispatchers.Default) {
+    withContext(Dispatchers.IO) {
       stopSpeakerAudio()
       audioPlaybackMutex.withLock {
         val myGen = playbackGeneration.incrementAndGet()
@@ -141,7 +141,7 @@ class HardwareActuatorController(private val context: Context) {
     }
 
   suspend fun runStereoSpeakerTest(): String =
-    withContext(Dispatchers.Default) {
+    withContext(Dispatchers.IO) {
       stopSpeakerAudio()
       audioPlaybackMutex.withLock {
         val myGen = playbackGeneration.incrementAndGet()

@@ -15,6 +15,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
@@ -216,7 +217,8 @@ object LanDeviceDiscoveryEngine {
           }
           dos.writeByte(0)
           dos.writeShort(12)
-          dos.writeShort(1)
+          // Bit QU (0x8001) solicita respuesta unicast directa al puerto efímero del socket
+          dos.writeShort(0x8001)
         }
         val query = out.toByteArray()
         DatagramSocket().use { sock ->
@@ -225,12 +227,7 @@ object LanDeviceDiscoveryEngine {
           val buf = ByteArray(512)
           val pkt = DatagramPacket(buf, buf.size)
           sock.receive(pkt)
-          val ascii = String(buf, 12, (pkt.length - 12).coerceAtLeast(0), Charsets.UTF_8)
-          Regex("([A-Za-z0-9_-]{3,32})\\.local", RegexOption.IGNORE_CASE)
-            .findAll(ascii)
-            .map { it.groupValues[1] }
-            .firstOrNull { !it.equals("in-addr", true) && !it.equals("arpa", true) }
-            .orEmpty()
+          LanVendorAndProtocolParser.parseMdnsPtrResponse(buf, pkt.length)
         }
       }
       .getOrDefault("")
@@ -260,6 +257,8 @@ object LanDeviceDiscoveryEngine {
             val pkt = DatagramPacket(buf, buf.size)
             try {
               sock.receive(pkt)
+            } catch (_: SocketTimeoutException) {
+              continue
             } catch (_: Exception) {
               break
             }

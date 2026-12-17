@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -115,6 +116,7 @@ internal fun HardwareTabPage(
     onOptimizeMemoryClick = { hardwareVm.runSafeMemoryOptimization(haptic, notify) },
     onSelectCpuProfile = { hardwareVm.applyCpuGovernorProfile(it, notify) },
     onStopAppClick = { hardwareVm.requestStopApp(it, notify) },
+    onOpenAppDetailsClick = { hardwareVm.openAppDetailsSettings(it, notify) },
     onFreezeOrAdbAppClick = { hardwareVm.requestFreezeOrCopyAdb(it, notify) },
     onRestrictBackgroundClick = { hardwareVm.requestRestrictBackground(it, notify) },
     onRestoreAppClick = { hardwareVm.requestRestoreApp(it, notify) },
@@ -186,7 +188,7 @@ internal fun BatteryPowerMonitorPage(
   val report by privilegeVm.powerConsumptionReport.collectAsStateWithLifecycle()
   val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
-  var pendingSettingsRefresh by remember { mutableStateOf(false) }
+  var pendingSettingsRefresh by rememberSaveable { mutableStateOf(false) }
 
   DisposableEffect(lifecycleOwner) {
     val observer =
@@ -195,7 +197,7 @@ internal fun BatteryPowerMonitorPage(
           pendingSettingsRefresh = false
           privilegeVm.runPowerConsumptionAudit(
             snapshot = hardwareVm.hardwareState.value,
-            onNotify = {},
+            onNotify = notify,
             refreshPrivilegeFirst = true,
           )
         }
@@ -334,8 +336,12 @@ internal fun NetworkTabPage(
   val firewallApps by networkVm.firewallApps.collectAsStateWithLifecycle()
 
   val networkLocationLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-      networkVm.onNetworkLocationPermissionGranted(notify)
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+      if (permissions.values.any { it }) {
+        networkVm.onNetworkLocationPermissionGranted(notify)
+      } else {
+        notify("Permiso de ubicación denegado: necesario para espectro Wi-Fi y celdas.")
+      }
     }
 
   val advancedTools =
@@ -405,6 +411,7 @@ internal fun RecordsTabPage(
   notify: (String) -> Unit,
 ) {
   val records by recordsVm.savedRecords.collectAsStateWithLifecycle()
+  val redactOnExport by recordsVm.redactSensitiveOnExport.collectAsStateWithLifecycle()
 
   val exportJsonLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -434,5 +441,7 @@ internal fun RecordsTabPage(
     onShareRecord = recordsVm::shareRecord,
     onDeleteRecord = recordsVm::deleteRecord,
     onClearAllRecords = { recordsVm.clearAllRecords(notify) },
+    redactSensitiveOnExport = redactOnExport,
+    onToggleRedactSensitiveOnExport = recordsVm::setRedactSensitiveOnExport,
   )
 }

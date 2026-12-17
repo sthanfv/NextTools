@@ -12,6 +12,7 @@ import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import androidx.annotation.OptIn
@@ -64,20 +65,21 @@ internal object SwappyNativeBridge {
   private external fun nativeGetSwappyVersion(): Int
 
   private external fun nativeConfigureSwapInterval(swapIntervalNs: Long): Boolean
-
-  private external fun nativeGetConfiguredSwapInterval(): Long
 }
 
 /**
  * Controlador de Frame Pacing estilo Android Swappy a 120 FPS para el visor CameraX y escaneo de códigos:
  * - Configura `PreviewView.ImplementationMode.PERFORMANCE` (ruta directa `SurfaceView` sin copias GPU extra).
- * - Selecciona el modo de pantalla de mayor fluidez (hasta `120 Hz`) en la resolución activa y lo restaura al salir.
- * - Aplica `Surface.setFrameRate` (API 30+/31+) sobre la superficie de vista previa para sincronización con SurfaceFlinger.
- * - Ajusta el rango AE de FPS de `Camera2Interop` para evitar caídas de exposición o bloqueos del compositor UI.
- * - Mide VSYNC con `Choreographer` y regula dinámicamente el cadenciamiento del decodificador ZXing para evitar jank.
+ * - Preserva el modo de pantalla original sin sobrescribirlo en reentradas y lo restaura al salir.
+ * - Observa la inserción diferida del `SurfaceView` de CameraX para aplicar `Surface.setFrameRate` (API 30+).
+ * - Precarga rangos AE de FPS de Camera2 fuera del hilo principal para evitar bloqueos IPC en la UI.
+ * - Mide VSYNC con `Choreographer` y regula dinámicamente el cadenciamiento del decodificador ZXing.
  */
 class SwappyFramePacingController(private val context: Context) {
+  private var hasSavedDisplayMode: Boolean = false
   private var originalPreferredDisplayModeId: Int = 0
+  private var attachedPreviewView: PreviewView? = null
+  private var hierarchyListener: ViewGroup.OnHierarchyChangeListener? = null
   private var attachedSurfaceHolder: SurfaceHolder? = null
   private var attachedSurfaceCallback: SurfaceHolder.Callback? = null
   private var choreographerCallback: Choreographer.FrameCallback? = null
@@ -86,7 +88,16 @@ class SwappyFramePacingController(private val context: Context) {
   private var lastFrameTimeNanos: Long = 0L
   private var consecutiveJankFrames: Int = 0
 
+  @Volatile private var cachedCameraFpsRanges: List<IntRange>? = null
   @Volatile private var adaptiveAnalysisIntervalMs: Long = ANALYSIS_INTERVAL_FAST_MS
+
+  /**
+   * Precarga en segundo plano los rangos FPS de Camera2 para evitar IPC síncrono en el hilo principal.
+   */
+  fun preloadCamera2FpsRanges() {
+    if (cachedCameraFpsRanges != null) return
+    cachedCameraFpsRanges = queryBackCameraFpsRanges()
+  }
 
   /**
    * Activa la sincronización de fotogramas de 120 FPS para el visor de cámara en vivo.
@@ -94,7 +105,6 @@ class SwappyFramePacingController(private val context: Context) {
   fun acquireForViewfinder(window: Window?, previewView: PreviewView) {
     runCatching { Trace.beginSection(TRACE_SWAPPY_CAMERA_PACING) }
     try {
-      // Ruta directa HWComposer (SurfaceView) evitando sobre-copia en TextureView
       previewView.implementationMode = PreviewView.ImplementationMode.PERFORMANCE
 
       val activeDisplay = resolveActiveDisplay(window)
@@ -117,7 +127,10 @@ class SwappyFramePacingController(private val context: Context) {
             targetMaxHz = TARGET_FPS_120,
           )
         if (optimalMode != null) {
-          originalPreferredDisplayModeId = window.attributes.preferredDisplayModeId
+          if (!hasSavedDisplayMode) {
+            originalPreferredDisplayModeId = window.attributes.preferredDisplayModeId
+            hasSavedDisplayMode = true
+          }
           activeTargetRefreshHz = optimalMode.refreshRateHz
           targetSwapIntervalNs = computeSwapIntervalNs(optimalMode.refreshRateHz)
           if (window.attributes.preferredDisplayModeId != optimalMode.modeId) {
@@ -137,24 +150,13 @@ class SwappyFramePacingController(private val context: Context) {
   }
 
   /**
-   * Configura el rango AE de FPS óptimo de Camera2 en el caso de uso `Preview` para mantener
-   * la cadencia del sensor fluida sin estrangular el compositor de 120 FPS.
+   * Configura el rango AE de FPS óptimo de Camera2 en el caso de uso `Preview` utilizando rangos
+   * previamente cargados para no bloquear el compositor UI.
    */
   @OptIn(ExperimentalCamera2Interop::class)
   fun applyCamera2HighFpsConfig(previewBuilder: Preview.Builder) {
     runCatching {
-      val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-      val backCameraId =
-        manager.cameraIdList.firstOrNull { id ->
-          val facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
-          facing == CameraCharacteristics.LENS_FACING_BACK
-        } ?: return
-      val ranges =
-        manager
-          .getCameraCharacteristics(backCameraId)
-          .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-          ?.map { it.lower..it.upper }
-          .orEmpty()
+      val ranges = cachedCameraFpsRanges ?: queryBackCameraFpsRanges().also { cachedCameraFpsRanges = it }
       val selected = selectOptimalCameraFpsRange(ranges, activeTargetRefreshHz) ?: return
       Camera2Interop.Extender(previewBuilder)
         .setCaptureRequestOption(
@@ -171,20 +173,13 @@ class SwappyFramePacingController(private val context: Context) {
     nowMs - lastAnalyzedMs >= adaptiveAnalysisIntervalMs
 
   /**
-   * Libera el observador VSYNC y restaura exactamente el modo de refresco previo de la ventana.
+   * Libera el observador VSYNC, listeners de superficie y restaura exactamente el modo de refresco previo.
    */
   fun release(window: Window?) {
     stopChoreographerPacing()
-    attachedSurfaceCallback?.let { callback ->
-      runCatching { attachedSurfaceHolder?.removeCallback(callback) }
-    }
-    attachedSurfaceHolder?.surface?.let { surface ->
-      applySurfaceFrameRate(surface, 0f)
-    }
-    attachedSurfaceHolder = null
-    attachedSurfaceCallback = null
+    detachSurfaceAndHierarchyListeners()
 
-    if (window != null) {
+    if (window != null && hasSavedDisplayMode) {
       runCatching {
         val attrs = window.attributes
         if (attrs.preferredDisplayModeId != originalPreferredDisplayModeId) {
@@ -193,11 +188,27 @@ class SwappyFramePacingController(private val context: Context) {
         }
       }
     }
+    hasSavedDisplayMode = false
     originalPreferredDisplayModeId = 0
     adaptiveAnalysisIntervalMs = ANALYSIS_INTERVAL_FAST_MS
     consecutiveJankFrames = 0
     lastFrameTimeNanos = 0L
   }
+
+  private fun queryBackCameraFpsRanges(): List<IntRange> =
+    runCatching {
+      val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return emptyList()
+      val backCameraId =
+        manager.cameraIdList.firstOrNull { id ->
+          manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
+            CameraCharacteristics.LENS_FACING_BACK
+        } ?: return emptyList()
+      manager
+        .getCameraCharacteristics(backCameraId)
+        .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+        ?.map { it.lower..it.upper }
+        .orEmpty()
+    }.getOrDefault(emptyList())
 
   private fun resolveActiveDisplay(window: Window?): Display? =
     runCatching {
@@ -211,7 +222,47 @@ class SwappyFramePacingController(private val context: Context) {
 
   private fun attachSurfaceFrameRatePacing(previewView: PreviewView, targetHz: Float) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-    val surfaceView = findSurfaceView(previewView) ?: return
+    detachSurfaceAndHierarchyListeners()
+    val existingSurface = findSurfaceView(previewView)
+    if (existingSurface != null) {
+      bindSurfaceHolder(existingSurface, targetHz)
+      return
+    }
+    attachedPreviewView = previewView
+    val listener =
+      object : ViewGroup.OnHierarchyChangeListener {
+        override fun onChildViewAdded(parent: View?, child: View?) {
+          val candidate =
+            when (child) {
+              is SurfaceView -> child
+              is ViewGroup -> findSurfaceView(child)
+              else -> null
+            } ?: findSurfaceView(previewView)
+          if (candidate != null) {
+            previewView.setOnHierarchyChangeListener(null)
+            hierarchyListener = null
+            bindSurfaceHolder(candidate, targetHz)
+          }
+        }
+
+        override fun onChildViewRemoved(parent: View?, child: View?) {
+          // Sin acción requerida al retirar vistas auxiliares
+        }
+      }
+    hierarchyListener = listener
+    previewView.setOnHierarchyChangeListener(listener)
+    previewView.post {
+      if (attachedSurfaceHolder == null && attachedPreviewView === previewView) {
+        findSurfaceView(previewView)?.let { surfaceView ->
+          previewView.setOnHierarchyChangeListener(null)
+          hierarchyListener = null
+          bindSurfaceHolder(surfaceView, targetHz)
+        }
+      }
+    }
+  }
+
+  private fun bindSurfaceHolder(surfaceView: SurfaceView, targetHz: Float) {
     val holder = surfaceView.holder
     if (holder.surface?.isValid == true) {
       applySurfaceFrameRate(holder.surface, targetHz)
@@ -238,6 +289,22 @@ class SwappyFramePacingController(private val context: Context) {
     holder.addCallback(callback)
     attachedSurfaceHolder = holder
     attachedSurfaceCallback = callback
+  }
+
+  private fun detachSurfaceAndHierarchyListeners() {
+    if (hierarchyListener != null) {
+      runCatching { attachedPreviewView?.setOnHierarchyChangeListener(null) }
+    }
+    hierarchyListener = null
+    attachedPreviewView = null
+    attachedSurfaceCallback?.let { callback ->
+      runCatching { attachedSurfaceHolder?.removeCallback(callback) }
+    }
+    attachedSurfaceHolder?.surface?.let { surface ->
+      applySurfaceFrameRate(surface, 0f)
+    }
+    attachedSurfaceHolder = null
+    attachedSurfaceCallback = null
   }
 
   private fun findSurfaceView(viewGroup: ViewGroup): SurfaceView? {
@@ -320,9 +387,6 @@ class SwappyFramePacingController(private val context: Context) {
     private const val MAX_JANK_STREAK = 6
     private const val ONE_SECOND_NS = 1_000_000_000.0
 
-    /**
-     * Selecciona el modo de pantalla con mayor tasa de refresco dentro de la resolución activa (tope 120 Hz).
-     */
     fun selectOptimalHighRefreshMode(
       modes: List<DisplayModeCandidate>,
       activeWidth: Int,
@@ -335,9 +399,6 @@ class SwappyFramePacingController(private val context: Context) {
       return (withinBudget.ifEmpty { pool }).maxByOrNull { it.refreshRateHz }
     }
 
-    /**
-     * Calcula el presupuesto exacto por fotograma en nanosegundos para una tasa de refresco dada.
-     */
     fun computeSwapIntervalNs(refreshRateHz: Float): Long =
       when {
         refreshRateHz <= 0f -> SWAP_INTERVAL_60_FPS_NS
@@ -347,9 +408,6 @@ class SwappyFramePacingController(private val context: Context) {
         else -> (ONE_SECOND_NS / refreshRateHz.toDouble()).roundToLong()
       }
 
-    /**
-     * Elige el rango AE de FPS óptimo de Camera2 evitando rangos que degradan exposición o bloquean VSYNC.
-     */
     fun selectOptimalCameraFpsRange(
       availableRanges: List<IntRange>,
       displayHz: Float,
@@ -365,9 +423,6 @@ class SwappyFramePacingController(private val context: Context) {
       )
     }
 
-    /**
-     * Adapta la cadencia de decodificación ZXing según la salud real del presupuesto VSYNC de 120 FPS.
-     */
     fun computeAdaptiveAnalysisIntervalMs(
       recentFrameDeltaNs: Long,
       targetSwapIntervalNs: Long,

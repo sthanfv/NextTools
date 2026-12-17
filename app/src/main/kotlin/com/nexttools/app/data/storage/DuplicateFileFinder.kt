@@ -121,7 +121,7 @@ class DuplicateFileFinder(
           .sortedByDescending { it.totalBytes }
           .take(6)
 
-      // Fase 1: agrupar por tamaño exacto (>= 1 KB y <= 64 MB)
+      // Fase 1: agrupar por tamaño exacto (64 B..256 MB) para no omitir ni documentos ni vídeos duplicados
       val sameSizeBuckets =
         allFiles
           .filter { it.sizeBytes in MIN_DUPLICATE_BYTES..MAX_HASHABLE_FILE_BYTES }
@@ -157,12 +157,16 @@ class DuplicateFileFinder(
                 fileSizeBytes = exactMatches.first().sizeBytes,
                 files =
                   exactMatches.map { item ->
+                    val detectedCategory =
+                      StorageCleanerRepository.classifyFileCandidate(item.displayName, item.sizeBytes)
+                        ?.takeUnless { it == StorageCleanCategory.ARCHIVO_GRANDE }
+                        ?: StorageCleanCategory.DUPLICADO
                     StorageCleanCandidate(
                       uriString = item.uri.toString(),
                       displayName = item.displayName,
                       relativePath = item.relativePath,
                       sizeBytes = item.sizeBytes,
-                      category = StorageCleanCategory.ARCHIVO_GRANDE,
+                      category = detectedCategory,
                     )
                   },
               )
@@ -186,6 +190,7 @@ class DuplicateFileFinder(
       val buffer = ByteArray(8 * 1024)
       var remaining = maxBytes
       context.contentResolver.openInputStream(uri)?.use { input ->
+        var blocks = 0
         while (remaining > 0L) {
           currentCoroutineContext().ensureActive()
           val toRead = minOf(buffer.size.toLong(), remaining).toInt()
@@ -193,11 +198,17 @@ class DuplicateFileFinder(
           if (read <= 0) break
           digest.update(buffer, 0, read)
           remaining -= read.toLong()
+          blocks++
+          if (blocks % 64 == 0) {
+            ResourceBudgetGovernor.cooperativeThrottleCheck(blocks / 64, budgetProvider)
+          }
         }
       } ?: return null
       digest.digest().joinToString("") { "%02x".format(it) }
     } catch (cancelled: CancellationException) {
       throw cancelled
+    } catch (protected: ResourceProtectionException) {
+      throw protected
     } catch (_: Throwable) {
       null
     }
@@ -205,9 +216,9 @@ class DuplicateFileFinder(
   companion object {
     private const val MAX_DEPTH = 4
     private const val MAX_FILES = 1200
-    private const val MIN_DUPLICATE_BYTES = 1024L
+    private const val MIN_DUPLICATE_BYTES = 64L
     private const val PARTIAL_HASH_BYTES = 8L * 1024L
-    private const val MAX_HASHABLE_FILE_BYTES = 64L * 1024L * 1024L
+    private const val MAX_HASHABLE_FILE_BYTES = 256L * 1024L * 1024L
 
     /**
      * Calcula el espacio real desperdiciado por una lista de grupos duplicados (deja 1 copia original).

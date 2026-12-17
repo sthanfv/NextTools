@@ -288,3 +288,90 @@ Solicitud del usuario para verificar los últimos cambios subidos a `main` sigui
 - **Puerta Integral (`verifyPerformanceAndQuality` + `:app:verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.1` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Remediación Integral de Auditoría Forense, Pentesting y QA Android (v2.4.1)
+
+### Qué cambió
+Se auditaron y corrigieron todos los hallazgos reales verificados de ambos informes de auditoría/pentesting/QA más la inspección forense propia sobre el código nativo Android (Kotlin, Compose, XML, Gradle y C++):
+
+1. **Manifiesto, Respaldos, Gradle, Detekt y Pruebas UI:**
+   - `AndroidManifest.xml`: se movió `android:windowSoftInputMode="adjustResize"` desde `<application>` hacia `<activity android:name=".MainActivity">`.
+   - `backup_rules.xml` y `data_extraction_rules.xml`: se agregó `<exclude domain="sharedpref" path="." />` para reforzar la exclusión de preferencias compartidas en backups/transferencias.
+   - `build.gradle.kts` y `gradle/libs.versions.toml`: se incorporaron `src/power/kotlin` y `src/standard/kotlin` a `detekt.source` y se depuraron dependencias no utilizadas de Navigation 3.
+   - `NextToolsScreensTest.kt` → dividido junto a `NextToolsThemeAndPowerScreensTest.kt` para mantener el 100 % de los archivos de prueba bajo el estándar `≤ 450` líneas.
+
+2. **Blindaje de Privilegios (Root/Shizuku), Procesos y Orquestación:**
+   - `RootPowerBackend.kt` (`src/power` y paridad exacta en `src/standard`): consulta global `pm list packages -a` (fail-closed) antes de identificar/eliminar huérfanos en `/data/media/0/Android/data`, borrado atómico en un único script `su -c` (sin ventana TOCTOU), distinción entre nodos sysfs de umbral (`charge_control_limit_max`) e interruptores binarios, conteo real de núcleos aplicados en `applyCpuGovernor` y soporte de `executeGovernanceCommand(args)` validado por `PrivilegeCommandPolicy`.
+   - `ShizukuPrivilegeBridge.kt`, `ShizukuShellUserService.kt` y `ExecutionResilience.kt`: bloqueo `connectionLock`, ejecutor daemon acotado con watchdog cooperativo para llamadas Binder, desvinculación en `finally` ante cancelación, método `dispose()` y cierre incondicional de streams/hilos lectores de subprocesos.
+   - `TaskOrchestrator.kt` y `ResourceBudgetGovernor.kt`: nuevo carril `TaskLane.STORAGE_WRITE(isHeavy = false)` aislado de cancelaciones de fondo, espera de `mutex.lock()` acotada por `withTimeout(safeTimeout)`, y cobertura de `TRIM_MEMORY_BACKGROUND` (`CONSERVATIVE`) y `TRIM_MEMORY_COMPLETE` (`EMERGENCY_THROTTLE`).
+
+3. **Cortafuegos VPN, Notificaciones y Escáner QR / Swappy 120 FPS:**
+   - `LocalFirewallVpnService.kt` y `NotificationActionReceiver.kt`: eliminación de doble cierre de descriptor TUN, `drainThread.join(250L)`, actualización garantizada de estado `active = false` en `tearDownTunnel`, `requestCode` independientes (`201`/`202`), detención desde notificación vía broadcast interno `ACTION_STOP_FIREWALL` y recarga `START_STICKY` fuera del hilo principal.
+   - `SystemNotificationHelper.kt`: enmascarado seguro de `notificationId` (`0x0FFFFFFF`), registro de cooldown únicamente tras éxito de `notify()` y propagación de `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData.newRawUri` al selector de compartir.
+   - `QrImageDecodeSupport.kt`, `BarcodeSecurityAnalyzer.kt`, `SwappyFramePacingController.kt`, `swappy_frame_pacer.cpp`, `QrBarcodeScannerTab.kt` y `QrScannerResultCards.kt`: corrección de bounds en `compactYPlane`/`rotateYPlane(180)`, bloqueo de USSD crudo/codificado en `sms:` y caracteres de control en URLs, `actionableUrl = null` en riesgo `ALTO`, eliminación de método JNI muerto `nativeGetConfiguredSwapInterval`, restauración segura de modo de pantalla, `OnHierarchyChangeListener` para captura diferida de `SurfaceView` en CameraX, precarga de rangos Camera2 fuera del hilo principal, refresco de permiso de cámara en `ON_RESUME`, redacción de `wifiPassword` en historial en RAM, lista blanca estricta de esquemas externos + bloqueo en Modo Offline y limpieza automática del portapapeles a los 45 s.
+
+4. **Auditoría APK, Gobernanza, Almacenamiento y Reportes:**
+   - `AppSecurityScannerRepository.kt`: detección de servicios de accesibilidad instalados vía `AccessibilityManager`, propagación intacta de `ResourceProtectionException`, omisión de caché para SHA-256 vacío, descarte de `res/` previo al límite de entradas ZIP y firmas SDK reales ampliadas.
+   - `SystemGovernanceRepository.kt`, `HardwareActuatorController.kt` y `GameBoosterRepository.kt`: inclusión de apps deshabilitadas (`MATCH_DISABLED_COMPONENTS`) para restauración en 1 toque, encadenamiento Root opcional en gobernanza, apertura de Ajustes en apps del sistema, ejecución de `AudioTrack` bloqueante en `Dispatchers.IO` y sincronización de `activeWifiLock`.
+   - `StorageCleanerRepository.kt`, `DuplicateFileFinder.kt`, `AppStorageStatsRepository.kt`, `DiagnosticDatabase.kt`, `PdfReportGenerator.kt` y `AlertPreferencesRepository.kt`: detección de subcarpetas vacías desde `depth >= 0`, límites seguros (`64 B..256 MB`) y dosificación cooperativa en duplicados, uso de `appInfo.storageUuid` + fallback de Ajustes de uso, saneamiento de `NaN`/`Infinity` en JSON, exportación PDF multipágina con ajuste de texto `paint.breakText` y escritura serializada con `diskWriteMutex` preservando cambios previos a la carga inicial.
+
+5. **Red, Sensores, Batería, ViewModels y Pantallas:**
+   - `LanVendorAndProtocolParser.kt`, `LanDeviceDiscoveryEngine.kt`, `NetworkDiagnosticsProbes.kt` y `WifiSpectrumAnalyzer.kt`: decodificador DNS wire-format RFC 1035/6762 con punteros `0xC0` para mDNS PTR + bit unicast `QU (0x8001)`, manejo de `SocketTimeoutException` en SSDP sin cortar antes del deadline, soporte 5 GHz UNII-4 (`5170..5885 MHz`), 6 GHz canal 2 (`5935 MHz`) y recomendaciones de canal para 6 GHz.
+   - `HardwareRepository.kt`, `DeepBatteryDiagnosticsEngine.kt`, `PowerConsumptionMonitorEngine.kt`, `AudioMeterRepository.kt` y `SensorsRepository.kt`: sincronización de telemetría con `telemetryLock`, regex de despertadores sin robo entre bloques adyacentes `u0a*:`, uso de `queryAndAggregateUsageStats` y paquetes de 2 segmentos en wakelocks, drenado continuo sin `delay` en `AudioRecord` + manejo de interrupción, soporte de ubicación aproximada (`NETWORK_PROVIDER`) sin `SecurityException` y saneamiento de `NaN` en clima.
+   - `AppContainer.kt`, `ToolsSensorsViewModel.kt`, `StorageAndSecurityViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `PrivilegeAndPowerViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `RecordsHistoryViewModel.kt`, `NavigationTabPages.kt`, `HardwareScreen.kt`, `HardwareSecurityTab.kt`, `RecordsScreen.kt` y `ThemeStateHolder.kt`: preservación de escrituras SAF y apagado de linterna al liberar recursos, corrección de carreras en `finally` y doble clic en acciones mutantes (`replaceExisting = false`, `maxRetries = 0`, guardas síncronas), filtro `ESCÁNER QR` en Historial, `rememberSaveable` para retorno desde Ajustes e invalidación de caché Dynamic Color ante cambios de configuración.
+
+6. **Nueva Suite de Pruebas Unitarias (`SecurityAndResilienceAuditTest.kt`):**
+   - 9 pruebas JVM deterministas verificando rotación/compactación YUV QR, bloqueo USSD/URLs de riesgo alto, saneamiento `NaN`/`Infinity` JSON, canales Wi-Fi 5 GHz UNII-4 / 6 GHz ch 2 y recomendaciones 6 GHz, paquetes de 2 segmentos en wakelocks, no-robo de despertadores adyacentes, decodificación mDNS PTR comprimido, niveles `TRIM_MEMORY_BACKGROUND`/`COMPLETE` y endurecimiento de `AndroidManifest.xml` + reglas XML de respaldo.
+
+### Por qué cambió
+Solicitud directa del usuario para remediar de forma integral las vulnerabilidades de seguridad, fugas de recursos, condiciones de carrera y bugs funcionales documentados en los dos informes de auditoría/pentesting/QA sobre el proyecto nativo Android.
+
+### Archivos afectados
+- **Nuevos:** `app/src/test/kotlin/com/nexttools/app/SecurityAndResilienceAuditTest.kt`, `app/src/androidTest/kotlin/com/nexttools/app/NextToolsThemeAndPowerScreensTest.kt`.
+- **Modificados (Configuración/XML/C++):** `AndroidManifest.xml`, `backup_rules.xml`, `data_extraction_rules.xml`, `build.gradle.kts`, `gradle/libs.versions.toml`, `swappy_frame_pacer.cpp`.
+- **Modificados (Código Kotlin y pruebas):** `src/power/.../RootPowerBackend.kt`, `src/standard/.../RootPowerBackend.kt`, `ShizukuPrivilegeBridge.kt`, `ShizukuShellUserService.kt`, `ExecutionResilience.kt`, `TaskOrchestrator.kt`, `ResourceBudgetGovernor.kt`, `AppContainer.kt`, `LocalFirewallVpnService.kt`, `NotificationActionReceiver.kt`, `SystemNotificationHelper.kt`, `QrImageDecodeSupport.kt`, `BarcodeSecurityAnalyzer.kt`, `SwappyFramePacingController.kt`, `QrBarcodeScannerTab.kt`, `QrScannerResultCards.kt`, `AppSecurityScannerRepository.kt`, `SystemGovernanceRepository.kt`, `HardwareActuatorController.kt`, `GameBoosterRepository.kt`, `StorageCleanerRepository.kt`, `DuplicateFileFinder.kt`, `AppStorageStatsRepository.kt`, `DiagnosticDatabase.kt`, `PdfReportGenerator.kt`, `AlertPreferencesRepository.kt`, `LanVendorAndProtocolParser.kt`, `LanDeviceDiscoveryEngine.kt`, `NetworkDiagnosticsProbes.kt`, `WifiSpectrumAnalyzer.kt`, `HardwareRepository.kt`, `DeepBatteryDiagnosticsEngine.kt`, `PowerConsumptionMonitorEngine.kt`, `AudioMeterRepository.kt`, `SensorsRepository.kt`, `ToolsSensorsViewModel.kt`, `StorageAndSecurityViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `PrivilegeAndPowerViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `RecordsHistoryViewModel.kt`, `NavigationTabPages.kt`, `HardwareScreen.kt`, `HardwareSecurityTab.kt`, `RecordsScreen.kt`, `ThemeStateHolder.kt`, `NextToolsScreensTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Aislamiento de escrituras destructivas en `TaskLane.STORAGE_WRITE` (`isHeavy = false`, `maxRetries = 0`):** Evita que eventos `onTrimMemory` o `ON_STOP` aborten a mitad un borrado autorizado SAF dejando estado inconsistente, manteniendo intacta la cancelación de lecturas pesadas.
+- **Borrado Root atómico en un único bloque `su -c` con validación `pm list packages -a` fail-closed:** Elimina la condición TOCTOU entre verificación de symlink y `rm -rf`, y garantiza no catalogar como huérfanas carpetas de apps de perfiles de trabajo/secundarios.
+- **Separación de `NextToolsScreensTest.kt` y compactación quirúrgica en los 4 archivos que superaban temporalmente el techo:** Mantiene el 100 % de los 116 archivos `.kt` del proyecto bajo `≤ 450` líneas y `≤ 160` caracteres por línea.
+
+### Estado actual del sistema
+- **Auditoría estática automatizada completa (`118` archivos `.kt` + `22` archivos `.xml` + `swappy_frame_pacer.cpp`):** ✅ `0` errores y `0` advertencias (`≤ 450` líneas, `≤ 160` caracteres, delimitadores balanceados, `0` wildcard/unused imports, `0` controles Material crudos en `ui/`, paridad exacta de `6` firmas públicas entre `src/power` y `src/standard`, cero `su`/`ProcessBuilder` en `standard`).
+- **Compilación Gradle/APK y ejecución JVM/Instrumentada:** ⚠️ Pendiente de ejecutar en máquina Android/CI (este contenedor no dispone de JDK, Android SDK ni repositorio `.git`). Comandos recomendados (dirigido o completo): `./gradlew :app:testDebugUnitTest --tests "com.nexttools.app.SecurityAndResilienceAuditTest"` y `./gradlew verifyPerformanceAndQuality`.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Completación Quirúrgica de los 7 Puntos Restantes de Auditoría (v2.4.1)
+
+### Qué cambió
+Se cerraron de forma quirúrgica los 7 puntos parciales identificados al contrastar línea por línea ambos informes contra el código fuente:
+
+1. **Unificación Wi-Fi 5 GHz UNII-4 y 6 GHz (`NetworkRepository.kt`):** `frequencyToWifiChannel` ahora delega directamente en `WifiSpectrumAnalyzer.frequencyToChannel`, soportando `5845–5885 MHz` (canales 169/173/177) y `5935 MHz` (canal 2 de 6 GHz) también en la pestaña *Estado*.
+2. **Escáner real DEX + ZIP sin riesgo OOM (`ApkTrackerSignatureScanner.kt` + `AppSecurityScannerRepository.kt`):** Nuevo módulo dedicado que combina detección de artefactos ZIP (`META-INF/`, `.properties`, librerías nativas) con escaneo en streaming acotado de `classes*.dex` (`32 KB` + ventana deslizante en `ISO-8859-1`, hasta `4` DEX / `16 MB` con salida temprana y pausas cooperativas) para detectar descriptores Dalvik reales (`Lcom/appsflyer/`, `Lcom/unity3d/ads/`, `Lio/sentry/`, etc.).
+3. **Exportación con Privacidad por Diseño (`ExportPrivacyRedactor.kt` + `DiagnosticDatabase.kt` + `PdfReportGenerator.kt` + `RecordsHistoryViewModel.kt` + `RecordsScreen.kt` + `NavigationTabPages.kt`):** Nuevo interruptor táctil *"Ocultar GPS, Wi-Fi e IPs al exportar"* (activado por defecto) en *Historial*, que redacta coordenadas, SSID, IP local/pública, gateway y DNS en exportaciones JSON, CSV y PDF.
+4. **Notificaciones efectivas de escaneos largos en segundo plano (`StorageAndSecurityViewModel.kt` + `NetworkDiagnosticsViewModel.kt`):** Los escaneos largos iniciados por el usuario ya no se abortan en `ON_STOP` (mantienen notificación de progreso con botón *Cancelar* y protección de `onTrimMemory`), permitiendo entregar `notifyLongTaskResult` con deep-link al concluir; la cancelación definitiva se ejecuta en `onCleared()`.
+5. **Limpieza conectada de `ShizukuPrivilegeBridge.dispose()` (`AppContainer.kt`):** Rastreo de inicialización `shizukuBridgeLazy` para invocar `dispose()` al liberar recursos definitivos sin disparar inicialización perezosa innecesaria.
+6. **Bloatware sin ícono y categoría `DUPLICADO` (`SystemGovernanceRepository.kt`, `SystemModels.kt`, `DuplicateFileFinder.kt`):** `loadManageableApps()` incluye ahora tanto apps desactivadas como candidatos de bloatware/servicios sin ícono en el lanzador (siempre filtrados por `UadSafetyCatalog`), y `StorageCleanCategory.DUPLICADO` clasifica correctamente duplicados exactos pequeños/genéricos.
+7. **Claridad técnica en `swappy_frame_pacer.cpp` y pruebas enfocadas (`SecurityAndResilienceAuditTest.kt`):** Documentada explícitamente en C++ la división real entre APIs de plataforma para CameraX (`Surface.setFrameRate` + `Camera2Interop` + `Choreographer`) y el puente NDK Swappy, y ampliada `SecurityAndResilienceAuditTest.kt` a 11 pruebas JVM cubriendo firmas corregidas, DEX dividido en frontera de 32 KB, redacción privada JSON/CSV, `NetworkRepository` 6 GHz/UNII-4 y `StorageCleanCategory.DUPLICADO`.
+
+### Por qué cambió
+Solicitud explícita del usuario para cerrar de forma técnica, rigurosa y basada en estándares oficiales de Android los 7 puntos que habían quedado parciales en la revisión anterior, validando únicamente el alcance modificado.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/data/security/ApkTrackerSignatureScanner.kt`, `app/src/main/kotlin/com/nexttools/app/data/storage/ExportPrivacyRedactor.kt`.
+- **Modificados:** `NetworkRepository.kt`, `AppContainer.kt`, `SystemModels.kt`, `DuplicateFileFinder.kt`, `SystemGovernanceRepository.kt`, `AppSecurityScannerRepository.kt`, `DiagnosticDatabase.kt`, `PdfReportGenerator.kt`, `RecordsHistoryViewModel.kt`, `RecordsScreen.kt`, `NavigationTabPages.kt`, `StorageAndSecurityViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `swappy_frame_pacer.cpp`, `SecurityAndResilienceAuditTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Módulos enfocados (`ApkTrackerSignatureScanner`, `ExportPrivacyRedactor`) en lugar de engrosar repositorios existentes:** Mantiene el 100 % de los archivos bajo el techo inmutable de `450` líneas (máx. `447` en los modificados) y permite probar en JVM pura sin Android SDK.
+- **No interceptar `SwappyGL` sobre CameraX `PreviewView`:** Conforme a la documentación oficial de Android, `PreviewView` gestiona internamente su `Surface`/EGL y su mecanismo oficial de sincronización es `Surface.setFrameRate` + `Camera2Interop` + `Choreographer`.
+
+### Estado actual del sistema
+- **Verificación estática dirigida (16 `.kt` + 1 `.cpp` modificados/creados):** ✅ `0` errores y `0` advertencias (`≤ 450` líneas, `≤ 160` caracteres, delimitadores balanceados, 0 imports sin usar, 0 controles Material crudos en `ui/`).
+- **Guía de verificación y QA del APK (`VERIFICATION_AND_APK_QA_GUIDE.md`):** ✅ Creada y enlazada desde `README.md` y `ARCHITECTURE.md` (incluye comandos de pruebas dirigidas, puerta exhaustiva en sabores estándar y Power Root, verificación de firma/Baseline Profile, pruebas ADB/Macrobenchmark, checklist QA módulo por módulo en teléfono real y diagnóstico de errores frecuentes).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `VERIFICATION_AND_APK_QA_GUIDE.md`):** ✅ 100 % sincronizada en español.
+
+

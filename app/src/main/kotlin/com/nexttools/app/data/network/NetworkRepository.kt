@@ -411,13 +411,9 @@ class NetworkRepository(
       return if (isPrivate) "${octets[0]}.${octets[1]}.${octets[2]}" else null
     }
 
-    fun frequencyToWifiChannel(freqMhz: Int): Int =
-      when {
-        freqMhz == 2484 -> 14
-        freqMhz in 2412..2472 -> (freqMhz - 2412) / 5 + 1
-        freqMhz in 5170..5825 -> (freqMhz - 5180) / 5 + 36
-        freqMhz in 5955..7115 -> (freqMhz - 5955) / 5 + 1
-        else -> 0
-      }
+    /**
+     * Convierte una frecuencia Wi-Fi en MHz a su número de canal IEEE 802.11 (2.4 GHz, 5 GHz incl. UNII-4 y 6 GHz incl. canal 2).
+     */
+    fun frequencyToWifiChannel(freqMhz: Int): Int = WifiSpectrumAnalyzer.frequencyToChannel(freqMhz)
   }
 }

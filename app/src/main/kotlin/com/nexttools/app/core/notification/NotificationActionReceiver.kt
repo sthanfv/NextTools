@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.execution.TaskLane
+import com.nexttools.app.service.LocalFirewallVpnService
 
 /**
  * Receptor interno no exportado para acciones rápidas directamente desde las notificaciones de Android:
  * - "Silenciar 1 h" en alertas preventivas de batería/cargador sin abrir la aplicación.
  * - "Cancelar" en notificaciones silenciosas de escaneo en curso (Escudo APK, Almacenamiento o Red Local).
+ * - "Detener" en la notificación del cortafuegos local VPN sin disparar restricciones FGS de Android 12–16.
  */
 class NotificationActionReceiver : BroadcastReceiver() {
 
@@ -39,12 +41,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
           container.notificationHelper.cancelNotification(notificationId)
         }
       }
+      ACTION_STOP_FIREWALL -> {
+        runCatching { context.stopService(Intent(context, LocalFirewallVpnService::class.java)) }
+      }
     }
   }
 
   companion object {
     const val ACTION_SNOOZE_ALERT = "com.nexttools.app.action.SNOOZE_ALERT"
     const val ACTION_CANCEL_LANE = "com.nexttools.app.action.CANCEL_LANE"
+    const val ACTION_STOP_FIREWALL = "com.nexttools.app.action.STOP_FIREWALL"
     const val EXTRA_ALERT_KEY = "extra_alert_key"
     const val EXTRA_TASK_LANE = "extra_task_lane"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"

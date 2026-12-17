@@ -79,9 +79,11 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
 
   fun runDeepBatteryAudit(fallbackDesignMah: Int, onNotify: (String) -> Unit) {
     if (_isRunningDeepBattery.value) return
+    _isRunningDeepBattery.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.PRIVILEGE,
+      replaceExisting = false,
       timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
       maxRetries = 1,
       operationLabel = "Revisión avanzada de batería",
@@ -104,7 +106,6 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
         onNotify(msg)
       },
     ) {
-      _isRunningDeepBattery.value = true
       try {
         val report = container.deepBatteryDiagnosticsEngine.runDeepBatteryAudit(fallbackDesignMah)
         _deepBatteryReport.value = report
@@ -125,9 +126,11 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     refreshPrivilegeFirst: Boolean = false,
   ) {
     if (_powerConsumptionReport.value.isAuditing) return
+    _powerConsumptionReport.update { it.copy(isAuditing = true) }
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.PRIVILEGE,
+      replaceExisting = false,
       timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
       maxRetries = 1,
       operationLabel = "Auditoría de consumo y segundo plano",
@@ -145,7 +148,6 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
         onNotify(msg)
       },
     ) {
-      _powerConsumptionReport.update { it.copy(isAuditing = true) }
       try {
         if (refreshPrivilegeFirst) {
           container.shizukuPrivilegeBridge.refreshState(rootGranted = powerRootStatus.value.rootGranted)
@@ -179,6 +181,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     runPowerRootAction(
       operationLabel = "Comprobar control total",
       timeoutMs = TaskOrchestrator.SHELL_TIMEOUT_MS,
+      maxRetries = 1,
       onNotify = onNotify,
     ) {
       val status = container.rootPowerBackend.refreshRootStatus()
@@ -191,6 +194,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     runPowerRootAction(
       operationLabel = "Límite de carga ($targetPercent %)",
       timeoutMs = TaskOrchestrator.SHELL_TIMEOUT_MS,
+      maxRetries = 0,
       onNotify = onNotify,
     ) {
       container.rootPowerBackend.applyChargeLimit(targetPercent).second
@@ -201,6 +205,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     runPowerRootAction(
       operationLabel = "Buscar restos del sistema",
       timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
+      maxRetries = 1,
       onNotify = onNotify,
     ) {
       container.rootPowerBackend.scanSafeOrphans().lastActionReport
@@ -211,6 +216,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     runPowerRootAction(
       operationLabel = "Borrar archivo sobrante",
       timeoutMs = TaskOrchestrator.SHELL_TIMEOUT_MS,
+      maxRetries = 0,
       onNotify = onNotify,
     ) {
       container.rootPowerBackend.deleteSafeOrphan(path).second
@@ -221,6 +227,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     runPowerRootAction(
       operationLabel = "Cambiar modo de energía",
       timeoutMs = TaskOrchestrator.SHELL_TIMEOUT_MS,
+      maxRetries = 0,
       onNotify = onNotify,
     ) {
       container.rootPowerBackend.applyCpuGovernor(governor).second
@@ -241,15 +248,18 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
   private fun runPowerRootAction(
     operationLabel: String,
     timeoutMs: Long,
+    maxRetries: Int = 0,
     onNotify: (String) -> Unit,
     action: suspend () -> String,
   ) {
     if (_isRunningPowerRoot.value) return
+    _isRunningPowerRoot.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.PRIVILEGE,
+      replaceExisting = false,
       timeoutMs = timeoutMs,
-      maxRetries = 1,
+      maxRetries = maxRetries,
       operationLabel = operationLabel,
       onTimeoutOrError = { err ->
         _isRunningPowerRoot.value = false
@@ -257,7 +267,6 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
         onNotify("$operationLabel detenida: $reason.")
       },
     ) {
-      _isRunningPowerRoot.value = true
       try {
         val message = action()
         onNotify(message)

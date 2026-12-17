@@ -99,8 +99,12 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
       terminateCleanly(process, readerThread)
       "$ERROR_PREFIX ${e.message ?: "Error al ejecutar el comando privilegiado."}"
     } finally {
-      if (process.isAlive) {
+      if (process.isAlive || readerThread.isAlive) {
         terminateCleanly(process, readerThread)
+      } else {
+        runCatching { process.outputStream.close() }
+        runCatching { process.inputStream.close() }
+        runCatching { process.errorStream.close() }
       }
     }
   }

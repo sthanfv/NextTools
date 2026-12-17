@@ -58,6 +58,12 @@ class AppStorageStatsRepository(private val context: Context) {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+  /** Intent genérico sin URI de paquete para OEMs que rechazan el filtro `package:` en Acceso de Uso. */
+  fun createFallbackUsageAccessSettingsIntent(): Intent =
+    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
   /**
    * Enriquece una lista de aplicaciones gestionables con sus métricas reales de APK, datos y caché.
    * Si falta el permiso de Acceso de Uso, conserva los pesos APK estimados sin lanzar excepciones.
@@ -84,10 +90,13 @@ class AppStorageStatsRepository(private val context: Context) {
 
       for (item in apps) {
         ensureActive()
+        val storageUuid =
+          runCatching { context.packageManager.getApplicationInfo(item.packageName, 0).storageUuid }
+            .getOrDefault(StorageManager.UUID_DEFAULT)
         val stats =
           try {
             storageStatsManager.queryStatsForPackage(
-              StorageManager.UUID_DEFAULT,
+              storageUuid,
               item.packageName,
               userHandle,
             )

@@ -11,10 +11,13 @@ import com.nexttools.app.BuildConfig
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.domain.model.ActivePrivilegeTier
 import com.nexttools.app.domain.model.PrivilegeBridgeState
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -24,13 +27,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 
 /**
- * Puente de ejecución Nivel 2 mediante Shizuku (`uid 2000`) con auto-reparación ante caídas
- * del Binder/OEM, watchdog duro en llamadas remotas y degradación transparente a Nivel 1.
+ * Puente de ejecución Nivel 2 mediante Shizuku (`uid 2000`) con sincronización atómica de
+ * conexión, watchdog real sobre llamadas Binder bloqueantes y auto-reparación ante caídas OEM.
  */
 class ShizukuPrivilegeBridge(private val context: Context) {
 
@@ -38,8 +40,14 @@ class ShizukuPrivilegeBridge(private val context: Context) {
   val state: StateFlow<PrivilegeBridgeState> = _state.asStateFlow()
 
   private val bindMutex = Mutex()
-  @Volatile private var remoteService: IShellUserService? = null
-  @Volatile private var pendingConnection: CompletableDeferred<IShellUserService?>? = null
+  private val connectionLock = Any()
+  private var remoteService: IShellUserService? = null
+  private var pendingConnection: CompletableDeferred<IShellUserService?>? = null
+
+  private val binderExecutor =
+    Executors.newFixedThreadPool(2) { runnable ->
+      Thread(runnable, "NextTools-ShizukuBinder").apply { isDaemon = true }
+    }
 
   private val userServiceArgs by lazy {
     Shizuku.UserServiceArgs(ComponentName(context.packageName, ShizukuShellUserService::class.java.name))
@@ -53,16 +61,22 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     object : ServiceConnection {
       override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
         val bound = if (service != null && service.pingBinder()) IShellUserService.Stub.asInterface(service) else null
-        remoteService = bound
-        pendingConnection?.complete(bound)
-        pendingConnection = null
+        val pending =
+          synchronized(connectionLock) {
+            remoteService = bound
+            pendingConnection.also { pendingConnection = null }
+          }
+        pending?.complete(bound)
         refreshState()
       }
 
       override fun onServiceDisconnected(name: ComponentName?) {
-        remoteService = null
-        pendingConnection?.complete(null)
-        pendingConnection = null
+        val pending =
+          synchronized(connectionLock) {
+            remoteService = null
+            pendingConnection.also { pendingConnection = null }
+          }
+        pending?.complete(null)
         refreshState()
       }
     }
@@ -70,9 +84,12 @@ class ShizukuPrivilegeBridge(private val context: Context) {
   private val binderReceivedListener = Shizuku.OnBinderReceivedListener { refreshState() }
   private val binderDeadListener =
     Shizuku.OnBinderDeadListener {
-      remoteService = null
-      pendingConnection?.complete(null)
-      pendingConnection = null
+      val pending =
+        synchronized(connectionLock) {
+          remoteService = null
+          pendingConnection.also { pendingConnection = null }
+        }
+      pending?.complete(null)
       refreshState()
     }
   private val permissionResultListener =
@@ -105,7 +122,8 @@ class ShizukuPrivilegeBridge(private val context: Context) {
       } else {
         false
       }
-    val bound = remoteService?.asBinder()?.pingBinder() == true
+    val currentService = synchronized(connectionLock) { remoteService }
+    val bound = currentService?.asBinder()?.pingBinder() == true
     val activeTier =
       when {
         BuildConfig.POWER_ROOT_ENABLED && rootGranted -> ActivePrivilegeTier.LEVEL_3_ROOT
@@ -166,6 +184,17 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     refreshState()
   }
 
+  /**
+   * Desregistra listeners globales de Shizuku, desenlaza el servicio y libera el pool daemon.
+   */
+  fun dispose() {
+    runCatching { Shizuku.removeBinderReceivedListener(binderReceivedListener) }
+    runCatching { Shizuku.removeBinderDeadListener(binderDeadListener) }
+    runCatching { Shizuku.removeRequestPermissionResultListener(permissionResultListener) }
+    invalidateAndUnbindLocked()
+    runCatching { binderExecutor.shutdownNow() }
+  }
+
   suspend fun trimAllAppCaches(): Pair<Boolean, String> =
     executeSafe(arrayOf("pm", "trim-caches", "4096G"))
 
@@ -224,7 +253,7 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     executeSafe(arrayOf("dumpsys", "power"))
 
   /**
-   * Ejecuta un comando validado por [PrivilegeCommandPolicy] con watchdog de llamada Binder
+   * Ejecuta un comando validado por [PrivilegeCommandPolicy] con watchdog real de llamada Binder
    * y auto-reconexión automática (hasta 2 intentos) si el sistema/OEM mató el UserService.
    */
   suspend fun executeSafe(args: Array<String>): Pair<Boolean, String> =
@@ -274,11 +303,14 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     service: IShellUserService,
     args: Array<String>,
   ): RemoteCallOutcome {
+    val future =
+      runCatching { binderExecutor.submit<String> { service.executeCommand(args) } }.getOrNull()
+        ?: return RemoteCallOutcome(false, "No se pudo programar la llamada remota en Shizuku.")
+
     val raw =
       try {
-        withTimeout(REMOTE_CALL_TIMEOUT_MS) { service.executeCommand(args) }
-      } catch (timeout: TimeoutCancellationException) {
-        currentCoroutineContext().ensureActive()
+        awaitBinderFuture(future, REMOTE_CALL_TIMEOUT_MS)
+      } catch (_: TimeoutException) {
         return RemoteCallOutcome(
           succeeded = false,
           message = "El modo avanzado tardó demasiado (${REMOTE_CALL_TIMEOUT_MS / 1000L} s) y se reinició para proteger el equipo.",
@@ -286,67 +318,81 @@ class ShizukuPrivilegeBridge(private val context: Context) {
         )
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: DeadObjectException) {
-        return RemoteCallOutcome(
+      } catch (exec: ExecutionException) {
+        return classifyRemoteFailure(exec.cause ?: exec)
+      } catch (error: Throwable) {
+        return classifyRemoteFailure(error)
+      } finally {
+        if (!future.isDone) future.cancel(true)
+      }
+
+    return parseRemoteOutput(raw)
+  }
+
+  private suspend fun awaitBinderFuture(
+    future: java.util.concurrent.Future<String>,
+    timeoutMs: Long,
+  ): String {
+    val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    while (true) {
+      currentCoroutineContext().ensureActive()
+      val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime())
+      if (remainingMs <= 0L) throw TimeoutException("Timeout de llamada Binder")
+      val sliceMs = minOf(BINDER_POLL_SLICE_MS, remainingMs)
+      try {
+        return future.get(sliceMs, TimeUnit.MILLISECONDS)
+      } catch (_: TimeoutException) {
+        // Reevalúa cancelación cooperativa en el siguiente ciclo corto
+      }
+    }
+  }
+
+  private fun classifyRemoteFailure(error: Throwable): RemoteCallOutcome =
+    when (error) {
+      is DeadObjectException ->
+        RemoteCallOutcome(
           succeeded = false,
           message = "El ahorro de batería cerró Shizuku; reconectando automáticamente.",
           shouldReconnectAndRetry = true,
         )
-      } catch (_: RemoteException) {
-        return RemoteCallOutcome(
+      is RemoteException ->
+        RemoteCallOutcome(
           succeeded = false,
           message = "Se interrumpió la conexión con Shizuku; intentando reconectar.",
           shouldReconnectAndRetry = true,
         )
-      } catch (error: Throwable) {
-        return RemoteCallOutcome(
+      else ->
+        RemoteCallOutcome(
           succeeded = false,
           message = error.message ?: "No se pudo completar la acción con el modo avanzado.",
         )
-      }
+    }
 
-    return when {
+  private fun parseRemoteOutput(raw: String): RemoteCallOutcome =
+    when {
       raw.startsWith(ShizukuShellUserService.ERROR_TIMEOUT_PREFIX) ->
-        RemoteCallOutcome(
-          succeeded = false,
-          message = raw.removePrefix(ShizukuShellUserService.ERROR_TIMEOUT_PREFIX).trim(),
-          shouldReconnectAndRetry = true,
-        )
+        RemoteCallOutcome(false, raw.removePrefix(ShizukuShellUserService.ERROR_TIMEOUT_PREFIX).trim(), true)
       raw.startsWith(ShizukuShellUserService.ERROR_KILLED_PREFIX) ->
-        RemoteCallOutcome(
-          succeeded = false,
-          message = raw.removePrefix(ShizukuShellUserService.ERROR_KILLED_PREFIX).trim(),
-          shouldReconnectAndRetry = true,
-        )
+        RemoteCallOutcome(false, raw.removePrefix(ShizukuShellUserService.ERROR_KILLED_PREFIX).trim(), true)
       raw.startsWith(ShizukuShellUserService.ERROR_DENIED_PREFIX) ->
-        RemoteCallOutcome(
-          succeeded = false,
-          message = raw.removePrefix(ShizukuShellUserService.ERROR_DENIED_PREFIX).trim(),
-        )
+        RemoteCallOutcome(false, raw.removePrefix(ShizukuShellUserService.ERROR_DENIED_PREFIX).trim())
       raw.startsWith(ShizukuShellUserService.ERROR_MISSING_PREFIX) ->
-        RemoteCallOutcome(
-          succeeded = false,
-          message = raw.removePrefix(ShizukuShellUserService.ERROR_MISSING_PREFIX).trim(),
-        )
+        RemoteCallOutcome(false, raw.removePrefix(ShizukuShellUserService.ERROR_MISSING_PREFIX).trim())
       raw.startsWith(ShizukuShellUserService.ERROR_PREFIX) ->
-        RemoteCallOutcome(
-          succeeded = false,
-          message = raw.removePrefix(ShizukuShellUserService.ERROR_PREFIX).trim(),
-        )
+        RemoteCallOutcome(false, raw.removePrefix(ShizukuShellUserService.ERROR_PREFIX).trim())
       else -> RemoteCallOutcome(succeeded = true, message = raw)
     }
-  }
 
   private suspend fun getOrBindService(): IShellUserService? =
     bindMutex.withLock {
-      val existing = remoteService
+      val existing = synchronized(connectionLock) { remoteService }
       if (existing != null && runCatching { existing.asBinder().pingBinder() }.getOrDefault(false)) {
         return@withLock existing
       }
 
       invalidateAndUnbindLocked()
       val deferred = CompletableDeferred<IShellUserService?>()
-      pendingConnection = deferred
+      synchronized(connectionLock) { pendingConnection = deferred }
       val boundAttempt =
         runCatching {
           Shizuku.bindUserService(userServiceArgs, serviceConnection)
@@ -354,21 +400,30 @@ class ShizukuPrivilegeBridge(private val context: Context) {
         }.getOrDefault(false)
 
       if (!boundAttempt) {
-        pendingConnection = null
+        synchronized(connectionLock) {
+          if (pendingConnection === deferred) pendingConnection = null
+        }
         return@withLock null
       }
 
-      val resolved = withTimeoutOrNull(SERVICE_BIND_TIMEOUT_MS) { deferred.await() }
-      if (resolved == null) {
-        invalidateAndUnbindLocked()
+      var resolved: IShellUserService? = null
+      try {
+        resolved = withTimeoutOrNull(SERVICE_BIND_TIMEOUT_MS) { deferred.await() }
+        resolved
+      } finally {
+        if (resolved == null) {
+          invalidateAndUnbindLocked()
+        }
       }
-      resolved
     }
 
   private fun invalidateAndUnbindLocked() {
-    remoteService = null
-    pendingConnection?.complete(null)
-    pendingConnection = null
+    val pending =
+      synchronized(connectionLock) {
+        remoteService = null
+        pendingConnection.also { pendingConnection = null }
+      }
+    pending?.complete(null)
     runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
   }
 
@@ -382,6 +437,7 @@ class ShizukuPrivilegeBridge(private val context: Context) {
     private const val SHIZUKU_PERMISSION_REQUEST_CODE = 2026
     private const val SERVICE_BIND_TIMEOUT_MS = 4_500L
     private const val REMOTE_CALL_TIMEOUT_MS = 15_000L
+    private const val BINDER_POLL_SLICE_MS = 150L
     private const val RECONNECT_BACKOFF_MS = 350L
     private const val MAX_RECONNECT_RETRIES = 1
   }

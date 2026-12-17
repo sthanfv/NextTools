@@ -7,18 +7,18 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.SoundMeterSnapshot
+import kotlin.coroutines.coroutineContext
 import kotlin.math.log10
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
-import kotlin.coroutines.coroutineContext
 
 /**
  * Repositorio de sonómetro (decibelímetro) 100% local en memoria RAM.
@@ -91,26 +91,42 @@ class AudioMeterRepository(private val context: Context) {
         val pcmBuffer = ShortArray(1024)
         var peakDb = 0f
         var smoothedDb = 35f
+        var lastEmitElapsedMs = 0L
 
         try {
           recorder.startRecording()
           while (coroutineContext.isActive) {
             val readCount = recorder.read(pcmBuffer, 0, pcmBuffer.size)
+            if (readCount < 0) {
+              emit(
+                SoundMeterSnapshot(
+                  hasAudioPermission = true,
+                  isRunning = false,
+                  currentDb = smoothedDb,
+                  peakDb = peakDb,
+                  environmentLabel = "Micrófono interrumpido",
+                )
+              )
+              break
+            }
             if (readCount > 0) {
               val instantDb = calculateDbSplFromPcm(pcmBuffer, readCount)
               smoothedDb = smoothedDb * 0.65f + instantDb * 0.35f
               if (smoothedDb > peakDb) peakDb = smoothedDb
-              emit(
-                SoundMeterSnapshot(
-                  hasAudioPermission = true,
-                  isRunning = true,
-                  currentDb = smoothedDb,
-                  peakDb = peakDb,
-                  environmentLabel = HumanInsightsEngine.describeSoundEnvironment(smoothedDb),
+              val nowMs = SystemClock.elapsedRealtime()
+              if (nowMs - lastEmitElapsedMs >= 120L) {
+                lastEmitElapsedMs = nowMs
+                emit(
+                  SoundMeterSnapshot(
+                    hasAudioPermission = true,
+                    isRunning = true,
+                    currentDb = smoothedDb,
+                    peakDb = peakDb,
+                    environmentLabel = HumanInsightsEngine.describeSoundEnvironment(smoothedDb),
+                  )
                 )
-              )
+              }
             }
-            delay(120L)
           }
         } finally {
           runCatching {

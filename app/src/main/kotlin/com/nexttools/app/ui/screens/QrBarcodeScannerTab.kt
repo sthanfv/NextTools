@@ -22,7 +22,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
@@ -75,6 +76,7 @@ import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileIconButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,10 +109,7 @@ private fun QrBarcodeScannerWorkspace(
   val coroutineScope = rememberCoroutineScope()
 
   var hasCameraPermission by remember {
-    mutableStateOf(
-      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-        PackageManager.PERMISSION_GRANTED
-    )
+    mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
   }
   var scannerPaused by remember { mutableStateOf(false) }
   var torchEnabled by remember { mutableStateOf(false) }
@@ -118,16 +117,31 @@ private fun QrBarcodeScannerWorkspace(
   var activeResult by remember { mutableStateOf<QrBarcodeAuditResult?>(null) }
   val recentResults = remember { mutableStateListOf<QrBarcodeAuditResult>() }
 
-  val recordDetection: (QrBarcodeAuditResult) -> Unit = { detected ->
-    if (activeResult?.rawValue != detected.rawValue || activeResult?.formatLabel != detected.formatLabel) {
-      onHaptic()
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+      }
     }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  val recordDetection: (QrBarcodeAuditResult) -> Unit = { detected ->
+    if (activeResult?.rawValue != detected.rawValue || activeResult?.formatLabel != detected.formatLabel) onHaptic()
     activeResult = detected
     scannerPaused = true
     torchEnabled = false
     runCatching { boundCamera?.cameraControl?.enableTorch(false) }
-    recentResults.removeAll { it.rawValue == detected.rawValue }
-    recentResults.add(0, detected)
+    val redactedForSession =
+      if (!detected.wifiPassword.isNullOrBlank()) {
+        detected.copy(
+          rawValue = "WIFI:S:${detected.wifiSsid.orEmpty()};T:${detected.wifiSecurityType.orEmpty()};P:[OCULTA];;",
+          wifiPassword = null,
+        )
+      } else detected
+    recentResults.removeAll { it.rawValue == redactedForSession.rawValue }
+    recentResults.add(0, redactedForSession)
     if (recentResults.size > 6) recentResults.removeAt(recentResults.lastIndex)
   }
 
@@ -182,23 +196,11 @@ private fun QrBarcodeScannerWorkspace(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-              imageVector = NextToolsIcons.QrScanner,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(36.dp),
-            )
+            Icon(NextToolsIcons.QrScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-              text = "Activa la cámara para escanear en vivo.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text("Activa la cámara para escanear en vivo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(10.dp))
-            TactileButton(
-              onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-              modifier = Modifier.fillMaxWidth(),
-            ) {
+            TactileButton(onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
               Text("Activar cámara", maxLines = 1)
             }
           }
@@ -305,15 +307,16 @@ private fun CameraLivePreviewBox(
     pacingController.acquireForViewfinder(activityWindow, previewView)
 
     val analysisExecutor = Executors.newSingleThreadExecutor()
+    analysisExecutor.execute { pacingController.preloadCamera2FpsRanges() }
     val providerFuture = ProcessCameraProvider.getInstance(context)
     val mainExecutor = ContextCompat.getMainExecutor(context)
     var resolvedProvider: ProcessCameraProvider? = null
-    var disposed = false
+    val disposed = AtomicBoolean(false)
 
     val runnable = Runnable {
       runCatching {
         val provider = providerFuture.get()
-        if (disposed) {
+        if (disposed.get()) {
           provider.unbindAll()
           return@Runnable
         }
@@ -357,7 +360,9 @@ private fun CameraLivePreviewBox(
                       rowStride = plane.rowStride,
                       rotationDegrees = imageProxy.imageInfo.rotationDegrees,
                     )
-                  if (result != null && !disposed) mainExecutor.execute { onCodeDetected(result) }
+                  if (result != null && !disposed.get()) {
+                    mainExecutor.execute { if (!disposed.get()) onCodeDetected(result) }
+                  }
                 } finally {
                   runCatching { Trace.endSection() }
                 }
@@ -374,7 +379,7 @@ private fun CameraLivePreviewBox(
     providerFuture.addListener(runnable, mainExecutor)
 
     onDispose {
-      disposed = true
+      disposed.set(true)
       onCameraBound(null)
       pacingController.release(activityWindow)
       runCatching { resolvedProvider?.unbindAll() }

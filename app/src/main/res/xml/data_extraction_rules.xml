@@ -5,10 +5,12 @@
         <exclude domain="database" path="nexttools_diagnostics.db" />
         <exclude domain="database" path="nexttools_diagnostics.db-wal" />
         <exclude domain="database" path="nexttools_diagnostics.db-shm" />
+        <exclude domain="sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="nexttools_diagnostics.db" />
         <exclude domain="database" path="nexttools_diagnostics.db-wal" />
         <exclude domain="database" path="nexttools_diagnostics.db-shm" />
+        <exclude domain="sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>

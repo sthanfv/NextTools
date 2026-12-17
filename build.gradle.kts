@@ -19,6 +19,8 @@ subprojects {
     source.setFrom(
       files(
         "src/main/kotlin",
+        "src/power/kotlin",
+        "src/standard/kotlin",
         "src/test/kotlin",
         "src/androidTest/kotlin",
       ),

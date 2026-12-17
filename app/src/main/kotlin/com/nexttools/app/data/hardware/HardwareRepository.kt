@@ -61,11 +61,12 @@ class HardwareRepository(private val context: Context) {
   private val cachedSupportedAbis: String by lazy { Build.SUPPORTED_ABIS.joinToString(", ") }
   private val cachedDesignBatteryMah: Int by lazy { readDesignBatteryCapacityMah() }
 
-  @Volatile private var lastStorageReadMs: Long = 0L
-  @Volatile private var cachedStorageTotal: Long = 0L
-  @Volatile private var cachedStorageFree: Long = 0L
-  @Volatile private var cachedSwapTotalMb: Long = 0L
-  @Volatile private var cachedSwapFreeMb: Long = 0L
+  private val telemetryLock = Any()
+  private var lastStorageReadMs: Long = 0L
+  private var cachedStorageTotal: Long = 0L
+  private var cachedStorageFree: Long = 0L
+  private var cachedSwapTotalMb: Long = 0L
+  private var cachedSwapFreeMb: Long = 0L
 
   private var sessionBaselinePercent: Int? = null
   private var sessionBaselineElapsedMs: Long = 0L
@@ -99,7 +100,9 @@ class HardwareRepository(private val context: Context) {
     val usedRamMb = (totalRamMb - availRamMb).coerceAtLeast(0L)
     val ramPct = if (totalRamMb > 0L) (usedRamMb.toFloat() / totalRamMb.toFloat()) * 100f else 0f
 
-    val (internalTotal, internalFree) = readStorageAndSwapCached()
+    val (storagePair, swapPair) = readStorageAndSwapCached()
+    val (internalTotal, internalFree) = storagePair
+    val (swapTotalMb, swapFreeMb) = swapPair
     val internalUsed = (internalTotal - internalFree).coerceAtLeast(0L)
     val internalPct =
       if (internalTotal > 0L) (internalUsed.toFloat() / internalTotal.toFloat()) * 100f else 0f
@@ -180,8 +183,8 @@ class HardwareRepository(private val context: Context) {
       totalRamMb = totalRamMb,
       usedRamMb = usedRamMb,
       availableRamMb = availRamMb,
-      swapTotalMb = cachedSwapTotalMb,
-      swapFreeMb = cachedSwapFreeMb,
+      swapTotalMb = swapTotalMb,
+      swapFreeMb = swapFreeMb,
       ramUsagePercent = ramPct,
       internalTotalBytes = internalTotal,
       internalUsedBytes = internalUsed,
@@ -205,21 +208,22 @@ class HardwareRepository(private val context: Context) {
     )
   }
 
-  private fun readStorageAndSwapCached(): Pair<Long, Long> {
-    val now = SystemClock.elapsedRealtime()
-    if (cachedStorageTotal == 0L || now - lastStorageReadMs >= STORAGE_REFRESH_INTERVAL_MS) {
-      runCatching {
-        val statFs = StatFs(Environment.getDataDirectory().path)
-        cachedStorageTotal = statFs.totalBytes
-        cachedStorageFree = statFs.availableBytes
+  private fun readStorageAndSwapCached(): Pair<Pair<Long, Long>, Pair<Long, Long>> =
+    synchronized(telemetryLock) {
+      val now = SystemClock.elapsedRealtime()
+      if (cachedStorageTotal == 0L || now - lastStorageReadMs >= STORAGE_REFRESH_INTERVAL_MS) {
+        runCatching {
+          val statFs = StatFs(Environment.getDataDirectory().path)
+          cachedStorageTotal = statFs.totalBytes
+          cachedStorageFree = statFs.availableBytes
+        }
+        val (swapTotal, swapFree) = readSwapFromProcMemInfoMb()
+        cachedSwapTotalMb = swapTotal
+        cachedSwapFreeMb = swapFree
+        lastStorageReadMs = now
       }
-      val (swapTotal, swapFree) = readSwapFromProcMemInfoMb()
-      cachedSwapTotalMb = swapTotal
-      cachedSwapFreeMb = swapFree
-      lastStorageReadMs = now
+      (cachedStorageTotal to cachedStorageFree) to (cachedSwapTotalMb to cachedSwapFreeMb)
     }
-    return cachedStorageTotal to cachedStorageFree
-  }
 
   private fun readBatteryCycleCountSafe(batteryIntent: Intent?): Int? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && batteryIntent != null) {
@@ -238,14 +242,17 @@ class HardwareRepository(private val context: Context) {
     designCapacityMah: Int,
   ): Pair<Float?, String> {
     val now = SystemClock.elapsedRealtime()
-    if (sessionBaselinePercent == null || sessionBaselineCharging != isCharging) {
-      sessionBaselinePercent = batteryPct
-      sessionBaselineElapsedMs = now
-      sessionBaselineCharging = isCharging
-    }
+    val (baselinePct, baselineElapsedMs) =
+      synchronized(telemetryLock) {
+        if (sessionBaselinePercent == null || sessionBaselineCharging != isCharging) {
+          sessionBaselinePercent = batteryPct
+          sessionBaselineElapsedMs = now
+          sessionBaselineCharging = isCharging
+        }
+        (sessionBaselinePercent ?: batteryPct) to sessionBaselineElapsedMs
+      }
 
-    val elapsedMinutes = (now - sessionBaselineElapsedMs) / 60_000f
-    val baselinePct = sessionBaselinePercent ?: batteryPct
+    val elapsedMinutes = (now - baselineElapsedMs) / 60_000f
     val observedRate =
       if (elapsedMinutes >= 2f && batteryPct != baselinePct) {
         ((batteryPct - baselinePct).toFloat() / elapsedMinutes) * 60f

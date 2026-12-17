@@ -68,7 +68,10 @@ class DeepBatteryDiagnosticsEngine(
       Regex("(?:design\\s*capacity|charge\\s*full\\s*design)\\s*[:=]\\s*(\\d+)", RegexOption.IGNORE_CASE)
     private val LEVEL_REGEX = Regex("^\\s*level\\s*:\\s*(\\d+)", RegexOption.MULTILINE)
     private val ALARM_WAKEUP_REGEX =
-      Regex("u0a\\d+:([a-zA-Z0-9_.]+)[\\s\\S]{0,120}?(\\d+)\\s+wakeups", RegexOption.IGNORE_CASE)
+      Regex(
+        "(?:u0a\\d+|\\d+):([a-zA-Z0-9_.]+)(?:[^\\n]*(?:\\n(?![ \\t]*(?:u0a\\d+|\\d+):)[^\\n]*){0,2}?)?\\b(\\d+)\\s+wakeups",
+        RegexOption.IGNORE_CASE,
+      )
 
     /**
      * Función pura para extraer ciclos, salud estimada y drenadores de reposo desde dumpsys.

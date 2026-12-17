@@ -156,7 +156,7 @@ class StorageCleanerRepository(
   ) {
     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
       val subChildren = walkDirectory(state, childId, relPath, depth + 1)
-      if (subChildren == 0 && depth >= 1 && !name.startsWith(".")) {
+      if (subChildren == 0 && depth >= 0 && !name.startsWith(".")) {
         state.candidates.add(
           StorageCleanCandidate(
             uriString = childUri.toString(),

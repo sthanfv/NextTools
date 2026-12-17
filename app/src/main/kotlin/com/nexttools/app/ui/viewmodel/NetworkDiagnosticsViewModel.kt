@@ -115,9 +115,11 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun queryPublicIp(offlineMode: Boolean, onNotify: (String) -> Unit) {
     if (_fetchingPublicIp.value || blockIfOffline(offlineMode, onNotify)) return
+    _fetchingPublicIp.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
+      replaceExisting = false,
       timeoutMs = 10_000L,
       maxRetries = 1,
       onTimeoutOrError = { err ->
@@ -125,7 +127,6 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         onNotify("Consulta de IP pública interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      _fetchingPublicIp.value = true
       try {
         _publicIpOverlay.value = container.networkRepository.fetchPublicIp()
       } finally {
@@ -167,9 +168,11 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     probe: suspend () -> NetworkDiagnosticResult,
   ) {
     if (_diagnosticRunning.value || blockIfOffline(offlineMode, onNotify)) return
+    _diagnosticRunning.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
+      replaceExisting = false,
       timeoutMs = 20_000L,
       maxRetries = retries,
       onTimeoutOrError = { err ->
@@ -178,7 +181,6 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         onNotify("$taskTitle detenida: $reason.")
       },
     ) {
-      _diagnosticRunning.value = true
       try {
         val result = probe()
         _lastNetworkDiagnostic.value = result
@@ -213,9 +215,11 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       return
     }
     val startedAtMs = SystemClock.elapsedRealtime()
+    _isScanningLan.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
+      replaceExisting = false,
       timeoutMs = TaskOrchestrator.SCAN_TIMEOUT_MS,
       onTimeoutOrError = { err ->
         _isScanningLan.value = false
@@ -231,7 +235,6 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         onNotify(msg)
       },
     ) {
-      _isScanningLan.value = true
       container.notificationHelper.notifyOngoingProgress(
         notificationId = SystemNotificationHelper.ID_LAN_SCAN,
         title = "Escaneando red local Wi-Fi",
@@ -311,6 +314,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun scanWifiSpectrum(onNotify: (String) -> Unit) {
     if (_isScanningSpectrum.value) return
+    _isScanningSpectrum.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
@@ -325,7 +329,6 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         onNotify(msg)
       },
     ) {
-      _isScanningSpectrum.value = true
       try {
         val report = container.wifiSpectrumAnalyzer.scanSpectrum(triggerActiveScan = true)
         _wifiSpectrumReport.value = report
@@ -338,6 +341,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun inspectCellularCells(onNotify: (String) -> Unit) {
     if (_isInspectingCellular.value) return
+    _isInspectingCellular.value = true
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.NETWORK,
@@ -352,7 +356,6 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         onNotify(msg)
       },
     ) {
-      _isInspectingCellular.value = true
       try {
         val report = container.cellularInspector.inspectCells()
         _cellularReport.value = report
@@ -405,12 +408,19 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     }
   }
 
-  fun onAppBackgrounded() {
+  /**
+   * El flujo reactivo de conectividad ya se detiene al pasar la pestaña a inactiva; el barrido LAN
+   * iniciado por el usuario puede terminar con notificación de progreso cancelable y aviso final.
+   */
+  fun onAppBackgrounded() = Unit
+
+  override fun onCleared() {
     orchestrator.cancelLane(TaskLane.NETWORK)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
     _isScanningLan.value = false
     _diagnosticRunning.value = false
     _isScanningSpectrum.value = false
     _isInspectingCellular.value = false
+    super.onCleared()
   }
 }

@@ -157,6 +157,10 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
    * Escanea la carpeta SAF buscando basura real + duplicados exactos SHA-256 y mapa de espacio.
    */
   fun scanAuthorizedStorageTree(treeUri: Uri, onNotify: (String) -> Unit) {
+    if (_storageCleanReport.value.isDeleting) {
+      onNotify("Espera a que finalice la eliminación en curso antes de volver a escanear.")
+      return
+    }
     val folderName =
       runCatching { treeUri.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Carpeta elegida" } }
         .getOrNull() ?: "Carpeta elegida"
@@ -234,17 +238,19 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     onHaptic: () -> Unit,
     onNotify: (String) -> Unit,
   ) {
-    if (_storageCleanReport.value.isDeleting) return
+    if (_storageCleanReport.value.isDeleting || _storageCleanReport.value.isScanning) return
+    _storageCleanReport.update { it.copy(isDeleting = true) }
     orchestrator.launchTracked(
       scope = viewModelScope,
-      lane = TaskLane.STORAGE,
+      lane = TaskLane.STORAGE_WRITE,
       replaceExisting = false,
+      maxRetries = 0,
+      operationLabel = "Eliminar ${candidate.displayName}",
       onTimeoutOrError = { err ->
         _storageCleanReport.update { it.copy(isDeleting = false) }
         onNotify("No se pudo eliminar '${candidate.displayName}': ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      _storageCleanReport.update { it.copy(isDeleting = true) }
       try {
         val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(listOf(candidate))
         val wasDeleted = candidate.uriString in deletedUris
@@ -270,6 +276,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
   }
 
   fun cleanSafeJunkCategories(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
+    if (_storageCleanReport.value.isDeleting || _storageCleanReport.value.isScanning) return
     val safeTargets =
       _storageCleanReport.value.candidates.filter {
         it.category == StorageCleanCategory.APK_OBSOLETO ||
@@ -280,16 +287,18 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       onNotify("No hay APKs sobrantes, temporales ni carpetas vacías pendientes.")
       return
     }
+    _storageCleanReport.update { it.copy(isDeleting = true) }
     orchestrator.launchTracked(
       scope = viewModelScope,
-      lane = TaskLane.STORAGE,
+      lane = TaskLane.STORAGE_WRITE,
       replaceExisting = false,
+      maxRetries = 0,
+      operationLabel = "Limpiar elementos seguros",
       onTimeoutOrError = { err ->
         _storageCleanReport.update { it.copy(isDeleting = false) }
         onNotify("Limpieza detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      _storageCleanReport.update { it.copy(isDeleting = true) }
       try {
         val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(safeTargets)
         val deletedCount = deletedUris.size
@@ -342,7 +351,13 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       if (deletedUris.isEmpty()) candidates else candidates.filterNot { it.uriString in deletedUris }
   }
 
-  fun onAppBackgrounded() {
+  /**
+   * Los escaneos largos iniciados por el usuario continúan bajo notificación de progreso cancelable
+   * y el gobernador de memoria (`onTrimMemory`), permitiendo entregar el aviso final al terminar.
+   */
+  fun onAppBackgrounded() = Unit
+
+  override fun onCleared() {
     orchestrator.cancelLane(TaskLane.STORAGE)
     orchestrator.cancelLane(TaskLane.SECURITY)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_STORAGE_SCAN)
@@ -350,5 +365,6 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     _storageCleanReport.update { it.copy(isScanning = false) }
     _duplicateScanReport.update { it.copy(isScanning = false) }
     _securityAuditReport.update { it.copy(isScanning = false) }
+    super.onCleared()
   }
 }

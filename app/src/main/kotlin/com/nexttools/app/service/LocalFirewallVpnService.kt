@@ -8,63 +8,92 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.nexttools.app.MainActivity
 import com.nexttools.app.R
+import com.nexttools.app.core.notification.NotificationActionReceiver
 import com.nexttools.app.data.network.LocalFirewallRepository
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Servicio local de cortafuegos por aplicación basado en [VpnService] (Capa 4 — Nivel 1 sin Root).
  *
- * Blindaje forense y auto-recuperación:
+ * Blindaje forense y estabilidad Android:
  * - Solo las aplicaciones bloqueadas se añaden con `addAllowedApplication(pkg)`; el resto no pasa por el túnel.
- * - Ante reinicio por gestor de batería OEM (`START_STICKY` con `intent == null`), rehidrata
- *   automáticamente las reglas persistidas en disco mediante [LocalFirewallRepository.loadPersistedBlockedPackages].
- * - Protege `startForeground` frente a restricciones OEM / `ForegroundServiceStartNotAllowedException`.
- * - Drena paquetes descartados del descriptor TUN en un hilo daemon bloqueante (0 % CPU en reposo)
- *   para evitar saturación del buffer del kernel y detectar cierres abruptos del túnel.
+ * - Ante reinicio por gestor de batería OEM (`START_STICKY` con `intent == null`), carga las reglas
+ *   persistidas fuera del hilo principal sin provocar ANR.
+ * - Evita doble cierre de descriptor TUN: solo `tunnelInterface?.close()` cierra el FD nativo.
+ * - El botón "Detener" de la notificación utiliza un BroadcastReceiver interno para evitar fallos
+ *   de inicio de servicio en segundo plano en Android 12–16.
  */
 class LocalFirewallVpnService : VpnService() {
 
   @Volatile private var tunnelInterface: ParcelFileDescriptor? = null
   @Volatile private var drainThread: Thread? = null
   private val tunnelRunning = AtomicBoolean(false)
+  private val serviceDestroyed = AtomicBoolean(false)
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private val persistenceExecutor =
+    Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "NextTools-FirewallConfig").apply { isDaemon = true }
+    }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    when (intent?.action) {
-      ACTION_STOP -> {
-        tearDownTunnel("Bloqueo de Internet detenido.")
-        stopSelf()
-        return START_NOT_STICKY
-      }
-      else -> {
-        val requestedPackages =
-          intent?.getStringArrayListExtra(EXTRA_BLOCKED_PACKAGES)?.toSet()
-            ?: LocalFirewallRepository.loadPersistedBlockedPackages(applicationContext)
-        val safePackages =
-          requestedPackages.filter {
-            LocalFirewallRepository.isPackageEligibleForFirewall(it, packageName)
-          }
-        if (safePackages.isEmpty()) {
-          tearDownTunnel("No hay apps seleccionadas; el bloqueo está en reposo.")
-          stopSelf()
-          return START_NOT_STICKY
+    serviceDestroyed.set(false)
+    if (intent?.action == ACTION_STOP) {
+      tearDownTunnel("Bloqueo de Internet detenido.")
+      stopSelf()
+      return START_NOT_STICKY
+    }
+
+    val explicitPackages = intent?.getStringArrayListExtra(EXTRA_BLOCKED_PACKAGES)?.toSet()
+    val inMemoryPackages = LocalFirewallRepository.state.value.blockedPackages
+    val immediatePackages = explicitPackages ?: inMemoryPackages.takeIf { it.isNotEmpty() }
+
+    if (immediatePackages != null) {
+      return applyPackagesAndStartTunnel(immediatePackages)
+    }
+
+    // Rehidratación tras reinicio START_STICKY del sistema: promueve FGS inmediato y lee disco fuera de Main
+    if (!startForegroundSafely(0)) {
+      tearDownTunnel("Android pidió abrir NextTools para activar el bloqueo de Internet. Inténtalo de nuevo.")
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    persistenceExecutor.execute {
+      val persisted = LocalFirewallRepository.loadPersistedBlockedPackages(applicationContext)
+      mainHandler.post {
+        if (!serviceDestroyed.get()) {
+          applyPackagesAndStartTunnel(persisted)
         }
-        if (!startForegroundSafely(safePackages.size)) {
-          tearDownTunnel(
-            "Android pidió abrir NextTools para activar el bloqueo de Internet. Inténtalo de nuevo.",
-          )
-          stopSelf()
-          return START_NOT_STICKY
-        }
-        val established = establishSinkholeTunnel(safePackages)
-        return if (established) START_STICKY else START_NOT_STICKY
       }
     }
+    return START_STICKY
+  }
+
+  private fun applyPackagesAndStartTunnel(requestedPackages: Set<String>): Int {
+    val safePackages =
+      requestedPackages.filter {
+        LocalFirewallRepository.isPackageEligibleForFirewall(it, packageName)
+      }
+    if (safePackages.isEmpty()) {
+      tearDownTunnel("No hay apps seleccionadas; el bloqueo está en reposo.")
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    if (!startForegroundSafely(safePackages.size)) {
+      tearDownTunnel("Android pidió abrir NextTools para activar el bloqueo de Internet. Inténtalo de nuevo.")
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    val established = establishSinkholeTunnel(safePackages)
+    return if (established) START_STICKY else START_NOT_STICKY
   }
 
   override fun onRevoke() {
@@ -74,7 +103,9 @@ class LocalFirewallVpnService : VpnService() {
   }
 
   override fun onDestroy() {
+    serviceDestroyed.set(true)
     tearDownTunnel(null)
+    runCatching { persistenceExecutor.shutdownNow() }
     super.onDestroy()
   }
 
@@ -139,12 +170,12 @@ class LocalFirewallVpnService : VpnService() {
       Thread(
         {
           val buffer = ByteArray(TUN_DRAIN_BUFFER_BYTES)
+          // No usar .use{} sobre FileInputStream(pfd.fileDescriptor): el propietario único del FD es tunnelInterface
+          val input = FileInputStream(pfd.fileDescriptor)
           try {
-            FileInputStream(pfd.fileDescriptor).use { input ->
-              while (tunnelRunning.get() && !Thread.currentThread().isInterrupted) {
-                val read = input.read(buffer)
-                if (read < 0) break
-              }
+            while (tunnelRunning.get() && !Thread.currentThread().isInterrupted) {
+              val read = input.read(buffer)
+              if (read < 0) break
             }
           } catch (_: IOException) {
             // Descriptor cerrado de forma esperada al detener o revocar el túnel
@@ -201,28 +232,32 @@ class LocalFirewallVpnService : VpnService() {
     val openPendingIntent =
       PendingIntent.getActivity(
         this,
-        101,
+        REQUEST_CODE_OPEN_APP,
         openAppIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
     val stopIntent =
-      Intent(this, LocalFirewallVpnService::class.java).apply {
-        action = ACTION_STOP
+      Intent(this, NotificationActionReceiver::class.java).apply {
+        action = NotificationActionReceiver.ACTION_STOP_FIREWALL
       }
     val stopPendingIntent =
-      PendingIntent.getService(
+      PendingIntent.getBroadcast(
         this,
-        102,
+        REQUEST_CODE_STOP_FIREWALL,
         stopIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
+
+    val bodyText =
+      if (blockedCount > 0) "$blockedCount app(s) sin acceso a Internet • 100 % privado en tu teléfono"
+      else "Restaurando reglas locales del cortafuegos..."
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_stat_nexttools)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setContentTitle("Bloqueo de Internet activo")
-      .setContentText("$blockedCount app(s) sin acceso a Internet • 100 % privado en tu teléfono")
+      .setContentText(bodyText)
       .setOngoing(true)
       .setSilent(true)
       .setContentIntent(openPendingIntent)
@@ -233,17 +268,21 @@ class LocalFirewallVpnService : VpnService() {
   private fun tearDownTunnel(statusMessage: String?) {
     closeTunnelAndDrainOnly()
     runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-    if (statusMessage != null) {
-      LocalFirewallRepository.updateRuntimeStatus(active = false, message = statusMessage)
-    }
+    LocalFirewallRepository.updateRuntimeStatus(
+      active = false,
+      message = statusMessage ?: "Bloqueo de Internet detenido por el sistema.",
+    )
   }
 
   private fun closeTunnelAndDrainOnly() {
     tunnelRunning.set(false)
-    runCatching { tunnelInterface?.close() }
+    val activeInterface = tunnelInterface
     tunnelInterface = null
-    runCatching { drainThread?.interrupt() }
+    runCatching { activeInterface?.close() }
+    val worker = drainThread
     drainThread = null
+    runCatching { worker?.interrupt() }
+    runCatching { worker?.join(DRAIN_JOIN_TIMEOUT_MS) }
   }
 
   companion object {
@@ -253,6 +292,9 @@ class LocalFirewallVpnService : VpnService() {
 
     private const val CHANNEL_ID = "nexttools_firewall_channel"
     private const val NOTIFICATION_ID = 4041
+    private const val REQUEST_CODE_OPEN_APP = 201
+    private const val REQUEST_CODE_STOP_FIREWALL = 202
+    private const val DRAIN_JOIN_TIMEOUT_MS = 250L
     private const val TUN_DRAIN_BUFFER_BYTES = 4096
     private const val LOCAL_IPV4_SINKHOLE = "10.215.173.1"
     private const val LOCAL_IPV6_SINKHOLE = "fd00:1:fd00:1:fd00:1:fd00:1"

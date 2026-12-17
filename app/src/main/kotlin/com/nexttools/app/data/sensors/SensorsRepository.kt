@@ -107,7 +107,7 @@ class SensorsRepository(private val context: Context) {
       val currentResetToken = peakResetCounter?.value ?: lastResetToken
       if (currentResetToken != lastResetToken) {
         lastResetToken = currentResetToken
-        peakVib = currentVib
+        peakVib = 0f
       }
 
       trySend(
@@ -234,32 +234,32 @@ class SensorsRepository(private val context: Context) {
     }
   }.flowOn(Dispatchers.IO)
 
+  private fun hasFineLocationPermission(): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+      PackageManager.PERMISSION_GRANTED
+
   /**
    * Verifica si el usuario otorgó permiso de ubicación precisa o aproximada.
    */
-  fun hasLocationPermission(): Boolean {
-    val fine =
-      ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-        PackageManager.PERMISSION_GRANTED
-    val coarse =
+  fun hasLocationPermission(): Boolean =
+    hasFineLocationPermission() ||
       ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-        PackageManager.PERMISSION_GRANTED
-    return fine || coarse
-  }
+      PackageManager.PERMISSION_GRANTED
 
   /**
    * Observa coordenadas GPS reales y satélites GNSS cuando el permiso ha sido concedido.
+   * Si solo se otorgó ubicación aproximada (COARSE), usa únicamente NETWORK_PROVIDER sin fallar.
    */
   @SuppressLint("MissingPermission")
   fun observeGps(): Flow<GpsWeatherSnapshot> = callbackFlow {
-    val permitted = hasLocationPermission()
+    val finePermitted = hasFineLocationPermission()
+    val permitted = finePermitted || hasLocationPermission()
     val gpsEnabled =
-      try {
-        locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-          locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-      } catch (_: Exception) {
-        false
-      }
+      runCatching {
+          (finePermitted && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) ||
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
+        .getOrDefault(false)
 
     if (!permitted) {
       trySend(GpsWeatherSnapshot(hasLocationPermission = false, isGpsProviderEnabled = gpsEnabled))
@@ -270,12 +270,11 @@ class SensorsRepository(private val context: Context) {
     var visibleSats = 0
     var fixedSats = 0
     var latestLocation: Location? =
-      try {
-        locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-          ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-      } catch (_: Exception) {
-        null
-      }
+      runCatching {
+          (if (finePermitted) locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null)
+            ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        }
+        .getOrNull()
 
     fun emitGpsState() {
       val loc = latestLocation
@@ -318,35 +317,25 @@ class SensorsRepository(private val context: Context) {
         }
       }
 
+    var gnssRegistered = false
     try {
-      if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-        locationManager.requestLocationUpdates(
-          LocationManager.GPS_PROVIDER,
-          2000L,
-          1f,
-          locationListener,
-          Looper.getMainLooper(),
-        )
+      if (finePermitted && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+        locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 1f, locationListener, Looper.getMainLooper())
       }
       if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-        locationManager.requestLocationUpdates(
-          LocationManager.NETWORK_PROVIDER,
-          3000L,
-          2f,
-          locationListener,
-          Looper.getMainLooper(),
-        )
+        locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 2f, locationListener, Looper.getMainLooper())
       }
-      locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+      if (finePermitted) {
+        locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+        gnssRegistered = true
+      }
     } catch (_: SecurityException) {
       trySend(GpsWeatherSnapshot(hasLocationPermission = false, isGpsProviderEnabled = gpsEnabled))
     }
 
     awaitClose {
-      try {
-        locationManager.removeUpdates(locationListener)
-        locationManager.unregisterGnssStatusCallback(gnssCallback)
-      } catch (_: Exception) {}
+      runCatching { locationManager.removeUpdates(locationListener) }
+      if (gnssRegistered) runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
     }
   }.flowOn(Dispatchers.IO)
 
@@ -387,8 +376,8 @@ class SensorsRepository(private val context: Context) {
         val current = JSONObject(body).optJSONObject("current_weather")
           ?: return@withContext Triple("Respuesta meteorológica sin datos actuales", null, null)
 
-        val temp = current.optDouble("temperature")
-        val wind = current.optDouble("windspeed")
+        val temp = current.optDouble("temperature").takeIf { it.isFinite() }
+        val wind = current.optDouble("windspeed").takeIf { it.isFinite() }
         val weatherCode = current.optInt("weathercode", -1)
         val desc = describeWmoWeatherCode(weatherCode)
         Triple(desc, temp, wind)

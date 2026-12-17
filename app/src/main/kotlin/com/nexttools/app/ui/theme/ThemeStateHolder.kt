@@ -8,6 +8,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.nexttools.app.domain.model.ThemePreference
 import java.util.concurrent.atomic.AtomicInteger
@@ -84,6 +87,14 @@ class ThemeStateHolder(
     if (cachedDynamicDark == null) {
       cachedDynamicDark = runCatching { provider(true) }.getOrNull()
     }
+  }
+
+  /**
+   * Invalida los esquemas Material You en caché cuando cambia la configuración del sistema o el fondo.
+   */
+  fun invalidateDynamicSchemeCache() {
+    cachedDynamicLight = null
+    cachedDynamicDark = null
   }
 
   /**
@@ -257,6 +268,7 @@ fun rememberThemeStateHolder(
   onPersistThemeChange: (ThemePreference, Boolean) -> Unit = { _, _ -> },
 ): ThemeStateHolder {
   val context = LocalContext.current
+  val configuration = LocalConfiguration.current
   val appContext = context.applicationContext ?: context
   val currentPersistCallback by rememberUpdatedState(onPersistThemeChange)
   val holder =
@@ -275,7 +287,11 @@ fun rememberThemeStateHolder(
         onPersistThemeChange = { pref, dynamic -> currentPersistCallback(pref, dynamic) },
       ).also { it.prewarmColorSchemes() }
     }
-  holder.updateSystemInDarkTheme(systemInDarkTheme)
+  SideEffect { holder.updateSystemInDarkTheme(systemInDarkTheme) }
+  LaunchedEffect(configuration) {
+    holder.invalidateDynamicSchemeCache()
+    holder.prewarmColorSchemes()
+  }
   return holder
 }
 

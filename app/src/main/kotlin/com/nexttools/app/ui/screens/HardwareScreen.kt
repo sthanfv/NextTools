@@ -80,6 +80,7 @@ fun HardwareScreen(
   onOptimizeMemoryClick: () -> Unit,
   onSelectCpuProfile: (String) -> Unit,
   onStopAppClick: (String) -> Unit,
+  onOpenAppDetailsClick: (String) -> Unit = onStopAppClick,
   onFreezeOrAdbAppClick: (String) -> Unit = {},
   onRestrictBackgroundClick: (String) -> Unit = {},
   onRestoreAppClick: (String) -> Unit = {},
@@ -265,7 +266,7 @@ fun HardwareScreen(
             onToggleOnlyFindings = { securityOnlyFindings = it },
             onStartSecurityAudit = onStartSecurityAudit,
             onCancelSecurityAudit = onCancelSecurityAudit,
-            onStopAppClick = onStopAppClick,
+            onOpenAppDetailsClick = onOpenAppDetailsClick,
             onUninstallAppClick = onUninstallAppClick,
             onNotify = onNotifyMessage,
           )

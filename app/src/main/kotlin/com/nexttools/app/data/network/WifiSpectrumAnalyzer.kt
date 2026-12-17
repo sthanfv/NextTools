@@ -185,15 +185,17 @@ class WifiSpectrumAnalyzer(private val context: Context) {
 
     private val NON_OVERLAPPING_2_4_CHANNELS = listOf(1, 6, 11)
     private val PREFERRED_5_GHZ_CHANNELS = listOf(36, 40, 44, 48, 149, 153, 157, 161)
+    private val PREFERRED_6_GHZ_CHANNELS = listOf(1, 5, 21, 37, 53, 69, 85, 101)
 
     /**
-     * Convierte una frecuencia Wi-Fi en MHz a su número de canal IEEE 802.11 estándar.
+     * Convierte una frecuencia Wi-Fi en MHz a su número de canal IEEE 802.11 estándar (2.4, 5 UNII-4 y 6 GHz).
      */
     fun frequencyToChannel(frequencyMhz: Int): Int =
       when {
         frequencyMhz == 2484 -> 14
         frequencyMhz in 2412..2472 -> ((frequencyMhz - 2412) / 5) + 1
-        frequencyMhz in 5170..5825 -> (frequencyMhz - 5000) / 5
+        frequencyMhz in 5170..5885 -> (frequencyMhz - 5000) / 5
+        frequencyMhz == 5935 -> 2
         frequencyMhz in 5955..7115 -> ((frequencyMhz - 5955) / 5) + 1
         else -> 0
       }
@@ -232,7 +234,7 @@ class WifiSpectrumAnalyzer(private val context: Context) {
     }
 
     /**
-     * Calcula de forma pura los canales menos congestionados para 2.4 GHz y 5 GHz.
+     * Calcula de forma pura los canales menos congestionados para 2.4 GHz, 5 GHz y 6 GHz.
      */
     fun computeRecommendations(accessPoints: List<WifiAccessPointInfo>): List<WifiChannelRecommendation> {
       val recommendations = mutableListOf<WifiChannelRecommendation>()
@@ -242,7 +244,12 @@ class WifiSpectrumAnalyzer(private val context: Context) {
 
       val aps5 = accessPoints.filter { it.bandLabel == BAND_5_GHZ }
       if (aps5.isNotEmpty()) {
-        recommendations.add(scoreBest5GhzChannel(aps5))
+        recommendations.add(scoreBestWideBandChannel(aps5, BAND_5_GHZ, PREFERRED_5_GHZ_CHANNELS))
+      }
+
+      val aps6 = accessPoints.filter { it.bandLabel == BAND_6_GHZ }
+      if (aps6.isNotEmpty()) {
+        recommendations.add(scoreBestWideBandChannel(aps6, BAND_6_GHZ, PREFERRED_6_GHZ_CHANNELS))
       }
 
       return recommendations
@@ -289,15 +296,19 @@ class WifiSpectrumAnalyzer(private val context: Context) {
       )
     }
 
-    private fun scoreBest5GhzChannel(aps5: List<WifiAccessPointInfo>): WifiChannelRecommendation {
-      var bestChannel = PREFERRED_5_GHZ_CHANNELS.first()
+    private fun scoreBestWideBandChannel(
+      aps: List<WifiAccessPointInfo>,
+      bandLabel: String,
+      preferredChannels: List<Int>,
+    ): WifiChannelRecommendation {
+      var bestChannel = preferredChannels.first()
       var bestPenalty = Int.MAX_VALUE
       var bestOverlaps = 0
 
-      for (candidate in PREFERRED_5_GHZ_CHANNELS) {
+      for (candidate in preferredChannels) {
         var penalty = 0
         var overlaps = 0
-        for (ap in aps5) {
+        for (ap in aps) {
           val spread =
             when {
               ap.channelWidthMhz >= 160 -> 28
@@ -322,13 +333,13 @@ class WifiSpectrumAnalyzer(private val context: Context) {
       val score = (bestPenalty / 10).coerceIn(0, 100)
       val summary =
         if (bestOverlaps == 0) {
-          "Canal $bestChannel totalmente despejado en 5 GHz."
+          "Canal $bestChannel totalmente despejado en $bandLabel."
         } else {
-          "Canal $bestChannel ofrece menor interferencia en 5 GHz ($bestOverlaps redes)."
+          "Canal $bestChannel ofrece menor interferencia en $bandLabel ($bestOverlaps redes)."
         }
 
       return WifiChannelRecommendation(
-        bandLabel = BAND_5_GHZ,
+        bandLabel = bandLabel,
         bestChannel = bestChannel,
         overlappingNetworks = bestOverlaps,
         congestionScore = score,

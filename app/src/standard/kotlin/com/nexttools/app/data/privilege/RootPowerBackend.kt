@@ -30,6 +30,9 @@ class RootPowerBackend(@Suppress("UNUSED_PARAMETER") private val context: Contex
   suspend fun applyCpuGovernor(@Suppress("UNUSED_PARAMETER") governor: String): Pair<Boolean, String> =
     false to STANDARD_BUILD_MESSAGE
 
+  suspend fun executeGovernanceCommand(@Suppress("UNUSED_PARAMETER") args: Array<String>): Pair<Boolean, String> =
+    false to STANDARD_BUILD_MESSAGE
+
   companion object {
     private const val STANDARD_BUILD_MESSAGE =
       "Compilación estándar Google Play: el motor Root Nivel 3 solo se incluye al compilar con -PenablePowerRoot=true."

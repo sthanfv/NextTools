@@ -70,8 +70,11 @@ object QrImageDecodeSupport {
   }
 
   fun compactYPlane(yBytes: ByteArray, width: Int, height: Int, rowStride: Int): ByteArray {
-    if (rowStride == width && yBytes.size >= width * height) return yBytes
-    val out = ByteArray(width * height)
+    val expected = width * height
+    if (rowStride == width && yBytes.size >= expected) {
+      return if (yBytes.size == expected) yBytes else yBytes.copyOf(expected)
+    }
+    val out = ByteArray(expected)
     for (row in 0 until height) {
       val srcOffset = row * rowStride
       val copyLen = minOf(width, yBytes.size - srcOffset)
@@ -93,8 +96,9 @@ object QrImageDecodeSupport {
         Triple(out, height, width)
       }
       180 -> {
+        val total = minOf(data.size, width * height)
         val out = ByteArray(width * height)
-        for (idx in data.indices) out[data.size - 1 - idx] = data[idx]
+        for (idx in 0 until total) out[total - 1 - idx] = data[idx]
         Triple(out, width, height)
       }
       270 -> {

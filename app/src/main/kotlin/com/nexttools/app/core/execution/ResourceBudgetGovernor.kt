@@ -303,7 +303,8 @@ class ResourceBudgetGovernor(
           "El teléfono tiene muy poca memoria libre ahora mismo; pausamos la tarea para evitar que se trabe o cierre otras apps."
         heapUsageRatio >= EMERGENCY_HEAP_RATIO ->
           "Protegimos la memoria de la app a tiempo para evitar un cierre inesperado; intenta de nuevo en unos segundos."
-        recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ->
+        recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+          recentTrimLevel >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ->
           "Android pidió liberar memoria de inmediato; detuvimos el análisis para mantener el teléfono estable."
         else -> null
       }
@@ -328,7 +329,8 @@ class ResourceBudgetGovernor(
         availRamMb in 0L..CONSERVATIVE_AVAIL_RAM_MB || heapUsageRatio >= CONSERVATIVE_HEAP_RATIO ->
           "Memoria ajustada en este momento: ejecutamos una sola tarea pesada a la vez."
         recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-          recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ->
+          recentTrimLevel == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ||
+          recentTrimLevel >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ->
           "El sistema pidió moderar el uso de memoria; reducimos el ritmo temporalmente."
         else -> null
       }

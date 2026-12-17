@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,10 +37,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Tarjeta enriquecida con el resultado del escáner QR/Barras y su veredicto anti-phishing.
@@ -54,6 +57,7 @@ fun QrAuditResultCard(
 ) {
   var showHighRiskDialog by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
   var revealWifiPassword by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+  val clipboardScope = rememberCoroutineScope()
 
   val riskColor =
     when (current.securityRisk) {
@@ -63,12 +67,16 @@ fun QrAuditResultCard(
     }
 
   val openActionableUrl: (String) -> Unit = { targetUrl ->
-    runCatching {
-      val intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(intent)
-    }.onFailure { onNotify("No se encontró aplicación para abrir este enlace.") }
+    val uri = runCatching { Uri.parse(targetUrl) }.getOrNull()
+    val scheme = uri?.scheme?.lowercase(Locale.ROOT)
+    if (uri == null || scheme == null || scheme !in ALLOWED_EXTERNAL_SCHEMES) {
+      onNotify("Esquema bloqueado por la política de seguridad de NextTools.")
+    } else {
+      runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+      }.onFailure { onNotify("No se encontró aplicación para abrir este enlace.") }
+    }
   }
 
   if (showHighRiskDialog && current.actionableUrl != null) {
@@ -164,8 +172,14 @@ fun QrAuditResultCard(
         onClick = {
           val toCopy = current.wifiPassword?.ifBlank { null } ?: current.rawValue
           copyQrToClipboard(context, toCopy, isSensitive = hasWifiSecret)
+          if (hasWifiSecret) {
+            clipboardScope.launch {
+              delay(CLIPBOARD_SENSITIVE_TTL_MS)
+              clearClipboardIfMatches(context, toCopy)
+            }
+          }
           onNotify(
-            if (hasWifiSecret) "Clave Wi-Fi copiada de forma protegida al portapapeles."
+            if (hasWifiSecret) "Clave Wi-Fi copiada (se limpiará automáticamente en 45 s)."
             else "Contenido del código copiado."
           )
         },
@@ -180,8 +194,8 @@ fun QrAuditResultCard(
       if (current.actionableUrl != null) {
         TactileOutlinedButton(
           onClick = {
-            if (offlineModeEnabled && BarcodeSecurityAnalyzer.isWebUrl(current.actionableUrl)) {
-              onNotify("Modo 100 % Offline activo: enlace web bloqueado por seguridad.")
+            if (offlineModeEnabled) {
+              onNotify("Modo 100 % Offline activo: apertura de enlaces y acciones externas bloqueada.")
             } else if (current.securityRisk == SecurityRiskLevel.ALTO) {
               showHighRiskDialog = true
             } else {
@@ -264,6 +278,9 @@ fun QrRecentSessionCard(
   }
 }
 
+private val ALLOWED_EXTERNAL_SCHEMES = setOf("http", "https", "tel", "mailto", "sms", "smsto", "geo")
+private const val CLIPBOARD_SENSITIVE_TTL_MS = 45_000L
+
 private fun copyQrToClipboard(context: Context, text: String, isSensitive: Boolean) {
   runCatching {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -275,5 +292,19 @@ private fun copyQrToClipboard(context: Context, text: String, isSensitive: Boole
         }
     }
     cb.setPrimaryClip(clip)
+  }
+}
+
+private fun clearClipboardIfMatches(context: Context, secretText: String) {
+  runCatching {
+    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val currentText = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+    if (currentText == secretText) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        cb.clearPrimaryClip()
+      } else {
+        cb.setPrimaryClip(ClipData.newPlainText("", ""))
+      }
+    }
   }
 }

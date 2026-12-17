@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,6 +71,10 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
   private val _weatherOverlay = MutableStateFlow<Triple<String?, Double?, Double?>>(Triple(null, null, null))
   private val _fetchingWeather = MutableStateFlow(false)
 
+  private var lastSensorsSnapshot = SensorsSnapshot()
+  private var lastGpsSnapshot =
+    GpsWeatherSnapshot(hasLocationPermission = container.sensorsRepository.hasLocationPermission())
+
   private var speakerCleanJob: Job? = null
   private var stereoTestJob: Job? = null
   private var flashlightJob: Job? = null
@@ -79,16 +84,18 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     combine(isToolsTabActive, isCheckModalActive) { tab, modal -> tab || modal }
       .flatMapLatest { active ->
         if (active) container.sensorsRepository.observeSensors(peakResetCounter = vibrationPeakResetCounter)
-        else flowOf(SensorsSnapshot())
+        else flowOf(lastSensorsSnapshot)
       }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), SensorsSnapshot())
+      .onEach { lastSensorsSnapshot = it }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastSensorsSnapshot)
 
   val gpsWeatherState: StateFlow<GpsWeatherSnapshot> =
     combine(isToolsTabActive, locationPermissionRefresh) { active, _ -> active }
       .flatMapLatest { active ->
         if (active) container.sensorsRepository.observeGps()
-        else flowOf(GpsWeatherSnapshot(hasLocationPermission = container.sensorsRepository.hasLocationPermission()))
+        else flowOf(lastGpsSnapshot.copy(hasLocationPermission = container.sensorsRepository.hasLocationPermission()))
       }
+      .onEach { lastGpsSnapshot = it }
       .combine(_weatherOverlay) { gps, w ->
         gps.copy(weatherSummary = w.first, weatherTempCelsius = w.second, weatherWindKmh = w.third)
       }
@@ -96,7 +103,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
       .stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(3000L),
-        GpsWeatherSnapshot(hasLocationPermission = container.sensorsRepository.hasLocationPermission()),
+        lastGpsSnapshot,
       )
 
   fun setActiveContext(toolsTabOpen: Boolean, checkModalOpen: Boolean) {
@@ -196,47 +203,64 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     }
     onHaptic()
     _flashlightMode.value = effective
-    flashlightJob =
+    var launchedJob: Job? = null
+    launchedJob =
       viewModelScope.launch {
         try {
           container.governanceRepository.runFlashlightPattern(effective)
         } finally {
-          _flashlightMode.value = FlashlightMode.APAGADA
+          if (flashlightJob === launchedJob) {
+            flashlightJob = null
+            _flashlightMode.value = FlashlightMode.APAGADA
+          }
         }
       }
+    flashlightJob = launchedJob
   }
 
   fun toggleSpeakerWaterCleaner(onNotify: (String) -> Unit) {
     if (_isSpeakerCleaning.value) {
       speakerCleanJob?.cancel()
+      speakerCleanJob = null
       container.governanceRepository.stopSpeakerWaterEjection()
       _isSpeakerCleaning.value = false
       return
     }
     stereoTestJob?.cancel()
+    stereoTestJob = null
+    container.governanceRepository.stopSpeakerWaterEjection()
     _isStereoTesting.value = false
-    speakerCleanJob =
+    var launchedJob: Job? = null
+    launchedJob =
       viewModelScope.launch {
         _isSpeakerCleaning.value = true
         onNotify("Emitiendo pulsos de 165 Hz: coloca el altavoz mirando hacia abajo.")
         try {
           container.governanceRepository.runSpeakerWaterEjection(durationSeconds = 6)
         } finally {
-          _isSpeakerCleaning.value = false
+          if (speakerCleanJob === launchedJob) {
+            speakerCleanJob = null
+            _isSpeakerCleaning.value = false
+          }
         }
       }
+    speakerCleanJob = launchedJob
   }
 
   fun runStereoSpeakerTest(onNotify: (String) -> Unit, onCompleted: () -> Unit = {}) {
     if (_isStereoTesting.value) {
       stereoTestJob?.cancel()
+      stereoTestJob = null
       container.governanceRepository.stopSpeakerWaterEjection()
       _isStereoTesting.value = false
       return
     }
     speakerCleanJob?.cancel()
+    speakerCleanJob = null
+    container.governanceRepository.stopSpeakerWaterEjection()
     _isSpeakerCleaning.value = false
-    stereoTestJob =
+    var launchedJob: Job? = null
+    launchedJob =
       viewModelScope.launch {
         _isStereoTesting.value = true
         onNotify("Probando audio estéreo: canal Izquierdo → canal Derecho.")
@@ -245,9 +269,13 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
           onCompleted()
           onNotify(msg)
         } finally {
-          _isStereoTesting.value = false
+          if (stereoTestJob === launchedJob) {
+            stereoTestJob = null
+            _isStereoTesting.value = false
+          }
         }
       }
+    stereoTestJob = launchedJob
   }
 
   fun runVibrationHardwareTest(onNotify: (String) -> Unit, onVerified: (Boolean) -> Unit = {}) {
@@ -378,6 +406,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     onAppBackgrounded()
     if (_flashlightMode.value != FlashlightMode.APAGADA) {
       container.governanceRepository.setFlashlightState(false)
+      _flashlightMode.value = FlashlightMode.APAGADA
     }
     super.onCleared()
   }

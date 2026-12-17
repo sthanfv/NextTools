@@ -8,14 +8,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Almacén privado local (SharedPreferences MODE_PRIVATE) para alertas térmicas, cargador lento
+ * Almacén privado local (`SharedPreferences MODE_PRIVATE`) para alertas térmicas, cargador lento
  * y el interruptor de Modo 100 % Offline (cortafuegos interno).
  *
- * Mantiene un StateFlow reactivo en memoria como única fuente de verdad para evitar lecturas
- * repetidas en disco sobre el hilo principal y prevenir carreras entre la carga inicial y cambios del usuario.
+ * - Si el usuario modifica una preferencia antes de concluir la hidratación inicial, dicha
+ *   transformación se reaplica sobre la configuración leída de disco para no perder preferencias previas.
+ * - Serializa escrituras a disco con [Mutex] escribiendo siempre la versión más reciente en memoria.
  */
 class AlertPreferencesRepository(context: Context) {
 
@@ -23,7 +26,8 @@ class AlertPreferencesRepository(context: Context) {
   private val prefs by lazy { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
   private val stateLock = Any()
-  private val userMutatedBeforeInitialLoad = AtomicBoolean(false)
+  private val diskWriteMutex = Mutex()
+  private val pendingPreLoadTransforms = mutableListOf<(LocalAlertConfig) -> LocalAlertConfig>()
   private val initialLoadCompleted = AtomicBoolean(false)
 
   private val _configFlow = MutableStateFlow(LocalAlertConfig())
@@ -34,20 +38,29 @@ class AlertPreferencesRepository(context: Context) {
     get() = _configFlow.value
 
   /**
-   * Hidrata la configuración desde disco en Dispatchers.IO sin pisar cambios hechos por el usuario
-   * durante la ventana de arranque.
+   * Hidrata la configuración desde disco en `Dispatchers.IO` preservando y fusionando cualquier
+   * cambio realizado por el usuario durante la ventana de arranque.
    */
   suspend fun ensureLoaded(): LocalAlertConfig =
     withContext(Dispatchers.IO) {
       if (initialLoadCompleted.get()) return@withContext _configFlow.value
       val diskConfig = loadConfig()
-      synchronized(stateLock) {
-        if (!userMutatedBeforeInitialLoad.get()) {
-          _configFlow.value = diskConfig
+      val merged =
+        synchronized(stateLock) {
+          var resolved = diskConfig
+          for (transform in pendingPreLoadTransforms) {
+            resolved = sanitizeConfig(transform(resolved))
+          }
+          val hadPending = pendingPreLoadTransforms.isNotEmpty()
+          pendingPreLoadTransforms.clear()
+          _configFlow.value = resolved
+          initialLoadCompleted.set(true)
+          resolved to hadPending
         }
-        initialLoadCompleted.set(true)
-        _configFlow.value
+      if (merged.second) {
+        persistLatestToDisk()
       }
+      merged.first
     }
 
   /**
@@ -56,26 +69,35 @@ class AlertPreferencesRepository(context: Context) {
    */
   fun updateInMemory(transform: (LocalAlertConfig) -> LocalAlertConfig): LocalAlertConfig =
     synchronized(stateLock) {
-      userMutatedBeforeInitialLoad.set(true)
+      if (!initialLoadCompleted.get()) {
+        pendingPreLoadTransforms.add(transform)
+      }
       val next = sanitizeConfig(transform(_configFlow.value))
       _configFlow.value = next
       next
     }
 
   /**
-   * Persiste una configuración previamente sanitizada fuera del hilo principal.
+   * Persiste en orden estricto la última configuración vigente fuera del hilo principal.
    */
-  suspend fun persistToDisk(config: LocalAlertConfig) {
-    withContext(Dispatchers.IO) { saveConfig(config) }
+  suspend fun persistToDisk(@Suppress("UNUSED_PARAMETER") config: LocalAlertConfig) {
+    persistLatestToDisk()
   }
 
   /**
-   * Aplica una actualización atómica en memoria y la persiste en Dispatchers.IO.
+   * Aplica una actualización atómica en memoria y la persiste serializadamente en `Dispatchers.IO`.
    */
   suspend fun updateAndSave(transform: (LocalAlertConfig) -> LocalAlertConfig): LocalAlertConfig {
     val sanitized = updateInMemory(transform)
-    persistToDisk(sanitized)
+    persistLatestToDisk()
     return sanitized
+  }
+
+  private suspend fun persistLatestToDisk() {
+    diskWriteMutex.withLock {
+      val latest = synchronized(stateLock) { _configFlow.value }
+      withContext(Dispatchers.IO) { saveConfig(latest) }
+    }
   }
 
   fun loadConfig(): LocalAlertConfig {
@@ -123,9 +145,6 @@ class AlertPreferencesRepository(context: Context) {
     const val MIN_CHARGER_W = 3.0f
     const val MAX_CHARGER_W = 30.0f
 
-    /**
-     * Acota los umbrales de alertas locales a rangos físicamente seguros y útiles.
-     */
     fun sanitizeConfig(config: LocalAlertConfig): LocalAlertConfig =
       config.copy(
         thermalThresholdCelsius = config.thermalThresholdCelsius.coerceIn(MIN_THERMAL_C, MAX_THERMAL_C),

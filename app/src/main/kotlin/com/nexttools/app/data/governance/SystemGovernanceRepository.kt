@@ -4,9 +4,11 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.nexttools.app.core.privilege.PrivilegeCommandPolicy
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
 import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.domain.model.AdbDebloatCommands
@@ -63,28 +65,24 @@ class SystemGovernanceRepository(
     }
 
   /**
-   * Lista aplicaciones instaladas y preinstaladas gestionables ordenadas por categoría y peso.
+   * Lista aplicaciones instaladas, preinstaladas y desactivadas (para poder reactivarlas en 1 toque),
+   * ordenadas por categoría y peso.
    */
   suspend fun loadManageableApps(): List<ManagedAppItem> =
     withContext(Dispatchers.IO) {
       val pm = context.packageManager
       val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-      val activities = pm.queryIntentActivities(launchIntent, 0)
+      val activities = pm.queryIntentActivities(launchIntent, PackageManager.MATCH_DISABLED_COMPONENTS)
       val seen = HashSet<String>()
       val items = mutableListOf<ManagedAppItem>()
 
-      for (res in activities) {
-        ensureActive()
-        val appInfo = res.activityInfo?.applicationInfo ?: continue
-        val pkg = appInfo.packageName ?: continue
-        if (pkg == context.packageName || !seen.add(pkg)) continue
-
+      fun appendAppInfo(appInfo: ApplicationInfo) {
+        val pkg = appInfo.packageName ?: return
+        if (pkg == context.packageName || !seen.add(pkg)) return
+        if (!isPackageSafeToTrim(pkg, context.packageName)) return
         val isPureSystem =
           (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
             (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-
-        if (!isPackageSafeToTrim(pkg, context.packageName)) continue
-
         val baseBytes = runCatching { File(appInfo.sourceDir).length() }.getOrDefault(0L)
         val splitBytes =
           appInfo.splitSourceDirs?.sumOf { path -> runCatching { File(path).length() }.getOrDefault(0L) } ?: 0L
@@ -105,18 +103,44 @@ class SystemGovernanceRepository(
         )
       }
 
+      for (res in activities) {
+        ensureActive()
+        res.activityInfo?.applicationInfo?.let(::appendAppInfo)
+      }
+
+      // Incluye apps pausadas/desactivadas y candidatos de bloatware/servicios sin ícono en el lanzador
+      val extraApps =
+        runCatching { pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS) }
+          .getOrDefault(emptyList())
+          .filter { appInfo ->
+            val isPureSystem =
+              (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+            !appInfo.enabled || isLikelyBloatwareCandidate(appInfo.packageName, isPureSystem)
+          }
+      for (appInfo in extraApps) {
+        ensureActive()
+        appendAppInfo(appInfo)
+      }
+
       items.sortedWith(
         compareBy<ManagedAppItem> { it.isSystemApp }
+          .thenByDescending { it.isDisabled }
           .thenByDescending { it.isBloatwareCandidate }
           .thenByDescending { it.sizeMb },
       )
     }
 
-  suspend fun stopAppAction(packageName: String, @Suppress("UNUSED_PARAMETER") hasRoot: Boolean): Pair<Boolean, Intent?> =
+  suspend fun stopAppAction(packageName: String, hasRoot: Boolean): Pair<Boolean, Intent?> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) return@withContext false to null
       if (shizukuBridge?.isShizukuReady() == true) {
         val (stopped, _) = shizukuBridge.forceStopPackage(packageName)
+        if (stopped) return@withContext true to null
+      }
+      if (hasRoot && isRootBackendReady()) {
+        val (stopped, _) =
+          rootPowerBackend!!.executeGovernanceCommand(arrayOf("am", "force-stop", packageName))
         if (stopped) return@withContext true to null
       }
       val intent =
@@ -127,7 +151,7 @@ class SystemGovernanceRepository(
       false to intent
     }
 
-  suspend fun freezeAppWithRoot(packageName: String, @Suppress("UNUSED_PARAMETER") hasRoot: Boolean): Pair<Boolean, String> =
+  suspend fun freezeAppWithRoot(packageName: String, hasRoot: Boolean): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo anti-bootloop: paquete crítico del sistema protegido."
@@ -140,6 +164,17 @@ class SystemGovernanceRepository(
           false to "No se pudo pausar $packageName: $detail"
         }
       }
+      if (hasRoot && isRootBackendReady()) {
+        val (ok, detail) =
+          rootPowerBackend!!.executeGovernanceCommand(
+            arrayOf("pm", "disable-user", "--user", "0", packageName),
+          )
+        return@withContext if (ok) {
+          true to "App $packageName pausada con acceso Root (reversible en 1 toque)."
+        } else {
+          false to "No se pudo pausar $packageName: $detail"
+        }
+      }
       false to "En modo estándar puedes copiar la guía segura de desactivación reversible."
     }
 
@@ -148,8 +183,22 @@ class SystemGovernanceRepository(
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Paquete protegido del sistema."
       }
-      val bridge = shizukuBridge ?: return@withContext false to "El modo avanzado no está disponible."
-      bridge.restorePackage(packageName)
+      if (shizukuBridge?.isShizukuReady() == true) {
+        return@withContext shizukuBridge.restorePackage(packageName)
+      }
+      if (isRootBackendReady()) {
+        val installRes =
+          rootPowerBackend!!.executeGovernanceCommand(
+            arrayOf("cmd", "package", "install-existing", packageName),
+          )
+        val enableRes = rootPowerBackend.executeGovernanceCommand(arrayOf("pm", "enable", packageName))
+        return@withContext if (installRes.first || enableRes.first) {
+          true to "Aplicación restaurada y activada correctamente."
+        } else {
+          false to enableRes.second
+        }
+      }
+      false to "El modo avanzado no está disponible."
     }
 
   suspend fun setAppBackgroundRestriction(packageName: String, restrict: Boolean): Pair<Boolean, String> =
@@ -157,18 +206,27 @@ class SystemGovernanceRepository(
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo de protección: app esencial del sistema bloqueada."
       }
-      val bridge = shizukuBridge ?: return@withContext false to "Activa el modo avanzado para limitar apps en segundo plano."
-      val (ok, detail) = bridge.setBackgroundRestricted(packageName, restrict)
-      if (ok) {
-        val verb = if (restrict) "limitada" else "restaurada"
-        true to "Actividad en segundo plano $verb para $packageName."
-      } else {
-        false to detail
+      val verb = if (restrict) "limitada" else "restaurada"
+      if (shizukuBridge?.isShizukuReady() == true) {
+        val (ok, detail) = shizukuBridge.setBackgroundRestricted(packageName, restrict)
+        return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
       }
+      if (isRootBackendReady()) {
+        val mode = if (restrict) "ignore" else "allow"
+        val (ok, detail) =
+          rootPowerBackend!!.executeGovernanceCommand(
+            arrayOf("cmd", "appops", "set", packageName, "RUN_IN_BACKGROUND", mode),
+          )
+        return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
+      }
+      false to "Activa el modo avanzado para limitar apps en segundo plano."
     }
 
+  /**
+   * Abre la ficha de solo lectura "Información de la aplicación" de Android (segura incluso para apps de sistema).
+   */
   fun createAppDetailsIntent(packageName: String): Intent? {
-    if (!isPackageSafeToTrim(packageName, context.packageName)) return null
+    if (!PrivilegeCommandPolicy.isValidPackageSyntax(packageName)) return null
     return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
       data = Uri.parse("package:$packageName")
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -184,29 +242,33 @@ class SystemGovernanceRepository(
   }
 
   /**
-   * Ejecuta limpieza rápida: depura temporales propios y, si Shizuku Nivel 2 está autorizado,
+   * Ejecuta limpieza rápida: depura temporales propios y, si Shizuku o Root están autorizados,
    * ejecuta `pm trim-caches 4096G` para liberar cachés globales de aplicaciones en Android.
    */
-  suspend fun runSafeSystemOptimization(@Suppress("UNUSED_PARAMETER") hasRoot: Boolean): String =
+  suspend fun runSafeSystemOptimization(hasRoot: Boolean): String =
     withContext(Dispatchers.IO) {
       ensureActive()
       val cacheCleanedBytes =
         clearDirContentsSafely(context.cacheDir) + clearDirContentsSafely(context.externalCacheDir)
-      val shizukuTrimmed =
-        if (shizukuBridge?.isShizukuReady() == true) {
-          shizukuBridge.trimAllAppCaches().first
-        } else {
-          false
+      val globalTrimmed =
+        when {
+          shizukuBridge?.isShizukuReady() == true -> shizukuBridge.trimAllAppCaches().first
+          hasRoot && isRootBackendReady() ->
+            rootPowerBackend!!.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
+          else -> false
         }
       val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
       val availMb = memInfo.availMem / (1024L * 1024L)
       val cacheKb = (cacheCleanedBytes / 1024L).coerceAtLeast(0L)
       val androidRelease = Build.VERSION.RELEASE ?: "actual"
 
-      if (shizukuTrimmed) {
-        "Limpieza global completada ($cacheKb KB temporales propios liberados • $availMb MB de memoria libre en Android $androidRelease)."
+      if (globalTrimmed) {
+        "Limpieza global completada ($cacheKb KB temporales propios liberados • " +
+          "$availMb MB de memoria libre en Android $androidRelease)."
       } else {
-        "Limpieza rápida completada ($cacheKb KB temporales propios • $availMb MB de memoria libre en Android $androidRelease). Activa el modo avanzado para limpiar cachés de todas tus apps."
+        "Limpieza rápida completada ($cacheKb KB temporales propios • " +
+          "$availMb MB de memoria libre en Android $androidRelease). " +
+          "Activa el modo avanzado para limpiar cachés de todas tus apps."
       }
     }
 
@@ -215,9 +277,8 @@ class SystemGovernanceRepository(
       if (!SAFE_GOVERNOR_ALLOWLIST.contains(targetGovernor)) {
         return@withContext false to "Perfil '$targetGovernor' bloqueado por validación de seguridad."
       }
-      val rootBackend = rootPowerBackend
-      if (rootBackend != null && rootBackend.status.value.isPowerBuild && rootBackend.status.value.rootGranted) {
-        return@withContext rootBackend.applyCpuGovernor(targetGovernor)
+      if (isRootBackendReady()) {
+        return@withContext rootPowerBackend!!.applyCpuGovernor(targetGovernor)
       }
       false to "Modo estándar seguro: Android administra automáticamente la energía del procesador."
     }
@@ -232,6 +293,11 @@ class SystemGovernanceRepository(
   suspend fun runStereoSpeakerTest(): String = actuators.runStereoSpeakerTest()
 
   fun stopSpeakerWaterEjection() = actuators.stopSpeakerAudio()
+
+  private fun isRootBackendReady(): Boolean {
+    val status = rootPowerBackend?.status?.value ?: return false
+    return status.isPowerBuild && status.rootGranted
+  }
 
   private fun isPackageInstalled(packageName: String): Boolean =
     try {

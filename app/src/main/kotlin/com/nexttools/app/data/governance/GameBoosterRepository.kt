@@ -25,7 +25,8 @@ class GameBoosterRepository(
     context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
   }
 
-  private var activeWifiLock: WifiManager.WifiLock? = null
+  private val wifiLockGuard = Any()
+  @Volatile private var activeWifiLock: WifiManager.WifiLock? = null
 
   /**
    * Activa o libera el bloqueo Wi-Fi de baja latencia de Android (API 29+ WIFI_MODE_FULL_LOW_LATENCY).
@@ -36,37 +37,43 @@ class GameBoosterRepository(
       return false
     }
     val wm = wifiManager ?: return false
-    return runCatching {
-        if (activeWifiLock?.isHeld == true) return true
-        val mode =
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-          } else {
-            @Suppress("DEPRECATION")
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+    return synchronized(wifiLockGuard) {
+      runCatching {
+          if (activeWifiLock?.isHeld == true) return@synchronized true
+          val mode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+              @Suppress("DEPRECATION")
+              WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+          val lock = wm.createWifiLock(mode, "NextTools:GameLowLatency").apply {
+            setReferenceCounted(false)
+            acquire()
           }
-        val lock = wm.createWifiLock(mode, "NextTools:GameLowLatency").apply {
-          setReferenceCounted(false)
-          acquire()
+          activeWifiLock = lock
+          lock.isHeld
         }
-        activeWifiLock = lock
-        lock.isHeld
-      }
-      .getOrDefault(false)
+        .getOrDefault(false)
+    }
   }
 
-  fun isWifiLowLatencyHeld(): Boolean = activeWifiLock?.isHeld == true
+  fun isWifiLowLatencyHeld(): Boolean =
+    synchronized(wifiLockGuard) { activeWifiLock?.isHeld == true }
 
   /**
    * Libera el WifiLock de forma garantizada al pasar a segundo plano o cerrar la app.
    */
   fun releaseAll() {
-    runCatching {
-      if (activeWifiLock?.isHeld == true) {
-        activeWifiLock?.release()
+    synchronized(wifiLockGuard) {
+      val lock = activeWifiLock
+      activeWifiLock = null
+      runCatching {
+        if (lock?.isHeld == true) {
+          lock.release()
+        }
       }
     }
-    activeWifiLock = null
   }
 
   /**

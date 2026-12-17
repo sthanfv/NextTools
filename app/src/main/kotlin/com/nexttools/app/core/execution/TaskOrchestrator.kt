@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -26,6 +25,7 @@ import kotlinx.coroutines.withTimeout
  */
 enum class TaskLane(val isHeavy: Boolean) {
   STORAGE(true),
+  STORAGE_WRITE(false),
   SECURITY(true),
   NETWORK(true),
   GOVERNANCE(false),
@@ -98,7 +98,8 @@ class TaskOrchestrator(
     val safeRetries = maxRetries.coerceIn(0, MAX_ALLOWED_RETRIES)
     val totalAttempts = safeRetries + 1
 
-    return mutex.withLock {
+    withTimeout(safeTimeout) { mutex.lock() }
+    try {
       checkCircuitBreaker(lane, operationLabel)
       val acquiredHeavySlot = if (lane.isHeavy) acquireHeavySlot(safeTimeout) else false
 
@@ -124,7 +125,7 @@ class TaskOrchestrator(
             try {
               val value = withTimeout(safeTimeout) { block() }
               recordLaneSuccess(lane, operationLabel, attempt, lastClassified)
-              return@withLock value
+              return value
             } catch (timeout: TimeoutCancellationException) {
               currentCoroutineContext().ensureActive()
               timeout
@@ -172,6 +173,8 @@ class TaskOrchestrator(
         if (acquiredHeavySlot) releaseHeavySlot()
         _activeLanes.update { it - lane }
       }
+    } finally {
+      mutex.unlock()
     }
   }
 

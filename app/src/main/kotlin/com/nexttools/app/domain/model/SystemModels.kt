@@ -47,6 +47,7 @@ enum class StorageCleanCategory(val label: String) {
   TEMPORAL("Temporal / Log"),
   ARCHIVO_GRANDE("Archivo grande"),
   CARPETA_VACIA("Carpeta vacía"),
+  DUPLICADO("Duplicado exacto"),
 }
 
 /**

@@ -4,7 +4,11 @@
 #include "swappy/swappy_common.h"
 
 namespace {
-// Intervalo objetivo actual de intercambio de fotogramas en nanosegundos (por defecto 120 FPS)
+// Nota de arquitectura Android: CameraX PreviewView administra internamente su propio Surface y
+// contexto EGL, por lo que SwappyGL_* (diseñado para motores OpenGL ES / Vulkan propios) no debe
+// interceptar su swapchain. El pacing real del visor se realiza mediante APIs oficiales de plataforma
+// (Surface.setFrameRate API 30+/31+, Camera2Interop AE FPS y Choreographer VSYNC en Kotlin), mientras
+// este puente NDK expone la versión del paquete Swappy y valida el intervalo objetivo en nanosegundos.
 std::atomic<int64_t> gTargetSwapIntervalNs{8333333LL};
 }  // namespace
 
@@ -33,16 +37,6 @@ Java_com_nexttools_app_data_scanner_SwappyNativeBridge_nativeConfigureSwapInterv
   }
   gTargetSwapIntervalNs.store(static_cast<int64_t>(swapIntervalNs), std::memory_order_relaxed);
   return JNI_TRUE;
-}
-
-/**
- * Lee el intervalo de intercambio vigente configurado en el puente nativo Swappy.
- */
-JNIEXPORT jlong JNICALL
-Java_com_nexttools_app_data_scanner_SwappyNativeBridge_nativeGetConfiguredSwapInterval(
-    JNIEnv*,
-    jobject) {
-  return static_cast<jlong>(gTargetSwapIntervalNs.load(std::memory_order_relaxed));
 }
 
 }  // extern "C"

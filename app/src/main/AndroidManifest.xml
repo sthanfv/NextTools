@@ -51,12 +51,12 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.NextTools"
-        android:windowSoftInputMode="adjustResize">
+        android:theme="@style/Theme.NextTools">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.NextTools.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

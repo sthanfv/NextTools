@@ -2,7 +2,6 @@ package com.nexttools.app.data.network
 
 import android.os.Build
 import com.nexttools.app.core.execution.ResourceBudget
-import com.nexttools.app.core.execution.runSuspendCatching
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
@@ -20,12 +19,8 @@ import javax.net.ssl.HttpsURLConnection
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Sondas activas de red con cancelación cooperativa real y timeouts estrictos por socket/HTTPS:

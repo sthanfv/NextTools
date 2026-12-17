@@ -4,4 +4,5 @@
     <exclude domain="database" path="nexttools_diagnostics.db" />
     <exclude domain="database" path="nexttools_diagnostics.db-wal" />
     <exclude domain="database" path="nexttools_diagnostics.db-shm" />
+    <exclude domain="sharedpref" path="." />
 </full-backup-content>
