@@ -517,3 +517,31 @@ Solicitud del usuario tras corregir múltiples hallazgos de auditoría y añadir
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.2` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — v2.4.3 (Etiquetas Cotidianas de Sensores, Contraste de Superficies y Release Oficial)
+
+### Qué cambió
+1. **Integración de mejoras visuales y de lenguaje cotidiano (`520e9af`):**
+   - Incorporación de etiquetas cotidianas para sensores ambientales en `HumanFriendlyLabels.kt` y pruebas en `ResourceGovernorAndHumanUxTest.kt`.
+   - Ajuste de `contentColor` en superficies UI (`Theme.kt`, `GlassPrimitives.kt`, `CollapsibleCards.kt`, `HardwareSpecsTab.kt`, `SensorsTabsContent.kt` y pantallas principales) para garantizar contraste limpio en modo claro y oscuro.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 17` → `18` y `versionName = "2.4.2"` → `"2.4.3"` para instalación directa sobre `v2.4.2`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.4.3` en GitHub:**
+   - Ejecución de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras subir nuevos ajustes visuales y de lenguaje cotidiano para compilar, validar ambos sabores y publicar el nuevo release listo para descargar.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.4.3` (`versionCode = 18`):** Permite actualizar directamente sobre `v2.4.2` (`versionCode = 17`) cumpliendo `VERIFICATION_AND_APK_QA_GUIDE.md` y `BUILD_AND_OPTIMIZATION_STANDARDS.md`.
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.4.3` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

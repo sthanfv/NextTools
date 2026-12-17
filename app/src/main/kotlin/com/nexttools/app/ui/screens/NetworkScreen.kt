@@ -349,7 +349,7 @@ fun NetworkScreen(
           val jitMain = lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
           val jitNote = lastDiagnostic?.let { HumanFriendlyLabels.describeJitterVerdict(it.jitterMs, it.packetLossPercent) } ?: "Ideal: 0% cortes"
           val spdMain = lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
-          val spdNote = lastDiagnostic?.downloadSpeedMbps?.let { HumanFriendlyLabels.describeDownloadSpeedVerdict(it) } ?: "Ideal: 25+ Mbps"
+          val spdNote = lastDiagnostic?.downloadSpeedMbps?.let { HumanFriendlyLabels.describeDownloadSpeedVerdict(it.toDouble()) } ?: "Ideal: 25+ Mbps"
           val tlsMain = lastDiagnostic?.tlsCertDaysRemaining?.let { "$it días" } ?: "—"
           val tlsNote = lastDiagnostic?.tlsCertIssuer?.let { "Válido • $it" } ?: "Candado del sitio web"
 
