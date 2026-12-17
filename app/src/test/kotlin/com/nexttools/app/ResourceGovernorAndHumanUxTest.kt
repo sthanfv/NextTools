@@ -272,4 +272,84 @@ class ResourceGovernorAndHumanUxTest {
     assertEquals("Máxima potencia", HumanFriendlyLabels.describeCpuGovernor("performance"))
     assertEquals("Respuesta rápida", HumanFriendlyLabels.describeCpuGovernor("interactive"))
   }
+
+  @Test
+  fun rangosYVeredictosHumanos_entreganReferenciasClarasParaUsuarioComun() {
+    assertTrue(HumanFriendlyLabels.describeSoundLevelStatus(42f, isRunning = true).contains("Bien"))
+    assertTrue(HumanFriendlyLabels.describeSoundLevelStatus(92f, isRunning = true).contains("oídos", ignoreCase = true))
+    assertTrue(HumanFriendlyLabels.describeSoundLevelStatus(40f, isRunning = false).contains("pausa", ignoreCase = true))
+
+    assertTrue(HumanFriendlyLabels.describeMagneticFieldVerdict(8f).contains("25–65 µT"))
+    assertTrue(HumanFriendlyLabels.describeMagneticFieldVerdict(25f).contains("Metal cercano"))
+    assertTrue(HumanFriendlyLabels.describeMagneticFieldVerdict(70f).contains("Imán fuerte"))
+
+    assertTrue(HumanFriendlyLabels.describeLightLevel(10f).contains("Oscuro"))
+    assertTrue(HumanFriendlyLabels.describeLightLevel(200f).contains("Interior"))
+    assertTrue(HumanFriendlyLabels.describeLightLevel(null).contains("Sin sensor"))
+
+    assertTrue(HumanFriendlyLabels.describeAtmosphericPressure(1013f, null).contains("Normal"))
+    assertTrue(HumanFriendlyLabels.describeAtmosphericPressure(1013f, 450f).contains("450 m"))
+
+    assertTrue(HumanFriendlyLabels.describeLatencyVerdict(22L).contains("Excelente"))
+    assertTrue(HumanFriendlyLabels.describeLatencyVerdict(80L).contains("Buena"))
+    assertTrue(HumanFriendlyLabels.describeLatencyVerdict(190L).contains("Lenta"))
+
+    assertTrue(HumanFriendlyLabels.describeJitterVerdict(6L, 0).contains("Muy estable"))
+    assertTrue(HumanFriendlyLabels.describeJitterVerdict(12L, 8).contains("cortes", ignoreCase = true))
+
+    assertTrue(HumanFriendlyLabels.describeDownloadSpeedVerdict(85.0).contains("Excelente"))
+    assertTrue(HumanFriendlyLabels.describeDownloadSpeedVerdict(30.0).contains("4K"))
+    assertTrue(HumanFriendlyLabels.describeDownloadSpeedVerdict(6.0).contains("Básica"))
+
+    assertTrue(HumanFriendlyLabels.describeBatteryHealthVerdict(92).contains("Excelente"))
+    assertTrue(HumanFriendlyLabels.describeBatteryHealthVerdict(65).contains("Desgaste alto"))
+    assertTrue(HumanFriendlyLabels.describeBatteryTemperatureVerdict(33f).contains("Fresca"))
+    assertTrue(HumanFriendlyLabels.describeBatteryTemperatureVerdict(46f).contains("Caliente"))
+
+    assertTrue(HumanFriendlyLabels.describeRamUsageVerdict(55f).contains("Holgada"))
+    assertTrue(HumanFriendlyLabels.describeCpuLoadVerdict(25f).contains("Tranquilo"))
+    assertTrue(HumanFriendlyLabels.describeDeepSleepVerdict(78).contains("Muy bueno"))
+    assertTrue(HumanFriendlyLabels.describeWidevineStreamingQuality("L1").contains("4K"))
+    assertTrue(HumanFriendlyLabels.describeRefreshRateFriendly(120).contains("Ultra fluida"))
+    assertTrue(HumanFriendlyLabels.describeGpsAccuracyVerdict(8f).contains("Muy exacta"))
+  }
+
+  @Test
+  fun contrasteTemaOscuro_proveeLocalContentColorYContentColorEnSuperficiesPersonalizadas() {
+    val root = resolveProjectRootForUxTest()
+    val themeText = root.resolve("app/src/main/kotlin/com/nexttools/app/ui/theme/Theme.kt").readText()
+    assertTrue(
+      "NextToolsTheme debe proveer LocalContentColor con colorScheme.onSurface para evitar texto negro en modo oscuro.",
+      themeText.contains("LocalContentColor provides colorScheme.onSurface"),
+    )
+
+    val customSurfaceFiles =
+      listOf(
+        "app/src/main/kotlin/com/nexttools/app/ui/components/GlassPrimitives.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/CollapsibleCards.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/MetricControls.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationBars.kt",
+      )
+    customSurfaceFiles.forEach { relPath ->
+      val text = root.resolve(relPath).readText()
+      assertTrue(
+        "$relPath debe definir contentColor explícito en sus Surface personalizadas.",
+        text.contains("contentColor ="),
+      )
+    }
+
+    val firewallText = root.resolve("app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkFirewallTab.kt").readText()
+    val maintText = root.resolve("app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareMaintenanceCards.kt").readText()
+    assertTrue(firewallText.contains("color = MaterialTheme.colorScheme.onSurface"))
+    assertTrue(maintText.contains("color = MaterialTheme.colorScheme.onSurface"))
+  }
+
+  private fun resolveProjectRootForUxTest(): java.io.File {
+    var dir = java.io.File(System.getProperty("user.dir") ?: ".").canonicalFile
+    repeat(6) {
+      if (java.io.File(dir, "app/src/main/kotlin").isDirectory) return dir
+      dir = dir.parentFile ?: return dir
+    }
+    return java.io.File(".").canonicalFile
+  }
 }

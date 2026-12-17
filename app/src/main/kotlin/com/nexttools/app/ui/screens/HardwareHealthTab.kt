@@ -140,6 +140,7 @@ fun LazyListScope.hardwareHealthItems(
           Surface(
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            contentColor = MaterialTheme.colorScheme.primary,
           ) {
             Text(
               text = "$tierShort • $thermalShort",
@@ -264,19 +265,14 @@ fun LazyListScope.hardwareHealthItems(
 
   val tempMain = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius)
   val cpuAndTempNote =
-    String.format(
-      Locale.getDefault(),
-      "Uso %.0f%% • %s",
-      snapshot.estimatedCpuLoadPercent,
-      HumanFriendlyLabels.describeCpuGovernor(snapshot.governor),
-    )
+    "${HumanFriendlyLabels.describeBatteryTemperatureVerdict(snapshot.batteryTempCelsius)} • CPU ${snapshot.estimatedCpuLoadPercent.toInt()}%"
 
   val ramMain =
     if (snapshot.totalRamMb > 0L) {
       String.format(Locale.getDefault(), "%.1f / %.1f GB", snapshot.usedRamMb / 1024f, snapshot.totalRamMb / 1024f)
     } else String.format(Locale.getDefault(), "%.0f%%", snapshot.ramUsagePercent)
   val ramNote =
-    String.format(Locale.getDefault(), "%.0f%% en uso • %d MB libres", snapshot.ramUsagePercent, snapshot.availableRamMb)
+    "${HumanFriendlyLabels.describeRamUsageVerdict(snapshot.ramUsagePercent)} • ${snapshot.availableRamMb} MB libres"
 
   val storageMain = formatBytesReadable(snapshot.internalFreeBytes)
   val storageNote =
@@ -395,13 +391,14 @@ private fun BatteryHealthSummaryCard(
             ((snapshot.batteryEstimatedFullMah.toFloat() / snapshot.batteryDesignCapacityMah.toFloat()) * 100f)
               .toInt()
               .coerceIn(50, 105)
-          "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh ($healthPct%)"
+          val healthLabel = HumanFriendlyLabels.describeBatteryHealthVerdict(healthPct)
+          "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh • $healthLabel"
         }
-        snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (de fábrica)"
-        snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh"
+        snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (capacidad de fábrica)"
+        snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh estimados"
         else -> "No disponible en este modelo"
       }
-    MetricKeyValueRow("Capacidad", capacityValue)
+    MetricKeyValueRow("Capacidad real / nueva", capacityValue)
 
     val healthAndCycles =
       if (snapshot.batteryCycleCount != null) {

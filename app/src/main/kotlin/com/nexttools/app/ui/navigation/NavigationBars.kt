@@ -193,6 +193,7 @@ fun NextToolsBottomDock(
         },
     shape = NextToolsDockShape,
     color = surfaces.dockSurface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
     border = dockBorder,
     shadowElevation = surfaces.dockShadowElevation,
     tonalElevation = 0.dp,

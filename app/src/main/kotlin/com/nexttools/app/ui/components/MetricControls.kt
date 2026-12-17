@@ -88,6 +88,7 @@ fun GlassSegmentedControl(
     modifier = modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.medium,
     color = surfaces.cardSurface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
     border = border,
   ) {
     Row(
@@ -239,6 +240,7 @@ fun ExpandableTechnicalSection(
     Surface(
       shape = headerShape,
       color = headerBg,
+      contentColor = primaryAccent,
       border = headerBorder,
       modifier =
         Modifier
@@ -372,6 +374,7 @@ fun LabeledProgressMeter(
       Text(
         text = label,
         style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.weight(1f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

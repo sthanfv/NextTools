@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.BackgroundWakeupItem
 import com.nexttools.app.domain.model.CpuCoreSnapshot
 import com.nexttools.app.domain.model.HardwareSnapshot
@@ -70,6 +71,7 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
       Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        contentColor = MaterialTheme.colorScheme.primary,
       ) {
         Text(
           text = modeBadge,
@@ -203,7 +205,7 @@ internal fun LazyListScope.powerMonitorCpuItems(
     ) {
       LabeledProgressMeter(
         label = "Esfuerzo total del procesador",
-        detailText = "${cpuPercent.toInt()}%",
+        detailText = "${cpuPercent.toInt()}% • ${HumanFriendlyLabels.describeCpuLoadVerdict(cpuPercent)}",
         percent = cpuPercent,
       )
       Spacer(modifier = Modifier.height(8.dp))
@@ -297,6 +299,7 @@ private fun WakeupItemCard(
       Surface(
         shape = MaterialTheme.shapes.small,
         color = accent.copy(alpha = 0.14f),
+        contentColor = accent,
       ) {
         Text(
           text = item.sourceKind.badgeLabel,

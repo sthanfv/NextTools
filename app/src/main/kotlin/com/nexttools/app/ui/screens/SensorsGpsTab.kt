@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.ui.components.AdaptiveActionRow
@@ -59,7 +60,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
         val fixSource =
           when {
             lat == null -> "Buscando satélites..."
-            gps.fixedSatellites > 0 -> "GNSS (${gps.fixedSatellites} sat.)"
+            gps.fixedSatellites > 0 -> "Satélites GPS (${gps.fixedSatellites} conectados)"
             else -> "Red / Wi-Fi"
           }
         MetricKeyValueRow("Señal", fixSource)
@@ -170,7 +171,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
   val satMain = "${gps.fixedSatellites} / ${gps.visibleSatellites}"
   val satNote = if (gps.visibleSatellites > 0) "Fijados / Visibles" else "Exterior recomendado"
   val accMain = gps.accuracyMeters?.let { "±${it.toInt()} m" } ?: "—"
-  val accNote = if ((gps.accuracyMeters ?: 999f) <= 15f) "Alta precisión" else "Radio estimado"
+  val accNote = HumanFriendlyLabels.describeGpsAccuracyVerdict(gps.accuracyMeters)
   val altMain =
     gps.altitudeMeters?.let { "${it.toInt()} m" }
       ?: sensors.estimatedBarometricAltitudeM?.let { "${it.toInt()} m" }

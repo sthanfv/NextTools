@@ -100,11 +100,13 @@ fun QrAuditResultCard(
     Surface(
       shape = MaterialTheme.shapes.small,
       color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+      contentColor = MaterialTheme.colorScheme.onSurface,
       modifier = Modifier.fillMaxWidth(),
     ) {
       Text(
         text = displayRawText,
         style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(NextToolsSpacing.consolePadding),
       )
     }
@@ -211,6 +213,7 @@ fun QrRecentSessionCard(
             text = past.semanticCategory,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )

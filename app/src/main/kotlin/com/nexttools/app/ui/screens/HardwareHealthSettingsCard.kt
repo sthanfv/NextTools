@@ -100,6 +100,7 @@ internal fun HealthAlertsAndAppearanceSection(
     modifier = Modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.medium,
     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+    contentColor = MaterialTheme.colorScheme.onSurface,
     border = containerBorder,
   ) {
     Row(
@@ -131,6 +132,7 @@ internal fun HealthAlertsAndAppearanceSection(
               .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP),
           shape = MaterialTheme.shapes.small,
           color = segmentBg,
+          contentColor = contentTint,
           border = if (isSelected) activeBorder else null,
         ) {
           Column(
@@ -185,7 +187,11 @@ internal fun HealthAlertsAndAppearanceSection(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-        Text("Colores dinámicos (Material 3)", style = MaterialTheme.typography.titleSmall)
+        Text(
+          "Colores dinámicos (Material 3)",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
         Text(
           "Adapta la interfaz al fondo de pantalla",
           style = MaterialTheme.typography.bodySmall,
@@ -208,7 +214,11 @@ internal fun HealthAlertsAndAppearanceSection(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text("Avisos preventivos locales", style = MaterialTheme.typography.bodyMedium)
+    Text(
+      "Avisos preventivos locales",
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
     TactileSwitch(
       checked = alertConfig.alertsEnabled,
       onCheckedChange = { onUpdateAlertConfig(alertConfig.copy(alertsEnabled = it)) },

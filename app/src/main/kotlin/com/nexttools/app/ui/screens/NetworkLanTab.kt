@@ -61,7 +61,10 @@ internal fun LazyListScope.networkLanTabItems(
 
   // Bloque 1: Acción principal y progreso
   item(key = "lan_radar_controls", contentType = "lan_controls") {
-    GlassCard(title = "Radar de Red Local (LAN)") {
+    GlassCard(
+      title = "Radar de Red Local (LAN)",
+      subtitle = "Encuentra los dispositivos conectados a tu mismo Wi-Fi",
+    ) {
       MetricKeyValueRow("Subred", subnetCidr)
       if (network.wifiSsid.isNotBlank() && !network.wifiSsid.contains("concede Ubicación")) {
         MetricKeyValueRow("Wi-Fi", network.wifiSsid)
@@ -167,10 +170,10 @@ internal fun LazyListScope.networkLanTabItems(
         summaryBadge = "4 motores",
         initialExpanded = false,
       ) {
-        MetricKeyValueRow("NetBIOS (UDP 137)", "PC Windows / NAS y MAC")
-        MetricKeyValueRow("UPnP / SSDP", "Smart TV, Router y Consolas")
-        MetricKeyValueRow("mDNS Bonjour", "Apple, Linux e impresoras")
-        MetricKeyValueRow("TCP (16 puertos)", "SSH, SMB, HTTP/TLS y OUI")
+        MetricKeyValueRow("Computadoras", "Detecta PCs Windows y carpetas compartidas")
+        MetricKeyValueRow("TV y Router", "Identifica Smart TV, consolas y tu módem")
+        MetricKeyValueRow("Apple e Impresoras", "Descubre Mac, iPhone, Linux e impresoras")
+        MetricKeyValueRow("Servicios y Marca", "Reconoce fabricante y accesos activos")
       }
     }
   }
@@ -231,6 +234,7 @@ private fun LanHostItemCard(
         Surface(
           shape = CircleShape,
           color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          contentColor = MaterialTheme.colorScheme.primary,
         ) {
           Text(
             text = latencyBadge,

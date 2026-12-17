@@ -273,6 +273,7 @@ fun QuickToolSearchSheet(
         text = "Buscar herramienta o utilidad",
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
       )
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       OutlinedTextField(
@@ -320,6 +321,7 @@ fun QuickToolSearchSheet(
             Surface(
               shape = itemShape,
               color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+              contentColor = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(38.dp),
             ) {
               Row(
@@ -340,6 +342,7 @@ fun QuickToolSearchSheet(
                 text = tool.title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )

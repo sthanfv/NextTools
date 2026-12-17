@@ -297,12 +297,14 @@ fun RecordsScreen(
             Text(
               text = record.summary,
               style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
               fontWeight = FontWeight.Medium,
             )
             Spacer(modifier = Modifier.height(10.dp))
             ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
               Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
               ) {
@@ -310,6 +312,7 @@ fun RecordsScreen(
                   text = record.payloadJson,
                   style = MaterialTheme.typography.bodySmall,
                   fontFamily = FontFamily.Monospace,
+                  color = MaterialTheme.colorScheme.onSurface,
                   modifier = Modifier.fillMaxWidth().padding(NextToolsSpacing.consolePadding),
                 )
               }

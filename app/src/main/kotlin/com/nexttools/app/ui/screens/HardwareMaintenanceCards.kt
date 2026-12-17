@@ -93,6 +93,7 @@ internal fun CleanableFileRow(
       Text(
         text = name,
         style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -153,6 +154,7 @@ internal fun ManagedAppItemCard(
       Text(
         text = app.appName,
         style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).padding(end = 10.dp),

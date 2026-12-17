@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.PowerConsumptionReport
 import com.nexttools.app.domain.model.PowerDrainSeverity
@@ -58,17 +59,16 @@ internal fun LazyListScope.powerMonitorOverviewItems(
   }
 
   val deepSleepMain = "${report.deepSleepStats.deepSleepPercent}%"
-  val deepSleepNote =
-    "${report.deepSleepStats.deepSleepMinutes} min reposo • ${report.deepSleepStats.awakeMinutes} min activo"
+  val deepSleepNote = HumanFriendlyLabels.describeDeepSleepVerdict(report.deepSleepStats.deepSleepPercent)
   val powerMain =
     if (snapshot.batteryPowerWatts >= 0.2f) {
       String.format(Locale.getDefault(), "%.1f W", snapshot.batteryPowerWatts)
     } else "${abs(snapshot.batteryCurrentMa)} mA"
   val powerNote =
     if (snapshot.batteryCharging) "Cargando • ${abs(snapshot.batteryCurrentMa)} mA"
-    else "Descarga • ${abs(snapshot.batteryCurrentMa)} mA"
+    else "Gasto actual • ${abs(snapshot.batteryCurrentMa)} mA"
   val cpuMain = "${snapshot.estimatedCpuLoadPercent.toInt()}%"
-  val cpuNote = "${report.cpuProfileLabel} • ${snapshot.totalCores.coerceAtLeast(report.cpuCores.size)} núcleos"
+  val cpuNote = HumanFriendlyLabels.describeCpuLoadVerdict(snapshot.estimatedCpuLoadPercent)
   val bgMain = if (report.wakeupItems.isEmpty()) "Tranquilo" else "${report.wakeupItems.size} apps"
   val bgNote =
     when {
@@ -215,6 +215,7 @@ private fun PowerOverviewHeroCard(
       Surface(
         shape = MaterialTheme.shapes.small,
         color = severityColor.copy(alpha = 0.14f),
+        contentColor = severityColor,
       ) {
         Text(
           text = report.drainSeverity.label,

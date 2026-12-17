@@ -74,6 +74,7 @@ fun LazyListScope.hardwareSecurityItems(
         Text(
           text = "Revisando ${report.scannedCount} de ${report.totalToScan} apps...",
           style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
           fontWeight = FontWeight.SemiBold,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -201,6 +202,7 @@ fun LazyListScope.hardwareSecurityItems(
           Surface(
             shape = MaterialTheme.shapes.small,
             color = riskColor.copy(alpha = 0.14f),
+            contentColor = riskColor,
           ) {
             Text(
               text =

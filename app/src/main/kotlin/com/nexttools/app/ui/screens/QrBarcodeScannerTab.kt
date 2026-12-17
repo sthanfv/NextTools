@@ -198,6 +198,7 @@ private fun QrBarcodeScannerWorkspace(
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+          contentColor = MaterialTheme.colorScheme.onSurface,
           border = placeholderBorder,
           modifier = Modifier.fillMaxWidth(),
         ) {
@@ -270,7 +271,7 @@ private fun QrBarcodeScannerWorkspace(
             null -> "Anti-Phishing"
           },
         humanNote =
-          if (current == null) "Detecta HTTP, IP y Punycode"
+          if (current == null) "Detecta enlaces falsos o sin candado"
           else "${current.securityWarnings.size} advertencias",
         modifier = Modifier.weight(1f),
       )
@@ -422,6 +423,7 @@ private fun CameraLivePreviewBox(
     Surface(
       shape = MaterialTheme.shapes.small,
       color = Color(0x99080D16),
+      contentColor = Color.White,
       modifier = Modifier.align(Alignment.TopEnd).padding(NextToolsSpacing.controlGap),
     ) {
       TactileIconButton(

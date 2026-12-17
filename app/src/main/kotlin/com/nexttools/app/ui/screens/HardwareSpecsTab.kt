@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareSnapshot
@@ -28,15 +29,14 @@ fun LazyListScope.hardwareSpecsItems(
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   onSelectCpuProfile: (String) -> Unit,
 ) {
-  val refreshHz = "${deviceCapabilities.currentRefreshRateHz.toInt()} Hz"
-  val resolutionShort = deviceCapabilities.resolutionLabel.ifBlank { "${deviceCapabilities.densityDpi} DPI" }
-  val drmShort =
-    if (deviceCapabilities.widevineSecurityLevel.contains("L1", ignoreCase = true)) "Widevine L1"
-    else deviceCapabilities.widevineSecurityLevel.ifBlank { "Estándar" }
+  val refreshHzInt = deviceCapabilities.currentRefreshRateHz.toInt()
+  val refreshHz = "$refreshHzInt Hz"
+  val resolutionShort = deviceCapabilities.resolutionLabel.ifBlank { "${deviceCapabilities.densityDpi} ppp" }
+  val drmShort = HumanFriendlyLabels.describeWidevineStreamingQuality(deviceCapabilities.widevineSecurityLevel)
   val socShort = "${snapshot.totalCores} núcleos"
   val socNote = snapshot.socHardware.ifBlank { snapshot.supportedAbis.ifBlank { "ARM64" } }
   val osShort = "Android ${snapshot.androidVersion}"
-  val osNote = "API ${snapshot.sdkInt} • ${snapshot.securityPatch.ifBlank { "Actual" }}"
+  val osNote = "Parche ${snapshot.securityPatch.ifBlank { "Actual" }}"
 
   // 1. Resumen Bento 2x2 de un vistazo
   if (isTablet) {
@@ -67,29 +67,32 @@ fun LazyListScope.hardwareSpecsItems(
   item(key = "hw_specs_display_drm", contentType = "collapsible_card") {
     CollapsibleGlassCard(
       title = "Pantalla, Códecs y DRM",
-      subtitle = "Resolución, HDR, gama de color y decodificadores",
-      summaryBadge = refreshHz,
+      subtitle = "Nitidez, fluidez visual y calidad de video (Netflix / YouTube)",
+      summaryBadge = HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt),
       initialExpanded = false,
     ) {
       MetricKeyValueRow("Resolución física", deviceCapabilities.resolutionLabel.ifBlank { "Estándar" })
-      MetricKeyValueRow("Densidad", "${deviceCapabilities.densityDpi} DPI")
+      MetricKeyValueRow("Nitidez de pantalla", "${deviceCapabilities.densityDpi} ppp (más alto = más nítido)")
       val hzList =
         if (deviceCapabilities.supportedRefreshRatesHz.isNotEmpty()) {
-          " (${deviceCapabilities.supportedRefreshRatesHz.joinToString("/")} Hz)"
+          " • Modos: ${deviceCapabilities.supportedRefreshRatesHz.joinToString("/")} Hz"
         } else ""
-      MetricKeyValueRow("Refresco", "$refreshHz$hzList")
-      MetricKeyValueRow("HDR", deviceCapabilities.hdrCapabilities)
       MetricKeyValueRow(
-        "Color",
-        if (deviceCapabilities.wideColorGamutSupported) "Gama amplia (WCG)" else "Estándar sRGB",
+        "Fluidez de pantalla",
+        "${HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt)}$hzList",
+      )
+      MetricKeyValueRow("Alto rango (HDR)", deviceCapabilities.hdrCapabilities)
+      MetricKeyValueRow(
+        "Riqueza de colores",
+        if (deviceCapabilities.wideColorGamutSupported) "Colores ampliados (mejor)" else "Colores estándar",
       )
       MetricKeyValueRow(
-        "Códecs HW",
+        "Video acelerado",
         deviceCapabilities.hardwareVideoCodecs.ifEmpty { listOf("Estándar") }.joinToString(" • "),
       )
-      MetricKeyValueRow("Widevine DRM", deviceCapabilities.widevineSecurityLevel)
+      MetricKeyValueRow("Calidad en streaming", drmShort)
       deviceCapabilities.thermalStatus.headroomPercent?.let { headroom ->
-        MetricKeyValueRow("Margen térmico", "$headroom% de carga")
+        MetricKeyValueRow("Margen antes de calentarse", "$headroom% usado (ideal < 75%)")
       }
     }
   }
@@ -99,7 +102,7 @@ fun LazyListScope.hardwareSpecsItems(
     item(key = "hw_specs_cameras", contentType = "collapsible_card") {
       CollapsibleGlassCard(
         title = "Cámaras Reales (Camera2)",
-        subtitle = "Sensores ópticos detectados sin abrir cámara",
+        subtitle = "Lentes físicos y estabilización óptica (OIS = menos fotos movidas)",
         summaryBadge = "${deviceCapabilities.cameraLenses.size} lentes",
         initialExpanded = false,
       ) {
@@ -121,27 +124,31 @@ fun LazyListScope.hardwareSpecsItems(
   // 4. Acordeón: Procesador, ZRAM y Frecuencias
   item(key = "hw_specs_cpu_zram", contentType = "collapsible_card") {
     CollapsibleGlassCard(
-      title = "Procesador y Memoria ZRAM",
+      title = "Procesador y Memoria de Apoyo",
       subtitle = snapshot.deviceModel.ifBlank { snapshot.socHardware },
       summaryBadge = socShort,
       initialExpanded = false,
     ) {
       MetricKeyValueRow("Modelo técnico", snapshot.deviceModel)
-      MetricKeyValueRow("Android / API", "${snapshot.androidVersion} (API ${snapshot.sdkInt})")
+      MetricKeyValueRow("Sistema Android", "${snapshot.androidVersion} (nivel ${snapshot.sdkInt})")
       MetricKeyValueRow("Parche seguridad", snapshot.securityPatch)
-      MetricKeyValueRow("Arquitectura ABI", snapshot.supportedAbis.ifBlank { "ARM64" })
+      MetricKeyValueRow("Tipo de chip", snapshot.supportedAbis.ifBlank { "64 bits (ARM64)" })
       if (snapshot.swapTotalMb > 0L) {
-        MetricKeyValueRow("ZRAM / Swap", "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB")
+        MetricKeyValueRow(
+          "Memoria comprimida",
+          "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB (apoyo)",
+        )
       }
-      MetricKeyValueRow("Gobernador", snapshot.governor.ifBlank { "Automático" })
+      MetricKeyValueRow("Modo de energía", HumanFriendlyLabels.describeCpuGovernor(snapshot.governor))
 
       Spacer(modifier = Modifier.height(10.dp))
-      ExpandableTechnicalSection(toggleTitle = "Frecuencias por núcleo (${snapshot.totalCores})") {
+      ExpandableTechnicalSection(toggleTitle = "Velocidad por núcleo (${snapshot.totalCores})") {
         snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
           val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
+          val pct = if (maxMhz > 0L) ((curMhz * 100L) / maxMhz).coerceIn(0L, 100L) else 0L
           MetricKeyValueRow(
             label = "Núcleo #${idx + 1}",
-            value = if (maxMhz > 0L) "$curMhz / $maxMhz MHz" else "$curMhz MHz",
+            value = if (maxMhz > 0L) "$curMhz / $maxMhz MHz ($pct%)" else "$curMhz MHz",
           )
         }
       }

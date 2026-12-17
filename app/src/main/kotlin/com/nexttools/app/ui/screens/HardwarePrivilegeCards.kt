@@ -212,7 +212,12 @@ internal fun DeepBatteryDiagnosticsCard(
     if (report.availableViaShizuku) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       report.cycleCount?.let { MetricKeyValueRow("Cargas completas registradas", "$it ciclos") }
-      report.estimatedHealthPercent?.let { MetricKeyValueRow("Vida útil estimada", "$it %") }
+      report.estimatedHealthPercent?.let { pct ->
+        MetricKeyValueRow(
+          "Vida útil estimada",
+          "$pct % • ${HumanFriendlyLabels.describeBatteryHealthVerdict(pct)}",
+        )
+      }
       if (report.fullChargeCapacityMah != null && report.designCapacityMah != null) {
         MetricKeyValueRow(
           "Capacidad actual / nueva",
@@ -240,6 +245,7 @@ internal fun DeepBatteryDiagnosticsCard(
           Text(
             text = drainer.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() },
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -369,6 +375,7 @@ internal fun PowerRootControlCard(
               Text(
                 text = candidate.path.substringAfterLast('/'),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )

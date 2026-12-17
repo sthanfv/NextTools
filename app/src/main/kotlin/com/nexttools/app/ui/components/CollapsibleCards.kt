@@ -91,6 +91,7 @@ fun CollapsibleGlassCard(
     modifier = modifier.fillMaxWidth(),
     shape = cardShape,
     color = surfaceColor,
+    contentColor = MaterialTheme.colorScheme.onSurface,
     border = border,
     shadowElevation = elevation,
   ) {
@@ -137,6 +138,7 @@ fun CollapsibleGlassCard(
           Surface(
             shape = MaterialTheme.shapes.small,
             color = primaryAccent.copy(alpha = if (expanded) 0.18f else 0.11f),
+            contentColor = primaryAccent,
           ) {
             Text(
               text = summaryBadge,
@@ -154,6 +156,7 @@ fun CollapsibleGlassCard(
         Surface(
           shape = CircleShape,
           color = chevronContainerColor,
+          contentColor = chevronTint,
           modifier = Modifier.size(30.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {

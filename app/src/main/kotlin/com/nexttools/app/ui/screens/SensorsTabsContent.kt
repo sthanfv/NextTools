@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
@@ -125,12 +126,12 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   val dbMain =
     if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.1f dB", soundMeter.currentDb)
     else "En pausa"
-  val dbNote = soundMeter.environmentLabel
+  val dbNote = HumanFriendlyLabels.describeSoundLevelStatus(soundMeter.currentDb, soundMeter.isRunning)
 
   val peakMain =
     if (soundMeter.peakDb > 0f) String.format(Locale.getDefault(), "%.1f dB", soundMeter.peakDb)
     else "0 dB"
-  val peakNote = "Solo en RAM"
+  val peakNote = "Solo en memoria (sin grabar)"
 
   if (isTablet) {
     item(key = "util_bento_tablet", contentType = "bento_row") {
@@ -157,7 +158,10 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   }
 
   item(key = "util_sound_meter", contentType = "sound_meter_card") {
-    GlassCard(title = "Sonómetro (dB)") {
+    GlassCard(
+      title = "Sonómetro (dB)",
+      subtitle = "Mide el ruido ambiental (ideal < 55 dB; riesgo desde 85 dB)",
+    ) {
       AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
 
       if (soundDbHistory.size >= 2) {
@@ -222,19 +226,17 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       if (magneticBaselineMicroTesla != null) abs(rawUt - magneticBaselineMicroTesla)
       else (rawUt - 48f).coerceAtLeast(0f)
     val progress = (deltaUt / 120f).coerceIn(0f, 1f)
-    val alertText =
-      when {
-        deltaUt < 15f -> "Normal"
-        deltaUt < 45f -> "Metal cercano"
-        else -> "Imán fuerte"
-      }
+    val alertText = HumanFriendlyLabels.describeMagneticFieldVerdict(deltaUt)
 
-    GlassCard(title = "Detector de Metales") {
+    GlassCard(
+      title = "Detector de Metales",
+      subtitle = "Detecta metal o imanes en microteslas (µT). Tierra normal: 25–65 µT.",
+    ) {
       MetricKeyValueRow(
-        label = "Campo",
-        value = String.format(Locale.getDefault(), "%.1f µT (Δ %.1f)", rawUt, deltaUt),
+        label = "Intensidad magnética",
+        value = String.format(Locale.getDefault(), "%.1f µT (cambio +%.1f)", rawUt, deltaUt),
       )
-      MetricKeyValueRow("Estado", alertText)
+      MetricKeyValueRow("Veredicto", alertText)
       Spacer(modifier = Modifier.height(6.dp))
       LinearProgressIndicator(
         progress = { progress },
@@ -277,21 +279,21 @@ internal fun LazyListScope.sensorsHardwareTabItems(
   }
 
   val accelValue = String.format(Locale.getDefault(), "%.2f m/s²", sensors.netVibrationMs2)
-  val accelNote = "Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
-  val lightValue = sensors.lightLux?.let { "${it.toInt()} lux" } ?: "No disp."
-  val lightNote =
-    when {
-      sensors.lightLux == null -> "Sin sensor"
-      sensors.lightLux < 30f -> "Oscuro"
-      sensors.lightLux < 400f -> "Interior"
-      else -> "Exterior"
+  val accelNote =
+    if (sensors.netVibrationMs2 < 0.4f) {
+      "Quieto • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
+    } else {
+      "Movimiento • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
     }
+  val lightValue = sensors.lightLux?.let { "${it.toInt()} lux" } ?: "No disp."
+  val lightNote = HumanFriendlyLabels.describeLightLevel(sensors.lightLux)
   val baroValue =
     sensors.pressureHpa?.let { String.format(Locale.getDefault(), "%.0f hPa", it) } ?: "No disp."
   val baroNote =
-    sensors.estimatedBarometricAltitudeM?.let {
-      String.format(Locale.getDefault(), "Altitud ≈ %.0f m", it)
-    } ?: "Sin barómetro"
+    HumanFriendlyLabels.describeAtmosphericPressure(
+      sensors.pressureHpa,
+      sensors.estimatedBarometricAltitudeM,
+    )
   val proxValue =
     sensors.proximityCm?.let { String.format(Locale.getDefault(), "%.1f cm", it) }
       ?: "${sensors.detectedSensorsCount} chips"
@@ -352,6 +354,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
           Text(
             text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
             style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
           )
         }
       }

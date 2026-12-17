@@ -271,9 +271,11 @@ fun NetworkScreen(
         }
 
         1 -> {
-          // Bloque 1: Panel de ejecución de sondas
           item(key = "net_probes_controls", contentType = "probes_card") {
-            GlassCard(title = "Pruebas de Red") {
+            GlassCard(
+              title = "Pruebas de Red",
+              subtitle = "Ping = rapidez • DNS = nombres web • Seguridad = candado",
+            ) {
               AdaptiveActionRow(
                 primary = { mod ->
                   TactileButton(
@@ -342,16 +344,14 @@ fun NetworkScreen(
             }
           }
 
-          // Bloque 2: Mosaicos Bento 2x2 de métricas de red
           val latMain = lastDiagnostic?.takeIf { it.averageLatencyMs > 0 }?.let { "${it.averageLatencyMs} ms" } ?: "—"
-          val latNote = lastDiagnostic?.targetHost?.ifBlank { "Sitio probado" } ?: "Toca Probar calidad"
+          val latNote = lastDiagnostic?.let { HumanFriendlyLabels.describeLatencyVerdict(it.averageLatencyMs) } ?: "Ideal: < 45 ms"
           val jitMain = lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
-          val jitNote = lastDiagnostic?.let { "Cortes ${it.packetLossPercent}%" } ?: "Constancia de la señal"
-          val spdMain =
-            lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
-          val spdNote = if (lastDiagnostic?.downloadSpeedMbps != null) "Descarga medida" else "Toca Velocidad"
+          val jitNote = lastDiagnostic?.let { HumanFriendlyLabels.describeJitterVerdict(it.jitterMs, it.packetLossPercent) } ?: "Ideal: 0% cortes"
+          val spdMain = lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
+          val spdNote = lastDiagnostic?.downloadSpeedMbps?.let { HumanFriendlyLabels.describeDownloadSpeedVerdict(it) } ?: "Ideal: 25+ Mbps"
           val tlsMain = lastDiagnostic?.tlsCertDaysRemaining?.let { "$it días" } ?: "—"
-          val tlsNote = lastDiagnostic?.tlsCertIssuer ?: "Seguridad del sitio web"
+          val tlsNote = lastDiagnostic?.tlsCertIssuer?.let { "Válido • $it" } ?: "Candado del sitio web"
 
           if (isTablet) {
             item(key = "net_probes_bento_tablet", contentType = "bento_row") {
@@ -383,6 +383,7 @@ fun NetworkScreen(
               GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
                 Surface(
                   color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                  contentColor = MaterialTheme.colorScheme.onSurface,
                   shape = MaterialTheme.shapes.small,
                   modifier = Modifier.fillMaxWidth(),
                 ) {

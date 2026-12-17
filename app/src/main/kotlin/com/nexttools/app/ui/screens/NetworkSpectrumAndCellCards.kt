@@ -155,6 +155,7 @@ internal fun WifiSpectrumCard(
             Text(
               text = ap.ssid,
               style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -358,6 +359,7 @@ private fun NeighborCellRow(cell: CellularCellSnapshot) {
     Text(
       text = "Antena ${HumanFriendlyLabels.describeCellularGeneration(cell.generation)}",
       style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurface,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f).padding(end = 8.dp),

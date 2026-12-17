@@ -172,6 +172,7 @@ fun GlassCard(
     modifier = cardModifier,
     shape = MaterialTheme.shapes.large,
     color = surfaces.cardSurface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
     border = border,
     shadowElevation = surfaces.cardShadowElevation,
   ) {

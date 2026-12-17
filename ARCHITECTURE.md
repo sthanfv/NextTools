@@ -77,7 +77,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Auditoría APK, Duplicados y Modo Juegos
         │       │   ├── model/AdvancedToolsModels.kt   # Modelos @Immutable de las 8 capas con etiquetas cotidianas
         │       │   ├── model/PowerMonitorModels.kt    # Modelos @Immutable del Monitor de Batería, Consumo, Bloqueos de Reposo y Núcleos de CPU
-        │       │   └── insights/                      # HumanInsightsEngine y HumanFriendlyLabels (traductor de Wi-Fi, señal móvil y modos de CPU a lenguaje natural)
+        │       │   └── insights/                      # HumanInsightsEngine y HumanFriendlyLabels (traductor cotidiano con rangos saludables para sensores, red, batería, pantalla y CPU)
         │       ├── data/
         │       │   ├── hardware/                      # HardwareRepository (100% APIs públicas), BatteryTelemetryMath, DeviceCapabilitiesRepository, DeepBatteryDiagnosticsEngine y PowerConsumptionMonitorEngine
         │       │   ├── scanner/                       # SwappyFramePacingController (Swappy 120 FPS + Surface.setFrameRate + Camera2Interop + Choreographer VSYNC), BarcodeSecurityAnalyzer, QrPayloadParsers y QrImageDecodeSupport
@@ -98,7 +98,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── SwappyTactileAndBuildStandardsTest.kt  # Guardia automatizada de Swappy 120 FPS, hápticos nativos API 26–36, cobertura táctil 100 % y estándar inmutable BUILD_AND_OPTIMIZATION_STANDARDS.md
         │   ├── AdvancedToolsLayersTest.kt             # 7 pruebas unitarias de las 8 capas (PrivilegeCommandPolicy, WifiSpectrumAnalyzer, CellularInspector, DeepBatteryDiagnosticsEngine, PowerRootGuard, aislamiento Play Store sin su y reglas R8)
         │   ├── ExecutionResilienceAuditTest.kt        # 8 pruebas forenses del motor (TimeoutCancellationException, auto-reparación onBeforeRetry, Circuit Breaker, ProcessWatchdogExecutor matando procesos colgados con nietos, FailureClassifier)
-        │   ├── ResourceGovernorAndHumanUxTest.kt      # 5 pruebas unitarias del gobernador adaptativo (NORMAL/CONSERVATIVE/EMERGENCY_THROTTLE), serialización anti-cascada, contención OutOfMemoryError y traducción cotidiana (HumanFriendlyLabels)
+        │   ├── ResourceGovernorAndHumanUxTest.kt      # 7 pruebas unitarias del gobernador adaptativo, serialización anti-cascada, contención OOM, rangos saludables (HumanFriendlyLabels) y contraste en modo oscuro (LocalContentColor + contentColor)
         │   ├── PowerConsumptionMonitorTest.kt         # 8 pruebas unitarias del Monitor de Batería, Consumo, Bloqueos de Reposo (`dumpsys power`), clústeres de CPU y lista blanca segura
         │   ├── NextToolsSecurityAndMathTest.kt        # 14 pruebas unitarias de seguridad, red, CSV y telemetría
         │   ├── NextToolsPlayStoreAndScannerTest.kt    # 4 pruebas de Escáner QR anti-phishing, SAF parcial, Buscador y Play Store
