@@ -1,6 +1,5 @@
 package com.nexttools.app.data.security
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -175,7 +174,7 @@ class AppSecurityScannerRepository(
     runCatching {
       val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
       manager
-        ?.getInstalledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        ?.installedAccessibilityServiceList
         ?.mapNotNull { it.resolveInfo?.serviceInfo?.packageName }
         ?.toSet()
         .orEmpty()

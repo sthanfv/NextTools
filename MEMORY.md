@@ -489,3 +489,31 @@ Solicitud explícita del usuario de contar con un documento pequeño y separado 
 
 
 
+
+---
+
+## Registro de Cierre — v2.4.2 (Remediación Integral de Auditoría Forense, Sabor Power Root y Release Oficial)
+
+### Qué cambió
+1. **Integración de remediación forense (`005a7fb` y `db2ce8a`):**
+   - Incorporación de `ApkTrackerSignatureScanner.kt` (inspección ZIP + streaming DEX Zero-OOM), `ExportPrivacyRedactor.kt` (redacción de GPS/Wi-Fi/IPs/MAC al exportar o compartir), `HardwareMaintenanceHelpers.kt`, mejoras en `LocalFirewallVpnService.kt`, `BarcodeSecurityAnalyzer.kt`, `SwappyFramePacingController.kt`, `ShizukuPrivilegeBridge.kt`, `RootPowerBackend.kt` y nuevas pruebas `SecurityAndResilienceAuditTest.kt` y `NextToolsThemeAndPowerScreensTest.kt`.
+   - Adición de las guías [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) y [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md).
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 16` → `17` y `versionName = "2.4.1"` → `"2.4.2"` para instalación directa sobre `v2.4.1`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.4.2` en GitHub:**
+   - Ejecución de pruebas dirigidas, `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras corregir múltiples hallazgos de auditoría y añadir las guías de compilación/QA para compilar, validar ambos sabores, subir cambios y dejar el release listo para descargar.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.4.2` (`versionCode = 17`):** Permite actualizar directamente sobre `v2.4.1` (`versionCode = 16`) cumpliendo al 100 % el flujo de `VERIFICATION_AND_APK_QA_GUIDE.md` y `BUILD_AND_OPTIMIZATION_STANDARDS.md`.
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.4.2` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

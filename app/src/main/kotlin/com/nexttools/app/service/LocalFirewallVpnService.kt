@@ -53,7 +53,7 @@ class LocalFirewallVpnService : VpnService() {
     }
 
     val explicitPackages = intent?.getStringArrayListExtra(EXTRA_BLOCKED_PACKAGES)?.toSet()
-    val inMemoryPackages = LocalFirewallRepository.state.value.blockedPackages
+    val inMemoryPackages = LocalFirewallRepository.currentBlockedPackages()
     val immediatePackages = explicitPackages ?: inMemoryPackages.takeIf { it.isNotEmpty() }
 
     if (immediatePackages != null) {

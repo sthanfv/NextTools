@@ -27,8 +27,8 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 16
-    versionName = "2.4.1"
+    versionCode = 17
+    versionName = "2.4.2"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
   }
@@ -235,6 +235,7 @@ dependencies {
   // Pruebas unitarias locales
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation("org.json:json:20240303")
 
   // Pruebas instrumentadas en Android (JUnit4 + Compose Test Rule)
   androidTestImplementation(libs.androidx.test.core)
