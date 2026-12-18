@@ -20,6 +20,17 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
@@ -40,6 +51,7 @@
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <application
         android:name=".NextToolsApplication"
@@ -48,6 +60,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:enableOnBackInvokedCallback="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
@@ -96,6 +109,18 @@
             </intent-filter>
         </service>
 
+        <!-- Acceso rápido en la barra de Android para abrir directamente el Escáner QR -->
+        <service
+            android:name=".service.NextToolsQrTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_qr"
+            android:label="@string/tile_qr_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Cortafuegos local por aplicación (VpnService sin servidores externos ni tráfico saliente) -->
         <service
             android:name=".service.LocalFirewallVpnService"
@@ -109,6 +134,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Cortafuegos local en el dispositivo para bloquear acceso a red de apps seleccionadas por el usuario" />
         </service>
+
+        <!-- Proveedor seguro limitado a cacheDir/shared_media/ para compartir QR PNG y fotos limpias sin EXIF -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Proveedor oficial de enlace IPC para Shizuku (Nivel 2 opcional, compatible con Android 8–16) -->
         <provider

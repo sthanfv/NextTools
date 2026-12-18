@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,10 +24,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +53,16 @@ import com.nexttools.app.ui.components.CameraLivePreviewBox
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.QrAuditResultCard
+import com.nexttools.app.ui.components.QrCodeGeneratorCard
 import com.nexttools.app.ui.components.QrHistoryBindings
 import com.nexttools.app.ui.components.QrPersistentHistoryCard
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,8 +101,10 @@ private fun QrBarcodeScannerWorkspace(
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val coroutineScope = rememberCoroutineScope()
 
+  var qrWorkspaceMode by rememberSaveable { mutableIntStateOf(0) }
   var hasCameraPermission by remember {
     mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
   }
@@ -172,6 +183,27 @@ private fun QrBarcodeScannerWorkspace(
     }
 
   Column(verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap)) {
+    GlassSegmentedControl(
+      options = QrWorkspaceModes,
+      selectedIndex = qrWorkspaceMode,
+      onSelect = { nextMode ->
+        qrWorkspaceMode = nextMode
+        if (nextMode == 1) {
+          torchEnabled = false
+          runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+        }
+      },
+    )
+
+    AnimatedVisibility(
+      visible = qrWorkspaceMode == 1,
+      enter = NextToolsMotion.qrDetailRevealEnter(animatorsOn),
+      exit = NextToolsMotion.qrDetailRevealExit(animatorsOn),
+    ) {
+      QrCodeGeneratorCard(onHaptic = onHaptic, onNotify = onNotify)
+    }
+    if (qrWorkspaceMode == 1) return@Column
+
     GlassCard(title = "Escáner QR y Barras") {
       if (hasCameraPermission && !scannerPaused) {
         CameraLivePreviewBox(
@@ -250,6 +282,14 @@ private fun QrBarcodeScannerWorkspace(
     }
 
     val current = activeResult
+    val activeDisplayState =
+      current?.let { audit ->
+        QrActiveDisplayState(
+          audit = audit,
+          thumbnailPath = activeThumbnailPath,
+          sourceLabel = activeSourceLabel,
+        )
+      }
     EqualHeightBentoRow {
       BentoGlassTile(
         label = "Formato",
@@ -273,16 +313,34 @@ private fun QrBarcodeScannerWorkspace(
       )
     }
 
-    if (current != null) {
-      QrAuditResultCard(
-        context = context,
-        current = current,
-        offlineModeEnabled = offlineModeEnabled,
-        onSaveScanToHistory = onSaveScanToHistory,
-        onNotify = onNotify,
-        thumbnailPath = activeThumbnailPath,
-        sourceLabel = activeSourceLabel,
-      )
+    AnimatedContent(
+      targetState = activeDisplayState,
+      contentKey = { state ->
+        NextToolsMotion.resolveQrResultTransitionKey(
+          rawValue = state?.audit?.rawValue,
+          formatLabel = state?.audit?.formatLabel,
+          timestampMs = state?.audit?.timestampMs,
+        )
+      },
+      transitionSpec = {
+        NextToolsMotion.qrResultCardTransitionSpec(
+          animatorsEnabled = animatorsOn,
+          hasTargetResult = targetState != null,
+        )
+      },
+      label = "TransicionTarjetaResultadoQr",
+    ) { display ->
+      if (display != null) {
+        QrAuditResultCard(
+          context = context,
+          current = display.audit,
+          offlineModeEnabled = offlineModeEnabled,
+          onSaveScanToHistory = onSaveScanToHistory,
+          onNotify = onNotify,
+          thumbnailPath = display.thumbnailPath,
+          sourceLabel = display.sourceLabel,
+        )
+      }
     }
 
     QrPersistentHistoryCard(
@@ -306,3 +364,12 @@ private fun QrBarcodeScannerWorkspace(
     )
   }
 }
+
+@Immutable
+private data class QrActiveDisplayState(
+  val audit: QrBarcodeAuditResult,
+  val thumbnailPath: String?,
+  val sourceLabel: String,
+)
+
+private val QrWorkspaceModes = listOf("Escanear", "Crear QR")

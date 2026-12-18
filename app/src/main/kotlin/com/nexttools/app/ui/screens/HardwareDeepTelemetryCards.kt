@@ -216,6 +216,23 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(bindings: DeepTelemetryBin
         }
         MetricKeyValueRow("Uso del margen de calor (ideal < 75%)", parts.joinToString(" • "))
       }
+      val perf = ext.adaptivePerformance
+      val arrLabel =
+        if (perf.arrSupported) {
+          val nHz = perf.suggestedNormalHz?.let { "${it.toInt()} Hz" } ?: "Auto"
+          val hHz = perf.suggestedHighHz?.let { "${it.toInt()} Hz" } ?: "120 Hz"
+          "Compatible ($nHz / $hHz)"
+        } else {
+          "Estándar del panel"
+        }
+      MetricKeyValueRow("Refresco adaptativo (ARR)", arrLabel)
+      if (perf.cpuHeadroomPct != null || perf.gpuHeadroomPct != null) {
+        val headroomParts = buildList {
+          perf.cpuHeadroomPct?.let { add("CPU $it%") }
+          perf.gpuHeadroomPct?.let { add("GPU $it%") }
+        }
+        MetricKeyValueRow("Margen disponible (ADPF)", "${headroomParts.joinToString(" • ")} — ${perf.verdictLabel}")
+      }
       val envSensors = buildList {
         if (sec.ambientTempSensorPresent) add("Temperatura ambiente")
         if (sec.humiditySensorPresent) add("Humedad relativa")

@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -207,11 +208,14 @@ internal fun BatteryPowerMonitorPage(
   val batteryPowerHistory by hardwareVm.batteryPowerHistory.collectAsStateWithLifecycle()
   val batteryTempHistory by hardwareVm.batteryTempHistory.collectAsStateWithLifecycle()
   val cpuLoadHistory by hardwareVm.cpuLoadHistory.collectAsStateWithLifecycle()
+  val batteryHistorySamples by privilegeVm.batteryHistorySamples.collectAsStateWithLifecycle()
   val report by privilegeVm.powerConsumptionReport.collectAsStateWithLifecycle()
   val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
   val powerRootStatus by privilegeVm.powerRootStatus.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   var pendingSettingsRefresh by rememberSaveable { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) { privilegeVm.ensureBatteryHistoryLoaded() }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -227,14 +231,11 @@ internal fun BatteryPowerMonitorPage(
   val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
   val privilegedReady = shizukuReady || powerRootStatus.rootGranted
   BatteryPowerMonitorScreen(
-    snapshot = hardware,
-    report = report,
-    batteryPowerHistory = batteryPowerHistory,
-    batteryTempHistory = batteryTempHistory,
-    cpuLoadHistory = cpuLoadHistory,
-    shizukuReady = privilegedReady,
-    onNavigateBack = onNavigateBack,
-    onRunAudit = { privilegeVm.runPowerConsumptionAudit(hardware, notify) },
+    snapshot = hardware, report = report, batteryPowerHistory = batteryPowerHistory,
+    batteryTempHistory = batteryTempHistory, cpuLoadHistory = cpuLoadHistory,
+    batteryHistorySamples = batteryHistorySamples, shizukuReady = privilegedReady,
+    onNavigateBack = onNavigateBack, onRunAudit = { privilegeVm.runPowerConsumptionAudit(hardware, notify) },
+    onRecordBatterySampleNow = { privilegeVm.recordBatteryHistoryPoint(hardware, force = true, onNotify = notify) },
     onStopAppClick = { pkg -> pendingSettingsRefresh = true; hardwareVm.requestStopApp(pkg, notify) },
     onRestrictBackgroundClick = { pkg -> pendingSettingsRefresh = true; hardwareVm.requestRestrictBackground(pkg, notify) },
     onOpenUsageAccessSettings = { pendingSettingsRefresh = true; hardwareVm.openUsageAccessSettings() },

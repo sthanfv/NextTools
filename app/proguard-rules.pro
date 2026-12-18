@@ -181,6 +181,9 @@
 -keep public class com.nexttools.app.service.NextToolsSosTileService {
     public <init>();
 }
+-keep public class com.nexttools.app.service.NextToolsQrTileService {
+    public <init>();
+}
 -keep public class com.nexttools.app.core.notification.NotificationActionReceiver {
     public <init>();
 }

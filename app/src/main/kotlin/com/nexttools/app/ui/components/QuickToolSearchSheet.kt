@@ -75,18 +75,18 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "power_monitor",
-        title = "Monitor de Batería, Consumo y Procesador",
-        subtitle = "Utilidad dedicada • Reposo profundo, apps en segundo plano y núcleos",
-        keywords = "bateria consumo energia wakelock despertadores cpu nucleos reposo segundo plano ahorro",
+        title = "Monitor de Batería, Historial 7/30 d y Procesador",
+        subtitle = "Utilidad dedicada • Reposo profundo, tendencia 7/30 días, apps y núcleos",
+        keywords = "bateria consumo energia historial 7 dias 30 dias tendencia wakelock cpu nucleos reposo ahorro",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 0,
         opensPowerMonitor = true,
       ),
       QuickToolCatalogItem(
         id = "hw_check",
-        title = "Chequeo Técnico (7 pruebas)",
-        subtitle = "Mi Equipo → Salud • Pantalla, táctil, vibración, audio, micrófono, botones",
-        keywords = "chequeo hardware vibracion pantalla altavoces microfono proximidad botones",
+        title = "Chequeo Técnico (10 pruebas)",
+        subtitle = "Mi Equipo → Salud • Píxeles, rejilla táctil, flash, sensores, audio y botones",
+        keywords = "chequeo hardware rejilla tactil zonas muertas flash vibracion pantalla altavoces microfono proximidad botones",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 0,
         opensHardwareCheck = true,
@@ -164,10 +164,18 @@ object QuickToolSearchCatalog {
         targetSubTab = 0,
       ),
       QuickToolCatalogItem(
+        id = "photo_exif",
+        title = "Privacidad de Fotos (Borrar GPS y EXIF)",
+        subtitle = "Herramientas → Utilidades • Revisa y limpia ubicación y metadatos sin perder calidad",
+        keywords = "exif fotos gps privacidad metadatos camara limpiar borrar compartir",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
         id = "qr_scanner",
-        title = "Escáner QR y Códigos de Barras (Anti-Engaños)",
-        subtitle = "Herramientas → QR/Barras • Cámara, galería, Wi-Fi y productos",
-        keywords = "qr codigo barras camara escaner phishing ean upc wifi url",
+        title = "Escáner y Generador QR / Barras (Offline)",
+        subtitle = "Herramientas → QR/Barras • Escanea, crea códigos QR Wi-Fi/URL y consulta VirusTotal",
+        keywords = "qr codigo barras camara escaner crear generar generador phishing virustotal wifi url",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 1,
       ),
@@ -212,6 +220,14 @@ object QuickToolSearchCatalog {
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
+        id = "ble_radar",
+        title = "Radar Bluetooth Cercano (BLE)",
+        subtitle = "Internet → Red Local • Accesorios, relojes y posibles rastreadores cerca",
+        keywords = "bluetooth ble radar cercano airtag smarttag tile rastreador baliza audifonos reloj",
+        targetTab = NextToolsTab.RED,
+        targetSubTab = 2,
+      ),
+      QuickToolCatalogItem(
         id = "history_export",
         title = "Historial SQLite, Comparador y Exportar PDF/CSV",
         subtitle = "Historial • Guardados, Antes vs. Después y reporte técnico A4",
@@ -240,12 +256,13 @@ object QuickToolSearchCatalog {
       "specs_drm", "deep_processes_root" -> NextToolsIcons.HardwareChip
       "flashlight" -> NextToolsIcons.FlashlightOn
       "speaker_eject", "sound_meter" -> NextToolsIcons.SoundWave
+      "photo_exif" -> NextToolsIcons.PhotoGallery
       "qr_scanner" -> NextToolsIcons.QrScanner
       "sensors_lab" -> NextToolsIcons.CompassSensors
       "gps_weather" -> NextToolsIcons.GpsSatellite
       "wifi_state" -> NextToolsIcons.NetworkRadar
       "net_probes" -> NextToolsIcons.SpeedTest
-      "lan_scanner" -> NextToolsIcons.RouterDevice
+      "lan_scanner", "ble_radar" -> NextToolsIcons.RouterDevice
       else -> NextToolsIcons.PdfExport
     }
 }

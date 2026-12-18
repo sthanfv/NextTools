@@ -20,6 +20,7 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Preview
 import androidx.camera.view.PreviewView
+import com.nexttools.app.data.hardware.Android16PerformanceTelemetry
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -72,6 +73,7 @@ class SwappyFramePacingController(private val context: Context) {
   private var hasSavedDisplayMode: Boolean = false
   private var originalPreferredDisplayModeId: Int = 0
   private var attachedPreviewView: PreviewView? = null
+  private var votedPreviewView: PreviewView? = null
   private var hierarchyListener: ViewGroup.OnHierarchyChangeListener? = null
   private var attachedSurfaceHolder: SurfaceHolder? = null
   private var attachedSurfaceCallback: SurfaceHolder.Callback? = null
@@ -101,7 +103,12 @@ class SwappyFramePacingController(private val context: Context) {
       previewView.implementationMode = PreviewView.ImplementationMode.PERFORMANCE
 
       val activeDisplay = resolveActiveDisplay(window)
-      if (activeDisplay != null && window != null) {
+      val arrSuggestedHz = Android16PerformanceTelemetry.resolveArrPreferredHighHz(activeDisplay)
+      if (arrSuggestedHz != null) {
+        // En paneles Android 16 con ARR evitamos forzar preferredDisplayModeId para no provocar saltos LTPO
+        activeTargetRefreshHz = arrSuggestedHz.coerceAtMost(TARGET_FPS_120)
+        targetSwapIntervalNs = computeSwapIntervalNs(activeTargetRefreshHz)
+      } else if (activeDisplay != null && window != null) {
         val currentMode = activeDisplay.mode
         val candidates =
           activeDisplay.supportedModes.map { mode ->
@@ -134,6 +141,8 @@ class SwappyFramePacingController(private val context: Context) {
         }
       }
 
+      votedPreviewView = previewView
+      Android16PerformanceTelemetry.applyViewFrameRateVote(previewView, highRefreshRequested = true)
       SwappyNativeBridge.configureSwapInterval(targetSwapIntervalNs)
       attachSurfaceFrameRatePacing(previewView, activeTargetRefreshHz)
       startChoreographerPacing()
@@ -170,6 +179,8 @@ class SwappyFramePacingController(private val context: Context) {
    */
   fun release(window: Window?) {
     stopChoreographerPacing()
+    Android16PerformanceTelemetry.applyViewFrameRateVote(votedPreviewView, highRefreshRequested = false)
+    votedPreviewView = null
     detachSurfaceAndHierarchyListeners()
 
     if (window != null && hasSavedDisplayMode) {

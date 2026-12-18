@@ -108,6 +108,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
           cfg = container.alertPreferencesRepository.currentConfig,
           notificationHelper = container.notificationHelper,
         )
+        container.batteryHistoryRepository.recordFromSnapshot(hw)
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastHardwareSnapshot)
 
@@ -129,9 +130,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     }
   }
 
-  fun setTabActive(active: Boolean) {
-    isTabActive.value = active
-  }
+  fun setTabActive(active: Boolean) { isTabActive.value = active }
 
   private fun refreshCapabilitiesAndGovernance() {
     viewModelScope.launch { _deviceCapabilities.value = container.capabilitiesRepository.loadCapabilities() }
@@ -141,13 +140,15 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     }
   }
 
-  /** Carga la telemetría extendida Nivel 1 bajo demanda al abrir Mi Equipo → Ficha (evita EGL/USB en arranque frío). */
+  /** Carga telemetría extendida Nivel 1 bajo demanda en Ficha con timeout acotado y reintento ante fallo. */
   fun ensureExtendedTelemetryLoaded() {
     if (extendedTelemetryRequested) return
     extendedTelemetryRequested = true
     viewModelScope.launch {
-      val ext = container.extendedTelemetryRepository.loadSnapshot()
-      _extendedTelemetry.update { cur -> ext.copy(storageSpeed = cur.storageSpeed) }
+      val ext = try { kotlinx.coroutines.withTimeoutOrNull(12_000L) { container.extendedTelemetryRepository.loadSnapshot() } }
+        catch (ce: kotlinx.coroutines.CancellationException) { extendedTelemetryRequested = false; throw ce }
+        catch (_: Exception) { null }
+      if (ext != null) _extendedTelemetry.update { cur -> ext.copy(storageSpeed = cur.storageSpeed) } else extendedTelemetryRequested = false
     }
   }
 

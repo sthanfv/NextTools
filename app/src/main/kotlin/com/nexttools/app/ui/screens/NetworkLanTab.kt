@@ -34,6 +34,7 @@ import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.BleRadarCard
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
@@ -176,6 +177,11 @@ internal fun LazyListScope.networkLanTabItems(
         MetricKeyValueRow("Servicios y Marca", "Reconoce fabricante y accesos activos")
       }
     }
+  }
+
+  // Bloque 4: Radar Bluetooth BLE Cercano (100 % local, acotado a 8 s)
+  item(key = "lan_ble_radar_card", contentType = "ble_radar_card") {
+    BleRadarCard(onNotify = onNotify)
   }
 }
 

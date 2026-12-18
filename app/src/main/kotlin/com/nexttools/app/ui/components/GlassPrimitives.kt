@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
+import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -97,31 +98,67 @@ fun LiquidGlassBackground(
 @Composable
 fun adaptiveListContentPadding(): PaddingValues {
   val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  return remember(navBarBottom) {
+  val useNavigationRail = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp).useNavigationRail
+  val bottomClearance =
+    if (useNavigationRail) NextToolsSpacing.sectionGap else NextToolsSpacing.bottomDockClearance
+  return remember(navBarBottom, bottomClearance) {
     PaddingValues(
       start = NextToolsSpacing.screenHorizontal,
       top = NextToolsSpacing.screenTop,
       end = NextToolsSpacing.screenHorizontal,
-      bottom = navBarBottom + NextToolsSpacing.bottomDockClearance,
+      bottom = navBarBottom + bottomClearance,
     )
   }
 }
 
 /**
- * Contenedor adaptativo Celular / Tablet que centra el contenido hasta 920 dp
- * leyendo el ancho desde [LocalConfiguration] sin `SubcomposeLayout` (cero jank al cambiar pestaña).
+ * Contenedor adaptativo Android 16 (teléfono, plegable, tablet y ventana libre)
+ * que escala el ancho máximo a 920/1120 dp sin `SubcomposeLayout` (cero jank a 120 FPS).
  */
 @Composable
 fun AdaptiveScreenContainer(
   modifier: Modifier = Modifier,
   content: @Composable (isTablet: Boolean) -> Unit,
 ) {
-  val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+  val spec = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp)
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,
   ) {
-    Box(modifier = Modifier.widthIn(max = 920.dp).fillMaxSize()) { content(isTablet) }
+    Box(modifier = Modifier.widthIn(max = spec.maxContentWidthDp.dp).fillMaxSize()) {
+      content(spec.useTwoColumns)
+    }
+  }
+}
+
+/**
+ * Distribuye dos tarjetas relacionadas en 2 columnas equilibradas en pantallas ≥ 600 dp
+ * (tablets, plegables, horizontal) y apiladas verticalmente en celulares compactos.
+ */
+@Composable
+fun AdaptiveTwoColumnCardPair(
+  isTablet: Boolean,
+  modifier: Modifier = Modifier,
+  first: @Composable () -> Unit,
+  second: @Composable () -> Unit,
+) {
+  if (isTablet) {
+    Row(
+      modifier = modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
+      verticalAlignment = Alignment.Top,
+    ) {
+      Box(modifier = Modifier.weight(1f)) { first() }
+      Box(modifier = Modifier.weight(1f)) { second() }
+    }
+  } else {
+    Column(
+      modifier = modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
+    ) {
+      first()
+      second()
+    }
   }
 }
 

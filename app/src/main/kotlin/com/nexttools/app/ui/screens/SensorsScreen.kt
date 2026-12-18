@@ -98,6 +98,7 @@ fun SensorsScreen(
             onSetFlashlightMode = onSetFlashlightMode,
             onToggleSpeakerCleaner = onToggleSpeakerCleaner,
             onToggleSoundMeter = onToggleSoundMeter,
+            onNotifyMessage = onNotifyMessage,
           )
         1 ->
           sensorsQrScannerTabItems(

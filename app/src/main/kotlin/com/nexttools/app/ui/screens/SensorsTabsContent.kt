@@ -26,6 +26,7 @@ import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.ui.components.AcousticWaveCanvas
 import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.AudioSpectrumCanvas
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.BubbleLevelCanvas
@@ -36,6 +37,7 @@ import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.PhotoExifPrivacyCard
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -58,6 +60,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   onSetFlashlightMode: (FlashlightMode) -> Unit,
   onToggleSpeakerCleaner: () -> Unit,
   onToggleSoundMeter: () -> Unit,
+  onNotifyMessage: (String) -> Unit = {},
 ) {
   item(key = "util_flashlight_speaker", contentType = "flashlight_card") {
     GlassCard(title = "Linterna LED y Altavoz 165 Hz") {
@@ -157,55 +160,63 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
     }
   }
 
-  item(key = "util_sound_meter", contentType = "sound_meter_card") {
-    GlassCard(
-      title = "Sonómetro (dB)",
-      subtitle = "Mide el ruido ambiental (ideal < 55 dB; riesgo desde 85 dB)",
-    ) {
-      AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
-
-      if (soundDbHistory.size >= 2) {
-        Spacer(modifier = Modifier.height(8.dp))
-        LiveSparklineCanvas(
-          label = "Curva Acústica",
-          samples = soundDbHistory,
-          unit = "dB",
-          lineColor = Color(0xFF818CF8),
-          minBound = 25f,
-          maxBound = 105f,
-        )
-      }
-
-      Spacer(modifier = Modifier.height(10.dp))
-      ExpandableTechnicalSection(toggleTitle = "Guía de niveles dB (OMS)") {
-        MetricKeyValueRow("30–55 dB", "Hogar tranquilo")
-        MetricKeyValueRow("60–75 dB", "Tráfico moderado")
-        MetricKeyValueRow("85+ dB", "Riesgo auditivo (OMS)")
-      }
-
-      Spacer(modifier = Modifier.height(12.dp))
-      if (soundMeter.isRunning) {
-        TactileButton(
-          onClick = onToggleSoundMeter,
-          modifier = Modifier.fillMaxWidth(),
-          hapticType = TactileFeedbackType.TOGGLE_OFF,
+  item(key = "util_sound_and_exif_pair", contentType = "adaptive_pair") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = {
+        GlassCard(
+          title = "Sonómetro (dB)",
+          subtitle = "Mide el ruido ambiental (ideal < 55 dB; riesgo desde 85 dB)",
         ) {
-          Text("Detener sonómetro", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+          AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
+
+          if (soundDbHistory.size >= 2) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LiveSparklineCanvas(
+              label = "Curva Acústica",
+              samples = soundDbHistory,
+              unit = "dB",
+              lineColor = Color(0xFF818CF8),
+              minBound = 25f,
+              maxBound = 105f,
+            )
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
+          ExpandableTechnicalSection(toggleTitle = "Guía de niveles dB (OMS)") {
+            MetricKeyValueRow("30–55 dB", "Hogar tranquilo")
+            MetricKeyValueRow("60–75 dB", "Tráfico moderado")
+            MetricKeyValueRow("85+ dB", "Riesgo auditivo (OMS)")
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+          if (soundMeter.isRunning) {
+            TactileButton(
+              onClick = onToggleSoundMeter,
+              modifier = Modifier.fillMaxWidth(),
+              hapticType = TactileFeedbackType.TOGGLE_OFF,
+            ) {
+              Text("Detener sonómetro", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+          } else {
+            TactileFilledTonalButton(
+              onClick = onToggleSoundMeter,
+              modifier = Modifier.fillMaxWidth(),
+              hapticType = TactileFeedbackType.TOGGLE_ON,
+            ) {
+              Text(
+                text = if (soundMeter.hasAudioPermission) "Medir ruido" else "Activar micrófono",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+              )
+            }
+          }
         }
-      } else {
-        TactileFilledTonalButton(
-          onClick = onToggleSoundMeter,
-          modifier = Modifier.fillMaxWidth(),
-          hapticType = TactileFeedbackType.TOGGLE_ON,
-        ) {
-          Text(
-            text = if (soundMeter.hasAudioPermission) "Medir ruido" else "Activar micrófono",
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-          )
-        }
-      }
-    }
+      },
+      second = {
+        PhotoExifPrivacyCard(onNotify = onNotifyMessage)
+      },
+    )
   }
 }
 
@@ -334,53 +345,57 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     }
   }
 
-  item(key = "sensors_compass", contentType = "compass_card") {
-    GlassCard(
-      title = "Brújula 3D",
-      subtitle = HumanInsightsEngine.describeCompassCalibration(sensors.compassAccuracyLevel),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceAround,
-      ) {
-        CompassDialCanvas(azimuthDegrees = sensors.azimuthDegrees)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(
-            text = sensors.cardinalDirection,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
-          )
-          Text(
-            text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
+  item(key = "sensors_compass_and_level_pair", contentType = "adaptive_pair") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = {
+        GlassCard(
+          title = "Brújula 3D",
+          subtitle = HumanInsightsEngine.describeCompassCalibration(sensors.compassAccuracyLevel),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceAround,
+          ) {
+            CompassDialCanvas(azimuthDegrees = sensors.azimuthDegrees)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = sensors.cardinalDirection,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Text(
+                text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
         }
-      }
-    }
-  }
-
-  item(key = "sensors_bubble_level", contentType = "bubble_level_card") {
-    GlassCard(
-      title = "Nivel de Burbuja",
-      subtitle = if (sensors.isSurfaceLevel) "Nivelado" else null,
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        BubbleLevelCanvas(
-          pitchDegrees = sensors.pitchDegrees,
-          rollDegrees = sensors.rollDegrees,
-          isLevel = sensors.isSurfaceLevel,
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-          MetricKeyValueRow("Vertical", String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees))
-          MetricKeyValueRow("Lateral", String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees))
+      },
+      second = {
+        GlassCard(
+          title = "Nivel de Burbuja",
+          subtitle = if (sensors.isSurfaceLevel) "Nivelado" else null,
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            BubbleLevelCanvas(
+              pitchDegrees = sensors.pitchDegrees,
+              rollDegrees = sensors.rollDegrees,
+              isLevel = sensors.isSurfaceLevel,
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              MetricKeyValueRow("Vertical", String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees))
+              MetricKeyValueRow("Lateral", String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees))
+            }
+          }
         }
-      }
-    }
+      },
+    )
   }
 }

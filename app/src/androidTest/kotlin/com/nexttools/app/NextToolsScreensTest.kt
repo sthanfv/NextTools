@@ -86,9 +86,9 @@ class NextToolsScreensTest {
     assertTrue("El botón Limpieza Rápida debe disparar onOptimizeMemoryClick", quickCleanClicked)
     assertTrue("El botón Guardar debe disparar onSaveSnapshotClick", saveClicked)
 
-    composeTestRule.onNodeWithText("Chequeo (7)").performClick()
+    composeTestRule.onNodeWithText("Chequeo (10)").performClick()
     assertTrue("Debe notificarse la apertura del diálogo de Chequeo Técnico", modalOpened)
-    composeTestRule.onNodeWithText("Chequeo Técnico (0/7 aprobadas)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chequeo Técnico (0/10 aprobadas)").assertIsDisplayed()
     composeTestRule.onNodeWithText("Cerrar").performScrollTo().performClick()
   }
 

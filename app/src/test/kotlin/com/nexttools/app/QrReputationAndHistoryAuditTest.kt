@@ -1,10 +1,13 @@
 package com.nexttools.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrScanHistoryRepository
 import com.nexttools.app.data.scanner.QrUrlReputationSupport
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.ui.theme.NextToolsMotion
 import java.io.File
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -12,6 +15,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -243,6 +247,51 @@ class QrReputationAndHistoryAuditTest {
       "QrBarcodeScannerTab debe conservar el apagado de linterna en ON_STOP",
       tabCode.contains("Lifecycle.Event.ON_STOP"),
     )
+  }
+
+  @Test
+  fun qrResultCardMotionTokensAndReducedMotionDegradationAreConsistent() {
+    // Clave determinista de AnimatedContent para resultados QR
+    assertEquals("qr_result_empty", NextToolsMotion.resolveQrResultTransitionKey(null, null, null))
+    assertEquals("qr_result_empty", NextToolsMotion.resolveQrResultTransitionKey("   ", "Código QR", 10L))
+    val keyA = NextToolsMotion.resolveQrResultTransitionKey("https://example.com", "Código QR", 100L)
+    val keyASame = NextToolsMotion.resolveQrResultTransitionKey("https://example.com", "Código QR", 100L)
+    val keyB = NextToolsMotion.resolveQrResultTransitionKey("https://otra.example", "Código QR", 200L)
+    assertEquals(keyA, keyASame)
+    assertNotEquals(keyA, keyB)
+
+    // Degradación estricta de accesibilidad cuando las animaciones del sistema están desactivadas
+    assertEquals(EnterTransition.None, NextToolsMotion.qrDetailRevealEnter(animatorsEnabled = false))
+    assertEquals(ExitTransition.None, NextToolsMotion.qrDetailRevealExit(animatorsEnabled = false))
+    assertNotEquals(EnterTransition.None, NextToolsMotion.qrDetailRevealEnter(animatorsEnabled = true))
+    assertNotEquals(ExitTransition.None, NextToolsMotion.qrDetailRevealExit(animatorsEnabled = true))
+
+    val reducedCardSpec = NextToolsMotion.qrResultCardTransitionSpec(animatorsEnabled = false)
+    assertEquals(EnterTransition.None, reducedCardSpec.targetContentEnter)
+    assertEquals(ExitTransition.None, reducedCardSpec.initialContentExit)
+    val activeCardSpec = NextToolsMotion.qrResultCardTransitionSpec(animatorsEnabled = true, hasTargetResult = true)
+    assertNotEquals(EnterTransition.None, activeCardSpec.targetContentEnter)
+    assertNotEquals(ExitTransition.None, activeCardSpec.initialContentExit)
+
+    val reducedInlineSpec = NextToolsMotion.qrInlineSwapTransitionSpec(animatorsEnabled = false)
+    assertEquals(EnterTransition.None, reducedInlineSpec.targetContentEnter)
+    assertEquals(ExitTransition.None, reducedInlineSpec.initialContentExit)
+    assertNotNull(NextToolsMotion.qrRiskColorSpec(animatorsEnabled = false))
+    assertNotNull(NextToolsMotion.qrRiskColorSpec(animatorsEnabled = true))
+
+    // Verificación de cableado en las pantallas y tarjetas QR
+    val root = locateProjectRoot()
+    val tabCode = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/QrBarcodeScannerTab.kt").readText()
+    assertTrue(tabCode.contains("AnimatedContent") && tabCode.contains("qrResultCardTransitionSpec"))
+    assertTrue(tabCode.contains("LocalSystemAnimatorsEnabled"))
+
+    val cardCode = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/QrScannerResultCards.kt").readText()
+    assertTrue(cardCode.contains("animateColorAsState") && cardCode.contains("qrRiskColorSpec"))
+    assertTrue(cardCode.contains("AnimatedVisibility") && cardCode.contains("qrDetailRevealEnter"))
+    assertTrue(cardCode.contains("AnimatedContent") && cardCode.contains("qrInlineSwapTransitionSpec"))
+
+    val histCode = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/QrHistorySectionCard.kt").readText()
+    assertTrue(histCode.contains("AnimatedContent") && histCode.contains("key(entry.recordId)"))
   }
 
   private fun locateProjectRoot(): File {

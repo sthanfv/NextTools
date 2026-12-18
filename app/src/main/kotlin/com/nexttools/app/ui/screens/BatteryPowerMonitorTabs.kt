@@ -18,11 +18,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.data.hardware.BatteryHistorySample
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.PowerConsumptionReport
 import com.nexttools.app.domain.model.PowerDrainSeverity
 import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.BatteryHistoryTrendCard
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
@@ -45,7 +47,9 @@ internal fun LazyListScope.powerMonitorOverviewItems(
   batteryPowerHistory: List<Float>,
   batteryTempHistory: List<Float>,
   cpuLoadHistory: List<Float>,
+  batteryHistorySamples: List<BatteryHistorySample> = emptyList(),
   onRunAudit: () -> Unit,
+  onRecordBatterySampleNow: () -> Unit = {},
   onOpenBatterySaverSettings: () -> Unit,
   onGoToBackgroundTab: () -> Unit,
 ) {
@@ -140,6 +144,13 @@ internal fun LazyListScope.powerMonitorOverviewItems(
         }
       }
     }
+  }
+
+  item(key = "power_overview_history_7_30", contentType = "battery_history_trend_card") {
+    BatteryHistoryTrendCard(
+      samples = batteryHistorySamples,
+      onRecordNow = onRecordBatterySampleNow,
+    )
   }
 
   item(key = "power_overview_tips", contentType = "tips_card") {

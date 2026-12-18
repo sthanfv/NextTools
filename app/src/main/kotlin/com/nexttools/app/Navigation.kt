@@ -1,12 +1,13 @@
 package com.nexttools.app
 
 import android.Manifest
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,9 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -46,13 +51,17 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.QuickToolSearchSheet
+import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
 import com.nexttools.app.ui.navigation.BatteryPowerMonitorPage
 import com.nexttools.app.ui.navigation.HardwareTabPage
 import com.nexttools.app.ui.navigation.NetworkTabPage
 import com.nexttools.app.ui.navigation.NextToolsBottomDock
+import com.nexttools.app.ui.navigation.NextToolsNavigationRail
 import com.nexttools.app.ui.navigation.NextToolsTopBar
+import com.nexttools.app.ui.navigation.PredictiveBackTransform
 import com.nexttools.app.ui.navigation.RecordsTabPage
 import com.nexttools.app.ui.navigation.SensorsTabPage
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.viewmodel.HardwareMaintenanceViewModel
 import com.nexttools.app.ui.viewmodel.NetworkDiagnosticsViewModel
 import com.nexttools.app.ui.viewmodel.PrivilegeAndPowerViewModel
@@ -60,6 +69,7 @@ import com.nexttools.app.ui.viewmodel.RecordsHistoryViewModel
 import com.nexttools.app.ui.viewmodel.StorageAndSecurityViewModel
 import com.nexttools.app.ui.viewmodel.ToolsSensorsViewModel
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -129,9 +139,28 @@ fun MainNavigation(
 
   val notify = viewModel::showBannerMessage
   val haptic = viewModel::triggerSoftHaptic
+  val adaptiveSpec = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp)
+  val animatorsEnabled = LocalSystemAnimatorsEnabled.current
+  val predictiveBackProgressState = remember { mutableFloatStateOf(0f) }
+  val predictiveBackEdgeState = remember { mutableIntStateOf(PredictiveBackTransform.EDGE_LEFT) }
 
-  BackHandler(enabled = powerMonitorOpen) {
-    viewModel.setPowerMonitorOpen(false)
+  LaunchedEffect(powerMonitorOpen) {
+    if (!powerMonitorOpen) predictiveBackProgressState.floatValue = 0f
+  }
+
+  // Gesto Atrás Predictivo Android 14–16 en el Monitor de Energía (nunca intercepta raíz para preservar Back-to-Home)
+  PredictiveBackHandler(enabled = powerMonitorOpen) { progressFlow ->
+    try {
+      progressFlow.collect { backEvent ->
+        predictiveBackProgressState.floatValue = backEvent.progress
+        predictiveBackEdgeState.intValue = backEvent.swipeEdge
+      }
+      viewModel.setPowerMonitorOpen(false)
+    } catch (_: CancellationException) {
+      // Cancelación normal cuando el usuario aborta el gesto de retroceso
+    } finally {
+      predictiveBackProgressState.floatValue = 0f
+    }
   }
 
   // Activa flujos de hardware/sensores/red solo cuando el Pager está asentado (0 recomposiciones en vuelo)
@@ -222,102 +251,134 @@ fun MainNavigation(
           .nestedScroll(bottomDockScrollConnection),
     ) {
       if (powerMonitorOpen) {
-        BatteryPowerMonitorPage(
-          hardwareVm = hardwareVm,
-          privilegeVm = privilegeVm,
-          onNavigateBack = { viewModel.setPowerMonitorOpen(false) },
-          notify = notify,
-        )
+        Box(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .graphicsLayer {
+                val backTransform =
+                  PredictiveBackTransform.compute(
+                    progress = predictiveBackProgressState.floatValue,
+                    swipeEdge = predictiveBackEdgeState.intValue,
+                    animatorsEnabled = animatorsEnabled,
+                  )
+                scaleX = backTransform.scale
+                scaleY = backTransform.scale
+                translationX = size.width * backTransform.translationXFraction
+                alpha = backTransform.alpha
+              },
+        ) {
+          BatteryPowerMonitorPage(
+            hardwareVm = hardwareVm,
+            privilegeVm = privilegeVm,
+            onNavigateBack = { viewModel.setPowerMonitorOpen(false) },
+            notify = notify,
+          )
+        }
         SnackbarHost(
           hostState = snackbarHostState,
           modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )
       } else {
-        Scaffold(
-          containerColor = Color.Transparent,
-          snackbarHost = {
-            SnackbarHost(
-              hostState = snackbarHostState,
-              modifier =
-                Modifier
-                  .navigationBarsPadding()
-                  .padding(bottom = if (bottomDockVisibleState.value) 88.dp else 12.dp),
+        Row(modifier = Modifier.fillMaxSize()) {
+          if (adaptiveSpec.useNavigationRail) {
+            NextToolsNavigationRail(
+              pagerState = pagerState,
+              onSelectTab = { _, tab ->
+                bottomDockVisibleState.value = true
+                viewModel.selectTab(tab)
+              },
             )
-          },
-          topBar = {
-            NextToolsTopBar(
-              offline = offline,
-              scrollBehavior = topBarScrollBehavior,
-              onThemeSwitched = viewModel::notifyThemeSwitched,
-              onOpenQuickSearch = { quickSearchOpen = true },
-              onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
-            )
-          },
-        ) { innerPadding ->
-          HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
-            beyondViewportPageCount = 1,
-            key = { tabs[it].name },
-          ) { pageIndex ->
-            when (tabs[pageIndex]) {
-              NextToolsTab.HARDWARE ->
-                HardwareTabPage(
-                  viewModel = viewModel,
-                  hardwareVm = hardwareVm,
-                  storageSecVm = storageSecVm,
-                  toolsVm = toolsVm,
-                  recordsVm = recordsVm,
-                  hardwareCheckModalOpen = hardwareCheckModalOpen,
-                  subTabRequest = subTabRequest,
-                  onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                  haptic = haptic,
-                  notify = notify,
-                  privilegeVm = privilegeVm,
+          }
+          Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+            Scaffold(
+              containerColor = Color.Transparent,
+              snackbarHost = {
+                val snackbarBottomPadding =
+                  if (!adaptiveSpec.useNavigationRail && bottomDockVisibleState.value) 88.dp else 12.dp
+                SnackbarHost(
+                  hostState = snackbarHostState,
+                  modifier = Modifier.navigationBarsPadding().padding(bottom = snackbarBottomPadding),
                 )
-
-              NextToolsTab.SENSORES ->
-                SensorsTabPage(
-                  hardwareVm = hardwareVm,
-                  toolsVm = toolsVm,
-                  recordsVm = recordsVm,
+              },
+              topBar = {
+                NextToolsTopBar(
                   offline = offline,
-                  subTabRequest = subTabRequest,
-                  onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                  haptic = haptic,
-                  notify = notify,
+                  scrollBehavior = topBarScrollBehavior,
+                  onThemeSwitched = viewModel::notifyThemeSwitched,
+                  onOpenQuickSearch = { quickSearchOpen = true },
+                  onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
                 )
+              },
+            ) { innerPadding ->
+              HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+                beyondViewportPageCount = 1,
+                key = { tabs[it].name },
+              ) { pageIndex ->
+                when (tabs[pageIndex]) {
+                  NextToolsTab.HARDWARE ->
+                    HardwareTabPage(
+                      viewModel = viewModel,
+                      hardwareVm = hardwareVm,
+                      storageSecVm = storageSecVm,
+                      toolsVm = toolsVm,
+                      recordsVm = recordsVm,
+                      hardwareCheckModalOpen = hardwareCheckModalOpen,
+                      subTabRequest = subTabRequest,
+                      onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                      haptic = haptic,
+                      notify = notify,
+                      privilegeVm = privilegeVm,
+                    )
 
-              NextToolsTab.RED ->
-                NetworkTabPage(
-                  viewModel = viewModel,
-                  networkVm = networkVm,
-                  recordsVm = recordsVm,
-                  offline = offline,
-                  subTabRequest = subTabRequest,
-                  notify = notify,
-                )
+                  NextToolsTab.SENSORES ->
+                    SensorsTabPage(
+                      hardwareVm = hardwareVm,
+                      toolsVm = toolsVm,
+                      recordsVm = recordsVm,
+                      offline = offline,
+                      subTabRequest = subTabRequest,
+                      onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                      haptic = haptic,
+                      notify = notify,
+                    )
 
-              NextToolsTab.ARCHIVOS ->
-                RecordsTabPage(
-                  toolsVm = toolsVm,
-                  networkVm = networkVm,
-                  recordsVm = recordsVm,
-                  notify = notify,
-                )
+                  NextToolsTab.RED ->
+                    NetworkTabPage(
+                      viewModel = viewModel,
+                      networkVm = networkVm,
+                      recordsVm = recordsVm,
+                      offline = offline,
+                      subTabRequest = subTabRequest,
+                      notify = notify,
+                    )
+
+                  NextToolsTab.ARCHIVOS ->
+                    RecordsTabPage(
+                      toolsVm = toolsVm,
+                      networkVm = networkVm,
+                      recordsVm = recordsVm,
+                      notify = notify,
+                    )
+                }
+              }
+            }
+
+            if (!adaptiveSpec.useNavigationRail) {
+              NextToolsBottomDock(
+                pagerState = pagerState,
+                visibleProvider = { bottomDockVisibleState.value },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onSelectTab = { _, tab ->
+                  bottomDockVisibleState.value = true
+                  viewModel.selectTab(tab)
+                },
+              )
             }
           }
         }
-
-        NextToolsBottomDock(
-          pagerState = pagerState,
-          visibleProvider = { bottomDockVisibleState.value },
-          modifier = Modifier.align(Alignment.BottomCenter),
-          onSelectTab = { _, tab ->
-            bottomDockVisibleState.value = true
-            viewModel.selectTab(tab)
-          },
-        )
       }
 
       if (quickSearchOpen) {

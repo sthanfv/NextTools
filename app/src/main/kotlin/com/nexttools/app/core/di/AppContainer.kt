@@ -14,6 +14,7 @@ import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
 import com.nexttools.app.data.governance.GameBoosterRepository
 import com.nexttools.app.data.governance.HardwareActuatorController
 import com.nexttools.app.data.governance.SystemGovernanceRepository
+import com.nexttools.app.data.hardware.BatteryHistoryRepository
 import com.nexttools.app.data.hardware.DeepBatteryDiagnosticsEngine
 import com.nexttools.app.data.hardware.DeviceCapabilitiesRepository
 import com.nexttools.app.data.hardware.ExtendedDeviceTelemetryRepository
@@ -87,6 +88,7 @@ class AppContainer(val application: Application) {
   }
 
   val hardwareRepository: HardwareRepository by lazy { HardwareRepository(application) }
+  val batteryHistoryRepository: BatteryHistoryRepository by lazy { BatteryHistoryRepository(application) }
   val capabilitiesRepository: DeviceCapabilitiesRepository by lazy {
     DeviceCapabilitiesRepository(application)
   }

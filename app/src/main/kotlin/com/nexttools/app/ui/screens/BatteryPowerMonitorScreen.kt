@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.data.hardware.BatteryHistorySample
 import com.nexttools.app.data.hardware.PowerConsumptionMonitorEngine
 import com.nexttools.app.domain.model.BackgroundWakeupItem
 import com.nexttools.app.domain.model.DeepSleepStats
@@ -63,9 +64,11 @@ fun BatteryPowerMonitorScreen(
   batteryPowerHistory: List<Float> = emptyList(),
   batteryTempHistory: List<Float> = emptyList(),
   cpuLoadHistory: List<Float> = emptyList(),
+  batteryHistorySamples: List<BatteryHistorySample> = emptyList(),
   shizukuReady: Boolean = false,
   onNavigateBack: () -> Unit,
   onRunAudit: () -> Unit,
+  onRecordBatterySampleNow: () -> Unit = {},
   onStopAppClick: (String) -> Unit = {},
   onRestrictBackgroundClick: (String) -> Unit = {},
   onOpenUsageAccessSettings: () -> Unit = {},
@@ -199,7 +202,9 @@ fun BatteryPowerMonitorScreen(
               batteryPowerHistory = batteryPowerHistory,
               batteryTempHistory = batteryTempHistory,
               cpuLoadHistory = cpuLoadHistory,
+              batteryHistorySamples = batteryHistorySamples,
               onRunAudit = onRunAudit,
+              onRecordBatterySampleNow = onRecordBatterySampleNow,
               onOpenBatterySaverSettings = onOpenBatterySaverSettings,
               onGoToBackgroundTab = { selectedSection = 1 },
             )

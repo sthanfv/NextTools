@@ -9,6 +9,7 @@ import com.nexttools.app.core.execution.ExecutionFailureKind
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.hardware.BatteryHistorySample
 import com.nexttools.app.domain.model.DeepBatteryReport
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.PowerConsumptionReport
@@ -16,10 +17,13 @@ import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
 import com.nexttools.app.domain.model.ShizukuDeepSystemReport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel modular para Capas 5, 7 y 8:
@@ -36,6 +40,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
   val privilegeState: StateFlow<PrivilegeBridgeState> = container.shizukuPrivilegeBridge.state
   val powerRootStatus: StateFlow<PowerRootStatus> = container.rootPowerBackend.status
   val rootDeepTelemetryReport: StateFlow<RootDeepTelemetryReport> = container.rootDeepTelemetryReader.report
+  val batteryHistorySamples: StateFlow<List<BatteryHistorySample>> = container.batteryHistoryRepository.samples
 
   private val _deepBatteryReport = MutableStateFlow(DeepBatteryReport())
   val deepBatteryReport: StateFlow<DeepBatteryReport> = _deepBatteryReport.asStateFlow()
@@ -57,6 +62,41 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
 
   private val _powerConsumptionReport = MutableStateFlow(PowerConsumptionReport())
   val powerConsumptionReport: StateFlow<PowerConsumptionReport> = _powerConsumptionReport.asStateFlow()
+
+  private var recordBatteryJob: Job? = null
+
+  fun ensureBatteryHistoryLoaded() {
+    viewModelScope.launch { container.batteryHistoryRepository.ensureLoaded() }
+  }
+
+  fun recordBatteryHistoryPoint(
+    snapshot: HardwareSnapshot,
+    force: Boolean = true,
+    onNotify: ((String) -> Unit)? = null,
+  ) {
+    if (recordBatteryJob?.isActive == true) return
+    recordBatteryJob =
+      viewModelScope.launch {
+        try {
+          val saved = container.batteryHistoryRepository.recordFromSnapshot(snapshot, force = force)
+          if (force) {
+            onNotify?.invoke(
+              if (saved) "Lectura de batería guardada en tu tendencia de 7 y 30 días."
+              else "No se pudo guardar la lectura de batería (espera una lectura válida o revisa el espacio libre).",
+            )
+          }
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (e: Exception) {
+          if (force) {
+            val reason = SystemNotificationHelper.translateThrowableToSpanish(e)
+            onNotify?.invoke("Error al guardar la tendencia de batería: $reason.")
+          }
+        } finally {
+          recordBatteryJob = null
+        }
+      }
+  }
 
   fun refreshPrivilegeState(onNotify: ((String) -> Unit)? = null) {
     orchestrator.launchTracked(

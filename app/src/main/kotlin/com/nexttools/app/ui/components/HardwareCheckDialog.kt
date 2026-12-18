@@ -63,8 +63,9 @@ private val MultiTouchColors =
   listOf(Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
 
 /**
- * Modal interactivo de Chequeo Técnico Completo (7 pruebas físicas con auto-verificación automática):
- * Píxeles muertos, Multitáctil, Vibración, Estéreo L/R, Micrófono, Proximidad y Botones de Volumen.
+ * Modal interactivo de Chequeo Técnico Completo (10 pruebas físicas con auto-verificación automática):
+ * Píxeles, Multitáctil, Rejilla táctil 4×6, Vibración, Estéreo L/R, Micrófono, Proximidad,
+ * Botones de Volumen, Linterna Flash LED y Sensores de Luz/Acelerómetro.
  */
 @Composable
 fun HardwareCheckDialog(
@@ -263,6 +264,19 @@ fun HardwareCheckDialog(
         }
       }
 
+      4 ->
+        TouchGridCheckOverlay(
+          onPassed = { onUpdateCheckItem("Rejilla Táctil (Zonas)", HardwareCheckState.APROBADO) },
+          onClose = { activeMode = 0 },
+        )
+
+      5 ->
+        SensorsAndFlashCheckOverlay(
+          onFlashPassed = { onUpdateCheckItem("Linterna Flash LED", HardwareCheckState.APROBADO) },
+          onSensorsPassed = { onUpdateCheckItem("Sensores (Luz / Acelerómetro)", HardwareCheckState.APROBADO) },
+          onClose = { activeMode = 0 },
+        )
+
       else -> {
         val scrollState = rememberScrollState()
         val approvedCount = checklist.items.values.count { it == HardwareCheckState.APROBADO }
@@ -317,6 +331,17 @@ fun HardwareCheckDialog(
                 }
                 TactileFilledTonalButton(onClick = onRunStereoTest, modifier = Modifier.weight(1f)) {
                   Text(if (isStereoTesting) "Detener" else "Estéreo L/R", maxLines = 1)
+                }
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+              ) {
+                TactileFilledTonalButton(onClick = { activeMode = 4 }, modifier = Modifier.weight(1f)) {
+                  Text("Rejilla Táctil", maxLines = 1)
+                }
+                TactileFilledTonalButton(onClick = { activeMode = 5 }, modifier = Modifier.weight(1f)) {
+                  Text("Flash y Sensores", maxLines = 1)
                 }
               }
               TactileFilledTonalButton(onClick = { activeMode = 3 }, modifier = Modifier.fillMaxWidth()) {

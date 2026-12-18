@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -19,6 +20,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
 /**
@@ -206,4 +209,114 @@ object NextToolsMotion {
 
   /** Radio de esquina uniforme en dp alineado con MaterialTheme.shapes.large (sin reasignar Shape por frame). */
   fun resolveCardCornerDp(expanded: Boolean): Float = if (expanded) 24f else 24f
+
+  /**
+   * Clave determinista para [androidx.compose.animation.AnimatedContent] de tarjetas de resultados QR:
+   * garantiza transiciones limpias al escanear un nuevo código o abrir otro registro del historial sin
+   * disparar animaciones ante recomposiciones no relacionadas.
+   */
+  fun resolveQrResultTransitionKey(
+    rawValue: String?,
+    formatLabel: String?,
+    timestampMs: Long?,
+  ): String =
+    if (rawValue.isNullOrBlank()) "qr_result_empty"
+    else "${formatLabel.orEmpty()}|${timestampMs ?: 0L}|${rawValue.hashCode()}"
+
+  /**
+   * Resorte de efecto Material 3 Expressive (sin rebote) para transiciones de color de riesgo QR
+   * (`SEGURO` ↔ `REVISION` ↔ `ALTO`) sin sobrepasar los límites cromáticos.
+   */
+  fun qrRiskColorSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Color> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f)
+    }
+
+  /**
+   * Transición física Material 3 Expressive para la tarjeta principal de resultado QR (`AnimatedContent`):
+   * combina resortes espaciales interrumpibles (desplazamiento + escala sutil + morphing de tamaño)
+   * con fundidos de efecto sin rebote, degradando a `None` cuando el usuario desactiva animaciones.
+   */
+  fun qrResultCardTransitionSpec(
+    animatorsEnabled: Boolean,
+    hasTargetResult: Boolean = true,
+  ): ContentTransform {
+    if (!animatorsEnabled) {
+      return (EnterTransition.None togetherWith ExitTransition.None)
+        .using(SizeTransform(clip = false) { _, _ -> tween(durationMillis = 0) })
+    }
+    val spatialOffsetSpec: FiniteAnimationSpec<IntOffset> =
+      spring(dampingRatio = 0.84f, stiffness = 420f)
+    val spatialScaleSpec: FiniteAnimationSpec<Float> =
+      spring(dampingRatio = 0.84f, stiffness = 460f)
+    val enter =
+      if (hasTargetResult) {
+        fadeIn(tween(durationMillis = DURATION_MEDIUM_1, delayMillis = 35, easing = StandardDecelerate)) +
+          slideInVertically(animationSpec = spatialOffsetSpec) { fullHeight ->
+            (fullHeight / 9).coerceIn(18, 44)
+          } +
+          scaleIn(initialScale = 0.96f, animationSpec = spatialScaleSpec)
+      } else {
+        fadeIn(tween(durationMillis = DURATION_SHORT_4, easing = StandardDecelerate))
+      }
+    val exit =
+      fadeOut(tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate)) +
+        slideOutVertically(
+          animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
+        ) { fullHeight -> -(fullHeight / 14).coerceIn(10, 24) } +
+        scaleOut(
+          targetScale = 0.98f,
+          animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
+        )
+    return (enter togetherWith exit)
+      .using(SizeTransform(clip = false) { _, _ -> containerSizeSpec(animatorsEnabled = true) })
+  }
+
+  /**
+   * Entrada Material 3 Expressive para sub-bloques dinámicos dentro de la tarjeta QR
+   * (destino real de acortador, aviso preventivo, miniatura de galería o generador QR).
+   */
+  fun qrDetailRevealEnter(animatorsEnabled: Boolean): EnterTransition {
+    if (!animatorsEnabled) return EnterTransition.None
+    return expandVertically(
+      animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+      expandFrom = Alignment.Top,
+    ) +
+      fadeIn(
+        animationSpec = tween(durationMillis = DURATION_MEDIUM_1, delayMillis = 30, easing = StandardDecelerate),
+      ) +
+      slideInVertically(
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+      ) { fullHeight -> -(fullHeight / 12).coerceIn(8, 22) }
+  }
+
+  /** Salida Material 3 Expressive para sub-bloques dinámicos de la tarjeta QR. */
+  fun qrDetailRevealExit(animatorsEnabled: Boolean): ExitTransition {
+    if (!animatorsEnabled) return ExitTransition.None
+    return shrinkVertically(
+      animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
+      shrinkTowards = Alignment.Top,
+    ) +
+      fadeOut(animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate))
+  }
+
+  /**
+   * Transición ligera de efecto (sin rebote) para cambios en línea dentro de tarjetas QR
+   * (revelar/ocultar contraseña Wi-Fi, aparición de miniatura cargada en IO o confirmación de borrado).
+   */
+  fun qrInlineSwapTransitionSpec(animatorsEnabled: Boolean): ContentTransform =
+    if (!animatorsEnabled) {
+      EnterTransition.None togetherWith ExitTransition.None
+    } else {
+      (
+        fadeIn(tween(durationMillis = DURATION_SHORT_4, easing = StandardDecelerate)) +
+          scaleIn(
+            initialScale = 0.97f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 560f),
+          )
+      ) togetherWith
+        fadeOut(tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate))
+    }
 }

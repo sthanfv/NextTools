@@ -390,7 +390,7 @@ data class ComparableSnapshotMetrics(
 )
 
 /**
- * Resultado del chequeo técnico de compra/venta o servicio técnico (7 pruebas físicas).
+ * Resultado del chequeo técnico de compra/venta o servicio técnico (10 pruebas físicas).
  */
 @Immutable
 data class HardwareChecklistReport(
@@ -398,10 +398,13 @@ data class HardwareChecklistReport(
     linkedMapOf(
       "Pantalla (Píxeles)" to HardwareCheckState.PENDIENTE,
       "Panel Multitáctil" to HardwareCheckState.PENDIENTE,
+      "Rejilla Táctil (Zonas)" to HardwareCheckState.PENDIENTE,
       "Motor de Vibración" to HardwareCheckState.PENDIENTE,
       "Altavoces Estéreo" to HardwareCheckState.PENDIENTE,
       "Micrófono" to HardwareCheckState.PENDIENTE,
       "Sensor Proximidad" to HardwareCheckState.PENDIENTE,
       "Botones Volumen" to HardwareCheckState.PENDIENTE,
+      "Linterna Flash LED" to HardwareCheckState.PENDIENTE,
+      "Sensores (Luz / Acelerómetro)" to HardwareCheckState.PENDIENTE,
     ),
 )

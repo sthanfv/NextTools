@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Rutas autorizadas para FileProvider (principio de mínimo privilegio):
+  Expone exclusivamente el subdirectorio temporal cacheDir/shared_media/ usado para
+  compartir códigos QR PNG generados y copias limpias de fotos sin metadatos EXIF.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="shared_media"
+        path="shared_media/" />
+</paths>

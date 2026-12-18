@@ -6,4 +6,4 @@
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:shrinkMode="strict"
-    tools:keep="@mipmap/ic_launcher*,@drawable/ic_launcher_*,@drawable/ic_splash_logo,@drawable/ic_stat_nexttools,@drawable/ic_tile_sos,@drawable/widget_bg_glass,@layout/widget_nexttools,@xml/shortcuts,@xml/nexttools_widget_info,@xml/network_security_config,@xml/backup_rules,@xml/data_extraction_rules" />
+    tools:keep="@mipmap/ic_launcher*,@drawable/ic_launcher_*,@drawable/ic_splash_logo,@drawable/ic_stat_nexttools,@drawable/ic_tile_sos,@drawable/ic_tile_qr,@drawable/widget_bg_glass,@layout/widget_nexttools,@xml/shortcuts,@xml/nexttools_widget_info,@xml/network_security_config,@xml/backup_rules,@xml/data_extraction_rules,@xml/file_paths" />

@@ -48,6 +48,7 @@ class ExtendedDeviceTelemetryRepository(
       val peripherals = inspectPeripherals()
       val security = inspectSecurityAndHardware()
       val (h10, h30, h60) = readThermalHeadroomHorizons()
+      val adaptivePerf = Android16PerformanceTelemetry.probe(context)
       ExtendedDeviceTelemetrySnapshot(
         loaded = true,
         gpu = gpu,
@@ -57,6 +58,7 @@ class ExtendedDeviceTelemetryRepository(
         thermalHeadroom10sPct = h10,
         thermalHeadroom30sPct = h30,
         thermalHeadroom60sPct = h60,
+        adaptivePerformance = adaptivePerf,
       )
     }
 

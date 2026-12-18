@@ -147,17 +147,24 @@ class SystemNotificationHelper(private val context: Context) {
             notificationId, NotificationActionReceiver.EXTRA_TASK_LANE, cancelLane.name,
           )
         val notification =
-          baseBuilder(
-              CHANNEL_ONGOING_PROGRESS, title, body, destination.subTextEs,
-              COLOR_BRAND_CYAN, NotificationCompat.CATEGORY_PROGRESS, openPending, "Análisis en curso en NextTools",
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            Android16ProgressNotificationBuilder.build(
+              context, CHANNEL_ONGOING_PROGRESS, title, body, destination.subTextEs,
+              COLOR_BRAND_CYAN, openPending, cancelPending, progressCurrent, progressMax,
             )
-            .setProgress(progressMax.coerceAtLeast(0), progressCurrent.coerceAtLeast(0), progressMax <= 0)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "Cancelar", cancelPending)
-            .build()
+          } else {
+            baseBuilder(
+                CHANNEL_ONGOING_PROGRESS, title, body, destination.subTextEs,
+                COLOR_BRAND_CYAN, NotificationCompat.CATEGORY_PROGRESS, openPending, "Análisis en curso en NextTools",
+              )
+              .setProgress(progressMax.coerceAtLeast(0), progressCurrent.coerceAtLeast(0), progressMax <= 0)
+              .setOngoing(true)
+              .setOnlyAlertOnce(true)
+              .setSilent(true)
+              .setPriority(NotificationCompat.PRIORITY_LOW)
+              .addAction(0, "Cancelar", cancelPending)
+              .build()
+          }
         NotificationManagerCompat.from(context).notify(notificationId, notification)
         true
       }

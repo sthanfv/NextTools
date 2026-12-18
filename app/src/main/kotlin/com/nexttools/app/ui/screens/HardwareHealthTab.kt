@@ -183,7 +183,7 @@ fun LazyListScope.hardwareHealthItems(
               contentPadding = CompactButtonPadding,
             ) {
               Text(
-                text = "Chequeo (7)",
+                text = "Chequeo (10)",
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
@@ -229,7 +229,7 @@ fun LazyListScope.hardwareHealthItems(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
           ) {
             Text(
-              text = "Chequeo (7)",
+              text = "Chequeo (10)",
               style = MaterialTheme.typography.labelLarge,
               maxLines = 1,
               softWrap = false,

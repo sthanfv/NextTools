@@ -75,6 +75,20 @@ data class SystemSecurityHardwareInfo(
 )
 
 /**
+ * Capacidades de rendimiento dinámico Android 16 (API 36): margen ADPF de CPU/GPU y
+ * Tasa de Refresco Adaptativa (ARR) con degradación transparente en Android 8–15.
+ */
+@Immutable
+data class AdaptivePerformanceInfo(
+  val cpuHeadroomPct: Int? = null,
+  val gpuHeadroomPct: Int? = null,
+  val arrSupported: Boolean = false,
+  val suggestedNormalHz: Float? = null,
+  val suggestedHighHz: Float? = null,
+  val verdictLabel: String = "Estándar del sistema",
+)
+
+/**
  * Instantánea consolidada de telemetría extendida Nivel 1 (100 % APIs públicas, sin Root ni Shizuku).
  */
 @Immutable
@@ -88,6 +102,7 @@ data class ExtendedDeviceTelemetrySnapshot(
   val thermalHeadroom10sPct: Int? = null,
   val thermalHeadroom30sPct: Int? = null,
   val thermalHeadroom60sPct: Int? = null,
+  val adaptivePerformance: AdaptivePerformanceInfo = AdaptivePerformanceInfo(),
 )
 
 /**
