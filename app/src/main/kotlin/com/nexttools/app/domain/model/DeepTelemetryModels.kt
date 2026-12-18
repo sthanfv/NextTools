@@ -187,7 +187,7 @@ data class RootStorageWearInfo(
 )
 
 /**
- * Telemetría eléctrica directa del controlador de batería (BMS) leída desde `/sys/class/power_supply/*`.
+ * Telemetría eléctrica directa del controlador de batería (BMS) leída desde `/sys/class/power_supply/<fuente>`.
  */
 @Immutable
 data class RootBmsElectricalInfo(

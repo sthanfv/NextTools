@@ -49,7 +49,7 @@ class RootPowerBackend(private val context: Context) {
             rootGranted = false,
             lastActionReport =
               RootPowerBackendHelpers.buildDeniedRootReason(
-                identity.failureKind ?: ExecutionFailureKind.EXECUTION_ERROR,
+                identity.failureKind ?: ExecutionFailureKind.UNKNOWN,
               ),
           )
         _status.value = denied

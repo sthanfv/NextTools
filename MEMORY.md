@@ -664,3 +664,34 @@ El usuario solicitó dotar al escáner QR de historial persistente visible (incl
 - **Auditoría estática integral (Python lexer + estándares `ArchitectureStandardsTest` + `config/detekt/detekt.yml`):** ✅ `0` infracciones en los 11 archivos nuevos/modificados y en toda la base `app/src/main/kotlin` (`≤ 450` líneas por archivo, máx. `443` en modificados, `≤ 160` chars/línea, EOF, balance léxico 100 %, firmas cruzadas verificadas, todos los iconos existentes en `NextToolsIcons`, cero imports sin uso/wildcard, cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material sin `Tactile*`, aislamiento Play Store intacto, cero secretos).
 - **Compilación Gradle / Detekt / JUnit en este contenedor:** ⚠️ El entorno carece de JDK/Android SDK (`java: not found`); el usuario compilará y correrá `./gradlew verifyPerformanceAndQuality` y `-PenablePowerRoot=true` en su computador local o GitHub Actions.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — v2.5.0 (Telemetría Profunda 3 Niveles, Consumo de Red por App, Historial/Reputación QR y Release Oficial)
+
+### Qué cambió
+1. **Integración de nuevas capacidades (`9746999`, `0e783f2`, `ae48673`):**
+   - **Telemetría física extendida (`ExtendedDeviceTelemetryRepository`, `HardwareDeepTelemetryCards`):** GPU real OpenGL ES/Vulkan, volúmenes y prueba segura de velocidad en `cacheDir`, Audio/USB/Bluetooth, StrongBox/biometría/NFC/eSIM/UWB y pronóstico térmico 10/30/60 s.
+   - **Inspección profunda Nivel 2 Shizuku (`ShizukuDeepInspectorEngine`) y Nivel 3 Root (`RootDeepTelemetryReader`, `HardwarePrivilegedTelemetryCards`):** Procesos reales RAM/CPU, pantalla encendida, zonas térmicas, desgaste UFS/eMMC, BMS, GPU `kgsl`/`devfreq` e integridad kernel/SELinux.
+   - **Consumo real de red por app (`AppNetworkUsageRepository`, `NetworkDataUsageCard`):** Wi-Fi y datos móviles vía `NetworkStatsManager`.
+   - **Historial QR + Reputación Segura (`QrScanHistoryRepository`, `QrUrlReputationSupport`, `QrHistorySectionCard`, `QrCameraPreviewBox`):** Historial SQLite en la pestaña QR con miniaturas locales seguras, reputación VirusTotal por SHA-256 sin API key y destapador seguro de acortadores anti-SSRF.
+   - **Nuevas suites de auditoría:** `DeepTelemetryAuditTest.kt` y `QrReputationAndHistoryAuditTest.kt`.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 19` → `20` y `versionName = "2.4.4"` → `"2.5.0"` para instalación directa sobre `v2.4.4`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.5.0` en GitHub:**
+   - Ejecución completa de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras subir nuevos ajustes y funcionalidades a `main` para compilar, probar, verificar ambos sabores y dejar el release listo para descargar en remoto.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.5.0` (`versionCode = 20`):** Refleja el salto funcional de telemetría profunda, consumo por app e historial/reputación QR, y permite actualizar directamente encima de `v2.4.4` (`versionCode = 19`).
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.5.0` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

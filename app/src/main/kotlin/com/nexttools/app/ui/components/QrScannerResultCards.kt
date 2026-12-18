@@ -26,10 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +47,6 @@ import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.net.URI
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 /**
  * Tarjeta enriquecida con el resultado del escáner QR/Barras, su veredicto anti-phishing,
@@ -64,11 +63,21 @@ fun QrAuditResultCard(
   thumbnailPath: String? = null,
   sourceLabel: String? = null,
 ) {
-  val coroutineScope = rememberCoroutineScope()
   var revealWifiPassword by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
   var isInspectingRedirect by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
   var redirectResult by remember(current.rawValue, current.timestampMs) {
     mutableStateOf<QrRedirectInspectionResult?>(null)
+  }
+
+  LaunchedEffect(isInspectingRedirect, current.rawValue) {
+    if (!isInspectingRedirect) return@LaunchedEffect
+    try {
+      val res = QrUrlReputationSupport.resolveShortenedUrlSafely(current.rawValue)
+      redirectResult = res
+      onNotify(res.statusMessage)
+    } finally {
+      isInspectingRedirect = false
+    }
   }
 
   val riskColor =
@@ -327,15 +336,6 @@ fun QrAuditResultCard(
               onNotify("Modo 100 % Offline activo: desactívalo para consultar el destino real.")
             } else {
               isInspectingRedirect = true
-              coroutineScope.launch {
-                try {
-                  val res = QrUrlReputationSupport.resolveShortenedUrlSafely(current.rawValue)
-                  redirectResult = res
-                  onNotify(res.statusMessage)
-                } finally {
-                  isInspectingRedirect = false
-                }
-              }
             }
           },
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),

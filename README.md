@@ -1,4 +1,4 @@
-# NextTools v2.4.4
+# NextTools v2.5.0
 
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md), [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) y [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
@@ -15,7 +15,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.4.4)
+## Módulos y Herramientas (v2.5.0)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`), **Limpieza Rápida**, **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Procesos reales RAM/CPU y pantalla encendida (Nivel 2 Shizuku)**, **Motor Root Aislado + Sensores internos, desgaste flash UFS/eMMC, BMS, GPU y kernel (Nivel 3, solo edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (7 pruebas)**.
@@ -58,7 +58,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.4.4` (`versionCode = 19`) |
+| **Versión de la app** | `2.5.0` (`versionCode = 20`) |
 | **Estándares y guías oficiales** | [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 
 > **Importante antes de compilar en otro computador o subir a GitHub:** Empieza por [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) para ver en orden qué instructivos leer; luego sigue [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) (JDK 21, SDK 36, **NDK + CMake `>= 3.22.1`**, `keystore.properties` y R8) y [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) para ejecutar las pruebas y el checklist QA del APK en teléfono real.

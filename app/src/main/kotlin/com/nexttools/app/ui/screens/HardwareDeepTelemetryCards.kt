@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Spacer
