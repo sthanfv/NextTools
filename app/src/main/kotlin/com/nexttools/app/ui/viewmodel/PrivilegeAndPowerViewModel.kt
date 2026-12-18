@@ -226,7 +226,13 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     ) {
       try {
         if (refreshPrivilegeFirst) {
-          container.shizukuPrivilegeBridge.refreshState(rootGranted = powerRootStatus.value.rootGranted)
+          val rootStatus =
+            if (powerRootStatus.value.isPowerBuild) {
+              container.rootPowerBackend.refreshRootStatus()
+            } else {
+              powerRootStatus.value
+            }
+          container.shizukuPrivilegeBridge.refreshState(rootGranted = rootStatus.rootGranted)
         }
         val report = container.powerConsumptionMonitorEngine.runPowerAudit(snapshot)
         _powerConsumptionReport.value = report

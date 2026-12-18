@@ -80,6 +80,7 @@ class AppContainer(val application: Application) {
     PowerConsumptionMonitorEngine(
       context = application,
       shizukuBridge = shizukuPrivilegeBridge,
+      rootPowerBackend = rootPowerBackend,
       budgetProvider = { resourceBudgetGovernor.currentBudget() },
     )
   }

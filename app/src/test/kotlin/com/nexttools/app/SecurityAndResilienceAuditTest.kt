@@ -374,6 +374,20 @@ class SecurityAndResilienceAuditTest {
     val releaseVerifyIdx = codemagic.lastIndexOf(":app:verifyBaselineProfilePackaging")
     assertTrue("verifyBaselineProfilePackaging debe correr después de assembleRelease en Codemagic", releaseVerifyIdx > releaseAssembleIdx)
     assertTrue(codemagic.contains("-PenablePowerRoot=true"))
+
+    val governanceRepo = File(root, "app/src/main/kotlin/com/nexttools/app/data/governance/SystemGovernanceRepository.kt").readText()
+    assertTrue("detectGovernanceCapabilities debe sondear refreshRootStatus", governanceRepo.contains("rootPowerBackend.refreshRootStatus()"))
+
+    val powerEngine = File(root, "app/src/main/kotlin/com/nexttools/app/data/hardware/PowerConsumptionMonitorEngine.kt").readText()
+    assertTrue(powerEngine.contains("private val rootPowerBackend: RootPowerBackend? = null"))
+    assertTrue(powerEngine.contains("backend.executeGovernanceCommand(arrayOf(\"dumpsys\", \"power\"))"))
+
+    val githubCi = File(root, ".github/workflows/android-ci.yml").readText()
+    val ciReleaseIdx = githubCi.indexOf("./gradlew assembleRelease --no-daemon")
+    val ciVerifyIdx = githubCi.indexOf(":app:verifyBaselineProfilePackaging", startIndex = ciReleaseIdx.coerceAtLeast(0))
+    assertTrue("android-ci.yml debe verificar Baseline Profile después de assembleRelease", ciVerifyIdx > ciReleaseIdx)
+    assertTrue(githubCi.contains("-PenablePowerRoot=true"))
+    assertTrue(githubCi.contains(":app:lintDebug"))
   }
 
   private fun resolveProjectRoot(): File {

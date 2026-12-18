@@ -1,10 +1,14 @@
 package com.nexttools.app.ui.viewmodel
 
+import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.domain.model.AdbDebloatCommands
+import com.nexttools.app.domain.model.GameBoosterState
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.HardwareCheckState
@@ -45,6 +49,83 @@ internal object HardwareMaintenanceHelpers {
       availableCpuGovernors = root.availableGovernors.ifEmpty { current.availableCpuGovernors },
       activeCpuGovernor = root.currentGovernor ?: current.activeCpuGovernor,
     )
+  }
+
+  fun mergeDetectedGovernance(
+    detected: GovernanceStatus,
+    current: GovernanceStatus,
+  ): GovernanceStatus =
+    detected.copy(
+      isTorchOn = current.isTorchOn,
+      flashlightMode = current.flashlightMode,
+      isSpeakerCleaning = current.isSpeakerCleaning,
+      isStereoTesting = current.isStereoTesting,
+      lastActionReport = current.lastActionReport,
+    )
+
+  fun updateChecklistMap(
+    current: HardwareChecklistReport,
+    itemName: String,
+    nextState: HardwareCheckState,
+  ): HardwareChecklistReport {
+    val updated = LinkedHashMap(current.items)
+    if (updated.containsKey(itemName)) updated[itemName] = nextState
+    return HardwareChecklistReport(updated)
+  }
+
+  fun resolveGameBoostOutcome(
+    context: Context,
+    current: GameBoosterState,
+    packageName: String,
+    applied: Boolean,
+    reportOrScript: String,
+  ): Pair<GameBoosterState, String> {
+    if (applied) {
+      return current.copy(
+        isOptimizingGame = false,
+        lastBoostSummary = reportOrScript,
+        lastBoostedPackage = packageName,
+      ) to reportOrScript
+    }
+    if (reportOrScript.contains("adb shell")) {
+      copyTextToClipboard(context, "Comandos Modo Juegos NextTools", reportOrScript)
+      val msg = "Pasos avanzados copiados para acelerar $packageName con permiso extendido."
+      return current.copy(
+        isOptimizingGame = false,
+        lastBoostSummary = msg,
+        lastBoostedPackage = packageName,
+      ) to msg
+    }
+    return current.copy(isOptimizingGame = false, lastBoostSummary = reportOrScript) to reportOrScript
+  }
+
+  fun copyDebloatCommandsOrProtect(app: Application, packageName: String): String {
+    val cmds = SystemGovernanceRepository.buildSafeAdbDebloatCommands(packageName, app.packageName)
+      ?: return "Escudo anti-bootloop: paquete crítico protegido."
+    copyTextToClipboard(app, "Comando ADB Seguro NextTools", formatDebloatClipboardScript(cmds))
+    return "Comandos ADB seguros (desactivar + restaurar) copiados para $packageName."
+  }
+
+  fun launchExternalIntentOrNotify(
+    app: Application,
+    intent: Intent?,
+    nullMessage: String,
+    failMessage: String,
+    onNotify: (String) -> Unit,
+  ): Boolean {
+    if (intent == null) {
+      onNotify(nullMessage)
+      return false
+    }
+    val launched = runCatching { app.startActivity(intent); true }.getOrDefault(false)
+    if (!launched) onNotify(failMessage)
+    return launched
+  }
+
+  fun launchUsageSettingsWithFallback(app: Application, primary: Intent, fallback: Intent) {
+    runCatching { app.startActivity(primary) }.onFailure {
+      runCatching { app.startActivity(fallback) }
+    }
   }
 
   fun buildChecklistSummary(report: HardwareChecklistReport, hw: HardwareSnapshot): String {

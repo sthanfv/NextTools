@@ -7,7 +7,6 @@ import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.SystemNotificationHelper
-import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -139,12 +138,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     }
     viewModelScope.launch {
       val detected = container.governanceRepository.detectGovernanceCapabilities()
-      _governanceState.update { cur ->
-        detected.copy(
-          isTorchOn = cur.isTorchOn, flashlightMode = cur.flashlightMode,
-          isSpeakerCleaning = cur.isSpeakerCleaning, isStereoTesting = cur.isStereoTesting, lastActionReport = cur.lastActionReport,
-        )
-      }
+      _governanceState.update { cur -> HardwareMaintenanceHelpers.mergeDetectedGovernance(detected, cur) }
     }
   }
 
@@ -183,23 +177,24 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun openUsageAccessSettings() {
     pendingAppRefreshAfterExternalAction = true
-    val app = getApplication<Application>()
-    runCatching { app.startActivity(container.appStorageStatsRepository.createUsageAccessSettingsIntent()) }
-      .onFailure {
-        runCatching { app.startActivity(container.appStorageStatsRepository.createFallbackUsageAccessSettingsIntent()) }
-      }
+    val repo = container.appStorageStatsRepository
+    HardwareMaintenanceHelpers.launchUsageSettingsWithFallback(
+      app = getApplication(),
+      primary = repo.createUsageAccessSettingsIntent(),
+      fallback = repo.createFallbackUsageAccessSettingsIntent(),
+    )
   }
 
   fun openAppDetailsSettings(packageName: String, onNotify: (String) -> Unit) {
-    val intent = container.governanceRepository.createAppDetailsIntent(packageName)
-    if (intent == null) {
-      onNotify("No se pudo abrir los ajustes de $packageName.")
-      return
-    }
-    pendingAppRefreshAfterExternalAction = true
-    runCatching { getApplication<Application>().startActivity(intent) }.onFailure {
-      onNotify("Android no permitió abrir la ficha de ajustes de $packageName.")
-    }
+    val launched =
+      HardwareMaintenanceHelpers.launchExternalIntentOrNotify(
+        app = getApplication(),
+        intent = container.governanceRepository.createAppDetailsIntent(packageName),
+        nullMessage = "No se pudo abrir los ajustes de $packageName.",
+        failMessage = "Android no permitió abrir la ficha de ajustes de $packageName.",
+        onNotify = onNotify,
+      )
+    if (launched) pendingAppRefreshAfterExternalAction = true
   }
 
   fun refreshInstalledAppsIfNeeded() {
@@ -231,18 +226,20 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       _gameBoosterState.update { it.copy(isOptimizingGame = true) }
       try {
         val (applied, reportOrScript) = container.gameBoosterRepository.optimizeGamePackage(packageName)
-        if (applied) {
-          _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = reportOrScript, lastBoostedPackage = packageName) }
-          onNotify(reportOrScript)
-        } else if (reportOrScript.contains("adb shell")) {
-          HardwareMaintenanceHelpers.copyTextToClipboard(getApplication(), "Comandos Modo Juegos NextTools", reportOrScript)
-          val msg = "Pasos avanzados copiados para acelerar $packageName con permiso extendido."
-          _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = msg, lastBoostedPackage = packageName) }
-          onNotify(msg)
-        } else {
-          _gameBoosterState.update { it.copy(isOptimizingGame = false, lastBoostSummary = reportOrScript) }
-          onNotify(reportOrScript)
+        var notifyMsg = reportOrScript
+        _gameBoosterState.update { cur ->
+          val (nextState, msg) =
+            HardwareMaintenanceHelpers.resolveGameBoostOutcome(
+              context = getApplication(),
+              current = cur,
+              packageName = packageName,
+              applied = applied,
+              reportOrScript = reportOrScript,
+            )
+          notifyMsg = msg
+          nextState
         }
+        onNotify(notifyMsg)
       } finally {
         _gameBoosterState.update { it.copy(isOptimizingGame = false) }
       }
@@ -348,17 +345,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         onNotify(msg)
         if (ok) refreshInstalledApps()
       } else {
-        val cmds = SystemGovernanceRepository.buildSafeAdbDebloatCommands(packageName, getApplication<Application>().packageName)
-        if (cmds == null) {
-          onNotify("Escudo anti-bootloop: paquete crítico protegido.")
-          return@launchTracked
-        }
-        HardwareMaintenanceHelpers.copyTextToClipboard(
-          getApplication(),
-          "Comando ADB Seguro NextTools",
-          HardwareMaintenanceHelpers.formatDebloatClipboardScript(cmds),
-        )
-        onNotify("Comandos ADB seguros (desactivar + restaurar) copiados para $packageName.")
+        onNotify(HardwareMaintenanceHelpers.copyDebloatCommandsOrProtect(getApplication(), packageName))
       }
     }
   }
@@ -408,21 +395,19 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun requestUninstallApp(packageName: String, onNotify: (String) -> Unit) {
-    val intent = container.governanceRepository.createUninstallIntent(packageName)
-    if (intent == null) {
-      onNotify("No se permite desinstalar un paquete protegido del sistema.")
-      return
-    }
-    pendingAppRefreshAfterExternalAction = true
-    runCatching { getApplication<Application>().startActivity(intent) }
+    val launched =
+      HardwareMaintenanceHelpers.launchExternalIntentOrNotify(
+        app = getApplication(),
+        intent = container.governanceRepository.createUninstallIntent(packageName),
+        nullMessage = "No se permite desinstalar un paquete protegido del sistema.",
+        failMessage = "Android no permitió iniciar la desinstalación de $packageName.",
+        onNotify = onNotify,
+      )
+    if (launched) pendingAppRefreshAfterExternalAction = true
   }
 
   fun updateHardwareCheckItem(itemName: String, nextState: HardwareCheckState) {
-    _hardwareChecklist.update { cur ->
-      val updated = LinkedHashMap(cur.items)
-      if (updated.containsKey(itemName)) updated[itemName] = nextState
-      HardwareChecklistReport(updated)
-    }
+    _hardwareChecklist.update { cur -> HardwareMaintenanceHelpers.updateChecklistMap(cur, itemName, nextState) }
   }
 
   fun saveHardwareChecklistToDb(onSaved: () -> Unit, onNotify: (String) -> Unit) {

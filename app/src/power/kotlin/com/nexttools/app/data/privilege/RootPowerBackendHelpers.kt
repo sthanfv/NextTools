@@ -1,0 +1,128 @@
+package com.nexttools.app.data.privilege
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import com.nexttools.app.core.execution.ExecutionFailureKind
+import com.nexttools.app.core.execution.WatchedProcessResult
+import com.nexttools.app.domain.model.RootOrphanCandidate
+
+/**
+ * Auxiliares puros y constructores de comandos/mensajes para [RootPowerBackend].
+ * Compilado exclusivamente con `-PenablePowerRoot=true` para aislar la edición Power.
+ */
+internal object RootPowerBackendHelpers {
+
+  const val ROOT_TIMEOUT_MS = 8_000L
+  const val ROOT_PROBE_TIMEOUT_MS = 5_000L
+  const val ROOT_FAST_TIMEOUT_MS = 3_500L
+  const val MAX_OUTPUT_CHARS = 32_768
+
+  private const val EXIT_NOT_FOUND = 44
+  private const val EXIT_SYMLINK = 45
+  private const val EXIT_CANONICAL_FAIL = 46
+  private const val EXIT_OUTSIDE_ALLOWLIST = 47
+
+  fun buildDeniedRootReason(failureKind: ExecutionFailureKind): String =
+    when (failureKind) {
+      ExecutionFailureKind.TIMEOUT ->
+        "El gestor Root (Magisk/KernelSU/APatch) no respondió a tiempo; proceso detenido por watchdog."
+      ExecutionFailureKind.PATH_MISSING_OR_CORRUPT ->
+        "No se encontró el binario `su` en este equipo. Funciones Nivel 3 desactivadas."
+      ExecutionFailureKind.IPC_OR_SERVICE_KILLED ->
+        "El proceso `su` fue detenido externamente por el sistema o un bloqueador de seguridad."
+      else ->
+        "Acceso Root no concedido (Magisk / KernelSU / APatch). Funciones Nivel 3 en espera."
+    }
+
+  fun resolveChargeControlWrite(node: String, targetPercent: Int): Pair<Boolean, String> {
+    val isThresholdNode = node.endsWith("charge_control_limit_max")
+    val valueToWrite =
+      when {
+        isThresholdNode -> targetPercent.toString()
+        node.endsWith("input_suspend") || node.endsWith("batt_slate_mode") ->
+          if (targetPercent < 100) "1" else "0"
+        else -> if (targetPercent < 100) "0" else "1"
+      }
+    return isThresholdNode to valueToWrite
+  }
+
+  fun buildChargeControlMessage(
+    nodeName: String,
+    isThresholdNode: Boolean,
+    targetPercent: Int,
+    currentPercent: Int,
+    result: WatchedProcessResult,
+  ): String =
+    when {
+      !result.succeeded ->
+        "El kernel rechazó la escritura en $nodeName: ${result.diagnosticMessage}"
+      isThresholdNode ->
+        "Límite físico de carga aplicado ($targetPercent %) en $nodeName."
+      targetPercent == 100 ->
+        "Carga normal reactivada (100 %) en $nodeName."
+      else ->
+        "Carga pausada en $nodeName (nivel actual: ${if (currentPercent >= 0) "$currentPercent %" else "ND"}, objetivo $targetPercent %)."
+    }
+
+  fun buildOrphanScanReport(sorted: List<RootOrphanCandidate>, skippedErrors: Int): String =
+    when {
+      sorted.isEmpty() && skippedErrors > 0 ->
+        "Escaneo parcial: $skippedErrors ruta(s) omitidas por protección o bloqueo del sistema."
+      sorted.isEmpty() ->
+        "No se encontraron residuos seguros pendientes de limpieza."
+      skippedErrors > 0 ->
+        "${sorted.size} residuos seguros detectados ($skippedErrors ruta(s) omitidas por protección/timeout)."
+      else ->
+        "${sorted.size} elementos residuales seguros detectados listos para revisión."
+    }
+
+  fun mapOrphanDeleteOutcome(leaf: String, result: WatchedProcessResult): Triple<Boolean, Boolean, String> =
+    when {
+      result.succeeded -> Triple(true, true, "Residuo eliminado correctamente: $leaf.")
+      result.exitCode == EXIT_NOT_FOUND ->
+        Triple(true, true, "El residuo $leaf ya no existe en disco; lista actualizada.")
+      result.exitCode == EXIT_SYMLINK ->
+        Triple(false, false, "Enlace simbólico detectado y bloqueado por seguridad.")
+      result.exitCode == EXIT_CANONICAL_FAIL || result.exitCode == EXIT_OUTSIDE_ALLOWLIST ->
+        Triple(false, false, "La ruta real apunta fuera del área permitida; eliminación cancelada.")
+      else ->
+        Triple(false, false, "No se pudo eliminar el residuo: ${result.diagnosticMessage}")
+    }
+
+  fun buildAtomicDeleteScript(path: String): String =
+    "TARGET='$path'; " +
+      "[ -e \"\$TARGET\" ] || [ -L \"\$TARGET\" ] || exit $EXIT_NOT_FOUND; " +
+      "[ ! -L \"\$TARGET\" ] || exit $EXIT_SYMLINK; " +
+      "CANON=\$(readlink -f -- \"\$TARGET\" 2>/dev/null) || exit $EXIT_CANONICAL_FAIL; " +
+      "case \"\$CANON\" in /data/anr/*|/data/local/tmp/*|/data/media/0/Android/data/*) ;; *) exit $EXIT_OUTSIDE_ALLOWLIST ;; esac; " +
+      "[ ! -L \"\$CANON\" ] || exit $EXIT_SYMLINK; " +
+      "rm -rf -- \"\$CANON\""
+
+  fun buildCpuGovernorScript(governor: String): String =
+    "written=0; for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do " +
+      "if [ -w \"\$f\" ] && printf '%s' '$governor' > \"\$f\"; then written=\$((written+1)); fi; " +
+      "done; echo \"\$written\"; [ \"\$written\" -gt 0 ]"
+
+  fun parseInstalledPackagesOutput(output: String): Set<String>? {
+    val parsed =
+      output.lineSequence()
+        .map { it.trim() }
+        .filter { it.startsWith("package:") }
+        .map { it.removePrefix("package:").trim() }
+        .filter { it.isNotBlank() }
+        .toSet()
+    return parsed.takeIf { it.isNotEmpty() }
+  }
+
+  fun readCurrentBatteryPercent(context: Context): Int {
+    val manager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    val prop = runCatching { manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }.getOrNull()
+    if (prop != null && prop in 0..100) return prop
+    val sticky = runCatching { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+    val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    return if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else -1
+  }
+}
