@@ -113,6 +113,8 @@ class SystemNotificationHelper(private val context: Context) {
             )
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(true)
+            .setSilent(appInForeground.get())
             .setAutoCancel(true)
             .addAction(0, NotificationDestination.SALUD.actionLabelEs, openPending)
             .addAction(0, "Silenciar 1 h", snoozePending)

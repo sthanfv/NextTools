@@ -545,3 +545,28 @@ Solicitud del usuario tras subir nuevos ajustes visuales y de lenguaje cotidiano
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.3` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Seguimiento en Dispositivo Real y Mejoras GPS / Notificaciones (v2.4.3)
+
+### Qué cambió
+1. **Respaldo inteligente en botón Mapas (`SensorsGpsTab.kt`):**
+   - Validación de coordenadas finitas (`lat.isFinite() && lon.isFinite()`), comprobación previa de actividad `geo:` con `resolveActivity(context.packageManager)` y respaldo automático a `https://maps.google.com/?q=lat,lon` si no hay app de mapas instalada (respetando Modo Offline), evitando el error `START_INTENT_NOT_RESOLVED (-91)` detectado en `logcat`.
+2. **Silencio en primer plano y anti-repetición en alertas preventivas (`SystemNotificationHelper.kt`):**
+   - Adición de `.setOnlyAlertOnce(true)` y `.setSilent(appInForeground.get())` en `notifyPreventiveAlert(...)` para evitar que Android marque las alertas como ruidosas (`NotifAttentionHelper: Muting recently noisy`) cuando el usuario ya está dentro de la aplicación.
+
+### Por qué cambió
+Hallazgos observados directamente mediante seguimiento en vivo (`adb logcat`, `dumpsys meminfo`, `dumpsys gfxinfo`) sobre Redmi Note 10 Pro (`M2101K6R`) ejecutando `v2.4.3`.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/ui/screens/SensorsGpsTab.kt`
+- `app/src/main/kotlin/com/nexttools/app/core/notification/SystemNotificationHelper.kt`
+- `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Respaldo web `maps.google.com` solo fuera de Modo Offline:** Mantiene la promesa de cero red en Modo Offline mientras resuelve el fallo `-91` en equipos sin app `geo:`.
+- **Silencio en primer plano para `notifyPreventiveAlert`:** Alinea las alertas preventivas con la política ya aplicada en `notifyLongTaskResult`.
+
+### Estado actual del sistema
+- Pendiente de verificación en puerta de pruebas, Detekt, Lint y compilación Release.

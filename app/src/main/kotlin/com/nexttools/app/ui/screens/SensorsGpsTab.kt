@@ -142,11 +142,22 @@ internal fun LazyListScope.sensorsGpsTabItems(
                     onNotifyMessage("Modo 100 % Offline activo: apertura de mapas externos bloqueada.")
                     return@TactileOutlinedButton
                   }
+                  if (!lat.isFinite() || !lon.isFinite()) {
+                    onNotifyMessage("Coordenadas aún no disponibles para abrir mapas.")
+                    return@TactileOutlinedButton
+                  }
                   val geoUri =
                     Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
-                  val intent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                  runCatching { context.startActivity(intent) }.onFailure {
-                    onNotifyMessage("No se encontró una aplicación de mapas instalada.")
+                  val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  val targetIntent =
+                    if (geoIntent.resolveActivity(context.packageManager) != null) {
+                      geoIntent
+                    } else {
+                      val webUri = Uri.parse(String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lon))
+                      Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                  runCatching { context.startActivity(targetIntent) }.onFailure {
+                    onNotifyMessage("No se encontró una aplicación de mapas o navegador compatible.")
                   }
                 },
                 enabled = !offlineModeEnabled,
