@@ -11,6 +11,7 @@ import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
+import com.nexttools.app.domain.model.ExtendedDeviceTelemetrySnapshot
 import com.nexttools.app.domain.model.GameBoosterState
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareCheckState
@@ -59,6 +60,12 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   private val _deviceCapabilities = MutableStateFlow(DeviceCapabilitiesSnapshot())
   val deviceCapabilities: StateFlow<DeviceCapabilitiesSnapshot> = _deviceCapabilities.asStateFlow()
+
+  private val _extendedTelemetry = MutableStateFlow(ExtendedDeviceTelemetrySnapshot())
+  val extendedTelemetry: StateFlow<ExtendedDeviceTelemetrySnapshot> = _extendedTelemetry.asStateFlow()
+
+  private val _isRunningStorageSpeedTest = MutableStateFlow(false)
+  val isRunningStorageSpeedTest: StateFlow<Boolean> = _isRunningStorageSpeedTest.asStateFlow()
 
   private val _governanceState = MutableStateFlow(GovernanceStatus())
   val governanceState: StateFlow<GovernanceStatus> = _governanceState.asStateFlow()
@@ -127,12 +134,37 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private fun refreshCapabilitiesAndGovernance() {
     viewModelScope.launch { _deviceCapabilities.value = container.capabilitiesRepository.loadCapabilities() }
     viewModelScope.launch {
+      val ext = container.extendedTelemetryRepository.loadSnapshot()
+      _extendedTelemetry.update { cur -> ext.copy(storageSpeed = cur.storageSpeed) }
+    }
+    viewModelScope.launch {
       val detected = container.governanceRepository.detectGovernanceCapabilities()
       _governanceState.update { cur ->
         detected.copy(
           isTorchOn = cur.isTorchOn, flashlightMode = cur.flashlightMode,
           isSpeakerCleaning = cur.isSpeakerCleaning, isStereoTesting = cur.isStereoTesting, lastActionReport = cur.lastActionReport,
         )
+      }
+    }
+  }
+
+  fun runSafeStorageSpeedTest(onNotify: (String) -> Unit) {
+    if (_isRunningStorageSpeedTest.value) return
+    _isRunningStorageSpeedTest.value = true
+    orchestrator.launchTracked(
+      scope = viewModelScope, lane = TaskLane.STORAGE, replaceExisting = false, timeoutMs = 15_000L, maxRetries = 0,
+      operationLabel = "Prueba de velocidad de almacenamiento",
+      onTimeoutOrError = { err ->
+        _isRunningStorageSpeedTest.value = false
+        onNotify("Prueba de almacenamiento detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      try {
+        val result = container.extendedTelemetryRepository.runSafeStorageSpeedCheck()
+        _extendedTelemetry.update { it.copy(storageSpeed = result) }
+        onNotify(result.statusMessage)
+      } finally {
+        _isRunningStorageSpeedTest.value = false
       }
     }
   }
@@ -410,5 +442,6 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     container.gameBoosterRepository.releaseAll()
     _governanceState.update { it.copy(isExecutingAction = false) }
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = false, isOptimizingGame = false) }
+    _isRunningStorageSpeedTest.value = false
   }
 }

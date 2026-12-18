@@ -19,7 +19,11 @@ import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
+import com.nexttools.app.ui.screens.DeepTelemetryBindings
 import com.nexttools.app.ui.screens.HardwareScreen
 import com.nexttools.app.ui.screens.NetworkAdvancedToolsBindings
 import com.nexttools.app.ui.screens.NetworkScreen
@@ -57,6 +61,8 @@ internal fun HardwareTabPage(
   val hardware by hardwareVm.hardwareState.collectAsStateWithLifecycle()
   val governance by hardwareVm.governanceState.collectAsStateWithLifecycle()
   val deviceCapabilities by hardwareVm.deviceCapabilities.collectAsStateWithLifecycle()
+  val extendedTelemetry by hardwareVm.extendedTelemetry.collectAsStateWithLifecycle()
+  val isRunningStorageSpeed by hardwareVm.isRunningStorageSpeedTest.collectAsStateWithLifecycle()
   val batteryTempHistory by hardwareVm.batteryTempHistory.collectAsStateWithLifecycle()
   val batteryPowerHistory by hardwareVm.batteryPowerHistory.collectAsStateWithLifecycle()
   val installedApps by hardwareVm.installedApps.collectAsStateWithLifecycle()
@@ -67,8 +73,12 @@ internal fun HardwareTabPage(
   val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
   val deepBatteryReport by privilegeVm.deepBatteryReport.collectAsStateWithLifecycle()
   val isRunningDeepBattery by privilegeVm.isRunningDeepBattery.collectAsStateWithLifecycle()
+  val shizukuDeepReport by privilegeVm.shizukuDeepReport.collectAsStateWithLifecycle()
+  val isRunningShizukuDeep by privilegeVm.isRunningShizukuDeep.collectAsStateWithLifecycle()
   val powerRootStatus by privilegeVm.powerRootStatus.collectAsStateWithLifecycle()
   val isRunningPowerRoot by privilegeVm.isRunningPowerRoot.collectAsStateWithLifecycle()
+  val rootDeepReport by privilegeVm.rootDeepTelemetryReport.collectAsStateWithLifecycle()
+  val isRunningRootDeep by privilegeVm.isRunningRootDeep.collectAsStateWithLifecycle()
 
   val securityAuditReport by storageSecVm.securityAuditReport.collectAsStateWithLifecycle()
   val storageCleanReport by storageSecVm.storageCleanReport.collectAsStateWithLifecycle()
@@ -146,11 +156,10 @@ internal fun HardwareTabPage(
     },
     onTestVibration = {
       toolsVm.runVibrationHardwareTest(notify) { ok ->
-        hardwareVm.updateHardwareCheckItem(
-          "Motor de Vibración",
+        val st =
           if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO
-          else com.nexttools.app.domain.model.HardwareCheckState.REVISAR,
-        )
+          else com.nexttools.app.domain.model.HardwareCheckState.REVISAR
+        hardwareVm.updateHardwareCheckItem("Motor de Vibración", st)
       }
     },
     onToggleMicrophoneTest = onToggleAudioMeterOrRequestPermission,
@@ -167,6 +176,17 @@ internal fun HardwareTabPage(
     onDeleteRootOrphan = { path -> privilegeVm.deleteRootOrphan(path, notify) },
     onApplyRootGovernor = { gov -> privilegeVm.applyRootCpuGovernor(gov, notify) },
     onOpenPowerMonitor = { viewModel.setPowerMonitorOpen(true) },
+    deepTelemetry =
+      remember(extendedTelemetry, isRunningStorageSpeed, shizukuDeepReport, isRunningShizukuDeep, rootDeepReport, isRunningRootDeep) {
+        DeepTelemetryBindings(
+          extendedTelemetry = extendedTelemetry, isRunningStorageSpeedTest = isRunningStorageSpeed,
+          shizukuDeepReport = shizukuDeepReport, isRunningShizukuDeep = isRunningShizukuDeep,
+          rootDeepTelemetryReport = rootDeepReport, isRunningRootDeep = isRunningRootDeep,
+          onRunStorageSpeedTest = { hardwareVm.runSafeStorageSpeedTest(notify) },
+          onRunShizukuDeepAudit = { privilegeVm.runShizukuDeepAudit(notify) },
+          onRunRootDeepTelemetry = { privilegeVm.runRootDeepTelemetry(notify) },
+        )
+      },
     onNotifyMessage = notify,
   )
 }
@@ -192,17 +212,12 @@ internal fun BatteryPowerMonitorPage(
   var pendingSettingsRefresh by rememberSaveable { mutableStateOf(false) }
 
   DisposableEffect(lifecycleOwner) {
-    val observer =
-      LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_RESUME && pendingSettingsRefresh) {
-          pendingSettingsRefresh = false
-          privilegeVm.runPowerConsumptionAudit(
-            snapshot = hardwareVm.hardwareState.value,
-            onNotify = notify,
-            refreshPrivilegeFirst = true,
-          )
-        }
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME && pendingSettingsRefresh) {
+        pendingSettingsRefresh = false
+        privilegeVm.runPowerConsumptionAudit(hardwareVm.hardwareState.value, notify, refreshPrivilegeFirst = true)
       }
+    }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
@@ -253,25 +268,14 @@ internal fun SensorsTabPage(
 
   val effectiveGovernance =
     remember(governance, flashlightMode, isSpeakerCleaning) {
-      governance.copy(
-        isTorchOn = flashlightMode != FlashlightMode.APAGADA,
-        flashlightMode = flashlightMode,
-        isSpeakerCleaning = isSpeakerCleaning,
-      )
+      governance.copy(isTorchOn = flashlightMode != FlashlightMode.APAGADA, flashlightMode = flashlightMode, isSpeakerCleaning = isSpeakerCleaning)
     }
   val locationPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-      toolsVm.onLocationPermissionResult()
-    }
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { toolsVm.onLocationPermissionResult() }
 
   SensorsScreen(
-    sensors = sensors,
-    gps = gps,
-    governance = effectiveGovernance,
-    soundMeter = soundMeter,
-    soundDbHistory = soundDbHistory,
-    magneticBaselineMicroTesla = magneticBaseline,
-    offlineModeEnabled = offline,
+    sensors = sensors, gps = gps, governance = effectiveGovernance, soundMeter = soundMeter,
+    soundDbHistory = soundDbHistory, magneticBaselineMicroTesla = magneticBaseline, offlineModeEnabled = offline,
     requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.SENSORES }?.subTab,
     requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.SENSORES }?.nonce ?: 0L,
     onSetFlashlightMode = { mode -> toolsVm.setFlashlightMode(mode, haptic, notify) },
@@ -281,17 +285,12 @@ internal fun SensorsTabPage(
     onCalibrateMetalDetector = { toolsVm.calibrateMetalDetector(haptic, notify) },
     onResetMetalCalibration = { toolsVm.resetMetalDetectorCalibration(notify) },
     onRequestLocationPermission = {
-      locationPermissionLauncher.launch(
-        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-      )
+      locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     },
     onFetchWeatherClick = { toolsVm.fetchWeatherForCurrentGps(offline, notify) },
     onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
-    onSaveQrScanToHistory = { title, summary, json ->
-      recordsVm.saveQrScanToDb(title, summary, json, notify)
-    },
-    onHaptic = haptic,
-    onNotifyMessage = notify,
+    onSaveQrScanToHistory = { title, summary, json -> recordsVm.saveQrScanToDb(title, summary, json, notify) },
+    onHaptic = haptic, onNotifyMessage = notify,
   )
 }
 
@@ -319,6 +318,9 @@ internal fun NetworkTabPage(
   val isInspectingCellular by networkVm.isInspectingCellular.collectAsStateWithLifecycle()
   val firewallState by networkVm.firewallState.collectAsStateWithLifecycle()
   val firewallApps by networkVm.firewallApps.collectAsStateWithLifecycle()
+  val appDataUsageReport by networkVm.appDataUsageReport.collectAsStateWithLifecycle()
+  val isLoadingDataUsage by networkVm.isLoadingDataUsage.collectAsStateWithLifecycle()
+  val context = LocalContext.current
 
   val networkLocationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
@@ -331,20 +333,14 @@ internal fun NetworkTabPage(
 
   val advancedTools =
     remember(
-      wifiSpectrumReport,
-      isScanningSpectrum,
-      cellularReport,
-      isInspectingCellular,
-      firewallState,
-      firewallApps,
+      wifiSpectrumReport, isScanningSpectrum, cellularReport, isInspectingCellular,
+      firewallState, firewallApps, appDataUsageReport, isLoadingDataUsage,
     ) {
       NetworkAdvancedToolsBindings(
-        wifiSpectrumReport = wifiSpectrumReport,
-        isScanningSpectrum = isScanningSpectrum,
-        cellularReport = cellularReport,
-        isInspectingCellular = isInspectingCellular,
-        firewallState = firewallState,
-        firewallApps = firewallApps,
+        wifiSpectrumReport = wifiSpectrumReport, isScanningSpectrum = isScanningSpectrum,
+        cellularReport = cellularReport, isInspectingCellular = isInspectingCellular,
+        firewallState = firewallState, firewallApps = firewallApps,
+        appDataUsageReport = appDataUsageReport, isLoadingDataUsage = isLoadingDataUsage,
         onRequestLocationPermission = {
           networkLocationLauncher.launch(
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -352,6 +348,12 @@ internal fun NetworkTabPage(
         },
         onScanWifiSpectrum = { networkVm.scanWifiSpectrum(notify) },
         onRefreshCellular = { networkVm.inspectCellularCells(notify) },
+        onRefreshAppDataUsage = { networkVm.refreshAppDataUsage(notify) },
+        onOpenUsageAccessSettings = {
+          runCatching {
+            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          }
+        },
         onLoadFirewallApps = networkVm::loadFirewallApps,
         onToggleFirewallPackage = networkVm::toggleFirewallPackage,
         onPrepareFirewallVpnIntent = networkVm::prepareFirewallVpnIntent,

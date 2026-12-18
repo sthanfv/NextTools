@@ -16,12 +16,16 @@ import com.nexttools.app.data.governance.HardwareActuatorController
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.data.hardware.DeepBatteryDiagnosticsEngine
 import com.nexttools.app.data.hardware.DeviceCapabilitiesRepository
+import com.nexttools.app.data.hardware.ExtendedDeviceTelemetryRepository
 import com.nexttools.app.data.hardware.HardwareRepository
 import com.nexttools.app.data.hardware.PowerConsumptionMonitorEngine
+import com.nexttools.app.data.hardware.ShizukuDeepInspectorEngine
+import com.nexttools.app.data.network.AppNetworkUsageRepository
 import com.nexttools.app.data.network.CellularInspector
 import com.nexttools.app.data.network.LocalFirewallRepository
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.network.WifiSpectrumAnalyzer
+import com.nexttools.app.data.privilege.RootDeepTelemetryReader
 import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.data.security.AppSecurityScannerRepository
 import com.nexttools.app.data.sensors.AudioMeterRepository
@@ -62,8 +66,15 @@ class AppContainer(val application: Application) {
   private val shizukuBridgeLazy = lazy { ShizukuPrivilegeBridge(application) }
   val shizukuPrivilegeBridge: ShizukuPrivilegeBridge by shizukuBridgeLazy
   val rootPowerBackend: RootPowerBackend by lazy { RootPowerBackend(application) }
+  val rootDeepTelemetryReader: RootDeepTelemetryReader by lazy { RootDeepTelemetryReader() }
   val deepBatteryDiagnosticsEngine: DeepBatteryDiagnosticsEngine by lazy {
     DeepBatteryDiagnosticsEngine(shizukuPrivilegeBridge)
+  }
+  val shizukuDeepInspectorEngine: ShizukuDeepInspectorEngine by lazy {
+    ShizukuDeepInspectorEngine(
+      shizukuBridge = shizukuPrivilegeBridge,
+      budgetProvider = { resourceBudgetGovernor.currentBudget() },
+    )
   }
   val powerConsumptionMonitorEngine: PowerConsumptionMonitorEngine by lazy {
     PowerConsumptionMonitorEngine(
@@ -76,6 +87,12 @@ class AppContainer(val application: Application) {
   val hardwareRepository: HardwareRepository by lazy { HardwareRepository(application) }
   val capabilitiesRepository: DeviceCapabilitiesRepository by lazy {
     DeviceCapabilitiesRepository(application)
+  }
+  val extendedTelemetryRepository: ExtendedDeviceTelemetryRepository by lazy {
+    ExtendedDeviceTelemetryRepository(
+      context = application,
+      budgetProvider = { resourceBudgetGovernor.currentBudget() },
+    )
   }
   val actuatorController: HardwareActuatorController by lazy {
     HardwareActuatorController(application)
@@ -123,6 +140,7 @@ class AppContainer(val application: Application) {
   }
   val wifiSpectrumAnalyzer: WifiSpectrumAnalyzer by lazy { WifiSpectrumAnalyzer(application) }
   val cellularInspector: CellularInspector by lazy { CellularInspector(application) }
+  val appNetworkUsageRepository: AppNetworkUsageRepository by lazy { AppNetworkUsageRepository(application) }
   val localFirewallRepository: LocalFirewallRepository by lazy {
     LocalFirewallRepository(application)
   }

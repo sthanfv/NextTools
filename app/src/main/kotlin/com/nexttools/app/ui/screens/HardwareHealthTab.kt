@@ -81,6 +81,7 @@ fun LazyListScope.hardwareHealthItems(
   onDeleteRootOrphan: (String) -> Unit = {},
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
+  deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
 ) {
   if (activeAlerts.isNotEmpty()) {
     item(key = "health_alerts", contentType = "alert_card") {
@@ -356,6 +357,10 @@ fun LazyListScope.hardwareHealthItems(
     onScanRootOrphans = onScanRootOrphans,
     onDeleteRootOrphan = onDeleteRootOrphan,
     onApplyRootGovernor = onApplyRootGovernor,
+  )
+  hardwarePrivilegedTelemetryItems(
+    shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
+    bindings = deepTelemetry,
   )
 
   // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones

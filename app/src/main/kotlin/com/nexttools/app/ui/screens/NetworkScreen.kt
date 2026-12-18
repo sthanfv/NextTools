@@ -251,23 +251,7 @@ fun NetworkScreen(
             }
           }
 
-          item(key = "wifi_spectrum_card", contentType = "collapsible_card") {
-            WifiSpectrumCard(
-              report = advancedTools.wifiSpectrumReport,
-              isScanning = advancedTools.isScanningSpectrum,
-              onRequestLocationPermission = advancedTools.onRequestLocationPermission,
-              onScanSpectrum = advancedTools.onScanWifiSpectrum,
-            )
-          }
-
-          item(key = "cellular_inspector_card", contentType = "collapsible_card") {
-            CellularInspectorCard(
-              report = advancedTools.cellularReport,
-              isInspecting = advancedTools.isInspectingCellular,
-              onRequestLocationPermission = advancedTools.onRequestLocationPermission,
-              onRefreshCellular = advancedTools.onRefreshCellular,
-            )
-          }
+          networkStateAdvancedCards(advancedTools)
         }
 
         1 -> {

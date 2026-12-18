@@ -125,11 +125,19 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "specs_drm",
-        title = "Ficha del Teléfono, Pantalla y Cámaras",
-        subtitle = "Mi Equipo → Ficha • Fluidez de pantalla, video, cámaras y procesador",
-        keywords = "ficha pantalla hz hdr codecs widevine drm camaras camera2 zram cpu",
+        title = "Ficha del Teléfono, GPU, Almacenamiento y Cámaras",
+        subtitle = "Mi Equipo → Ficha • GPU/Vulkan, velocidad de disco, audio/USB, NFC y cámaras",
+        keywords = "ficha pantalla hz hdr codecs widevine drm camaras gpu vulkan almacenamiento velocidad usb audio bluetooth nfc esim strongbox",
         targetTab = NextToolsTab.HARDWARE,
         targetSubTab = 3,
+      ),
+      QuickToolCatalogItem(
+        id = "deep_processes_root",
+        title = "Procesos Reales (RAM/CPU) y Sensores Internos",
+        subtitle = "Mi Equipo → Salud • Auditoría Shizuku y desgaste UFS/BMS/GPU con Root",
+        keywords = "procesos ram pss cpu pantalla sot shizuku root ufs desgaste flash bms termico selinux",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "flashlight",
@@ -181,9 +189,9 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "wifi_state",
-        title = "Estado de Wi-Fi, Señal Móvil e IP Pública",
-        subtitle = "Internet → Estado • Estabilidad en vivo, mejor canal Wi-Fi y cobertura",
-        keywords = "wifi bssid ssid rssi ip publica dns router puerta enlace",
+        title = "Estado de Wi-Fi, Señal Móvil y Consumo de Datos",
+        subtitle = "Internet → Estado • Mejor canal Wi-Fi, 4G/5G y gasto de megas por app",
+        keywords = "wifi bssid ssid rssi ip publica dns router consumo datos megas gb apps",
         targetTab = NextToolsTab.RED,
         targetSubTab = 0,
       ),
@@ -229,7 +237,7 @@ object QuickToolSearchCatalog {
       "apk_auditor" -> NextToolsIcons.Shield
       "game_mode" -> NextToolsIcons.GameMode
       "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner
-      "specs_drm" -> NextToolsIcons.HardwareChip
+      "specs_drm", "deep_processes_root" -> NextToolsIcons.HardwareChip
       "flashlight" -> NextToolsIcons.FlashlightOn
       "speaker_eject", "sound_meter" -> NextToolsIcons.SoundWave
       "qr_scanner" -> NextToolsIcons.QrScanner

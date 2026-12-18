@@ -25,12 +25,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.content.Intent
+import androidx.compose.foundation.lazy.LazyListScope
 import com.nexttools.app.data.network.WifiSpectrumAnalyzer
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.CellularCellSnapshot
 import com.nexttools.app.domain.model.CellularInspectorReport
 import com.nexttools.app.domain.model.LocalFirewallState
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.NetworkDataUsageReport
 import com.nexttools.app.domain.model.WifiAccessPointInfo
 import com.nexttools.app.domain.model.WifiSpectrumReport
 import com.nexttools.app.ui.components.CollapsibleGlassCard
@@ -55,9 +57,13 @@ data class NetworkAdvancedToolsBindings(
   val isInspectingCellular: Boolean = false,
   val firewallState: LocalFirewallState = LocalFirewallState(),
   val firewallApps: List<ManagedAppItem> = emptyList(),
+  val appDataUsageReport: NetworkDataUsageReport = NetworkDataUsageReport(),
+  val isLoadingDataUsage: Boolean = false,
   val onRequestLocationPermission: () -> Unit = {},
   val onScanWifiSpectrum: () -> Unit = {},
   val onRefreshCellular: () -> Unit = {},
+  val onRefreshAppDataUsage: () -> Unit = {},
+  val onOpenUsageAccessSettings: () -> Unit = {},
   val onLoadFirewallApps: () -> Unit = {},
   val onToggleFirewallPackage: (String) -> Unit = {},
   val onPrepareFirewallVpnIntent: () -> Intent? = { null },
@@ -65,6 +71,36 @@ data class NetworkAdvancedToolsBindings(
   val onStopFirewall: () -> Unit = {},
   val onClearFirewallRules: () -> Unit = {},
 )
+
+/**
+ * Monta en Internet → Estado las tarjetas colapsables de espectro Wi-Fi, señal móvil y consumo de datos por app.
+ */
+internal fun LazyListScope.networkStateAdvancedCards(advancedTools: NetworkAdvancedToolsBindings) {
+  item(key = "wifi_spectrum_card", contentType = "collapsible_card") {
+    WifiSpectrumCard(
+      report = advancedTools.wifiSpectrumReport,
+      isScanning = advancedTools.isScanningSpectrum,
+      onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+      onScanSpectrum = advancedTools.onScanWifiSpectrum,
+    )
+  }
+  item(key = "cellular_inspector_card", contentType = "collapsible_card") {
+    CellularInspectorCard(
+      report = advancedTools.cellularReport,
+      isInspecting = advancedTools.isInspectingCellular,
+      onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+      onRefreshCellular = advancedTools.onRefreshCellular,
+    )
+  }
+  item(key = "app_data_usage_card", contentType = "collapsible_card") {
+    AppNetworkDataUsageCard(
+      report = advancedTools.appDataUsageReport,
+      isLoading = advancedTools.isLoadingDataUsage,
+      onOpenUsageAccessSettings = advancedTools.onOpenUsageAccessSettings,
+      onRefreshDataUsage = advancedTools.onRefreshAppDataUsage,
+    )
+  }
+}
 
 /**
  * Tarjeta colapsable de Capa 2: Analizador real de espectro Wi-Fi 2.4 / 5 / 6 GHz con gráfica Zero-GC

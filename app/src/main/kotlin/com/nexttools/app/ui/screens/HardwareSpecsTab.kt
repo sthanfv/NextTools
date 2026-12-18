@@ -28,6 +28,7 @@ fun LazyListScope.hardwareSpecsItems(
   governance: GovernanceStatus,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   onSelectCpuProfile: (String) -> Unit,
+  deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
 ) {
   val refreshHzInt = deviceCapabilities.currentRefreshRateHz.toInt()
   val refreshHz = "$refreshHzInt Hz"
@@ -154,4 +155,7 @@ fun LazyListScope.hardwareSpecsItems(
       }
     }
   }
+
+  // 5. Telemetría extendida Nivel 1 (GPU/Vulkan, almacenamiento y velocidad, periféricos y seguridad)
+  hardwareExtendedSpecsItems(deepTelemetry)
 }

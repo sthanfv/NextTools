@@ -183,13 +183,14 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
     private const val MAX_POWER_OUTPUT_CHARS = 131_072
     private const val MAX_ALARM_OUTPUT_CHARS = 196_608
 
-    internal fun resolveCaptureMode(args: Array<String>): OutputCaptureMode =
-      when {
-        args.size == 2 && args[0] == "dumpsys" && args[1] == "alarm" ->
-          OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS
-        args.size == 2 && args[0] == "dumpsys" && args[1] == "power" ->
-          OutputCaptureMode.DUMPSYS_POWER_BOUNDED
+    internal fun resolveCaptureMode(args: Array<String>): OutputCaptureMode {
+      if (args.firstOrNull() != "dumpsys") return OutputCaptureMode.STANDARD_HEAD
+      return when {
+        args.size == 2 && args[1] == "alarm" -> OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS
+        args.size == 2 && (args[1] == "power" || args[1] == "meminfo") -> OutputCaptureMode.DUMPSYS_POWER_BOUNDED
+        args.size == 3 && args[1] == "batterystats" && args[2] == "--checkin" -> OutputCaptureMode.DUMPSYS_POWER_BOUNDED
         else -> OutputCaptureMode.STANDARD_HEAD
       }
+    }
   }
 }

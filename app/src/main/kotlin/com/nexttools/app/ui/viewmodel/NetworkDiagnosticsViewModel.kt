@@ -17,6 +17,7 @@ import com.nexttools.app.domain.model.CellularInspectorReport
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.LocalFirewallState
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.NetworkDataUsageReport
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.WifiSpectrumReport
@@ -84,6 +85,12 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   private val _firewallApps = MutableStateFlow<List<ManagedAppItem>>(emptyList())
   val firewallApps: StateFlow<List<ManagedAppItem>> = _firewallApps.asStateFlow()
+
+  private val _appDataUsageReport = MutableStateFlow(NetworkDataUsageReport())
+  val appDataUsageReport: StateFlow<NetworkDataUsageReport> = _appDataUsageReport.asStateFlow()
+
+  private val _isLoadingDataUsage = MutableStateFlow(false)
+  val isLoadingDataUsage: StateFlow<Boolean> = _isLoadingDataUsage.asStateFlow()
 
   val networkState: StateFlow<NetworkSnapshot> =
     isTabActive
@@ -173,24 +180,17 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (_diagnosticRunning.value || blockIfOffline(offlineMode, onNotify)) return
     _diagnosticRunning.value = true
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.NETWORK,
-      replaceExisting = false,
-      timeoutMs = 20_000L,
-      maxRetries = retries,
+      scope = viewModelScope, lane = TaskLane.NETWORK, replaceExisting = false, timeoutMs = 20_000L, maxRetries = retries,
       onTimeoutOrError = { err ->
         _diagnosticRunning.value = false
-        val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        onNotify("$taskTitle detenida: $reason.")
+        onNotify("$taskTitle detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
       try {
         val result = probe()
         _lastNetworkDiagnostic.value = result
         onNotify(formatProbeStatusSummary(result))
-      } finally {
-        _diagnosticRunning.value = false
-      }
+      } finally { _diagnosticRunning.value = false }
     }
   }
 
@@ -198,12 +198,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     when {
       !result.success -> "${result.toolName} hacia ${result.targetHost}: sin respuesta válida."
       result.downloadSpeedMbps != null ->
-        String.format(
-          Locale.getDefault(),
-          "Descarga medida: %.1f Mbps en %d ms.",
-          result.downloadSpeedMbps,
-          result.averageLatencyMs,
-        )
+        String.format(Locale.getDefault(), "Descarga medida: %.1f Mbps en %d ms.", result.downloadSpeedMbps, result.averageLatencyMs)
       result.tlsCertDaysRemaining != null ->
         "HTTPS ${result.targetHost}: certificado válido (${result.tlsCertDaysRemaining} días restantes, ${result.averageLatencyMs} ms)."
       else ->
@@ -289,30 +284,14 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       val summary =
         when {
           diag.downloadSpeedMbps != null ->
-            String.format(
-              Locale.getDefault(),
-              "%s • Descarga %.1f Mbps (%d ms)",
-              net.transportType,
-              diag.downloadSpeedMbps,
-              diag.averageLatencyMs,
-            )
+            String.format(Locale.getDefault(), "%s • Descarga %.1f Mbps (%d ms)", net.transportType, diag.downloadSpeedMbps, diag.averageLatencyMs)
           diag.tlsCertDaysRemaining != null ->
-            String.format(
-              Locale.getDefault(),
-              "HTTPS %s • Certificado %d días (%d ms)",
-              diag.targetHost,
-              diag.tlsCertDaysRemaining,
-              diag.averageLatencyMs,
-            )
+            String.format(Locale.getDefault(), "HTTPS %s • Certificado %d días (%d ms)", diag.targetHost, diag.tlsCertDaysRemaining, diag.averageLatencyMs)
           else ->
             String.format(
               Locale.getDefault(),
               "%s → %s | Promedio %d ms | Variación %d ms | Pérdida %d%%",
-              diag.toolName,
-              diag.targetHost,
-              diag.averageLatencyMs,
-              diag.jitterMs,
-              diag.packetLossPercent,
+              diag.toolName, diag.targetHost, diag.averageLatencyMs, diag.jitterMs, diag.packetLossPercent,
             )
         }
       container.diagnosticDatabase.insertRecord("RED", "Prueba de Internet (${diag.toolName})", summary, payload)
@@ -325,11 +304,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (_isScanningSpectrum.value) return
     _isScanningSpectrum.value = true
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.NETWORK,
-      replaceExisting = false,
-      timeoutMs = 12_000L,
-      maxRetries = 1,
+      scope = viewModelScope, lane = TaskLane.NETWORK, replaceExisting = false, timeoutMs = 12_000L, maxRetries = 1,
       operationLabel = "Escaneo de espectro Wi-Fi",
       onTimeoutOrError = { err ->
         _isScanningSpectrum.value = false
@@ -342,9 +317,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         val report = container.wifiSpectrumAnalyzer.scanSpectrum(triggerActiveScan = true)
         _wifiSpectrumReport.value = report
         onNotify(report.statusMessage)
-      } finally {
-        _isScanningSpectrum.value = false
-      }
+      } finally { _isScanningSpectrum.value = false }
     }
   }
 
@@ -352,11 +325,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (_isInspectingCellular.value) return
     _isInspectingCellular.value = true
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.NETWORK,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 1,
+      scope = viewModelScope, lane = TaskLane.NETWORK, replaceExisting = false, timeoutMs = 10_000L, maxRetries = 1,
       operationLabel = "Inspección de celdas 4G/5G",
       onTimeoutOrError = { err ->
         _isInspectingCellular.value = false
@@ -369,9 +338,28 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
         val report = container.cellularInspector.inspectCells()
         _cellularReport.value = report
         onNotify(report.statusMessage)
-      } finally {
-        _isInspectingCellular.value = false
-      }
+      } finally { _isInspectingCellular.value = false }
+    }
+  }
+
+  fun refreshAppDataUsage(onNotify: (String) -> Unit) {
+    if (_isLoadingDataUsage.value) return
+    _isLoadingDataUsage.value = true
+    orchestrator.launchTracked(
+      scope = viewModelScope, lane = TaskLane.NETWORK, replaceExisting = false, timeoutMs = 12_000L, maxRetries = 0,
+      operationLabel = "Consumo de datos por app",
+      onTimeoutOrError = { err ->
+        _isLoadingDataUsage.value = false
+        val msg = "No se pudo consultar el consumo de datos: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        _appDataUsageReport.update { it.copy(statusMessage = msg) }
+        onNotify(msg)
+      },
+    ) {
+      try {
+        val report = container.appNetworkUsageRepository.queryRecentDataUsage()
+        _appDataUsageReport.value = report
+        onNotify(report.statusMessage)
+      } finally { _isLoadingDataUsage.value = false }
     }
   }
 
@@ -431,6 +419,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     _diagnosticRunning.value = false
     _isScanningSpectrum.value = false
     _isInspectingCellular.value = false
+    _isLoadingDataUsage.value = false
     super.onCleared()
   }
 }

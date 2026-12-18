@@ -114,6 +114,7 @@ fun HardwareScreen(
   onDeleteRootOrphan: (String) -> Unit = {},
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
+  deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -254,6 +255,7 @@ fun HardwareScreen(
             onDeleteRootOrphan = onDeleteRootOrphan,
             onApplyRootGovernor = onApplyRootGovernor,
             onOpenPowerMonitor = onOpenPowerMonitor,
+            deepTelemetry = deepTelemetry,
           )
 
         1 ->
@@ -314,6 +316,7 @@ fun HardwareScreen(
             governance = governance,
             deviceCapabilities = deviceCapabilities,
             onSelectCpuProfile = onSelectCpuProfile,
+            deepTelemetry = deepTelemetry,
           )
       }
     }

@@ -101,6 +101,8 @@ object PrivilegeCommandPolicy {
       args.size == 2 && args[1] == "battery" -> true
       args.size == 2 && args[1] == "alarm" -> true
       args.size == 2 && args[1] == "power" -> true
+      args.size == 2 && args[1] == "meminfo" -> true
+      args.size == 2 && args[1] == "cpuinfo" -> true
       args.size == 3 && args[1] == "batterystats" && args[2] == "--checkin" -> true
       else -> false
     }

@@ -14,6 +14,8 @@ import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.PowerConsumptionReport
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
+import com.nexttools.app.domain.model.RootDeepTelemetryReport
+import com.nexttools.app.domain.model.ShizukuDeepSystemReport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
 
   val privilegeState: StateFlow<PrivilegeBridgeState> = container.shizukuPrivilegeBridge.state
   val powerRootStatus: StateFlow<PowerRootStatus> = container.rootPowerBackend.status
+  val rootDeepTelemetryReport: StateFlow<RootDeepTelemetryReport> = container.rootDeepTelemetryReader.report
 
   private val _deepBatteryReport = MutableStateFlow(DeepBatteryReport())
   val deepBatteryReport: StateFlow<DeepBatteryReport> = _deepBatteryReport.asStateFlow()
@@ -40,8 +43,17 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
   private val _isRunningDeepBattery = MutableStateFlow(false)
   val isRunningDeepBattery: StateFlow<Boolean> = _isRunningDeepBattery.asStateFlow()
 
+  private val _shizukuDeepReport = MutableStateFlow(ShizukuDeepSystemReport())
+  val shizukuDeepReport: StateFlow<ShizukuDeepSystemReport> = _shizukuDeepReport.asStateFlow()
+
+  private val _isRunningShizukuDeep = MutableStateFlow(false)
+  val isRunningShizukuDeep: StateFlow<Boolean> = _isRunningShizukuDeep.asStateFlow()
+
   private val _isRunningPowerRoot = MutableStateFlow(false)
   val isRunningPowerRoot: StateFlow<Boolean> = _isRunningPowerRoot.asStateFlow()
+
+  private val _isRunningRootDeep = MutableStateFlow(false)
+  val isRunningRootDeep: StateFlow<Boolean> = _isRunningRootDeep.asStateFlow()
 
   private val _powerConsumptionReport = MutableStateFlow(PowerConsumptionReport())
   val powerConsumptionReport: StateFlow<PowerConsumptionReport> = _powerConsumptionReport.asStateFlow()
@@ -112,6 +124,70 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
         onNotify(report.statusMessage)
       } finally {
         _isRunningDeepBattery.value = false
+      }
+    }
+  }
+
+  /**
+   * Auditoría profunda Nivel 2 (Shizuku solo lectura): procesos reales RAM/CPU y pantalla encendida.
+   */
+  fun runShizukuDeepAudit(onNotify: (String) -> Unit) {
+    if (_isRunningShizukuDeep.value) return
+    _isRunningShizukuDeep.value = true
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.PRIVILEGE,
+      replaceExisting = false,
+      timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
+      maxRetries = 1,
+      operationLabel = "Auditoría profunda de procesos (Shizuku)",
+      onBeforeRetry = { _, failure, _ ->
+        if (failure.kind == ExecutionFailureKind.IPC_OR_SERVICE_KILLED ||
+          failure.kind == ExecutionFailureKind.TIMEOUT
+        ) {
+          container.shizukuPrivilegeBridge.resetConnection()
+        }
+      },
+      onTimeoutOrError = { err ->
+        _isRunningShizukuDeep.value = false
+        val msg = "Auditoría profunda detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}."
+        _shizukuDeepReport.update { it.copy(availableViaShizuku = false, statusMessage = msg) }
+        onNotify(msg)
+      },
+    ) {
+      try {
+        val report = container.shizukuDeepInspectorEngine.runDeepSystemAudit()
+        _shizukuDeepReport.value = report
+        onNotify(report.statusMessage)
+      } finally {
+        _isRunningShizukuDeep.value = false
+      }
+    }
+  }
+
+  /**
+   * Lectura profunda Nivel 3 (Root solo lectura, disponible únicamente en edición Power).
+   */
+  fun runRootDeepTelemetry(onNotify: (String) -> Unit) {
+    if (_isRunningRootDeep.value) return
+    _isRunningRootDeep.value = true
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.PRIVILEGE,
+      replaceExisting = false,
+      timeoutMs = TaskOrchestrator.PRIVILEGE_TIMEOUT_MS,
+      maxRetries = 0,
+      operationLabel = "Lectura profunda de sensores Root",
+      onTimeoutOrError = { err ->
+        _isRunningRootDeep.value = false
+        onNotify("Lectura profunda Root detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      },
+    ) {
+      try {
+        val report = container.rootDeepTelemetryReader.readDeepTelemetry()
+        onNotify(report.statusMessage)
+      } finally {
+        _isRunningRootDeep.value = false
       }
     }
   }
@@ -241,7 +317,9 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.PRIVILEGE)
     _isRunningDeepBattery.value = false
+    _isRunningShizukuDeep.value = false
     _isRunningPowerRoot.value = false
+    _isRunningRootDeep.value = false
     _powerConsumptionReport.update { it.copy(isAuditing = false) }
   }
 

@@ -43,9 +43,11 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
     ├── proguard-rules.pro                        # Reglas R8 Full Mode personalizadas (-repackageclasses 'o', -allowaccessmodification, recorte de Intrinsics/ComposerKt/Coroutines DebugKt/CameraX Logger/BuildConfig.DEBUG, quirks allowshrinking sin vídeo huérfano, protección quirúrgica JNI de Compose/CameraX/Swappy/.so, LocalFirewallVpnService, ShizukuProvider + AIDL IShellUserService, Startup/ProfileInstaller y ZXing)
     └── src/
         ├── standard/kotlin/com/nexttools/app/data/privilege/
-        │   └── RootPowerBackend.kt               # Stub seguro de compilación estándar (Play Store): CERO referencias a su, ProcessBuilder ni escrituras sysfs
+        │   ├── RootPowerBackend.kt               # Stub seguro de compilación estándar (Play Store): CERO referencias a su, ProcessBuilder ni escrituras sysfs
+        │   └── RootDeepTelemetryReader.kt        # Stub seguro de lectura profunda con paridad de API para Play Store (CERO referencias a su/sysfs)
         ├── power/kotlin/com/nexttools/app/data/privilege/
-        │   └── RootPowerBackend.kt               # Motor Root Nivel 3 compilado SOLO con -PenablePowerRoot=true (límite de carga sysfs, limpieza huérfanos, governor CPU)
+        │   ├── RootPowerBackend.kt               # Motor Root Nivel 3 compilado SOLO con -PenablePowerRoot=true (límite de carga sysfs, limpieza huérfanos, governor CPU)
+        │   └── RootDeepTelemetryReader.kt        # Lector profundo solo lectura Nivel 3 (zonas térmicas, desgaste UFS/eMMC, BMS, GPU kgsl/devfreq e integridad kernel/SELinux)
         ├── main/
         │   ├── AndroidManifest.xml               # Theme.NextTools.Starting, allowBackup=false, PACKAGE_USAGE_STATS, CHANGE_WIFI_STATE, FOREGROUND_SERVICE_SPECIAL_USE, LocalFirewallVpnService (BIND_VPN_SERVICE) y ShizukuProvider
         │   ├── aidl/com/nexttools/app/core/privilege/
@@ -77,22 +79,23 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── model/SecurityStorageModels.kt # Modelos @Immutable Auditoría APK, Duplicados y Modo Juegos
         │       │   ├── model/AdvancedToolsModels.kt   # Modelos @Immutable de las 8 capas con etiquetas cotidianas
         │       │   ├── model/PowerMonitorModels.kt    # Modelos @Immutable del Monitor de Batería, Consumo, Bloqueos de Reposo y Núcleos de CPU
+        │       │   ├── model/DeepTelemetryModels.kt   # Modelos @Immutable de telemetría profunda Nivel 1 (GPU/Almacenamiento/Datos/Seguridad), Nivel 2 (Shizuku RAM/CPU/SoT) y Nivel 3 (Root)
         │       │   └── insights/                      # HumanInsightsEngine y HumanFriendlyLabels (traductor cotidiano con rangos saludables para sensores, red, batería, pantalla y CPU)
         │       ├── data/
-        │       │   ├── hardware/                      # HardwareRepository (100% APIs públicas), BatteryTelemetryMath, DeviceCapabilitiesRepository, DeepBatteryDiagnosticsEngine y PowerConsumptionMonitorEngine
+        │       │   ├── hardware/                      # HardwareRepository, BatteryTelemetryMath, DeviceCapabilitiesRepository, ExtendedDeviceTelemetryRepository (Nivel 1), DeepBatteryDiagnosticsEngine, ShizukuDeepInspectorEngine (Nivel 2) y PowerConsumptionMonitorEngine
         │       │   ├── scanner/                       # SwappyFramePacingController (Swappy 120 FPS + Surface.setFrameRate + Camera2Interop + Choreographer VSYNC), BarcodeSecurityAnalyzer, QrPayloadParsers y QrImageDecodeSupport
         │       │   ├── security/                      # AppSecurityScannerRepository + ApkTrackerSignatureScanner (firmas ZIP + streaming DEX Zero-OOM, historial de firmas y pausa cooperativa)
         │       │   ├── storage/                       # StorageCleanerRepository (anti-pérdida SAF + tope adaptativo), AppStorageStatsRepository, DuplicateFileFinder (DUPLICADO + pausa cooperativa), DiagnosticDatabase, ExportPrivacyRedactor (redacción GPS/SSID/IP/MAC), PdfReportGenerator, AlertPreferencesRepository
         │       │   ├── governance/                    # SystemGovernanceRepository (Nivel 1 + Nivel 2 Shizuku + Nivel 3 Root unificado), UadSafetyCatalog, GameBoosterRepository (Shizuku + Root Nivel 3), HardwareActuatorController
         │       │   ├── sensors/                       # SensorsRepository (HandlerThread + flowOn(Dispatchers.IO) en sensores/GPS + clima acotado), AudioMeterRepository (RAM)
-        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes, LanDeviceDiscoveryEngine (lotes dinámicos por memoria), LanVendorAndProtocolParser, WifiSpectrumAnalyzer, CellularInspector y LocalFirewallRepository
+        │       │   └── network/                       # NetworkRepository, NetworkDiagnosticsProbes, LanDeviceDiscoveryEngine (lotes dinámicos por memoria), LanVendorAndProtocolParser, WifiSpectrumAnalyzer, CellularInspector, AppNetworkUsageRepository (Nivel 1 NetworkStatsManager) y LocalFirewallRepository
         │       └── ui/
         │           ├── NextToolsViewModel.kt          # Navegación global, subTabRequest, powerMonitorOpen, persistThemeSettings (RAM síncrono + IO asíncrono) y configFlow reactivo sin carreras
         │           ├── theme/                         # Color.kt, Type.kt (escala M3 completa), NextToolsSpacing.kt, ThemeStateHolder.kt, Theme.kt y NextToolsMotion.kt
         │           ├── navigation/                    # NavigationBars.kt (TopBar + BottomDock táctil) y NavigationTabPages.kt (aislamiento 120 FPS con los 7 ViewModels + BatteryPowerMonitorPage)
-        │           ├── viewmodel/                     # HardwareMaintenanceVM (+ HardwareMaintenanceHelpers), PrivilegeAndPowerVM (incl. powerConsumptionReport), StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM, RecordsHistoryVM
+        │           ├── viewmodel/                     # HardwareMaintenanceVM (+ HardwareMaintenanceHelpers), PrivilegeAndPowerVM (incl. powerConsumptionReport, shizukuDeepReport y rootDeepTelemetryReport), StorageAndSecurityVM, ToolsSensorsVM, NetworkDiagnosticsVM (incl. appDataUsageReport), RecordsHistoryVM
         │           ├── components/                    # TactileInteractions, GlassPrimitives, CollapsibleCards, MetricControls, QuickToolSearchSheet, QrScannerResultCards, ChartsAndWaves, SensorGauges, HardwareCheckDialog, NextToolsIcons
-        │           └── screens/                       # Pantallas Material 3 en lenguaje cotidiano 100 % táctiles: BatteryPowerMonitorScreen/Tabs/DetailTabs, HardwarePrivilegeCards, NetworkSpectrumAndCellCards, NetworkFirewallTab y visor CameraX + Swappy 120 FPS
+        │           └── screens/                       # Pantallas Material 3 en lenguaje cotidiano 100 % táctiles: BatteryPowerMonitorScreen/Tabs/DetailTabs, HardwarePrivilegeCards, HardwareDeepTelemetryCards, HardwarePrivilegedTelemetryCards, NetworkSpectrumAndCellCards, NetworkDataUsageCard, NetworkFirewallTab y visor CameraX + Swappy 120 FPS
         ├── test/kotlin/com/nexttools/app/
         │   ├── ArchitectureStandardsTest.kt           # Guardia automática <= 450 líneas + auditoría de formas/espaciado uniforme + contrato Perfetto + guardia R8/ProGuard + pruebas core/seguridad/juegos/tema/movimiento Material 3
         │   ├── SwappyTactileAndBuildStandardsTest.kt  # Guardia automatizada de Swappy 120 FPS, hápticos nativos API 26–36, cobertura táctil 100 % y estándar inmutable BUILD_AND_OPTIMIZATION_STANDARDS.md
@@ -106,7 +109,8 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── CriticalAuditRegressionTest.kt         # 7 pruebas adversariales de SAF, QR bypasses, concurrencia TaskOrchestrator, SQLite escape, notificaciones en español, SDKs y slow-drip
         │   ├── ForensicPreReleaseAuditTest.kt         # 4 pruebas forenses pre-GitHub: confinamiento Root anti-punto/guion, bypass 0 MB RAM, cola Alarm Stats en Shizuku y cancelación de PRIVILEGE en emergencia
         │   ├── UiFluidityAndThemeToggleAuditTest.kt   # 5 pruebas de regresión: rotación recta 360° en toggles de tema, selector simétrico 3 columnas, beyondViewportPageCount=1, cero BoxWithConstraints, ON_RESUME tras ON_PAUSE, flowOn(Dispatchers.IO), gráficos/medidores sin recomposición en drawWithCache, listas virtualizadas, FlowRow 360dp y reinicio de scroll en sub-pestañas
-        │   └── SecurityAndResilienceAuditTest.kt      # 13 pruebas de remediación integral, P0–P3 y 2ª auditoría forense: YUV QR, USSD/URL/geo:/mailto:, NaN JSON, Wi-Fi 5 GHz UNII-4 / 6 GHz ch 2, DEX 32 KB, redacción privada JSON/CSV/PDF/compartir (incl. MAC/BSSID/gateway/DNS), DUPLICADO, wakelocks, alarmas, mDNS PTR, TRIM_MEMORY (incl. filtro UI_HIDDEN), Shizuku transitorio, notificaciones en finally, carga IO de cortafuegos, linterna QR y orden CI
+        │   ├── SecurityAndResilienceAuditTest.kt      # 13 pruebas de remediación integral, P0–P3 y 2ª auditoría forense: YUV QR, USSD/URL/geo:/mailto:, NaN JSON, Wi-Fi 5 GHz UNII-4 / 6 GHz ch 2, DEX 32 KB, redacción privada JSON/CSV/PDF/compartir (incl. MAC/BSSID/gateway/DNS), DUPLICADO, wakelocks, alarmas, mDNS PTR, TRIM_MEMORY (incl. filtro UI_HIDDEN), Shizuku transitorio, notificaciones en finally, carga IO de cortafuegos, linterna QR y orden CI
+        │   └── DeepTelemetryAuditTest.kt              # 4 pruebas JVM para telemetría profunda Nivel 1 (Vulkan/velocidad almacenamiento/datos por app), Nivel 2 (Shizuku meminfo/cpuinfo/batterystats --checkin + lista blanca) y Nivel 3 (zonas térmicas, desgaste UFS/eMMC, BMS, GPU, kernel y aislamiento Play Store)
         └── androidTest/kotlin/com/nexttools/app/
             ├── NextToolsScreensTest.kt                # Pruebas instrumentadas JUnit4 + Compose Test Rule sincronizadas con textos cotidianos
             ├── NextToolsThemeAndPowerScreensTest.kt   # Pruebas instrumentadas del selector simétrico de tema y BatteryPowerMonitorScreen (≤ 450 líneas)
