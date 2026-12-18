@@ -240,10 +240,10 @@ object QuickToolSearchCatalog {
   fun filter(query: String): List<QuickToolCatalogItem> {
     val clean = query.trim().lowercase()
     if (clean.isEmpty()) return items
+    val tokens = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
     return items.filter { item ->
-      item.title.lowercase().contains(clean) ||
-        item.subtitle.lowercase().contains(clean) ||
-        item.keywords.lowercase().contains(clean)
+      val searchable = "${item.title} ${item.subtitle} ${item.keywords}".lowercase()
+      tokens.all { token -> searchable.contains(token) }
     }
   }
 

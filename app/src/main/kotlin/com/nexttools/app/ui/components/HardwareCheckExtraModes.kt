@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.nexttools.app.ui.components
 
 import android.content.Context

@@ -695,3 +695,35 @@ Solicitud del usuario tras subir nuevos ajustes y funcionalidades a `main` para 
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.5.0` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — v2.6.0 (Radar BLE, Limpiador EXIF, Generador/Tile QR, Historial Batería 7/30d, Android 16 y Release Oficial)
+
+### Qué cambió
+1. **Integración de nuevas capacidades (`c16c71c`):**
+   - **Radar Bluetooth BLE Cercano (`BleRadarEngine`, `BleRadarCard`):** Escaneo acotado a 8 s con `BLUETOOTH_SCAN` `neverForLocation`, estimación de proximidad y detección heurística de balizas/rastreadores.
+   - **Privacidad de Fotos EXIF (`PhotoExifPrivacyEngine`, `PhotoExifTiffParser`, `PhotoExifPrivacyCard`):** Detección y limpieza offline de GPS, modelo de cámara, fecha, XMP/IPTC y comentarios vía `FileProvider`.
+   - **Generador QR Offline + Quick Settings Tile (`QrCodeGeneratorEngine`, `QrGeneratorCard`, `NextToolsQrTileService`):** Creación de QR de Enlaces, Wi-Fi, Texto y vCard, más acceso directo desde el panel rápido.
+   - **Historial de Batería y Tendencias Térmicas (`BatteryHistoryRepository`, `BatteryHistoryTrendCard`):** Registro 100 % offline a 7 y 30 días.
+   - **Estándares Android 16 y Navegación Adaptativa (`AdaptiveNavigationLayout`, `Android16ProgressNotificationBuilder`, `Android16PerformanceTelemetry`, `HardwareCheckExtraModes`):** `NextToolsNavigationRail` + 2 columnas en `≥ 600 dp`, gesto Atrás Predictivo, `Notification.ProgressStyle`, margen ADPF + ARR y 10 pruebas en Chequeo Técnico.
+   - **Nuevas suites de auditoría:** `BlockAUtilitiesAndPrivacyAuditTest`, `BlockBAndroid16StandardsAuditTest` y `BlockCDiagnosticsAndBleAuditTest`.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 20` → `21` y `versionName = "2.5.0"` → `"2.6.0"` para instalación directa sobre `v2.5.0`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.6.0` en GitHub:**
+   - Ejecución de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras subir nuevas mejoras grandes a `main` para compilar, validar ambos sabores y publicar el nuevo release listo para descargar.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.6.0` (`versionCode = 21`):** Refleja la incorporación de Radar BLE, EXIF Privacy, Generador/Tile QR, Historial de Batería 7/30d y Android 16 Adaptativo, permitiendo actualizar directamente encima de `v2.5.0` (`versionCode = 20`).
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.6.0` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

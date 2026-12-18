@@ -8,6 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -44,6 +47,8 @@ import com.nexttools.app.data.scanner.QrRedirectInspectionResult
 import com.nexttools.app.data.scanner.QrScanHistoryRepository
 import com.nexttools.app.data.scanner.QrUrlReputationSupport
 import com.nexttools.app.domain.model.SecurityRiskLevel
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.net.URI
 import java.util.Locale
@@ -80,12 +85,18 @@ fun QrAuditResultCard(
     }
   }
 
-  val riskColor =
+  val animatorsEnabled = LocalSystemAnimatorsEnabled.current
+  val targetRiskColor =
     when (current.securityRisk) {
       SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
       SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
       SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
     }
+  val riskColor by animateColorAsState(
+    targetValue = targetRiskColor,
+    animationSpec = NextToolsMotion.qrRiskColorSpec(animatorsEnabled),
+    label = "qrRiskColor",
+  )
 
   val openActionableUrl: (String) -> Unit = { targetUrl ->
     val strictUri = runCatching { URI(targetUrl) }.getOrNull()
@@ -163,30 +174,36 @@ fun QrAuditResultCard(
       Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = riskColor)
     }
 
-    if (isWebLink || current.actionableUrl != null || current.securityRisk != SecurityRiskLevel.SEGURO) {
-      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-      Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
+    AnimatedVisibility(
+      visible = isWebLink || current.actionableUrl != null || current.securityRisk != SecurityRiskLevel.SEGURO,
+      enter = NextToolsMotion.qrDetailRevealEnter(animatorsEnabled),
+      exit = NextToolsMotion.qrDetailRevealExit(animatorsEnabled),
+    ) {
+      Column {
+        Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+        Surface(
+          shape = MaterialTheme.shapes.small,
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+          modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(
-            imageVector = NextToolsIcons.Warning,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "Ten cuidado con lo que escaneas: revisa el dominio real y no ingreses contraseñas ni datos bancarios desde un QR desconocido.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = NextToolsIcons.Warning,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Ten cuidado con lo que escaneas: revisa el dominio real y no ingreses contraseñas ni datos bancarios desde un QR desconocido.",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+          }
         }
       }
     }
@@ -211,7 +228,13 @@ fun QrAuditResultCard(
       MetricKeyValueRow("Red Wi-Fi (SSID)", current.wifiSsid)
       current.wifiSecurityType?.let { MetricKeyValueRow("Seguridad", it) }
       if (hasWifiSecret) {
-        MetricKeyValueRow("Contraseña", if (revealWifiPassword) current.wifiPassword.orEmpty() else "••••••••")
+        AnimatedContent(
+          targetState = revealWifiPassword,
+          transitionSpec = { NextToolsMotion.qrInlineSwapTransitionSpec(animatorsEnabled) },
+          label = "qrWifiPasswordSwap",
+        ) { revealed ->
+          MetricKeyValueRow("Contraseña", if (revealed) current.wifiPassword.orEmpty() else "••••••••")
+        }
         TactileTextButton(
           onClick = { revealWifiPassword = !revealWifiPassword },
           contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),

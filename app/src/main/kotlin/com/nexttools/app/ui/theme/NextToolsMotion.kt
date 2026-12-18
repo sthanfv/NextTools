@@ -244,8 +244,11 @@ object NextToolsMotion {
     hasTargetResult: Boolean = true,
   ): ContentTransform {
     if (!animatorsEnabled) {
-      return (EnterTransition.None togetherWith ExitTransition.None)
-        .using(SizeTransform(clip = false) { _, _ -> tween(durationMillis = 0) })
+      return ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = ExitTransition.None,
+        sizeTransform = SizeTransform(clip = false) { _, _ -> tween(durationMillis = 0) },
+      )
     }
     val spatialOffsetSpec: FiniteAnimationSpec<IntOffset> =
       spring(dampingRatio = 0.84f, stiffness = 420f)
@@ -270,8 +273,11 @@ object NextToolsMotion {
           targetScale = 0.98f,
           animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
         )
-    return (enter togetherWith exit)
-      .using(SizeTransform(clip = false) { _, _ -> containerSizeSpec(animatorsEnabled = true) })
+    return ContentTransform(
+      targetContentEnter = enter,
+      initialContentExit = exit,
+      sizeTransform = SizeTransform(clip = false) { _, _ -> containerSizeSpec(animatorsEnabled = true) },
+    )
   }
 
   /**
