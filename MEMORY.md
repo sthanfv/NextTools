@@ -548,25 +548,29 @@ Solicitud del usuario tras subir nuevos ajustes visuales y de lenguaje cotidiano
 
 ---
 
-## Registro de Cierre — Seguimiento en Dispositivo Real y Mejoras GPS / Notificaciones (v2.4.3)
+## Registro de Cierre — v2.4.4 (Seguimiento en Dispositivo Real, Mejoras GPS/Notificaciones y Release Oficial)
 
 ### Qué cambió
 1. **Respaldo inteligente en botón Mapas (`SensorsGpsTab.kt`):**
    - Validación de coordenadas finitas (`lat.isFinite() && lon.isFinite()`), comprobación previa de actividad `geo:` con `resolveActivity(context.packageManager)` y respaldo automático a `https://maps.google.com/?q=lat,lon` si no hay app de mapas instalada (respetando Modo Offline), evitando el error `START_INTENT_NOT_RESOLVED (-91)` detectado en `logcat`.
 2. **Silencio en primer plano y anti-repetición en alertas preventivas (`SystemNotificationHelper.kt`):**
    - Adición de `.setOnlyAlertOnce(true)` y `.setSilent(appInForeground.get())` en `notifyPreventiveAlert(...)` para evitar que Android marque las alertas como ruidosas (`NotifAttentionHelper: Muting recently noisy`) cuando el usuario ya está dentro de la aplicación.
+3. **Actualización de versión y Release `v2.4.4` (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 18` → `19` y `versionName = "2.4.3"` → `"2.4.4"` para instalación directa sobre `v2.4.3`, compilación `assembleDebug` + `assembleRelease` R8 con `baseline.prof`, firma con `apksigner` y publicación en GitHub Releases.
 
 ### Por qué cambió
-Hallazgos observados directamente mediante seguimiento en vivo (`adb logcat`, `dumpsys meminfo`, `dumpsys gfxinfo`) sobre Redmi Note 10 Pro (`M2101K6R`) ejecutando `v2.4.3`.
+Hallazgos observados directamente mediante seguimiento en vivo (`adb logcat`, `dumpsys meminfo`, `dumpsys gfxinfo`) sobre Redmi Note 10 Pro (`M2101K6R`) ejecutando `v2.4.3`, y solicitud del usuario de contar con el Release `v2.4.4` listo para descargar y probar.
 
 ### Archivos afectados
 - `app/src/main/kotlin/com/nexttools/app/ui/screens/SensorsGpsTab.kt`
 - `app/src/main/kotlin/com/nexttools/app/core/notification/SystemNotificationHelper.kt`
-- `MEMORY.md`
+- `app/build.gradle.kts`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
 
 ### Decisiones técnicas tomadas
 - **Respaldo web `maps.google.com` solo fuera de Modo Offline:** Mantiene la promesa de cero red en Modo Offline mientras resuelve el fallo `-91` en equipos sin app `geo:`.
 - **Silencio en primer plano para `notifyPreventiveAlert`:** Alinea las alertas preventivas con la política ya aplicada en `notifyLongTaskResult`.
+- **Versión `v2.4.4` (`versionCode = 19`):** Permite actualizar directamente sobre `v2.4.3` (`versionCode = 18`) con los APKs firmados del Release.
 
 ### Estado actual del sistema
-- Pendiente de verificación en puerta de pruebas, Detekt, Lint y compilación Release.
+- **Detekt, Pruebas Unitarias, Lint, Release R8 + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.4.4` en GitHub:** ✅ Publicado y verificado.
