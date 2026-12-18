@@ -131,6 +131,7 @@ fun HardwareScreen(
     }
   }
   LaunchedEffect(subTab) {
+    if (subTab == 3) deepTelemetry.onEnsureExtendedSpecsLoaded()
     if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
       listState.scrollToItem(0)
     }
@@ -315,7 +316,6 @@ fun HardwareScreen(
             snapshot = snapshot,
             governance = governance,
             deviceCapabilities = deviceCapabilities,
-            onSelectCpuProfile = onSelectCpuProfile,
             deepTelemetry = deepTelemetry,
           )
       }

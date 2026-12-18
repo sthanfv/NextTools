@@ -54,7 +54,10 @@ class NextToolsSosTileService : TileService() {
 
   override fun onClick() {
     super.onClick()
-    val mgr = cameraManager ?: return
+    val mgr =
+      cameraManager
+        ?: (getSystemService(Context.CAMERA_SERVICE) as? CameraManager)?.also { cameraManager = it }
+        ?: return
     val id = backFlashCameraId ?: findBackFlashCameraId(mgr)?.also { backFlashCameraId = it }
     if (id == null) {
       updateTileUi(unavailable = true)

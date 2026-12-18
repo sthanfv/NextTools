@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
  */
 class ExtendedDeviceTelemetryRepository(
   private val context: Context,
-  private val budgetProvider: () -> ResourceBudget = { ResourceBudget() },
+  private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
 ) {
 
   suspend fun loadSnapshot(): ExtendedDeviceTelemetrySnapshot =
@@ -233,7 +233,8 @@ class ExtendedDeviceTelemetryRepository(
       runCatching { EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT) }
       if (eglSurface != EGL14.EGL_NO_SURFACE) runCatching { EGL14.eglDestroySurface(display, eglSurface) }
       if (eglContext != EGL14.EGL_NO_CONTEXT) runCatching { EGL14.eglDestroyContext(display, eglContext) }
-      runCatching { EGL14.eglTerminate(display) }
+      // Nunca invocar eglTerminate sobre EGL_DEFAULT_DISPLAY compartido con HWUI/Compose del proceso
+      runCatching { EGL14.eglReleaseThread() }
     }
   }
 
@@ -333,7 +334,7 @@ class ExtendedDeviceTelemetryRepository(
         pm.hasSystemFeature(PackageManager.FEATURE_UWB)
     val has5g =
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        pm.hasSystemFeature(FEATURE_TELEPHONY_5G)
 
     return SystemSecurityHardwareInfo(
       screenLockSecured = runCatching { keyguard?.isDeviceSecure == true }.getOrDefault(false),
@@ -398,6 +399,7 @@ class ExtendedDeviceTelemetryRepository(
     private const val BLOCK_SIZE_BYTES = 256 * 1024
     private const val BENCHMARK_BLOCKS = 32 // 8 MB seguros en caché temporal
     private const val MIN_REQUIRED_FREE_BYTES = 64L * 1024L * 1024L
+    private const val FEATURE_TELEPHONY_5G = "android.hardware.telephony.5g"
 
     /**
      * Convierte el entero codificado de versión Vulkan (`major << 22 | minor << 12 | patch`) a texto legible.

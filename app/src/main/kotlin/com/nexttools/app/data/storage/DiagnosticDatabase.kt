@@ -163,6 +163,14 @@ class DiagnosticDatabase(context: Context) :
     }
 
   /**
+   * Elimina únicamente los registros pertenecientes a una categoría específica (ej. historial QR).
+   */
+  suspend fun deleteRecordsByCategory(category: String) =
+    withContext(Dispatchers.IO) {
+      writableDatabase.delete(TABLE_RECORDS, "category = ?", arrayOf(category))
+    }
+
+  /**
    * Limpia todo el historial local bajo confirmación explícita del usuario.
    */
   suspend fun clearAllRecords() =

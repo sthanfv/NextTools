@@ -1,6 +1,8 @@
 package com.nexttools.app.ui.navigation
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,9 +22,7 @@ import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
-import android.content.Intent
-import android.provider.Settings
-import androidx.compose.ui.platform.LocalContext
+import com.nexttools.app.ui.components.QrHistoryBindings
 import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
 import com.nexttools.app.ui.screens.DeepTelemetryBindings
 import com.nexttools.app.ui.screens.HardwareScreen
@@ -182,6 +183,7 @@ internal fun HardwareTabPage(
           extendedTelemetry = extendedTelemetry, isRunningStorageSpeedTest = isRunningStorageSpeed,
           shizukuDeepReport = shizukuDeepReport, isRunningShizukuDeep = isRunningShizukuDeep,
           rootDeepTelemetryReport = rootDeepReport, isRunningRootDeep = isRunningRootDeep,
+          onEnsureExtendedSpecsLoaded = hardwareVm::ensureExtendedTelemetryLoaded,
           onRunStorageSpeedTest = { hardwareVm.runSafeStorageSpeedTest(notify) },
           onRunShizukuDeepAudit = { privilegeVm.runShizukuDeepAudit(notify) },
           onRunRootDeepTelemetry = { privilegeVm.runRootDeepTelemetry(notify) },
@@ -265,10 +267,19 @@ internal fun SensorsTabPage(
   val isSpeakerCleaning by toolsVm.isSpeakerCleaning.collectAsStateWithLifecycle()
   val soundMeter by toolsVm.soundMeterState.collectAsStateWithLifecycle()
   val soundDbHistory by toolsVm.soundDbHistory.collectAsStateWithLifecycle()
+  val qrHistory by recordsVm.qrHistory.collectAsStateWithLifecycle()
 
   val effectiveGovernance =
     remember(governance, flashlightMode, isSpeakerCleaning) {
       governance.copy(isTorchOn = flashlightMode != FlashlightMode.APAGADA, flashlightMode = flashlightMode, isSpeakerCleaning = isSpeakerCleaning)
+    }
+  val qrBindings =
+    remember(qrHistory) {
+      QrHistoryBindings(
+        entries = qrHistory, onAutoRecordScan = recordsVm::recordQrScanAutomatically,
+        onDeleteEntry = { recordsVm.deleteQrHistoryEntry(it, notify) },
+        onClearHistory = { recordsVm.clearQrHistory(notify) },
+      )
     }
   val locationPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { toolsVm.onLocationPermissionResult() }
@@ -290,6 +301,7 @@ internal fun SensorsTabPage(
     onFetchWeatherClick = { toolsVm.fetchWeatherForCurrentGps(offline, notify) },
     onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
     onSaveQrScanToHistory = { title, summary, json -> recordsVm.saveQrScanToDb(title, summary, json, notify) },
+    qrHistoryBindings = qrBindings,
     onHaptic = haptic, onNotifyMessage = notify,
   )
 }
@@ -419,16 +431,12 @@ internal fun RecordsTabPage(
 
   RecordsScreen(
     records = records,
-    onCaptureNewSnapshot = {
-      recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
-    },
+    onCaptureNewSnapshot = { recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify) },
     onExportPdfReport = { exportPdfLauncher.launch("nexttools_reporte_${System.currentTimeMillis()}.pdf") },
     onExportJsonFile = { exportJsonLauncher.launch("nexttools_respaldo_${System.currentTimeMillis()}.json") },
     onExportCsvFile = { exportCsvLauncher.launch("nexttools_historial_${System.currentTimeMillis()}.csv") },
-    onShareRecord = recordsVm::shareRecord,
-    onDeleteRecord = recordsVm::deleteRecord,
+    onShareRecord = recordsVm::shareRecord, onDeleteRecord = recordsVm::deleteRecord,
     onClearAllRecords = { recordsVm.clearAllRecords(notify) },
-    redactSensitiveOnExport = redactOnExport,
-    onToggleRedactSensitiveOnExport = recordsVm::setRedactSensitiveOnExport,
+    redactSensitiveOnExport = redactOnExport, onToggleRedactSensitiveOnExport = recordsVm::setRedactSensitiveOnExport,
   )
 }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class ShizukuDeepInspectorEngine(
   private val shizukuBridge: ShizukuPrivilegeBridge,
-  private val budgetProvider: () -> ResourceBudget = { ResourceBudget() },
+  private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
 ) {
 
   suspend fun runDeepSystemAudit(): ShizukuDeepSystemReport =
@@ -202,12 +202,14 @@ class ShizukuDeepInspectorEngine(
       if (dump.isBlank()) return null to emptyList()
       var screenOnMinutes: Long? = null
       val uidToPkg = HashMap<String, String>()
-      val uidToMah = LinkedHashMap<String, Float>()
+      val uidToMahSinceCharge = LinkedHashMap<String, Float>()
+      val uidToMahFallback = LinkedHashMap<String, Float>()
 
       dump.lineSequence().forEach { rawLine ->
         val cols = rawLine.trim().split(',')
         if (cols.size < 6) return@forEach
         val uid = cols[1]
+        val aggType = cols[2]
         val section = cols[3]
         when (section) {
           "uid" -> {
@@ -220,7 +222,7 @@ class ShizukuDeepInspectorEngine(
           }
           "m" -> {
             // Formato: 9,0,l,m,screenOnTimeMs,...
-            if (cols[2] == "l" || screenOnMinutes == null) {
+            if (aggType == "l" || screenOnMinutes == null) {
               val ms = cols.getOrNull(4)?.toLongOrNull()
               if (ms != null && ms >= 0L) {
                 screenOnMinutes = ms / 60_000L
@@ -228,18 +230,23 @@ class ShizukuDeepInspectorEngine(
             }
           }
           "pwi" -> {
-            // Formato: 9,10214,l,pwi,uid,124.5,...
+            // Formato: 9,10214,l,pwi,uid,124.5,... (evita sumar filas 'l' y 'u' duplicadas)
             val itemType = cols.getOrNull(4).orEmpty()
             val mah = cols.getOrNull(5)?.toFloatOrNull()
             if (itemType == "uid" && mah != null && mah >= 1.0f) {
-              uidToMah[uid] = (uidToMah[uid] ?: 0f) + mah
+              if (aggType == "l") {
+                uidToMahSinceCharge[uid] = (uidToMahSinceCharge[uid] ?: 0f) + mah
+              } else if (aggType == "u") {
+                uidToMahFallback[uid] = (uidToMahFallback[uid] ?: 0f) + mah
+              }
             }
           }
         }
       }
 
+      val selectedMah = if (uidToMahSinceCharge.isNotEmpty()) uidToMahSinceCharge else uidToMahFallback
       val topApps =
-        uidToMah.entries
+        selectedMah.entries
           .sortedByDescending { it.value }
           .take(MAX_ITEMS)
           .map { (uid, mah) ->

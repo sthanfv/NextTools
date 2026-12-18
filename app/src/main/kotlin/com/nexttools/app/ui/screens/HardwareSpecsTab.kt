@@ -27,7 +27,6 @@ fun LazyListScope.hardwareSpecsItems(
   snapshot: HardwareSnapshot,
   governance: GovernanceStatus,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
-  onSelectCpuProfile: (String) -> Unit,
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
 ) {
   val refreshHzInt = deviceCapabilities.currentRefreshRateHz.toInt()

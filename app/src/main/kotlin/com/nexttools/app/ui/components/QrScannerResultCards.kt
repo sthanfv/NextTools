@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,14 +40,20 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
+import com.nexttools.app.data.scanner.QrRedirectInspectionResult
+import com.nexttools.app.data.scanner.QrScanHistoryRepository
+import com.nexttools.app.data.scanner.QrUrlReputationSupport
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.net.URI
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
- * Tarjeta enriquecida con el resultado del escáner QR/Barras y su veredicto anti-phishing.
+ * Tarjeta enriquecida con el resultado del escáner QR/Barras, su veredicto anti-phishing,
+ * miniatura de imagen escaneada, aviso preventivo, verificación en VirusTotal y destapador de acortadores.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QrAuditResultCard(
   context: Context,
@@ -52,8 +61,15 @@ fun QrAuditResultCard(
   offlineModeEnabled: Boolean,
   onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
   onNotify: (String) -> Unit,
+  thumbnailPath: String? = null,
+  sourceLabel: String? = null,
 ) {
+  val coroutineScope = rememberCoroutineScope()
   var revealWifiPassword by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+  var isInspectingRedirect by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+  var redirectResult by remember(current.rawValue, current.timestampMs) {
+    mutableStateOf<QrRedirectInspectionResult?>(null)
+  }
 
   val riskColor =
     when (current.securityRisk) {
@@ -76,7 +92,22 @@ fun QrAuditResultCard(
     }
   }
 
+  val openVirusTotalForUrl: (String) -> Unit = { targetUrl ->
+    if (offlineModeEnabled) {
+      onNotify("Modo 100 % Offline activo: desactívalo para consultar reputación en VirusTotal.")
+    } else {
+      val vtUrl = QrUrlReputationSupport.buildVirusTotalUrlLookup(targetUrl)
+      if (vtUrl == null) {
+        onNotify("No se pudo generar el identificador seguro de este enlace para VirusTotal.")
+      } else {
+        openActionableUrl(vtUrl)
+      }
+    }
+  }
+
   val hasWifiSecret = !current.wifiPassword.isNullOrBlank()
+  val isWebLink = BarcodeSecurityAnalyzer.isWebUrl(current.rawValue)
+  val isShortener = remember(current.rawValue) { QrUrlReputationSupport.isShortenerUrl(current.rawValue) }
   val displayRawText =
     if (hasWifiSecret && !revealWifiPassword) {
       "WIFI:S:${current.wifiSsid.orEmpty()};T:${current.wifiSecurityType.orEmpty()};P:••••••••;;"
@@ -85,6 +116,33 @@ fun QrAuditResultCard(
     }
 
   GlassCard(title = "${current.semanticCategory} • ${current.formatLabel}") {
+    if (!thumbnailPath.isNullOrBlank()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = NextToolsSpacing.controlGap),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        QrThumbnailPreview(
+          thumbnailPath = thumbnailPath,
+          sourceLabel = sourceLabel ?: QrScanHistoryRepository.SOURCE_GALLERY,
+          sizeDp = 64,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Imagen analizada",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text = "Guardada como miniatura segura en tu historial local de QR.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
     Text(
       text = current.securitySummary,
       style = MaterialTheme.typography.bodyMedium,
@@ -94,6 +152,34 @@ fun QrAuditResultCard(
     current.securityWarnings.forEach { warn ->
       Spacer(modifier = Modifier.height(3.dp))
       Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = riskColor)
+    }
+
+    if (isWebLink || current.actionableUrl != null || current.securityRisk != SecurityRiskLevel.SEGURO) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            imageVector = NextToolsIcons.Warning,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Ten cuidado con lo que escaneas: revisa el dominio real y no ingreses contraseñas ni datos bancarios desde un QR desconocido.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+          )
+        }
+      }
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -126,8 +212,64 @@ fun QrAuditResultCard(
       }
     }
 
+    val resolved = redirectResult
+    if (resolved != null) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      val destAudit = resolved.resolvedAudit
+      val destColor =
+        when (destAudit?.securityRisk) {
+          SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
+          SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
+          SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+          null -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+      Text(
+        text = resolved.statusMessage,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = destColor,
+      )
+      if (!resolved.resolvedUrl.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "Destino real: ${resolved.resolvedUrl}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+      }
+      if (destAudit != null) {
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = destAudit.securitySummary,
+          style = MaterialTheme.typography.bodySmall,
+          color = destColor,
+        )
+        destAudit.securityWarnings.forEach { warn ->
+          Text(text = "• $warn", style = MaterialTheme.typography.labelSmall, color = destColor)
+        }
+        val finalUrl = resolved.resolvedUrl
+        if (!finalUrl.isNullOrBlank() && BarcodeSecurityAnalyzer.isWebUrl(finalUrl)) {
+          Spacer(modifier = Modifier.height(6.dp))
+          TactileOutlinedButton(
+            onClick = { openVirusTotalForUrl(finalUrl) },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Icon(NextToolsIcons.SecurityAudit, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Verificar destino en VirusTotal", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+          }
+        }
+      }
+    }
+
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
+    FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap),
+    ) {
       TactileFilledTonalButton(
         onClick = {
           val toCopy = current.wifiPassword?.ifBlank { null } ?: current.rawValue
@@ -142,8 +284,7 @@ fun QrAuditResultCard(
             else "Contenido del código copiado."
           )
         },
-        modifier = Modifier.weight(1f),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
       ) {
         Icon(NextToolsIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
@@ -159,12 +300,49 @@ fun QrAuditResultCard(
               openActionableUrl(current.actionableUrl)
             }
           },
-          modifier = Modifier.weight(1f),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
           Icon(NextToolsIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
           Text("Abrir", maxLines = 1)
+        }
+      }
+
+      if (isWebLink) {
+        TactileOutlinedButton(
+          onClick = { openVirusTotalForUrl(current.rawValue) },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+          Icon(NextToolsIcons.SecurityAudit, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("VirusTotal", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      }
+
+      if (isShortener) {
+        TactileOutlinedButton(
+          enabled = !isInspectingRedirect,
+          onClick = {
+            if (offlineModeEnabled) {
+              onNotify("Modo 100 % Offline activo: desactívalo para consultar el destino real.")
+            } else {
+              isInspectingRedirect = true
+              coroutineScope.launch {
+                try {
+                  val res = QrUrlReputationSupport.resolveShortenedUrlSafely(current.rawValue)
+                  redirectResult = res
+                  onNotify(res.statusMessage)
+                } finally {
+                  isInspectingRedirect = false
+                }
+              }
+            }
+          },
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+          Icon(NextToolsIcons.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(if (isInspectingRedirect) "Revisando..." else "Ver destino real", maxLines = 1)
         }
       }
 
@@ -177,60 +355,11 @@ fun QrAuditResultCard(
             safeJson,
           )
         },
-        modifier = Modifier.weight(1f),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
       ) {
         Icon(NextToolsIcons.SaveRecord, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text("Guardar", maxLines = 1)
-      }
-    }
-  }
-}
-
-/**
- * Historial breve de lecturas recientes durante la sesión del escáner QR/Barras.
- */
-@Composable
-fun QrRecentSessionCard(
-  recentResults: List<QrBarcodeAuditResult>,
-  onSelectPastResult: (QrBarcodeAuditResult) -> Unit,
-) {
-  if (recentResults.size <= 1) return
-  GlassCard(title = "Lecturas Recientes de la Sesión (${recentResults.size})") {
-    recentResults.drop(1).forEachIndexed { idx, past ->
-      if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-      val safePreview =
-        if (!past.wifiPassword.isNullOrBlank()) "Red Wi-Fi protegida (${past.wifiSsid.orEmpty()})"
-        else past.rawValue
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-          Text(
-            text = past.semanticCategory,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = safePreview,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        TactileOutlinedButton(
-          onClick = { onSelectPastResult(past) },
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-          Text("Ver", style = MaterialTheme.typography.labelSmall)
-        }
+        Text("Guardar copia", maxLines = 1)
       }
     }
   }

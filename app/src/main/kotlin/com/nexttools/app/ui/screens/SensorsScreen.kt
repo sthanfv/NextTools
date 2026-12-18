@@ -21,6 +21,7 @@ import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.LiquidGlassBackground
+import com.nexttools.app.ui.components.QrHistoryBindings
 import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
@@ -52,6 +53,7 @@ fun SensorsScreen(
   onFetchWeatherClick: () -> Unit,
   onSaveWaypointClick: () -> Unit,
   onSaveQrScanToHistory: (String, String, String) -> Unit = { _, _, _ -> },
+  qrHistoryBindings: QrHistoryBindings = QrHistoryBindings(),
   onHaptic: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -103,6 +105,7 @@ fun SensorsScreen(
             onSaveScanToHistory = onSaveQrScanToHistory,
             onHaptic = onHaptic,
             onNotify = onNotifyMessage,
+            qrHistoryBindings = qrHistoryBindings,
           )
         2 ->
           sensorsHardwareTabItems(

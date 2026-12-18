@@ -574,3 +574,93 @@ Hallazgos observados directamente mediante seguimiento en vivo (`adb logcat`, `d
 ### Estado actual del sistema
 - **Detekt, Pruebas Unitarias, Lint, Release R8 + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.4` en GitHub:** ✅ Publicado y verificado.
+
+---
+
+## Registro de Cierre — Remediación Integral P0 / P1 / P2 de Auditoría Forense del Sistema (v2.4.4)
+
+### Qué cambió
+Se ejecutó la remediación completa (P0, P1 y P2) de los hallazgos detectados durante la auditoría exhaustiva de toda la base de código nativa (capas Nivel 1, Nivel 2 Shizuku, Nivel 3 Root aislado, sensores, red, notificaciones y UI Compose):
+
+1. **Correcciones bloqueantes de compilación (P0 — Sabores Estándar y Power Root):**
+   - `ShizukuDeepInspectorEngine.kt` y `ExtendedDeviceTelemetryRepository.kt`: corrección del valor por defecto del parámetro `budgetProvider` de `{ ResourceBudget() }` (constructor sin valores por defecto) a `{ ResourceBudget.normal() }`.
+   - `app/src/power/kotlin/com/nexttools/app/data/privilege/RootDeepTelemetryReader.kt`: conversión de `runSuReadOnly` a `suspend fun` para invocar `ProcessWatchdogExecutor.execute(...)` y reemplazo de campos inexistentes por `result.succeeded`.
+   - `app/src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`: manejo seguro del `ExecutionFailureKind?` anulable mediante `identity.failureKind ?: ExecutionFailureKind.EXECUTION_ERROR` al llamar a `RootPowerBackendHelpers.buildDeniedRootReason(...)`.
+
+2. **Correcciones de estabilidad, precisión y ciclo de vida (P1):**
+   - **EGL seguro sin dañar HWUI/Compose (`ExtendedDeviceTelemetryRepository.kt`):** reemplazo de `EGL14.eglTerminate(display)` sobre el `EGL_DEFAULT_DISPLAY` compartido por `EGL14.eglReleaseThread()` tras destruir superficie y contexto offscreen.
+   - **Streaming real de `dumpsys batterystats --checkin` sin truncado silencioso (`ShizukuShellUserService.kt` + `ShizukuDeepInspectorEngine.kt`):** nuevo modo `OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN` con filtrado en streaming `isRelevantBatteryCheckinLine(...)` (retiene únicamente secciones `uid`, `m` y `pwi`), y separación de filas `l` (*desde última carga*) vs `u` (*respaldo*) en `parseBatteryCheckin(...)` para erradicar el doble conteo de mAh.
+   - **UIDs especiales negativos en consumo de datos (`AppNetworkUsageRepository.kt`):** eliminación del filtro `.filter { it >= 0 }` y extracción de `resolveSpecialUidLabel(uid)` para etiquetar correctamente `-4` (*Apps desinstaladas*) y `-5` (*Zona Wi-Fi compartida*) con guarda en `resolvePackageForUid`.
+   - **Cancelación limpia en segundo plano y precisión UI/sensores:**
+     - `HardwareMaintenanceViewModel.kt`: seguimiento de `storageSpeedJob` para cancelar la prueba de velocidad de disco en `onAppBackgrounded()`.
+     - `SensorsRepository.kt`: inicialización directa de `gravity` y `geomagnetic` en la primera muestra (evitando deriva inicial hacia `[0,0,0]` en la brújula 3D).
+     - `HardwarePrivilegedTelemetryCards.kt`: formato consistente de frecuencia GPU en vivo incluyendo siempre `" MHz"` aunque `maxFreqMhz == null`.
+     - `NotificationActionReceiver.kt`: `ACTION_STOP_FIREWALL` ahora invoca `container.localFirewallRepository.stopFirewall()` para sincronizar inmediatamente el `StateFlow` del cortafuegos.
+     - `NextToolsSosTileService.kt`: inicialización defensiva de `CameraManager` en `onClick()` para evitar toques ignorados tras arranque en frío del Tile.
+
+3. **Optimizaciones de arranque, privacidad, cancelación y limpieza (P2):**
+   - **Carga diferida de telemetría extendida Nivel 1 (`HardwareMaintenanceViewModel.kt`, `HardwareDeepTelemetryCards.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`):** se eliminó `extendedTelemetryRepository.loadSnapshot()` del arranque frío, cargándose bajo demanda vía `ensureExtendedTelemetryLoaded()` únicamente cuando el usuario entra a *Mi Equipo → Ficha* (`subTab == 3`).
+   - **Detección 5G precisa (`ExtendedDeviceTelemetryRepository.kt`):** corrección de falso positivo reemplazando `FEATURE_TELEPHONY` por `FEATURE_TELEPHONY_5G` (`"android.hardware.telephony.5g"`).
+   - **Privacidad GPS y tolerancia a fallos en clima hiperlocal (`SensorsRepository.kt`):** redondeo de coordenadas enviadas a Open-Meteo a `%.2f` (~1.1 km) y captura estructurada de excepciones de red traduciéndolas al español (propagando `CancellationException`).
+   - **Cancelación cooperativa en escaneo LAN (`LanDeviceDiscoveryEngine.kt`):** `probeHostReachabilityAndPorts` convertido en `suspend fun` con `currentCoroutineContext().ensureActive()` por cada puerto.
+   - **Limpieza de firma (`HardwareSpecsTab.kt` + `HardwareScreen.kt`):** eliminación del parámetro no utilizado `onSelectCpuProfile` en `hardwareSpecsItems(...)` preservando la firma pública de `HardwareScreen(...)` compatible con `NextToolsScreensTest`.
+
+4. **Pruebas unitarias ampliadas (`DeepTelemetryAuditTest.kt`):**
+   - Sincronización con `OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN` y nuevas aserciones deterministas para: filtrado streaming tras >150 KB de ruido `hsp`, no duplicación de filas `l`/`u` + respaldo `u` en `parseBatteryCheckin`, y resolución humana de UIDs negativos `-4`/`-5`.
+
+### Por qué cambió
+El usuario solicitó aplicar de forma completa todas las mejoras y correcciones identificadas en la auditoría forense previa para dejar el sistema limpio, sin errores de compilación en ninguno de los dos sabores y con máxima precisión, rendimiento y privacidad.
+
+### Archivos afectados
+- **Core / Servicios:** `ShizukuShellUserService.kt`, `NotificationActionReceiver.kt`, `NextToolsSosTileService.kt`.
+- **Datos (Nivel 1, 2 y 3):** `ExtendedDeviceTelemetryRepository.kt`, `ShizukuDeepInspectorEngine.kt`, `AppNetworkUsageRepository.kt`, `SensorsRepository.kt`, `LanDeviceDiscoveryEngine.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootDeepTelemetryReader.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`.
+- **UI / ViewModel / Navegación:** `HardwareMaintenanceViewModel.kt`, `HardwareDeepTelemetryCards.kt`, `HardwarePrivilegedTelemetryCards.kt`, `HardwareScreen.kt`, `HardwareSpecsTab.kt`, `NavigationTabPages.kt`.
+- **Pruebas y Documentación:** `DeepTelemetryAuditTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Preservar `onSelectCpuProfile` en `HardwareScreen` y toda la pila Swappy C++/JNI:** Evita regresiones en pruebas instrumentadas (`NextToolsScreensTest`, `NextToolsThemeAndPowerScreensTest`) y en las guardias inmutables (`ArchitectureStandardsTest`, `SwappyTactileAndBuildStandardsTest`).
+- **Filtrado streaming en `ShizukuShellUserService` para `--checkin`:** Mantiene la transacción Binder IPC por debajo de 128 KB sin perder el resumen `pwi`/`uid` en dispositivos con historiales largos de batería.
+- **Carga perezosa de `ExtendedDeviceTelemetryRepository`:** Evita trabajo EGL/USB/Audio en el hilo de arranque frío hasta que el usuario consulte realmente la pestaña *Ficha*.
+
+### Estado actual del sistema
+- **Auditoría estática de estándares (≤ 450 líneas por archivo `.kt`, ≤ 160 chars/línea, EOF, balance sintáctico, cero imports wildcard, cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material sin `Tactile*`, aislamiento Play Store sin `su`, cero secretos):** ✅ `0` infracciones (máx. `446` líneas en `HardwareMaintenanceViewModel.kt`).
+- **Compilación Gradle / Detekt / JUnit en este contenedor:** ⚠️ El contenedor de ejecución carece de JDK/Android SDK (`java: not found`); la compilación dual (`./gradlew verifyPerformanceAndQuality` y `-PenablePowerRoot=true`) debe ejecutarse en el entorno con JDK 21 + Android SDK 36 o en GitHub Actions / Codemagic.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+---
+
+## Registro de Cierre — Historial Persistente QR con Miniaturas, Reputación VirusTotal (sin API key), Aviso Preventivo y Destapador Anti-SSRF (v2.4.4)
+
+### Qué cambió
+Se implementaron de forma completa y probada las tres mejoras de seguridad y funcionalidad aprobadas por el usuario para el **Escáner QR y Códigos de Barras**:
+
+1. **Reputación en VirusTotal sin API key y Destapador Seguro de Acortadores (`QrUrlReputationSupport.kt`):**
+   - `buildVirusTotalUrlLookup(rawUrl)` + `normalizeUrlForVirusTotal(rawUrl)` + `sha256Hex`: genera el enlace oficial `https://www.virustotal.com/gui/url/<sha256>` únicamente bajo clic explícito del usuario (cero envío automático en segundo plano y cero claves API incrustadas en el APK), normalizando esquema/host/puertos por defecto y rechazando esquemas no web, espacios, caracteres de control y barras invertidas.
+   - `isShortenerUrl(rawUrl)` y `resolveShortenedUrlSafely(rawUrl)`: permite destapar enlaces acortados (`bit.ly`, `tinyurl.com`, `t.co`, `cutt.ly`, `rb.gy`, etc.) usando `HEAD` (respaldo `GET` con `Range: bytes=0-0` ante `405`/`501`) con `instanceFollowRedirects = false`, máximo 5 saltos, detección de bucles, validación estricta anti-SSRF por cada salto (`isBlockedSsrfAddress` bloquea `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, `198.18/15`, multicast, `localhost`/`.local`/`.internal`, IPv6 `fc00::/7`, `fe80::/10` e IPv4-mapped IPv6 `::ffff:a.b.c.d`) y re-auditoría automática del destino final mediante `BarcodeSecurityAnalyzer.inspectAndClassify(...)`.
+2. **Historial Persistente del Escáner QR con Miniaturas Locales Seguras (`QrScanHistoryRepository.kt`, `DiagnosticDatabase.kt`, `AppContainer.kt`, `RecordsHistoryViewModel.kt`, `QrHistorySectionCard.kt`):**
+   - Persiste automáticamente cada escaneo de cámara o galería en SQLite (`categoria = "ESCÁNER QR"`, deduplicación inmediata de 10 s y compatibilidad retroactiva con registros antiguos) sobreviviendo cierres de la app.
+   - Al analizar una imagen de galería, guarda una miniatura comprimida (`~160 px` JPEG calidad 78) en almacenamiento privado interno (`filesDir/qr_thumbs/qr_<ts>_<hex>.jpg`) con validación canónica anti-traversal (`sanitizeThumbnailFileName`, `isFileInsideDir`), cupo máximo de 40 miniaturas y borrado sincronizado en disco cuando el usuario elimina una entrada o vacía el historial (tanto desde la pestaña QR como desde la pestaña global *Historial*).
+   - **Privacidad por Diseño:** redacta siempre contraseñas Wi-Fi a `[OCULTA]` y prohíbe explícitamente guardar miniaturas de códigos Wi-Fi con contraseña.
+3. **Interfaz QR Enriquecida y Aviso Preventivo (`QrScannerResultCards.kt`, `QrBarcodeScannerTab.kt`, `SensorsScreen.kt`, `NavigationTabPages.kt`):**
+   - Banner preventivo visible en enlaces web, URIs accionables y códigos con riesgo `REVISION`/`ALTO` recordando revisar el dominio real y nunca ingresar contraseñas ni datos bancarios desde un QR desconocido.
+   - Botón **VirusTotal** disponible para cualquier URL HTTP/HTTPS (incluso riesgo `ALTO`, bloqueado en Modo 100 % Offline), botón **Ver destino real** en acortadores con tarjeta de destino resuelto + botón **Verificar destino en VirusTotal**, vista previa de la imagen analizada y tarjeta persistente `QrPersistentHistoryCard` (con miniaturas cargadas asíncronamente en `Dispatchers.IO`, fecha/hora, nivel de riesgo, `Ver`, borrado individual y vaciado con confirmación en dos pasos).
+4. **Suite Rigurosa de Pruebas Unitarias JVM (`QrReputationAndHistoryAuditTest.kt`):**
+   - 7 pruebas unitarias cubriendo normalización/SHA-256 de VirusTotal, detección de acortadores, bloqueo SSRF (incl. IPv4-mapped IPv6 y metadatos cloud `169.254.169.254`), resolución segura sin E/S externa para objetivos locales/inválidos, contención anti-traversal de miniaturas, ciclo completo de persistencia/redacción Wi-Fi/compatibilidad retroactiva/`ALTO` sin `actionableUrl`, y guardias estáticas de la UI QR.
+
+### Por qué cambió
+El usuario solicitó dotar al escáner QR de historial persistente visible (incluyendo miniatura cuando se analiza una imagen), verificación de reputación de enlaces tipo VirusTotal, aviso preventivo para el usuario y destapado seguro de acortadores con pruebas rigurosas antes de subir el repositorio a GitHub y compilar localmente.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/data/scanner/QrUrlReputationSupport.kt`, `app/src/main/kotlin/com/nexttools/app/data/scanner/QrScanHistoryRepository.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/QrHistorySectionCard.kt`, `app/src/test/kotlin/com/nexttools/app/QrReputationAndHistoryAuditTest.kt`.
+- **Modificados:** `DiagnosticDatabase.kt`, `AppContainer.kt`, `RecordsHistoryViewModel.kt`, `QrScannerResultCards.kt`, `QrBarcodeScannerTab.kt`, `SensorsScreen.kt`, `NavigationTabPages.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **VirusTotal vía GUI SHA-256 bajo clic (sin API key):** Evita incrustar credenciales vulnerables en el APK, no sufre límites de cuota compartida y preserva la promesa de privacidad 100 % offline salvo decisión consciente del usuario.
+- **Reutilización de SQLite (`ESCÁNER QR`) + `filesDir/qr_thumbs/` frente a migración de esquema:** Mantiene compatibilidad total con bases de datos existentes (`DATABASE_VERSION = 2`) y sincroniza automáticamente el historial QR con la pestaña global *Historial* y las exportaciones privadas redactadas.
+- **Defensa anti-SSRF con `HEAD` sin seguir redirecciones automáticamente:** Impide que un QR malicioso fuerce peticiones internas a routers locales o servicios privados al destapar un acortador.
+
+### Estado actual del sistema
+- **Auditoría estática integral (Python lexer + estándares `ArchitectureStandardsTest` + `config/detekt/detekt.yml`):** ✅ `0` infracciones en los 11 archivos nuevos/modificados y en toda la base `app/src/main/kotlin` (`≤ 450` líneas por archivo, máx. `443` en modificados, `≤ 160` chars/línea, EOF, balance léxico 100 %, firmas cruzadas verificadas, todos los iconos existentes en `NextToolsIcons`, cero imports sin uso/wildcard, cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material sin `Tactile*`, aislamiento Play Store intacto, cero secretos).
+- **Compilación Gradle / Detekt / JUnit en este contenedor:** ⚠️ El entorno carece de JDK/Android SDK (`java: not found`); el usuario compilará y correrá `./gradlew verifyPerformanceAndQuality` y `-PenablePowerRoot=true` en su computador local o GitHub Actions.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

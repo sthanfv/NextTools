@@ -121,12 +121,13 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
   internal enum class OutputCaptureMode(val maxChars: Int) {
     STANDARD_HEAD(MAX_OUTPUT_CHARS),
     DUMPSYS_POWER_BOUNDED(MAX_POWER_OUTPUT_CHARS),
+    DUMPSYS_BATTERYSTATS_CHECKIN(MAX_POWER_OUTPUT_CHARS),
     DUMPSYS_ALARM_TAIL_STATS(MAX_ALARM_OUTPUT_CHARS),
   }
 
   /**
    * Acumulador acotado para respuestas Binder IPC (< 192 KB) que impide el truncado silencioso
-   * de `Alarm Stats:` al final de `dumpsys alarm` en dispositivos con historiales largos.
+   * de `Alarm Stats:` en `dumpsys alarm` y filtra en streaming secciones útiles de `batterystats --checkin`.
    */
   internal class BoundedOutputAccumulator(private val mode: OutputCaptureMode) {
     private val buffer = StringBuilder()
@@ -134,19 +135,21 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
 
     fun appendLine(rawLine: String) {
       val line = if (rawLine.length <= MAX_SINGLE_LINE_CHARS) rawLine else rawLine.take(MAX_SINGLE_LINE_CHARS)
-      if (mode == OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS) {
-        if (!foundAlarmStatsHeader && line.trimStart().startsWith(ALARM_STATS_MARKER, ignoreCase = true)) {
-          foundAlarmStatsHeader = true
-          buffer.setLength(0)
+      when (mode) {
+        OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS -> {
+          if (!foundAlarmStatsHeader && line.trimStart().startsWith(ALARM_STATS_MARKER, ignoreCase = true)) {
+            foundAlarmStatsHeader = true
+            buffer.setLength(0)
+          }
+          if (foundAlarmStatsHeader) appendWithinCap(line) else appendRollingTail(line)
         }
-        if (foundAlarmStatsHeader) {
-          appendWithinCap(line)
-        } else {
-          appendRollingTail(line)
+        OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN -> {
+          if (isRelevantBatteryCheckinLine(line)) {
+            appendWithinCap(line)
+          }
         }
-        return
+        else -> appendWithinCap(line)
       }
-      appendWithinCap(line)
     }
 
     fun build(): String = buffer.toString()
@@ -188,9 +191,36 @@ class ShizukuShellUserService() : IShellUserService.Stub() {
       return when {
         args.size == 2 && args[1] == "alarm" -> OutputCaptureMode.DUMPSYS_ALARM_TAIL_STATS
         args.size == 2 && (args[1] == "power" || args[1] == "meminfo") -> OutputCaptureMode.DUMPSYS_POWER_BOUNDED
-        args.size == 3 && args[1] == "batterystats" && args[2] == "--checkin" -> OutputCaptureMode.DUMPSYS_POWER_BOUNDED
+        args.size == 3 && args[1] == "batterystats" && args[2] == "--checkin" ->
+          OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN
         else -> OutputCaptureMode.STANDARD_HEAD
       }
+    }
+
+    /**
+     * Conserva solo las filas CSV útiles (`uid`, `m`, `pwi`) durante el streaming de `batterystats --checkin`,
+     * evitando que cientos de KB de historial innecesario trunquen el consumo real al final del volcado.
+     */
+    internal fun isRelevantBatteryCheckinLine(line: String): Boolean {
+      val trimmed = line.trim()
+      if (trimmed.isEmpty()) return false
+      var commaCount = 0
+      var sectionStart = -1
+      var sectionEnd = trimmed.length
+      for (idx in trimmed.indices) {
+        if (trimmed[idx] == ',') {
+          commaCount++
+          if (commaCount == 3) {
+            sectionStart = idx + 1
+          } else if (commaCount == 4) {
+            sectionEnd = idx
+            break
+          }
+        }
+      }
+      if (sectionStart < 0 || sectionEnd <= sectionStart) return false
+      val section = trimmed.substring(sectionStart, sectionEnd)
+      return section == "uid" || section == "m" || section == "pwi"
     }
   }
 }

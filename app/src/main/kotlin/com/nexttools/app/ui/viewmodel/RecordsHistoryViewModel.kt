@@ -10,6 +10,8 @@ import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.scanner.QrBarcodeAuditResult
+import com.nexttools.app.data.scanner.QrHistoryEntry
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.ExportPrivacyRedactor
 import com.nexttools.app.data.storage.PdfReportGenerator
@@ -37,6 +39,9 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
   private val _savedRecords = MutableStateFlow<List<DiagnosticRecord>>(emptyList())
   val savedRecords: StateFlow<List<DiagnosticRecord>> = _savedRecords.asStateFlow()
 
+  private val _qrHistory = MutableStateFlow<List<QrHistoryEntry>>(emptyList())
+  val qrHistory: StateFlow<List<QrHistoryEntry>> = _qrHistory.asStateFlow()
+
   private val _redactSensitiveOnExport = MutableStateFlow(true)
   val redactSensitiveOnExport: StateFlow<Boolean> = _redactSensitiveOnExport.asStateFlow()
 
@@ -49,7 +54,10 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
   }
 
   fun refreshRecords() {
-    viewModelScope.launch { _savedRecords.value = container.diagnosticDatabase.getAllRecords() }
+    viewModelScope.launch {
+      _savedRecords.value = container.diagnosticDatabase.getAllRecords()
+      _qrHistory.value = container.qrScanHistoryRepository.loadHistory()
+    }
   }
 
   fun saveFullSystemSnapshotToDb(
@@ -127,8 +135,37 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     }
   }
 
+  fun recordQrScanAutomatically(
+    audit: QrBarcodeAuditResult,
+    sourceLabel: String,
+    thumbnailFileName: String?,
+  ) {
+    viewModelScope.launch {
+      container.qrScanHistoryRepository.recordScan(audit, sourceLabel, thumbnailFileName)
+      refreshRecords()
+    }
+  }
+
+  fun deleteQrHistoryEntry(entry: QrHistoryEntry, onNotify: (String) -> Unit) {
+    viewModelScope.launch {
+      container.qrScanHistoryRepository.deleteEntry(entry)
+      refreshRecords()
+      onNotify("Escaneo eliminado del historial QR.")
+    }
+  }
+
+  fun clearQrHistory(onNotify: (String) -> Unit) {
+    viewModelScope.launch {
+      container.qrScanHistoryRepository.clearAllQrHistory()
+      refreshRecords()
+      onNotify("Historial del escáner QR vaciado.")
+    }
+  }
+
   fun deleteRecord(id: Long) {
     viewModelScope.launch {
+      val existing = _savedRecords.value.firstOrNull { it.id == id }
+      container.qrScanHistoryRepository.cleanupThumbnailForRecord(existing)
       container.diagnosticDatabase.deleteRecord(id)
       refreshRecords()
     }
@@ -137,6 +174,7 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
   fun clearAllRecords(onNotify: (String) -> Unit) {
     viewModelScope.launch {
       container.diagnosticDatabase.clearAllRecords()
+      container.qrScanHistoryRepository.clearAllThumbnailsOnly()
       refreshRecords()
       onNotify("Historial vaciado correctamente.")
     }

@@ -81,14 +81,14 @@ class RootDeepTelemetryReader {
       updated
     }
 
-  private fun runSuReadOnly(script: String, timeoutMs: Long = 5_000L): Pair<Boolean, String> {
+  private suspend fun runSuReadOnly(script: String, timeoutMs: Long = 5_000L): Pair<Boolean, String> {
     val result =
       ProcessWatchdogExecutor.execute(
         command = listOf("su", "-c", script),
         timeoutMs = timeoutMs,
         maxOutputChars = 24_576,
       )
-    return (result.exitCode == 0 && !result.timedOut) to result.output
+    return result.succeeded to result.output
   }
 
   private companion object {

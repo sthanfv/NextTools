@@ -198,8 +198,10 @@ private fun RootDeepTelemetryCard(
     if (report.gpuLive.available) {
       SectionDividerLabel("Chip gráfico (GPU) en vivo")
       if (report.gpuLive.currentFreqMhz != null) {
-        val maxPart = report.gpuLive.maxFreqMhz?.let { " / $it MHz" }.orEmpty()
-        MetricKeyValueRow("Frecuencia actual", "${report.gpuLive.currentFreqMhz}$maxPart")
+        val freqText =
+          report.gpuLive.maxFreqMhz?.let { "${report.gpuLive.currentFreqMhz} / $it MHz" }
+            ?: "${report.gpuLive.currentFreqMhz} MHz"
+        MetricKeyValueRow("Frecuencia actual", freqText)
       }
       report.gpuLive.busyPercent?.let { MetricKeyValueRow("Carga real de GPU", "$it %") }
     }

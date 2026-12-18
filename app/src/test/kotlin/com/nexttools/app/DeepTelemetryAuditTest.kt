@@ -60,6 +60,11 @@ class DeepTelemetryAuditTest {
     assertEquals(410_000_000L, sorted[0].totalBytes)
     assertEquals("Videos", sorted[1].appName)
     assertEquals(170_000_000L, sorted[1].totalBytes)
+
+    // UIDs especiales negativos de NetworkStatsManager (-4 y -5) deben resolverse con etiquetas humanas
+    assertEquals("Apps desinstaladas", AppNetworkUsageRepository.resolveSpecialUidLabel(-4)?.first)
+    assertEquals("Zona Wi-Fi compartida", AppNetworkUsageRepository.resolveSpecialUidLabel(-5)?.first)
+    assertEquals(null, AppNetworkUsageRepository.resolveSpecialUidLabel(10100))
   }
 
   @Test
@@ -76,9 +81,24 @@ class DeepTelemetryAuditTest {
       ShizukuShellUserService.resolveCaptureMode(arrayOf("dumpsys", "meminfo")),
     )
     assertEquals(
-      ShizukuShellUserService.OutputCaptureMode.DUMPSYS_POWER_BOUNDED,
+      ShizukuShellUserService.OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN,
       ShizukuShellUserService.resolveCaptureMode(arrayOf("dumpsys", "batterystats", "--checkin")),
     )
+
+    // El acumulador streaming de checkin debe descartar >150 KB de ruido y conservar uid/m/pwi al final
+    val acc =
+      ShizukuShellUserService.BoundedOutputAccumulator(
+        ShizukuShellUserService.OutputCaptureMode.DUMPSYS_BATTERYSTATS_CHECKIN,
+      )
+    val noiseLine = "9,0,l,hsp,123,com.example.noise,wakelock_entry_padding_0123456789abcdef0123456789"
+    repeat(2500) { acc.appendLine(noiseLine) }
+    acc.appendLine("9,0,i,uid,10214,com.example.browser")
+    acc.appendLine("9,0,l,m,12600000,0,0,0,0")
+    acc.appendLine("9,10214,l,pwi,uid,315.4,0,0")
+    val streamed = acc.build()
+    assertTrue("Debe conservar sección uid tras >150 KB de ruido", streamed.contains("com.example.browser"))
+    assertTrue("Debe conservar sección pwi tras >150 KB de ruido", streamed.contains("315.4"))
+    assertFalse("Debe filtrar líneas ruidosas hsp", streamed.contains("wakelock_entry_padding"))
 
     val sampleMem =
       """
@@ -99,13 +119,16 @@ class DeepTelemetryAuditTest {
       31.4% TOTAL: 22% user + 9.4% kernel
       """.trimIndent()
 
+    // Incluye filas "l" (desde última carga) y "u" (total) para comprobar que no se duplican los mAh
     val sampleCheckin =
       """
       9,0,i,uid,10214,com.example.browser
       9,0,i,uid,10215,com.example.chat
       9,0,l,m,12600000,0,0,0,0
       9,10214,l,pwi,uid,315.4,0,0
+      9,10214,u,pwi,uid,620.0,0,0
       9,10215,l,pwi,uid,88.2,0,0
+      9,10215,u,pwi,uid,140.0,0,0
       """.trimIndent()
 
     val report = ShizukuDeepInspectorEngine.parseDeepOutputs(sampleMem, sampleCpu, sampleCheckin)
@@ -121,6 +144,16 @@ class DeepTelemetryAuditTest {
     assertEquals("com.example.browser", report.topCpuProcesses.first().processName)
     assertEquals("com.example.browser", report.topBatteryApps.first().appLabel)
     assertEquals(315.4f, report.topBatteryApps.first().estimatedMah, 0.1f)
+
+    // Respaldo a filas "u" cuando el fabricante no emite filas "l"
+    val fallbackCheckin =
+      """
+      9,0,i,uid,10300,com.example.music
+      9,10300,u,pwi,uid,95.5,0,0
+      """.trimIndent()
+    val fallbackReport = ShizukuDeepInspectorEngine.parseDeepOutputs("", "", fallbackCheckin)
+    assertEquals(1, fallbackReport.topBatteryApps.size)
+    assertEquals(95.5f, fallbackReport.topBatteryApps.first().estimatedMah, 0.1f)
   }
 
   @Test

@@ -27,6 +27,7 @@ import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.network.WifiSpectrumAnalyzer
 import com.nexttools.app.data.privilege.RootDeepTelemetryReader
 import com.nexttools.app.data.privilege.RootPowerBackend
+import com.nexttools.app.data.scanner.QrScanHistoryRepository
 import com.nexttools.app.data.security.AppSecurityScannerRepository
 import com.nexttools.app.data.sensors.AudioMeterRepository
 import com.nexttools.app.data.sensors.SensorsRepository
@@ -150,6 +151,9 @@ class AppContainer(val application: Application) {
   }
   val notificationHelper: SystemNotificationHelper by lazy { SystemNotificationHelper(application) }
   val diagnosticDatabase: DiagnosticDatabase by lazy { DiagnosticDatabase(application) }
+  val qrScanHistoryRepository: QrScanHistoryRepository by lazy {
+    QrScanHistoryRepository(application, diagnosticDatabase)
+  }
 
   /**
    * Responde de forma graduada a señales de presión de memoria del sistema (`onTrimMemory` / `onLowMemory`):

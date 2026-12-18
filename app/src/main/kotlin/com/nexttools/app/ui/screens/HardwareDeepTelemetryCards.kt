@@ -33,6 +33,7 @@ data class DeepTelemetryBindings(
   val isRunningShizukuDeep: Boolean = false,
   val rootDeepTelemetryReport: RootDeepTelemetryReport = RootDeepTelemetryReport(),
   val isRunningRootDeep: Boolean = false,
+  val onEnsureExtendedSpecsLoaded: () -> Unit = {},
   val onRunStorageSpeedTest: () -> Unit = {},
   val onRunShizukuDeepAudit: () -> Unit = {},
   val onRunRootDeepTelemetry: () -> Unit = {},

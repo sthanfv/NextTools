@@ -57,7 +57,7 @@ class AppNetworkUsageRepository(private val context: Context) {
       @Suppress("DEPRECATION")
       val mobilePerUid = queryBytesByUid(nsm, ConnectivityManager.TYPE_MOBILE, startMs, endMs)
 
-      val allUids = (wifiPerUid.keys + mobilePerUid.keys).filter { it >= 0 }
+      val allUids = (wifiPerUid.keys + mobilePerUid.keys).toSet()
       val uidToMeta = resolveUidLabels(allUids)
       val items = buildSortedItems(wifiPerUid, mobilePerUid, uidToMeta)
       val totalWifi = wifiPerUid.values.sum()
@@ -114,18 +114,13 @@ class AppNetworkUsageRepository(private val context: Context) {
     val pm = context.packageManager
     val result = HashMap<Int, Pair<String, String>>(uids.size)
     uids.forEach { uid ->
-      result[uid] =
-        when (uid) {
-          NetworkStats.Bucket.UID_REMOVED -> "Apps desinstaladas" to "removed"
-          NetworkStats.Bucket.UID_TETHERING -> "Zona Wi-Fi compartida" to "tethering"
-          Process.SYSTEM_UID -> "Sistema Android" to "android"
-          else -> resolvePackageForUid(pm, uid)
-        }
+      result[uid] = resolveSpecialUidLabel(uid) ?: resolvePackageForUid(pm, uid)
     }
     return result
   }
 
   private fun resolvePackageForUid(pm: PackageManager, uid: Int): Pair<String, String> {
+    if (uid < 0) return ("Servicio del sistema ($uid)" to "uid:$uid")
     val packages = runCatching { pm.getPackagesForUid(uid) }.getOrNull().orEmpty()
     val firstPkg = packages.firstOrNull() ?: return ("Servicio del sistema ($uid)" to "uid:$uid")
     val appLabel =
@@ -147,6 +142,21 @@ class AppNetworkUsageRepository(private val context: Context) {
     const val DEFAULT_PERIOD_DAYS = 7
     private const val MAX_REPORTED_APPS = 15
     private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+
+    /**
+     * Traduce UIDs especiales del sistema (incluidos valores negativos como UID_REMOVED y UID_TETHERING).
+     */
+    internal fun resolveSpecialUidLabel(uid: Int): Pair<String, String>? =
+      when (uid) {
+        UID_REMOVED_CODE -> "Apps desinstaladas" to "removed"
+        UID_TETHERING_CODE -> "Zona Wi-Fi compartida" to "tethering"
+        UID_SYSTEM_CODE -> "Sistema Android" to "android"
+        else -> null
+      }
+
+    private const val UID_REMOVED_CODE = -4
+    private const val UID_TETHERING_CODE = -5
+    private const val UID_SYSTEM_CODE = 1000
 
     /**
      * Combina consumos Wi-Fi y móviles por UID y los ordena de mayor a menor consumo total.

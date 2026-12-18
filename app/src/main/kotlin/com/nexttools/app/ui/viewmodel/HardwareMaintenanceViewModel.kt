@@ -19,6 +19,7 @@ import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.ManagedAppItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,8 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private var lastHardwareSnapshot = HardwareSnapshot()
   private var pendingAppRefreshAfterExternalAction = false
   @Volatile private var lastThermalReadElapsedMs = 0L
+  @Volatile private var extendedTelemetryRequested = false
+  private var storageSpeedJob: Job? = null
 
   private val _batteryTempHistory = MutableStateFlow<List<Float>>(emptyList())
   val batteryTempHistory: StateFlow<List<Float>> = _batteryTempHistory.asStateFlow()
@@ -133,34 +136,43 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private fun refreshCapabilitiesAndGovernance() {
     viewModelScope.launch { _deviceCapabilities.value = container.capabilitiesRepository.loadCapabilities() }
     viewModelScope.launch {
-      val ext = container.extendedTelemetryRepository.loadSnapshot()
-      _extendedTelemetry.update { cur -> ext.copy(storageSpeed = cur.storageSpeed) }
-    }
-    viewModelScope.launch {
       val detected = container.governanceRepository.detectGovernanceCapabilities()
       _governanceState.update { cur -> HardwareMaintenanceHelpers.mergeDetectedGovernance(detected, cur) }
+    }
+  }
+
+  /** Carga la telemetría extendida Nivel 1 bajo demanda al abrir Mi Equipo → Ficha (evita EGL/USB en arranque frío). */
+  fun ensureExtendedTelemetryLoaded() {
+    if (extendedTelemetryRequested) return
+    extendedTelemetryRequested = true
+    viewModelScope.launch {
+      val ext = container.extendedTelemetryRepository.loadSnapshot()
+      _extendedTelemetry.update { cur -> ext.copy(storageSpeed = cur.storageSpeed) }
     }
   }
 
   fun runSafeStorageSpeedTest(onNotify: (String) -> Unit) {
     if (_isRunningStorageSpeedTest.value) return
     _isRunningStorageSpeedTest.value = true
-    orchestrator.launchTracked(
-      scope = viewModelScope, lane = TaskLane.STORAGE, replaceExisting = false, timeoutMs = 15_000L, maxRetries = 0,
-      operationLabel = "Prueba de velocidad de almacenamiento",
-      onTimeoutOrError = { err ->
-        _isRunningStorageSpeedTest.value = false
-        onNotify("Prueba de almacenamiento detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
-      try {
-        val result = container.extendedTelemetryRepository.runSafeStorageSpeedCheck()
-        _extendedTelemetry.update { it.copy(storageSpeed = result) }
-        onNotify(result.statusMessage)
-      } finally {
-        _isRunningStorageSpeedTest.value = false
+    storageSpeedJob =
+      orchestrator.launchTracked(
+        scope = viewModelScope, lane = TaskLane.STORAGE, replaceExisting = false, timeoutMs = 15_000L, maxRetries = 0,
+        operationLabel = "Prueba de velocidad de almacenamiento",
+        onTimeoutOrError = { err ->
+          _isRunningStorageSpeedTest.value = false
+          storageSpeedJob = null
+          onNotify("Prueba de almacenamiento detenida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+        },
+      ) {
+        try {
+          val result = container.extendedTelemetryRepository.runSafeStorageSpeedCheck()
+          _extendedTelemetry.update { it.copy(storageSpeed = result) }
+          onNotify(result.statusMessage)
+        } finally {
+          _isRunningStorageSpeedTest.value = false
+          storageSpeedJob = null
+        }
       }
-    }
   }
 
   fun refreshInstalledApps() {
@@ -424,6 +436,8 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.GOVERNANCE)
+    storageSpeedJob?.cancel()
+    storageSpeedJob = null
     container.gameBoosterRepository.releaseAll()
     _governanceState.update { it.copy(isExecutingAction = false) }
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = false, isOptimizingGame = false) }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -160,11 +161,13 @@ object LanDeviceDiscoveryEngine {
       )
     }
 
-  private fun probeHostReachabilityAndPorts(ip: String, knownHint: Boolean): Pair<Boolean, List<Int>> {
+  private suspend fun probeHostReachabilityAndPorts(ip: String, knownHint: Boolean): Pair<Boolean, List<Int>> {
+    currentCoroutineContext().ensureActive()
     val icmpOk = runCatching { InetAddress.getByName(ip).isReachable(170) }.getOrDefault(false)
     val openPorts = mutableListOf<Int>()
     val portsToScan = if (icmpOk || knownHint) PROBE_PORTS else intArrayOf(80, 443, 445, 139, 22, 8080, 62078, 8009)
     for (port in portsToScan) {
+      currentCoroutineContext().ensureActive()
       val ok =
         runCatching {
             Socket().use { s ->

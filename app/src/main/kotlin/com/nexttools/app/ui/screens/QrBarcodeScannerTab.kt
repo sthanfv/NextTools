@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,9 +36,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.QrImageDecodeSupport
+import com.nexttools.app.data.scanner.QrScanHistoryRepository
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BentoGlassTile
@@ -49,7 +50,8 @@ import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.QrAuditResultCard
-import com.nexttools.app.ui.components.QrRecentSessionCard
+import com.nexttools.app.ui.components.QrHistoryBindings
+import com.nexttools.app.ui.components.QrPersistentHistoryCard
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -59,17 +61,24 @@ import kotlinx.coroutines.withContext
 
 /**
  * Sub-pestaña dedicada del Escáner Mejorado de QR y Códigos de Barras (CameraX + ZXing 100 % offline):
- * - Cámara en vivo con linterna y escaneo desde imagen de galería.
- * - Auditoría instantánea anti-phishing de URLs, redes Wi-Fi y productos EAN/UPC/Code128.
+ * - Cámara en vivo con linterna y escaneo desde imagen de galería con miniatura persistente.
+ * - Auditoría instantánea anti-phishing, reputación bajo clic en VirusTotal y destapador anti-SSRF.
  */
 fun LazyListScope.sensorsQrScannerTabItems(
   offlineModeEnabled: Boolean,
   onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
   onHaptic: () -> Unit,
   onNotify: (String) -> Unit,
+  qrHistoryBindings: QrHistoryBindings = QrHistoryBindings(),
 ) {
   item(key = "qr_scanner_workspace", contentType = "qr_workspace") {
-    QrBarcodeScannerWorkspace(offlineModeEnabled, onSaveScanToHistory, onHaptic, onNotify)
+    QrBarcodeScannerWorkspace(
+      offlineModeEnabled = offlineModeEnabled,
+      onSaveScanToHistory = onSaveScanToHistory,
+      onHaptic = onHaptic,
+      onNotify = onNotify,
+      qrHistoryBindings = qrHistoryBindings,
+    )
   }
 }
 
@@ -79,6 +88,7 @@ private fun QrBarcodeScannerWorkspace(
   onSaveScanToHistory: (title: String, summary: String, payloadJson: String) -> Unit,
   onHaptic: () -> Unit,
   onNotify: (String) -> Unit,
+  qrHistoryBindings: QrHistoryBindings,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -91,7 +101,8 @@ private fun QrBarcodeScannerWorkspace(
   var torchEnabled by remember { mutableStateOf(false) }
   var boundCamera by remember { mutableStateOf<Camera?>(null) }
   var activeResult by remember { mutableStateOf<QrBarcodeAuditResult?>(null) }
-  val recentResults = remember { mutableStateListOf<QrBarcodeAuditResult>() }
+  var activeThumbnailPath by remember { mutableStateOf<String?>(null) }
+  var activeSourceLabel by remember { mutableStateOf(QrScanHistoryRepository.SOURCE_CAMERA) }
 
   DisposableEffect(lifecycleOwner, context) {
     val resetTorch = {
@@ -113,23 +124,17 @@ private fun QrBarcodeScannerWorkspace(
     }
   }
 
-  val recordDetection: (QrBarcodeAuditResult) -> Unit = { detected ->
-    if (activeResult?.rawValue != detected.rawValue || activeResult?.formatLabel != detected.formatLabel) onHaptic()
-    activeResult = detected
-    scannerPaused = true
-    torchEnabled = false
-    runCatching { boundCamera?.cameraControl?.enableTorch(false) }
-    val redactedForSession =
-      if (!detected.wifiPassword.isNullOrBlank()) {
-        detected.copy(
-          rawValue = "WIFI:S:${detected.wifiSsid.orEmpty()};T:${detected.wifiSecurityType.orEmpty()};P:[OCULTA];;",
-          wifiPassword = null,
-        )
-      } else detected
-    recentResults.removeAll { it.rawValue == redactedForSession.rawValue }
-    recentResults.add(0, redactedForSession)
-    if (recentResults.size > 6) recentResults.removeAt(recentResults.lastIndex)
-  }
+  val recordDetection: (QrBarcodeAuditResult, String, String?, String?) -> Unit =
+    { detected, sourceLabel, thumbFileName, thumbAbsPath ->
+      if (activeResult?.rawValue != detected.rawValue || activeResult?.formatLabel != detected.formatLabel) onHaptic()
+      activeResult = detected
+      activeSourceLabel = sourceLabel
+      activeThumbnailPath = thumbAbsPath
+      scannerPaused = true
+      torchEnabled = false
+      runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+      qrHistoryBindings.onAutoRecordScan(detected, sourceLabel, thumbFileName)
+    }
 
   val cameraPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -141,15 +146,28 @@ private fun QrBarcodeScannerWorkspace(
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri == null) return@rememberLauncherForActivityResult
       coroutineScope.launch {
-        val decoded =
+        val outcome =
           withContext(Dispatchers.IO) {
             runCatching {
               val bmp = QrImageDecodeSupport.decodeGalleryBitmapSafely(context.contentResolver, uri) ?: return@runCatching null
-              try { BarcodeSecurityAnalyzer.decodeBitmap(bmp) } finally { if (!bmp.isRecycled) bmp.recycle() }
+              try {
+                val decoded = BarcodeSecurityAnalyzer.decodeBitmap(bmp) ?: return@runCatching null
+                val hasWifiSecret = !decoded.wifiPassword.isNullOrBlank()
+                val repo = (context.applicationContext as? NextToolsApplication)?.container?.qrScanHistoryRepository
+                val thumbName = repo?.saveSafeThumbnail(bmp, hasWifiSecret)
+                val thumbPath = repo?.resolveThumbnailPath(thumbName)
+                Triple(decoded, thumbName, thumbPath)
+              } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+              }
             }.getOrNull()
           }
-        if (decoded != null) recordDetection(decoded)
-        else onNotify("No se detectó ningún código QR ni de barras legible en la imagen.")
+        if (outcome != null) {
+          val (decoded, thumbName, thumbPath) = outcome
+          recordDetection(decoded, QrScanHistoryRepository.SOURCE_GALLERY, thumbName, thumbPath)
+        } else {
+          onNotify("No se detectó ningún código QR ni de barras legible en la imagen.")
+        }
       }
     }
 
@@ -165,7 +183,9 @@ private fun QrBarcodeScannerWorkspace(
             torchEnabled = next
             runCatching { boundCamera?.cameraControl?.enableTorch(next) }
           },
-          onCodeDetected = recordDetection,
+          onCodeDetected = { detected ->
+            recordDetection(detected, QrScanHistoryRepository.SOURCE_CAMERA, null, null)
+          },
         )
         Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       } else if (!hasCameraPermission) {
@@ -247,7 +267,7 @@ private fun QrBarcodeScannerWorkspace(
             null -> "Anti-Phishing"
           },
         humanNote =
-          if (current == null) "Detecta enlaces falsos o sin candado"
+          if (current == null) "Detecta enlaces falsos + VirusTotal"
           else "${current.securityWarnings.size} advertencias",
         modifier = Modifier.weight(1f),
       )
@@ -260,14 +280,28 @@ private fun QrBarcodeScannerWorkspace(
         offlineModeEnabled = offlineModeEnabled,
         onSaveScanToHistory = onSaveScanToHistory,
         onNotify = onNotify,
+        thumbnailPath = activeThumbnailPath,
+        sourceLabel = activeSourceLabel,
       )
     }
 
-    QrRecentSessionCard(
-      recentResults = recentResults,
-      onSelectPastResult = { past ->
-        activeResult = past
+    QrPersistentHistoryCard(
+      entries = qrHistoryBindings.entries,
+      onSelectEntry = { entry ->
+        activeResult = entry.audit
+        activeThumbnailPath = entry.thumbnailPath
+        activeSourceLabel = entry.sourceLabel
         scannerPaused = true
+      },
+      onDeleteEntry = { entry ->
+        if (activeResult?.rawValue == entry.audit.rawValue && activeResult?.timestampMs == entry.audit.timestampMs) {
+          activeThumbnailPath = null
+        }
+        qrHistoryBindings.onDeleteEntry(entry)
+      },
+      onClearHistory = {
+        activeThumbnailPath = null
+        qrHistoryBindings.onClearHistory()
       },
     )
   }

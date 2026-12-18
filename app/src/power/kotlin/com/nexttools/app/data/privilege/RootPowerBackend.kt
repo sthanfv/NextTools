@@ -47,7 +47,10 @@ class RootPowerBackend(private val context: Context) {
           PowerRootStatus(
             isPowerBuild = true,
             rootGranted = false,
-            lastActionReport = RootPowerBackendHelpers.buildDeniedRootReason(identity.failureKind),
+            lastActionReport =
+              RootPowerBackendHelpers.buildDeniedRootReason(
+                identity.failureKind ?: ExecutionFailureKind.EXECUTION_ERROR,
+              ),
           )
         _status.value = denied
         return@withContext denied

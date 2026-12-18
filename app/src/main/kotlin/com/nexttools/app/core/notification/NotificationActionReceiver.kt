@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.execution.TaskLane
-import com.nexttools.app.service.LocalFirewallVpnService
 
 /**
  * Receptor interno no exportado para acciones rápidas directamente desde las notificaciones de Android:
@@ -42,7 +41,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
       }
       ACTION_STOP_FIREWALL -> {
-        runCatching { context.stopService(Intent(context, LocalFirewallVpnService::class.java)) }
+        runCatching { container.localFirewallRepository.stopFirewall() }
       }
     }
   }

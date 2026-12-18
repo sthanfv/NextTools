@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
 import java.net.URL
@@ -27,6 +28,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -146,11 +148,11 @@ class SensorsRepository(private val context: Context) {
 
           when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
-              // Filtro de paso bajo para estabilizar el vector gravitacional
-              val alpha = 0.85f
-              gravity[0] = alpha * gravity[0] + (1 - alpha) * event.values[0]
-              gravity[1] = alpha * gravity[1] + (1 - alpha) * event.values[1]
-              gravity[2] = alpha * gravity[2] + (1 - alpha) * event.values[2]
+              // Inicialización directa en primera muestra; filtro paso bajo en muestras posteriores
+              val a = if (hasGravity) 0.85f else 0f
+              gravity[0] = a * gravity[0] + (1f - a) * event.values[0]
+              gravity[1] = a * gravity[1] + (1f - a) * event.values[1]
+              gravity[2] = a * gravity[2] + (1f - a) * event.values[2]
               hasGravity = true
 
               val gx = event.values[0]
@@ -168,10 +170,10 @@ class SensorsRepository(private val context: Context) {
 
             Sensor.TYPE_MAGNETIC_FIELD -> {
               compassAccuracy = event.accuracy
-              val alpha = 0.85f
-              geomagnetic[0] = alpha * geomagnetic[0] + (1 - alpha) * event.values[0]
-              geomagnetic[1] = alpha * geomagnetic[1] + (1 - alpha) * event.values[1]
-              geomagnetic[2] = alpha * geomagnetic[2] + (1 - alpha) * event.values[2]
+              val a = if (hasMagnetic) 0.85f else 0f
+              geomagnetic[0] = a * geomagnetic[0] + (1f - a) * event.values[0]
+              geomagnetic[1] = a * geomagnetic[1] + (1f - a) * event.values[1]
+              geomagnetic[2] = a * geomagnetic[2] + (1f - a) * event.values[2]
               hasMagnetic = true
 
               val mx = event.values[0]
@@ -351,20 +353,21 @@ class SensorsRepository(private val context: Context) {
       if (latitude.isNaN() || longitude.isNaN() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
         return@withContext Triple("Coordenadas GPS fuera de rango válido", null, null)
       }
-      val latStr = String.format(Locale.US, "%.4f", latitude)
-      val lonStr = String.format(Locale.US, "%.4f", longitude)
+      // Redondeo a ~1.1 km (2 decimales) por privacidad antes de consultar el clima público
+      val latStr = String.format(Locale.US, "%.2f", latitude)
+      val lonStr = String.format(Locale.US, "%.2f", longitude)
       val endpoint =
         "https://api.open-meteo.com/v1/forecast?latitude=$latStr&longitude=$lonStr&current_weather=true"
 
-      val conn = (URL(endpoint).openConnection() as HttpsURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 6000
-        readTimeout = 6000
-        instanceFollowRedirects = false
-        setRequestProperty("Accept", "application/json")
-      }
-
+      var conn: HttpsURLConnection? = null
       try {
+        conn = (URL(endpoint).openConnection() as HttpsURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 6000
+          readTimeout = 6000
+          instanceFollowRedirects = false
+          setRequestProperty("Accept", "application/json")
+        }
         val code = conn.responseCode
         if (code != 200) {
           return@withContext Triple("Error HTTP $code al consultar clima", null, null)
@@ -378,11 +381,13 @@ class SensorsRepository(private val context: Context) {
 
         val temp = current.optDouble("temperature").takeIf { it.isFinite() }
         val wind = current.optDouble("windspeed").takeIf { it.isFinite() }
-        val weatherCode = current.optInt("weathercode", -1)
-        val desc = describeWmoWeatherCode(weatherCode)
+        val desc = describeWmoWeatherCode(current.optInt("weathercode", -1))
         Triple(desc, temp, wind)
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Triple("No fue posible consultar el clima (${SystemNotificationHelper.translateThrowableToSpanish(e)}).", null, null)
       } finally {
-        conn.disconnect()
+        conn?.disconnect()
       }
     }
 
