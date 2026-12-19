@@ -1221,3 +1221,24 @@ El usuario solicitó evitar que el Historial se haga infinito usando cajones des
 ### Estado actual del sistema
 - **Auditoría estática, límites de líneas, sintaxis y contratos:** Verificado al cierre (`ERRORS: 0`).
 - **Versión lista para compilar/publicar en PC o CI:** **`v2.8.3` (`versionCode = 27`)**.
+
+---
+
+## Validación dual y Release oficial v2.8.3 (Compilación 27) — 2026-12-19
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `ad17d90ea68568c064295e654746f8ac5133be6e` (*release: bump version to v2.8.3 (compilation 27)*) con el historial agrupado en cajones por fecha (`RecordsHistoryFilter`, `RecordsHistoryControls`, `RecordsScreen`), buscador rápido optimizado (`QuickToolSearchSheet`), transición suave de barra inferior (`NavigationBars`, `Navigation`), suite `RecordsAndSearchPolishTest` y changelog Fastlane `27.txt`.
+  - Se ejecutó la validación dual completa (Estándar + Power Root), se firmaron y verificaron ambos APKs y se publicó el release `v2.8.3` en GitHub.
+- **Por qué cambió:**
+  - Verificar compilación, pruebas, Detekt, Lint y Baseline Profile + R8 tras los cambios de la versión `2.8.3 (27)` y dejar el release listo para descarga remota.
+- **Archivos afectados:**
+  - `MEMORY.md` (registro de cierre de validación y release `v2.8.3`).
+  - Artefactos publicados en GitHub Release `v2.8.3`:
+    - `NextTools-v2.8.3-R8-instalable.apk` (`2523706` bytes / `2.41 MB`, SHA-256: `2BD7ED27F6C138FEE9AA4D9E05111062D1D6DF7CB693DF7CD5D9306D0BEA9A0E`).
+    - `NextTools-v2.8.3-debug.apk` (`15697083` bytes / `14.97 MB`, SHA-256: `B947A4719BAB81A550679EBFB9BF4C2A9DB4813BC0A76B67F2EDB652B36B1ED2`).
+- **Decisiones técnicas tomadas:**
+  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL in 21m 39s` (121 tareas: 56 ejecutadas, 65 up-to-date).
+  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL in 5m 7s` (28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada y Release `v2.8.3` (`versionCode = 27`) publicado como `latest` en GitHub.
