@@ -1281,3 +1281,20 @@ El usuario eligió la **Opción B** tras revisar la captura real de un Redmi Not
   - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.8.4` (`versionCode = 28`) publicado como `latest` en GitHub.
+
+---
+
+## Convención permanente de Release: Enlace fijo de descarga directa — 2026-12-19
+
+- **Qué cambió:**
+  - Por solicitud explícita del usuario, en **todos los releases** de GitHub se debe adjuntar además el APK R8 con nombre fijo **`NextTools-R8-instalable.apk`** (junto al APK versionado `NextTools-vX.Y.Z-R8-instalable.apk` y `NextTools-vX.Y.Z-debug.apk`).
+  - Se subió `NextTools-R8-instalable.apk` al release actual `v2.8.4`.
+- **Por qué cambió:**
+  - Mantener un enlace permanente e invariable de descarga directa (`https://github.com/sthanfv/NextTools/releases/latest/download/NextTools-R8-instalable.apk`) y página fija (`https://github.com/sthanfv/NextTools/releases/latest`) sin que cambie en cada versión.
+- **Archivos afectados:**
+  - `MEMORY.md` (regla operativa permanente para futuros releases).
+  - Asset fijo añadido en GitHub Release `v2.8.4`: `NextTools-R8-instalable.apk` (idéntico a `NextTools-v2.8.4-R8-instalable.apk`, `2523706` bytes / `2.41 MB`, SHA-256: `CD741B46C9B8B3576B040645931AD42DDB6C67DD047713C4B7260487918E75B9`).
+- **Decisiones técnicas tomadas:**
+  - Entregar siempre al usuario el enlace fijo directo (`https://github.com/sthanfv/NextTools/releases/latest/download/NextTools-R8-instalable.apk`) y el enlace fijo de la página (`https://github.com/sthanfv/NextTools/releases/latest`).
+- **Estado actual del sistema:**
+  - Enlace fijo operativo desde `v2.8.4` en adelante.
