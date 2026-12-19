@@ -143,7 +143,7 @@ fun PdfPrivacyToolboxCard(
       enabled = !isBusy,
       modifier = Modifier.fillMaxWidth(),
       contentPadding = CompactButtonPadding,
-      hapticType = TactileFeedbackType.PRIMARY_ACTION,
+      hapticType = TactileFeedbackType.CONFIRM,
     ) {
       Icon(imageVector = NextToolsIcons.PdfExport, contentDescription = null, modifier = Modifier.size(18.dp))
       Spacer(modifier = Modifier.width(6.dp))

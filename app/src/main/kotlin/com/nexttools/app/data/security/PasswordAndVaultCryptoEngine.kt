@@ -112,6 +112,7 @@ object PasswordAndVaultCryptoEngine {
       "forja", "forma", "fortin", "fosil", "franja", "fresa", "fresco", "fronda",
       "fruta", "fuego", "fuente", "fuerza", "funda", "fusion", "gacela", "gaita",
       "galaxia", "galeon", "galgo", "gama", "gancho", "garza", "gaviota", "gema",
+      "genio", "glaciar", "globo", "golfo", "grano", "gruta", "halcon", "horizonte",
     )
 
   /** Genera una contraseña, frase de paso memorable o PIN utilizando únicamente `SecureRandom`. */

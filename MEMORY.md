@@ -1010,3 +1010,25 @@ Solicitud directa del usuario para ejecutar una auditoría forense y de pentesti
 ### Estado actual del sistema
 - **Auditoría estática integral, reglas Detekt y verificación PoC (145 archivos `.kt` en `app/src/main/kotlin/` + 23 suites de pruebas + XML):** ✅ `ERRORS: 0` (máx. `445` líneas en los archivos modificados, `≤ 450` en 145/145 archivos, `0` líneas `> 160`, `0` `ComplexCondition >= 4`, `0` `!!` en `PdfPrivacyToolboxCard`, 6/6 PoCs verificadas).
 - **Documentación (`CHANGELOG.md`, `MEMORY.md` y reporte `walkthrough.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Validación Real, Firma y Release Oficial v2.8.0 (Compilación 24)
+
+### Qué cambió
+1. **Correcciones de compilación y pruebas previas al release:**
+   - `PasswordAndVaultCard.kt` y `PdfPrivacyToolboxCard.kt`: reemplazo de `TactileFeedbackType.PRIMARY_ACTION` inexistente por `TactileFeedbackType.CONFIRM`.
+   - `PasswordAndVaultCryptoEngine.kt`: completado el diccionario `PASSPHRASE_WORDLIST` a exactamente `256` palabras únicas en español sin tildes (`8` bits/palabra) para cumplir la aserción de entropía en `PrivacyToolboxAndV280AuditTest`.
+2. **Validación dual, firma y publicación en GitHub (`v2.8.0`):**
+   - Puerta integral Estándar (`verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `:app:verifyBaselineProfilePackaging`) y sabor Power Root (`-PenablePowerRoot=true`) aprobadas al 100 %.
+   - Firma v2+v3 (`apksigner`), verificación `zipalign -c -v 4`, hashes `SHA-256` y publicación del release `v2.8.0` en GitHub.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt`
+- `app/src/main/kotlin/com/nexttools/app/data/security/PasswordAndVaultCryptoEngine.kt`
+- `MEMORY.md`
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.8.0` en GitHub:** ✅ Publicado y verificado.

@@ -110,7 +110,7 @@ fun PasswordAndVaultCard(
           onClick = { generatedSecret = PasswordAndVaultCryptoEngine.generate(config) },
           modifier = mod,
           contentPadding = CompactButtonPadding,
-          hapticType = TactileFeedbackType.PRIMARY_ACTION,
+          hapticType = TactileFeedbackType.CONFIRM,
         ) {
           Icon(imageVector = NextToolsIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
