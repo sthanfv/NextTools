@@ -94,10 +94,11 @@ object BleRadarEngine {
       COMPANY_TILE to "Tile",
     )
 
-  private val audioKeywords = listOf("buds", "pods", "head", "audio", "speaker")
-  private val wearableKeywords = listOf("watch", "band", "fit", "mi smart")
-  private val hidKeywords = listOf("mouse", "key")
-  private val tvKeywords = listOf("tv", "bravia", "qled")
+  private val audioKeywords = listOf("buds", "pods", "head", "audio", "speaker", "jbl", "sony wh", "soundbar")
+  private val wearableKeywords = listOf("watch", "band", "fit", "mi smart", "garmin", "amazfit")
+  private val hidKeywords = listOf("mouse", "key", "gamepad", "controller")
+  private val tvKeywords = listOf("tv", "bravia", "qled", "oled", "webos", "roku", "chromecast", "mi box")
+  private val phoneTabletKeywords = listOf("iphone", "ipad", "galaxy", "pixel", "redmi", "poco", "xiaomi", "macbook", "laptop")
 
   /** Devuelve los permisos en tiempo de ejecución necesarios según la versión de Android. */
   fun requiredScanPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> =
@@ -317,12 +318,30 @@ object BleRadarEngine {
       UUID_LE_AUDIO in serviceUuid16s || audioKeywords.any { lower.contains(it) } -> "Audio / Audífonos"
       UUID_AUDIO_HEART_RATE in serviceUuid16s || wearableKeywords.any { lower.contains(it) } -> "Reloj / Pulsera"
       UUID_HID_PERIPHERAL in serviceUuid16s || hidKeywords.any { lower.contains(it) } -> "Teclado / Mouse"
-      tvKeywords.any { lower.contains(it) } -> "Smart TV"
+      tvKeywords.any { lower.contains(it) } -> "Smart TV / Multimedia"
+      phoneTabletKeywords.any { lower.contains(it) } -> "Teléfono / Tablet / PC"
       UUID_BATTERY_SERVICE in serviceUuid16s -> "Accesorio con batería"
       vendorName.isNotBlank() -> "Equipo $vendorName"
       else -> "Dispositivo BLE"
     }
   }
+
+  /**
+   * Filtra los dispositivos BLE descubiertos por proximidad inmediata (< 3 m) y visibilidad de nombre.
+   */
+  fun filterDevices(
+    devices: List<BleDeviceItem>,
+    onlyVeryClose: Boolean,
+    hideUnnamed: Boolean,
+  ): List<BleDeviceItem> =
+    devices.filter { item ->
+      val passesDistance = !onlyVeryClose || item.estimatedDistanceMeters <= 3.2f || item.rssiDbm >= -68
+      val passesName =
+        !hideUnnamed ||
+          item.possibleTrackerHint != null ||
+          (!item.displayName.equals("Dispositivo BLE", ignoreCase = true) && !item.displayName.startsWith("Equipo "))
+      passesDistance && passesName
+    }
 
   /**
    * Fusiona anuncios repetidos por dirección MAC suavizando el RSSI y devuelve la lista

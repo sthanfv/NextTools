@@ -24,9 +24,18 @@ data class PhotoExifAuditReport(
   val hasGpsLocation: Boolean = false,
   val gpsLatitude: Double? = null,
   val gpsLongitude: Double? = null,
+  val gpsAltitudeMeters: Double? = null,
+  val gpsDateTimeUtc: String? = null,
   val cameraMakeModel: String? = null,
+  val cameraSerialOrOwner: String? = null,
   val dateTimeOriginal: String? = null,
   val software: String? = null,
+  val xmpCreatorTool: String? = null,
+  val authorOrCopyright: String? = null,
+  val captureDetails: String? = null,
+  val imageDimensions: String? = null,
+  val embeddedCommentPreview: String? = null,
+  val estimatedStrippableBytes: Long = 0L,
   val orientation: Int = 1,
   val metadataSegmentsFound: List<String> = emptyList(),
   val hasSensitiveMetadata: Boolean = false,
@@ -97,41 +106,21 @@ object PhotoExifPrivacyEngine {
    * Conserva intactos SOI, APP0 (JFIF), APP2 (perfil de color ICC) y los datos de imagen.
    */
   fun stripJpegMetadataLossless(bytes: ByteArray): ByteArray? {
-    if (!isJpeg(bytes)) return null
-    val out = ByteArrayOutputStream(bytes.size)
-    out.write(0xFF)
-    out.write(0xD8)
+    if (!PhotoExifSelectiveSanitizer.isJpeg(bytes)) return null
+    val out = ByteArrayOutputStream(bytes.size).apply { write(0xFF); write(0xD8) }
     var pos = 2
     while (pos + 1 < bytes.size) {
       if ((bytes[pos].toInt() and 0xFF) != 0xFF) return null
       while (pos < bytes.size && (bytes[pos].toInt() and 0xFF) == 0xFF) pos++
       if (pos >= bytes.size) break
-      val marker = bytes[pos].toInt() and 0xFF
-      pos++
-      if (marker == 0xD9) {
-        out.write(0xFF)
-        out.write(0xD9)
-        return out.toByteArray()
-      }
-      if (marker == 0xDA) {
-        out.write(0xFF)
-        out.write(0xDA)
-        out.write(bytes, pos, bytes.size - pos)
-        return out.toByteArray()
-      }
-      if (marker == 0x01 || marker in 0xD0..0xD7) {
-        out.write(0xFF)
-        out.write(marker)
-        continue
-      }
+      val marker = bytes[pos++].toInt() and 0xFF
+      if (marker == 0xD9) { out.write(0xFF); out.write(0xD9); return out.toByteArray() }
+      if (marker == 0xDA) { out.write(0xFF); out.write(0xDA); out.write(bytes, pos, bytes.size - pos); return out.toByteArray() }
+      if (marker == 0x01 || marker in 0xD0..0xD7) { out.write(0xFF); out.write(marker); continue }
       if (pos + 1 >= bytes.size) return null
       val segLen = PhotoExifTiffParser.readU16Be(bytes, pos)
       if (segLen < 2 || pos + segLen > bytes.size) return null
-      if (marker !in JPEG_PRIVATE_MARKERS) {
-        out.write(0xFF)
-        out.write(marker)
-        out.write(bytes, pos, segLen)
-      }
+      if (marker !in JPEG_PRIVATE_MARKERS) { out.write(0xFF); out.write(marker); out.write(bytes, pos, segLen) }
       pos += segLen
     }
     return out.toByteArray()
@@ -141,18 +130,15 @@ object PhotoExifPrivacyEngine {
    * Elimina de forma binaria sin pérdida los chunks de privacidad PNG (`eXIf`, `tEXt`, `iTXt`, `zTXt`, `tIME`).
    */
   fun stripPngMetadataLossless(bytes: ByteArray): ByteArray? {
-    if (!isPng(bytes)) return null
-    val out = ByteArrayOutputStream(bytes.size)
-    out.write(PNG_SIGNATURE)
+    if (!PhotoExifSelectiveSanitizer.isPng(bytes)) return null
+    val out = ByteArrayOutputStream(bytes.size).apply { write(PNG_SIGNATURE) }
     var pos = 8
     while (pos + 12 <= bytes.size) {
       val len = PhotoExifTiffParser.readI32Be(bytes, pos)
       if (len < 0 || pos.toLong() + 12L + len.toLong() > bytes.size.toLong()) return null
       val type = String(bytes, pos + 4, 4, StandardCharsets.US_ASCII)
       val totalChunk = 12 + len
-      if (type !in PNG_PRIVACY_CHUNKS) {
-        out.write(bytes, pos, totalChunk)
-      }
+      if (type !in PNG_PRIVACY_CHUNKS) out.write(bytes, pos, totalChunk)
       pos += totalChunk
       if (type == "IEND") break
     }
@@ -160,36 +146,55 @@ object PhotoExifPrivacyEngine {
   }
 
   /**
-   * Genera una copia limpia sin metadatos hacia un flujo de salida (SAF) preservando la orientación visual.
+   * Genera una copia limpia sin metadatos (total o selectiva según [options]) hacia un flujo de salida (SAF)
+   * preservando la orientación visual y devuelve el resultado verificado localmente.
    */
   fun writeCleanPhotoToStream(
     context: Context,
     sourceUri: Uri,
     report: PhotoExifAuditReport,
     outputStream: OutputStream,
-  ): Boolean {
-    val rawBytes = readBoundedBytes(context, sourceUri) ?: return false
-    if (isJpeg(rawBytes) && report.orientation == 1) {
-      val stripped = stripJpegMetadataLossless(rawBytes)
-      if (stripped != null) {
-        return runCatching {
-          outputStream.write(stripped)
-          outputStream.flush()
-          true
-        }.getOrDefault(false)
+    options: PhotoMetadataCleanOptions = PhotoMetadataCleanOptions(),
+  ): Boolean = writeCleanPhotoAndVerifyToStream(context, sourceUri, report, outputStream, options) != null
+
+  /**
+   * Limpia la foto en el dispositivo, verifica el resultado antes/después y escribe el archivo al flujo destino.
+   */
+  fun writeCleanPhotoAndVerifyToStream(
+    context: Context,
+    sourceUri: Uri,
+    report: PhotoExifAuditReport,
+    outputStream: OutputStream,
+    options: PhotoMetadataCleanOptions = PhotoMetadataCleanOptions(),
+  ): PhotoCleanVerificationResult? {
+    val rawBytes = readBoundedBytes(context, sourceUri) ?: return null
+    val jpegLosslessEligible = isJpeg(rawBytes) && (report.orientation == 1 || !options.removeAll)
+    val canRunLossless = jpegLosslessEligible || isPng(rawBytes)
+    if (canRunLossless) {
+      val verified = PhotoExifSelectiveSanitizer.cleanAndVerifyBytes(rawBytes, options)
+      if (verified != null) {
+        val written =
+          runCatching {
+            outputStream.write(verified.cleanedBytes)
+            outputStream.flush()
+            true
+          }.getOrDefault(false)
+        if (written) return verified
       }
     }
-    if (isPng(rawBytes)) {
-      val stripped = stripPngMetadataLossless(rawBytes)
-      if (stripped != null) {
-        return runCatching {
-          outputStream.write(stripped)
-          outputStream.flush()
-          true
-        }.getOrDefault(false)
-      }
-    }
-    return reencodeOrientedCleanBitmap(context, sourceUri, report, outputStream)
+    val memOut = ByteArrayOutputStream()
+    if (!reencodeOrientedCleanBitmap(context, sourceUri, report, memOut)) return null
+    val cleanBytes = memOut.toByteArray()
+    val written = runCatching { outputStream.write(cleanBytes); outputStream.flush(); true }.getOrDefault(false)
+    if (!written) return null
+    val after = inspectBytes(cleanBytes)
+    return PhotoCleanVerificationResult(
+      cleanedBytes = cleanBytes,
+      beforeReport = report,
+      afterReport = after,
+      bytesRemoved = (rawBytes.size.toLong() - cleanBytes.size.toLong()).coerceAtLeast(0L),
+      verificationSummary = "GPS, cámara, fecha y metadatos ocultos borrados",
+    )
   }
 
   /**
@@ -199,14 +204,25 @@ object PhotoExifPrivacyEngine {
     context: Context,
     sourceUri: Uri,
     report: PhotoExifAuditReport,
-  ): File? =
+    options: PhotoMetadataCleanOptions = PhotoMetadataCleanOptions(),
+  ): File? = writeShareableCleanPhotoVerified(context, sourceUri, report, options)?.first
+
+  /**
+   * Guarda una copia temporal limpia y devuelve el archivo listo para compartir junto a su verificación local.
+   */
+  fun writeShareableCleanPhotoVerified(
+    context: Context,
+    sourceUri: Uri,
+    report: PhotoExifAuditReport,
+    options: PhotoMetadataCleanOptions = PhotoMetadataCleanOptions(),
+  ): Pair<File, PhotoCleanVerificationResult>? =
     runCatching {
       val dir = File(context.cacheDir, SHARED_MEDIA_DIR).apply { if (!exists()) mkdirs() }
       pruneOldShareFiles(dir)
       val ext = if (report.fileExtension == "png") "png" else "jpg"
       val outFile = File(dir, "nexttools_limpia_${System.currentTimeMillis()}.$ext")
-      val ok = FileOutputStream(outFile).use { fos -> writeCleanPhotoToStream(context, sourceUri, report, fos) }
-      if (ok) outFile else {
+      val verified = FileOutputStream(outFile).use { fos -> writeCleanPhotoAndVerifyToStream(context, sourceUri, report, fos, options) }
+      if (verified != null) outFile to verified else {
         runCatching { outFile.delete() }
         null
       }
@@ -223,12 +239,9 @@ object PhotoExifPrivacyEngine {
       var oriented: Bitmap = decoded
       try {
         val matrix = buildOrientationMatrix(report.orientation)
-        if (matrix != null) {
-          oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        }
+        if (matrix != null) oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
         val format = if (report.fileExtension == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-        val quality = if (format == Bitmap.CompressFormat.PNG) 100 else 95
-        oriented.compress(format, quality, outputStream)
+        oriented.compress(format, if (format == Bitmap.CompressFormat.PNG) 100 else 95, outputStream)
       } finally {
         if (oriented !== decoded && !oriented.isRecycled) oriented.recycle()
         if (!decoded.isRecycled) decoded.recycle()
@@ -250,6 +263,9 @@ object PhotoExifPrivacyEngine {
   private fun inspectJpeg(bytes: ByteArray): PhotoExifAuditReport {
     val segments = LinkedHashSet<String>()
     var parsedTiff: ParsedTiffMetadata? = null
+    var parsedXmp: ParsedXmpMetadata? = null
+    var commentPreview: String? = null
+    var strippableBytes = 0L
     var pos = 2
     while (pos + 1 < bytes.size) {
       if ((bytes[pos].toInt() and 0xFF) != 0xFF) break
@@ -266,27 +282,35 @@ object PhotoExifPrivacyEngine {
       val dataLen = segLen - 2
       when (marker) {
         0xE1 -> {
+          strippableBytes += segLen + 2
           if (dataLen >= 6 && matchesAscii(bytes, dataStart, "Exif\u0000\u0000")) {
             segments.add("EXIF (cámara/fecha/GPS)")
             if (parsedTiff == null) parsedTiff = PhotoExifTiffParser.parseTiffBlock(bytes, dataStart + 6, dataLen - 6)
           } else if (dataLen >= 28 && matchesAscii(bytes, dataStart, "http://ns.adobe.com/xap/")) {
             segments.add("XMP (historial de edición)")
+            if (parsedXmp == null) parsedXmp = PhotoExifTiffParser.parseXmpSnippet(bytes, dataStart + 28, dataLen - 28)
           } else {
             segments.add("Metadatos APP1")
           }
         }
-        0xED -> segments.add("IPTC / Photoshop")
-        0xEC -> segments.add("Datos del fabricante (APP12)")
-        0xFE -> segments.add("Comentarios incrustados")
+        0xED -> { strippableBytes += segLen + 2; segments.add("IPTC / Photoshop") }
+        0xEC -> { strippableBytes += segLen + 2; segments.add("Datos del fabricante (APP12)") }
+        0xFE -> {
+          strippableBytes += segLen + 2
+          segments.add("Comentarios incrustados")
+          if (commentPreview == null && dataLen > 0) commentPreview = extractSafeTextPreview(bytes, dataStart, dataLen)
+        }
       }
       pos += segLen
     }
-    return buildAuditReport("JPEG", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff)
+    return buildAuditReport("JPEG", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff, parsedXmp, commentPreview, strippableBytes)
   }
 
   private fun inspectPng(bytes: ByteArray): PhotoExifAuditReport {
     val segments = LinkedHashSet<String>()
     var parsedTiff: ParsedTiffMetadata? = null
+    var commentPreview: String? = null
+    var strippableBytes = 0L
     var pos = 8
     while (pos + 12 <= bytes.size) {
       val len = PhotoExifTiffParser.readI32Be(bytes, pos)
@@ -294,36 +318,46 @@ object PhotoExifPrivacyEngine {
       val type = String(bytes, pos + 4, 4, StandardCharsets.US_ASCII)
       when (type) {
         "eXIf" -> {
+          strippableBytes += 12 + len
           segments.add("EXIF incrustado (PNG)")
           if (parsedTiff == null) parsedTiff = PhotoExifTiffParser.parseTiffBlock(bytes, pos + 8, len)
         }
-        "tEXt", "iTXt", "zTXt" -> segments.add("Texto/metadatos PNG ($type)")
-        "tIME" -> segments.add("Marca temporal PNG")
+        "tEXt", "iTXt", "zTXt" -> {
+          strippableBytes += 12 + len
+          segments.add("Texto/metadatos PNG ($type)")
+          if (type == "tEXt" && commentPreview == null && len > 0) commentPreview = extractSafeTextPreview(bytes, pos + 8, len)
+        }
+        "tIME" -> { strippableBytes += 12 + len; segments.add("Marca temporal PNG") }
       }
       pos += 12 + len
       if (type == "IEND") break
     }
-    return buildAuditReport("PNG", "image/png", "png", bytes.size.toLong(), segments.toList(), parsedTiff)
+    return buildAuditReport("PNG", "image/png", "png", bytes.size.toLong(), segments.toList(), parsedTiff, null, commentPreview, strippableBytes)
   }
 
   private fun inspectWebp(bytes: ByteArray): PhotoExifAuditReport {
     val segments = LinkedHashSet<String>()
     var parsedTiff: ParsedTiffMetadata? = null
+    var parsedXmp: ParsedXmpMetadata? = null
+    var strippableBytes = 0L
     var pos = 12
     while (pos + 8 <= bytes.size) {
       val chunkId = String(bytes, pos, 4, StandardCharsets.US_ASCII)
       val chunkLen = PhotoExifTiffParser.readI32Le(bytes, pos + 4)
       if (chunkLen < 0 || pos.toLong() + 8L + chunkLen.toLong() > bytes.size.toLong()) break
       if (chunkId == "EXIF") {
+        strippableBytes += 8 + chunkLen
         segments.add("EXIF incrustado (WebP)")
         val tiffOffset = if (chunkLen >= 6 && matchesAscii(bytes, pos + 8, "Exif\u0000\u0000")) 6 else 0
         if (parsedTiff == null) parsedTiff = PhotoExifTiffParser.parseTiffBlock(bytes, pos + 8 + tiffOffset, chunkLen - tiffOffset)
       } else if (chunkId == "XMP ") {
+        strippableBytes += 8 + chunkLen
         segments.add("XMP (historial de edición)")
+        if (parsedXmp == null) parsedXmp = PhotoExifTiffParser.parseXmpSnippet(bytes, pos + 8, chunkLen)
       }
       pos += 8 + chunkLen + (chunkLen and 1)
     }
-    return buildAuditReport("WebP", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff)
+    return buildAuditReport("WebP", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff, parsedXmp, null, strippableBytes)
   }
 
   private fun buildAuditReport(
@@ -333,16 +367,24 @@ object PhotoExifPrivacyEngine {
     sizeBytes: Long,
     segments: List<String>,
     tiff: ParsedTiffMetadata?,
+    xmp: ParsedXmpMetadata?,
+    commentPreview: String?,
+    strippableBytes: Long,
   ): PhotoExifAuditReport {
     val hasGps = tiff?.latitude != null && tiff.longitude != null
-    val makeModel = listOfNotNull(tiff?.make, tiff?.model).distinct().joinToString(" ").ifBlank { null }
-    val hasMetaFields = makeModel != null || tiff?.dateTime != null || tiff?.software != null
+    val makeModel = listOfNotNull(tiff?.make, tiff?.model).distinct().joinToString(" ").ifBlank { xmp?.cameraMakeModel }
+    val dateResolved = tiff?.dateTime ?: xmp?.createDate
+    val authorCopy = listOfNotNull(tiff?.artist, tiff?.copyright, xmp?.creator).distinct().joinToString(" • ").ifBlank { null }
+    val captureFull = listOfNotNull(tiff?.captureSummary, tiff?.lensModel).joinToString(" • ").ifBlank { null }
+    val commentFull = commentPreview ?: tiff?.userComment
+    val hasMetaFields =
+      listOfNotNull(makeModel, dateResolved, tiff?.software, authorCopy, xmp?.creatorTool).isNotEmpty()
     val hasSensitive = hasGps || hasMetaFields || segments.isNotEmpty()
     val verdict =
       when {
         hasGps -> "Alerta de privacidad: esta foto contiene tu ubicación GPS exacta."
         hasSensitive -> "Contiene metadatos ocultos de cámara, fecha o edición."
-        else -> "Foto limpia: no se detectaron coordenadas GPS ni metadatos EXIF."
+        else -> "Foto limpia: no se detectaron coordenadas GPS ni metadatos ocultos."
       }
     return PhotoExifAuditReport(
       formatLabel = format,
@@ -352,9 +394,18 @@ object PhotoExifPrivacyEngine {
       hasGpsLocation = hasGps,
       gpsLatitude = tiff?.latitude,
       gpsLongitude = tiff?.longitude,
+      gpsAltitudeMeters = tiff?.altitudeMeters,
+      gpsDateTimeUtc = tiff?.gpsDateTimeUtc,
       cameraMakeModel = makeModel,
-      dateTimeOriginal = tiff?.dateTime,
+      cameraSerialOrOwner = tiff?.cameraSerialOrOwner,
+      dateTimeOriginal = dateResolved,
       software = tiff?.software,
+      xmpCreatorTool = xmp?.creatorTool,
+      authorOrCopyright = authorCopy,
+      captureDetails = captureFull,
+      imageDimensions = tiff?.pixelDimensions,
+      embeddedCommentPreview = commentFull,
+      estimatedStrippableBytes = strippableBytes,
       orientation = tiff?.orientation ?: 1,
       metadataSegmentsFound = segments,
       hasSensitiveMetadata = hasSensitive,
@@ -362,28 +413,21 @@ object PhotoExifPrivacyEngine {
     )
   }
 
-  private fun isJpeg(bytes: ByteArray): Boolean =
-    bytes.size >= 4 && (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8
+  private fun extractSafeTextPreview(bytes: ByteArray, offset: Int, len: Int): String? {
+    val raw = String(bytes, offset, len.coerceAtMost(96), StandardCharsets.UTF_8)
+    return raw.map { if (it == '\u0000') ':' else if (it.code < 0x20) ' ' else it }.joinToString("").trim().take(80).ifBlank { null }
+  }
 
-  private fun isPng(bytes: ByteArray): Boolean =
-    bytes.size >= 8 && (0 until 8).all { bytes[it] == PNG_SIGNATURE[it] }
-
+  private fun isJpeg(bytes: ByteArray): Boolean = PhotoExifSelectiveSanitizer.isJpeg(bytes)
+  private fun isPng(bytes: ByteArray): Boolean = PhotoExifSelectiveSanitizer.isPng(bytes)
   private fun isWebp(bytes: ByteArray): Boolean =
     bytes.size >= 12 && matchesAscii(bytes, 0, "RIFF") && matchesAscii(bytes, 8, "WEBP")
-
-  private fun matchesAscii(bytes: ByteArray, offset: Int, target: String): Boolean {
-    if (offset < 0 || offset + target.length > bytes.size) return false
-    for (i in target.indices) {
-      if ((bytes[offset + i].toInt() and 0xFF) != target[i].code) return false
-    }
-    return true
-  }
+  private fun matchesAscii(bytes: ByteArray, offset: Int, target: String): Boolean =
+    PhotoExifSelectiveSanitizer.matchesAscii(bytes, offset, target)
 
   private fun pruneOldShareFiles(dir: File) {
     val files = dir.listFiles()?.filter { it.isFile } ?: return
     if (files.size < MAX_SHARE_FILES) return
-    files.sortedBy { it.lastModified() }.take(files.size - MAX_SHARE_FILES + 1).forEach {
-      runCatching { it.delete() }
-    }
+    files.sortedBy { it.lastModified() }.take(files.size - MAX_SHARE_FILES + 1).forEach { runCatching { it.delete() } }
   }
 }

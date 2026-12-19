@@ -859,29 +859,78 @@ El usuario solicitó establecer un orden profesional de versionado visible en lo
 
 ---
 
-## Registro de Cierre — v2.7.0 (Cumplimiento Legal Play Store/F-Droid, Resiliencia Modo Guerra, Eficiencia por Sub-Pestaña y Release Oficial)
+## Registro de Cierre — Mejoras de Pruebas de Campo en Dispositivos Reales y Versión Menor v2.7.0 (Compilación 22)
 
 ### Qué cambió
-1. **Integración de cumplimiento legal, resiliencia y eficiencia (`f199e37`):**
-   - Documentación legal en raíz (`PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `CHANGELOG.md`, `NOTICE.md`) y visor offline dentro de la app (`AppLegalAndVersionCatalog.kt`, `AboutAndLegalSection.kt`) + `VpnProminentDisclosureDialog` antes del consentimiento VPN.
-   - Eficiencia energética por sub-pestaña (`SubTabResourcePolicy.kt`), watchdogs/disyuntores ("Modo Guerra" en `DeviceResilienceContract.kt`, `ResilientStateCard.kt`), respaldo de Mapas en 4 pasos, `HyperlocalWeatherClient.kt` y `HardwareCheckAudioOverlay.kt` (Auricular + Estéreo).
-   - 3 nuevas suites de auditoría: `AppVersioningAndLegalComplianceAuditTest`, `EnergyEfficiencyAndAdaptiveUiAuditTest` y `HostileDeviceResilienceAuditTest`.
-2. **Actualización de versión (`app/build.gradle.kts`):**
-   - Incremento de `versionCode = 21` → `22` y `versionName = "2.6.0"` → `"2.7.0"` para instalación directa sobre `v2.6.0`.
-3. **Validación dual (Estándar + Power Root) y Release `v2.7.0` en GitHub:**
-   - Ejecución de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+Se implementaron integralmente las 6 mejoras detectadas durante las pruebas reales del usuario en Poco F3, Redmi Note 10 y Redmi Note 9S, incrementando la versión menor bajo SemVer 2.0.0 de `2.6.0` (`versionCode = 21`) a **`2.7.0` (`versionCode = 22`)**:
+
+1. **Inventario completo y explicado de sensores físicos en GPS (`SensorInventoryCatalog.kt`, `SensorsRepository.kt`, `SensorsGpsTab.kt`):**
+   - Se eliminó el recorte `.take(16)` (ampliado a `.take(96)`) para mostrar todos los chips detectados en la placa (ej. 47–62+ sensores).
+   - Se creó el clasificador puro `SensorInventoryCatalog` que agrupa todos los chips en 5 categorías cotidianas en español con explicación clara y mantiene una lista técnica desplegable completa con todos los chips.
+2. **Escáner y Generador QR HD (`QrBarcodeScannerTab.kt`, `QrCodeGeneratorEngine.kt`, `QrGeneratorCard.kt`):**
+   - Se reemplazaron textos crípticos o truncados (*"QR, EAN-13, Code-128"* → *"QR y barras de productos"*; *"Detecta enlaces falsos + Viru..."* → *"Enlaces falsos y VirusTotal"*).
+   - Se elevó la generación QR offline a **1024×1024 px PNG** sin pérdida con zona de silencio estándar ISO (`margin = 4`).
+   - Se simplificó la condición compuesta del watchdog en `QrBarcodeScannerTab.kt` para cumplir estrictamente `ComplexCondition <= 4` en Detekt 2.0.
+3. **Metadatos y Privacidad de Fotos 100 % local ampliado (`PhotoExifTiffParser.kt`, `PhotoExifPrivacyEngine.kt`, `PhotoExifPrivacyCard.kt`):**
+   - Se renombró la herramienta a *"Metadatos y Privacidad de Fotos"*.
+   - Se amplió el parser binario local (sin dependencias externas ni red) para extraer altitud GPS, autor/copyright, modelo de lente, parámetros de captura (`f/`, obturación, ISO, focal), vista previa saneada de comentarios JPEG `COM` y PNG `tEXt`, y bytes eliminables estimados (`estimatedStrippableBytes`), mostrando resumen antes/después al guardar o compartir la copia limpia.
+4. **Guía de «Ajustes restringidos» Android 13–16 / MIUI-HyperOS, Radar BLE y 5 servidores de Pruebas de Red (`RestrictedPermissionGuideCard.kt`, `NetworkDataUsageCard.kt`, `HardwareMaintenanceCards.kt`, `BleRadarEngine.kt`, `BleRadarCard.kt`, `NetworkProbesHelpers.kt`, `NetworkScreen.kt`):**
+   - Nueva tarjeta `UsageAccessRestrictedGuideCard` con guía paso a paso para desbloquear el bloqueo de seguridad de Google/Xiaomi («Permitir ajustes restringidos» desde los 3 puntos en Info de la app) y botón directo *"Abrir info de NextTools"* en **Red → Consumo por app** y **Mi Equipo → Limpieza → Espacio por app**.
+   - `BleRadarCard` corrigió el recorte visual de texto junto a las esquinas curvas (`padding(horizontal = 8.dp)` + `maxLines = 2`), añadió 2 filtros táctiles (*Solo cerca (< 3 m)* y *Con nombre*) y nota de privacidad por rotación MAC; `BleRadarEngine` añadió `filterDevices(...)` y clasificación para *Smart TV / Multimedia* y *Teléfono / Tablet / PC*.
+   - `NetworkProbesHelpers` incorporó **5 dominios de prueba rápidos** (*Cloudflare, Google, Quad9, GitHub, Wikipedia*) y una guía cotidiana explicando *Tiempo de respuesta (Ping)* y *Sitio seguro (certificado HTTPS)*.
+5. **Snackbar flotante con cierre manual (`✕`), Material You extendido y ayudas cotidianas (`FloatingStatusSnackbar.kt`, `Navigation.kt`, `Theme.kt`, `SensorsTabsContent.kt`, `HardwareHealthSettingsCard.kt`):**
+   - Nuevo `NextToolsFloatingSnackbarHost` redondeado con `SnackbarDuration.Long` y botón táctil `TactileIconButton` (`NextToolsIcons.Close`) para cerrar cualquier aviso inmediatamente.
+   - Nueva función pura `resolveEffectiveSurfaces(...)` en `Theme.kt` que mezcla suavemente (`lerp`) el esquema dinámico Material You en las superficies Liquid Glass cuando `dynamicColorEnabled == true` en Android 12+, conservando relieve y contraste.
+   - Se añadió explicación cotidiana en **Linterna SOS / Estrobo** (incluyendo precaución de fotosensibilidad) y se clarificó **Aviso de cargador lento (mínimo configurable)** en ajustes de salud.
+6. **Versionado SemVer `2.7.0` (`versionCode = 22`) y pruebas unitarias (`app/build.gradle.kts`, `CHANGELOG.md`, `FieldPolishV270AuditTest.kt`):**
+   - Incremento **MENOR (`+0.1.0`)** sobre `2.6.0 (21)` por introducir nuevas capacidades visibles retrocompatibles (guía de ajustes restringidos, filtros BLE, 5 servidores rápidos, inventario explicado de sensores, QR HD 1024px, parser de metadatos ampliado, Snackbar flotante y tinte Material You).
+   - Nueva suite `FieldPolishV270AuditTest.kt` (5 pruebas JVM + auditoría estática integral).
 
 ### Por qué cambió
-Solicitud del usuario tras subir los cambios de cumplimiento legal, resiliencia y eficiencia energética a `main` para validar con rigor, compilar y publicar el nuevo release.
+El usuario probó la aplicación en dispositivos reales (Poco F3, Redmi Note 10 y Redmi Note 9S) y reportó mejoras clave de claridad para usuarios no técnicos, permisos bloqueados por «Ajustes restringidos» de Google/Xiaomi, recorte visual en tarjetas BLE, precisión en metadatos de fotos, calidad QR, avisos que desaparecían sin botón de cierre y aplicación más notoria de Material You, además de requerir rigor exacto en el versionado SemVer.
 
 ### Archivos afectados
-- `app/build.gradle.kts`
-- `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/core/resilience/SensorInventoryCatalog.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/RestrictedPermissionGuideCard.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkProbesHelpers.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/FloatingStatusSnackbar.kt`, `app/src/test/kotlin/com/nexttools/app/FieldPolishV270AuditTest.kt`.
+- **Modificados:** `app/build.gradle.kts`, `SensorsRepository.kt`, `SensorsGpsTab.kt`, `QrBarcodeScannerTab.kt`, `QrCodeGeneratorEngine.kt`, `QrGeneratorCard.kt`, `PhotoExifTiffParser.kt`, `PhotoExifPrivacyEngine.kt`, `PhotoExifPrivacyCard.kt`, `NetworkDataUsageCard.kt`, `HardwareMaintenanceCards.kt`, `BleRadarEngine.kt`, `BleRadarCard.kt`, `NetworkScreen.kt`, `Navigation.kt`, `Theme.kt`, `SensorsTabsContent.kt`, `HardwareHealthSettingsCard.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `LEEME_PRIMERO_COMPILACION.md`, `MEMORY.md`.
 
 ### Decisiones técnicas tomadas
-- **Versión `v2.7.0` (`versionCode = 22`):** Sigue SemVer (`MENOR`) por incorporar módulos nuevos (cumplimiento legal, Modo Guerra y `SubTabResourcePolicy`), permitiendo actualizar encima de `v2.6.0` (`versionCode = 21`).
+- **Subida de versión MENOR `2.6.0 (21)` → `2.7.0 (22)` (`+0.1.0`) y NO parche (`+0.0.1`):** Bajo SemVer 2.0.0 (`MAYOR.MENOR.PARCHE`), `PARCHE` se reserva para correcciones de fallos internas sin funciones nuevas; al incorporar nuevas funciones retrocompatibles visibles al usuario, corresponde exactamente incrementar `MENOR` (+0.1.0) y `versionCode` (+1).
+- **Desacoplamiento en archivos ligeros (`SensorInventoryCatalog.kt`, `RestrictedPermissionGuideCard.kt`, `NetworkProbesHelpers.kt`, `FloatingStatusSnackbar.kt`):** Preserva el límite inmutable `≤ 450` líneas en los 139 archivos `.kt` de `app/src/main/kotlin/` (máximo `447` líneas en `SensorsTabsContent.kt`).
+- **Tinte Material You memorizado (`remember(themeState, colorScheme)` + `resolveEffectiveSurfaces`):** Mantiene cero asignaciones por fotograma a 120 FPS y conserva intacta la estética Liquid Glass cuando el usuario desactiva colores dinámicos.
 
 ### Estado actual del sistema
-- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
-- **Release `v2.7.0` en GitHub:** ✅ Publicado y verificado.
-- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+- **Auditoría estática integral (139 archivos `.kt` en `app/src/main/kotlin/` + 22 suites de pruebas + espejo Detekt 2.0):** ✅ `0` errores (`0` archivos > 450 líneas, `0` líneas > 160 caracteres fuera de rutas SVG en `NextToolsIcons.kt`, `0` `ComplexCondition > 4`, `0` imports sin uso o comodín, `0` controles Material sin `Tactile*`, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, balance léxico exacto `{}`/`()`/`[]` en 22/22 archivos tocados).
+- **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality` (contenedor sin JDK/Android SDK).
+- **Documentación (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `LEEME_PRIMERO_COMPILACION.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Optimización de Privacidad EXIF Selectiva y Guía Visual Paso a Paso de Permisos de Red (v2.7.0)
+
+### Qué cambió
+1. **Extracción precisa EXIF/GPS/XMP y borrado selectivo local sin pérdida (`PhotoExifTiffParser.kt`, `PhotoExifSelectiveSanitizer.kt`, `PhotoExifPrivacyEngine.kt`, `PhotoExifPrivacyCard.kt`):**
+   - `PhotoExifTiffParser`: corregido soporte del tipo TIFF `BYTE` (tipo `1`, clave para `GPSAltitudeRef` bajo el nivel del mar), añadidos tipos `UNDEFINED` (`UserComment`) y `SRATIONAL` (`ExposureBiasValue`), extracción de fecha/hora GPS UTC (`0x001D`/`0x0007`), zona horaria (`0x9010`/`0x9011`), propietario/números de serie de cámara y lente (`0xA430`/`0xA431`/`0xA433`/`0xA435`), dimensiones EXIF (`0xA002`/`0xA003`), parser XMP local sin librerías (`parseXmpSnippet`) y aclaración de etiquetas heredadas como `Picasa` (`formatSoftwareLabel`).
+   - Nuevo `PhotoExifSelectiveSanitizer`: permite borrar de forma local, segura y sin pérdida visual tanto **todo** como de forma **selectiva** (**GPS**, **Cámara**, **Fecha**, **Software y otros**) sobrescribiendo con ceros (`0x00`) las etiquetas TIFF seleccionadas (y recalculando CRC-32 en chunks PNG `eXIf`), seguido de re-auditoría automática local (`cleanAndVerifyBytes`).
+   - `PhotoExifPrivacyCard`: muestra todos los nuevos metadatos extraídos, ofrece 4 chips táctiles de selección (*GPS*, *Cámara*, *Fecha*, *Software y otros*) y un panel verde **Verificado localmente** con el resumen confirmado antes/después al guardar o compartir.
+2. **Guía visual paso a paso para permisos especiales de red (`RestrictedPermissionGuideCard.kt`, `NetworkDataUsageCard.kt`, `HardwareMaintenanceCards.kt`):**
+   - `UsageAccessVisualGuideCatalog` + `UsageAccessRestrictedGuideCard` evolucionaron a una guía visual numerada de **4 pasos** con círculos numerados, título, descripción, placa visual con la ruta exacta en Ajustes, selector de fabricante (**Android estándar / Samsung** vs **Xiaomi / Poco / Redmi** con autodetección por `Build.MANUFACTURER`) y botones directos **«1. Info de NextTools»** y **«2. Acceso de Uso»**.
+   - En `NetworkDataUsageCard` la guía visual se presenta expandida por defecto (`initialExpanded = true`) cuando falta el permiso de *Acceso a datos de uso*.
+3. **Pruebas unitarias (`FieldPolishV270AuditTest.kt`):**
+   - Ampliada a **6 pruebas JVM** que verifican lectura de altitud negativa (`BYTE`), XMP `CreatorTool`, borrado selectivo (GPS + Fecha conservando Cámara), borrado total verificado y los 4 pasos diferenciados de `UsageAccessVisualGuideCatalog` para Xiaomi y Android estándar.
+
+### Por qué cambió
+El usuario solicitó optimizar el módulo de privacidad de fotos EXIF con extracción más precisa y opción local segura para borrar GPS, cámara y fecha antes de compartir, además de añadir una guía visual paso a paso en la pantalla de permisos de red para habilitar el acceso de uso en la configuración especial de Android.
+
+### Archivos afectados
+- **Nuevo:** `app/src/main/kotlin/com/nexttools/app/data/storage/PhotoExifSelectiveSanitizer.kt`.
+- **Modificados:** `PhotoExifTiffParser.kt`, `PhotoExifPrivacyEngine.kt`, `PhotoExifPrivacyCard.kt`, `RestrictedPermissionGuideCard.kt`, `NetworkDataUsageCard.kt`, `HardwareMaintenanceCards.kt`, `FieldPolishV270AuditTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Sobrescritura binaria selectiva en el lugar (`0x00`) + recálculo CRC-32 PNG:** Evita re-comprimir JPEG/PNG cuando el usuario borra solo subconjuntos (ej. GPS y Fecha conservando Cámara), preservando el 100 % de calidad visual y evitando la recuperación forense hexadecimal de los campos borrados.
+- **Autodetección de fabricante Xiaomi/Poco/Redmi en la guía visual:** Muestra automáticamente las instrucciones exactas de MIUI/HyperOS mientras permite alternar a Android estándar/Samsung en 1 toque.
+
+### Estado actual del sistema
+- **Auditoría estática integral (140 archivos `.kt` en `app/src/main/kotlin/` + 22 suites de pruebas + espejo Detekt 2.0):** ✅ `0` errores (`≤ 450` líneas en 140/140 archivos, `0` `ComplexCondition > 4`, `0` imports sin uso, `0` controles Material sin `Tactile*`, balance léxico exacto).
+- **Documentación (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+

@@ -13,12 +13,32 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ## [2.7.0] — Compilación `22` (Actual)
 
-### Añadido
-- **Eficiencia Energética Estricta (`SubTabResourcePolicy`), Resiliencia ("Modo Guerra" / `DeviceResilienceContract`) y Cumplimiento Legal (`AppLegalAndVersionCatalog` + `AboutAndLegalSection` + `VpnProminentDisclosureDialog`)** verificados en ambos sabores (Estándar + Power Root).
+### Añadido y Mejorado (Pruebas de campo en dispositivos reales)
+- **Inventario completo y explicado de sensores físicos (`SensorInventoryCatalog`):**
+  - Se amplió la detección para mostrar todos los chips reportados por la placa (hasta 96 sensores, sin recorte a 16) agrupados en 5 categorías cotidianas (*Movimiento, Brújula/magnetismo, Luz/entorno, Bolsillo/SAR y Ayudantes del fabricante*) con explicación clara y lista técnica desplegable completa.
+- **Escáner y Generador QR HD (`1024×1024 px`):**
+  - Etiquetas cotidianas claras (*"QR y barras de productos"*, *"Enlaces falsos y VirusTotal"* sin texto truncado) y generación PNG sin pérdida a **1024×1024 px** con zona de silencio estándar ISO (`margin = 4`).
+- **Metadatos y Privacidad de Fotos 100 % local (extracción precisa + borrado selectivo verificado):**
+  - Renombrado a *"Metadatos y Privacidad de Fotos"* con soporte binario completo TIFF/EXIF/XMP (tipos `BYTE`, `UNDEFINED` y `SRATIONAL`: altitud GPS positiva/negativa, fecha/hora GPS UTC, zona horaria, números de serie/propietario de cámara, óptica/lente, `f/`/obturación/ISO/focal/EV, dimensiones EXIF, extracción local XMP y aclaración de etiquetas heredadas como *Picasa*).
+  - Nuevo sanitizador binario sin pérdida **`PhotoExifSelectiveSanitizer`**: chips táctiles para elegir borrar **GPS**, **Cámara**, **Fecha** y/o **Software y otros** (sobrescritura local con `0x00` y recálculo CRC-32 en PNG) con re-auditoría automática antes/después (*Verificado localmente*).
+- **Guía visual paso a paso de «Acceso de Uso / Ajustes restringidos» (Android 13–16 y Xiaomi MIUI/HyperOS):**
+  - Tarjeta visual **`UsageAccessRestrictedGuideCard`** (`UsageAccessVisualGuideCatalog`) con 4 pasos numerados, selector de capa (**Android estándar / Samsung** vs **Xiaomi / Poco / Redmi** con autodetección por fabricante), rutas visuales del sistema y botones directos **«1. Info de NextTools»** y **«2. Acceso de Uso»**, abierta automáticamente en **Red → Consumo por app** cuando falta el permiso.
+- **Radar Bluetooth BLE y Pruebas de Red mejorados:**
+  - Corrección de recorte de texto en esquinas curvas en `BleDeviceRow`, 2 filtros táctiles (*Solo cerca (< 3 m)* y *Con nombre*), nota sobre rotación de MAC por privacidad y clasificación mejorada (Smart TV/Multimedia y Teléfono/Tablet/PC).
+  - 5 servidores de prueba rápidos en 1 toque (*Cloudflare, Google, Quad9, GitHub, Wikipedia*) y guía cotidiana para *Tiempo de respuesta (Ping)* y *Sitio seguro (certificado HTTPS)*.
+- **Snackbar flotante con cierre manual (`✕`), Material You extendido y ayudas cotidianas:**
+  - Avisos globales flotantes redondeados (`NextToolsFloatingSnackbarHost`) con `SnackbarDuration.Long` y botón táctil `✕` de cierre manual.
+  - Tinte dinámico sutil (`resolveEffectiveSurfaces`) de Material You sobre superficies Liquid Glass en Android 12+ preservando contraste y relieve.
+  - Explicación clara en **Linterna SOS / Estrobo** (incluyendo aviso de fotosensibilidad) y renombrado claro de **Aviso de cargador lento (mínimo configurable)** en los ajustes de salud.
 
 ---
 
-## [2.5.0–2.6.0] — Compilaciones `20–21`
+## [2.6.0] — Compilación `21`
+- Pulido del mosaico rápido QR (`NextToolsQrTileService`), modos extra del Chequeo Técnico (`HardwareCheckExtraModes`), tarjetas de resultado QR y calibración de movimiento táctil (`NextToolsMotion`).
+
+---
+
+## [2.5.0] — Compilación `20`
 
 ### Añadido
 - **Versionado visible y cumplimiento legal integral (Estándar Android / Google Play / F-Droid):**

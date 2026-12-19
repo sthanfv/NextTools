@@ -36,7 +36,6 @@ import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.BentoGlassTile
-import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
@@ -263,7 +262,7 @@ fun NetworkScreen(
           val spdMain = lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
           val spdNote = lastDiagnostic?.downloadSpeedMbps?.let { HumanFriendlyLabels.describeDownloadSpeedVerdict(it.toDouble()) } ?: "Ideal: 25+ Mbps"
           val tlsMain = lastDiagnostic?.tlsCertDaysRemaining?.let { "$it días" } ?: "—"
-          val tlsNote = lastDiagnostic?.tlsCertIssuer?.let { "Válido • $it" } ?: "Candado del sitio web"
+          val tlsNote = lastDiagnostic?.tlsCertIssuer?.let { "Válido • $it" } ?: "Certificado HTTPS vigente"
 
           if (isTablet) {
             item(key = "net_probes_bento_tablet", contentType = "bento_row") {
@@ -324,6 +323,8 @@ fun NetworkScreen(
                     label = { Text("Dominio o IP (ej. cloudflare.com)") }, singleLine = true,
                     shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth(),
                   )
+                  Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+                  NetworkProbeServerChipsRow(selectedHost = targetHost, onSelectHost = { targetHost = it })
                   Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
                     TactileFilledTonalButton(
@@ -362,16 +363,7 @@ fun NetworkScreen(
                     }
                   }
                 } else {
-                  CollapsibleGlassCard(
-                    title = "Guía rápida de calidad",
-                    subtitle = "Valores recomendados para juegos, llamadas y video",
-                    summaryBadge = "Guía",
-                    initialExpanded = isTablet,
-                  ) {
-                    MetricKeyValueRow("Menos de 45 ms", "Ideal para juegos y video en alta calidad")
-                    MetricKeyValueRow("46 a 110 ms", "Fluido para videollamadas y navegación")
-                    MetricKeyValueRow("25 Mbps o más", "Recomendado para películas 4K sin cortes")
-                  }
+                  NetworkProbesQualityGuideCard(isTablet = isTablet)
                 }
               },
             )

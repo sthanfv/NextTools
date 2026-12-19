@@ -61,7 +61,7 @@ class SensorsRepository(private val context: Context) {
         "$clean (${s.vendor})"
       }
       .distinct()
-      .take(16)
+      .take(96)
 
   /** Observa los sensores físicos del dispositivo únicamente mientras la vista esté suscrita. */
   fun observeSensors(peakResetCounter: StateFlow<Int>? = null): Flow<SensorsSnapshot> = callbackFlow {

@@ -3,6 +3,7 @@ package com.nexttools.app.ui.theme
 import android.view.Choreographer
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -13,7 +14,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.ThemePreference
@@ -163,6 +166,40 @@ fun resolveDarkTheme(preference: ThemePreference, systemInDarkTheme: Boolean): B
   }
 
 /**
+ * Mezcla un tinte suave del esquema Material You (Android 12+) sobre las superficies Liquid Glass
+ * cuando los colores dinámicos están activos, preservando siempre el relieve, contraste y lectura.
+ */
+fun resolveEffectiveSurfaces(
+  base: NextToolsSurfaceColors,
+  colorScheme: ColorScheme,
+  dynamicColorEnabled: Boolean,
+  isDarkTheme: Boolean,
+): NextToolsSurfaceColors {
+  if (!dynamicColorEnabled) return base
+  return if (isDarkTheme) {
+    base.copy(
+      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.34f),
+      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.28f),
+      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.24f),
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.30f), 0.35f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.26f), 0.30f),
+      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.32f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.28f), 0.35f),
+    )
+  } else {
+    base.copy(
+      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.28f),
+      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.20f),
+      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.14f),
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.24f), 0.30f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.22f), 0.25f),
+      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.22f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.22f), 0.28f),
+    )
+  }
+}
+
+/**
  * Tema oficial Material Design 3 de NextTools gobernado por el [ThemeStateHolder] centralizado.
  *
  * Lee una única instantánea inmutable [ThemeUiState], obtiene el [ColorScheme] en O(1) desde caché
@@ -193,12 +230,21 @@ fun NextToolsTheme(
     }
   }
 
-  val animatorsEnabled = androidx.compose.runtime.remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val animatorsEnabled = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val effectiveSurfaces =
+    remember(themeState, colorScheme) {
+      resolveEffectiveSurfaces(
+        base = themeState.surfaces,
+        colorScheme = colorScheme,
+        dynamicColorEnabled = themeState.dynamicColorEnabled,
+        isDarkTheme = themeState.isDarkTheme,
+      )
+    }
 
   CompositionLocalProvider(
     LocalThemeStateHolder provides stateHolder,
     LocalNextToolsDarkTheme provides themeState.isDarkTheme,
-    LocalNextToolsSurfaces provides themeState.surfaces,
+    LocalNextToolsSurfaces provides effectiveSurfaces,
     LocalSystemAnimatorsEnabled provides animatorsEnabled,
   ) {
     MaterialTheme(

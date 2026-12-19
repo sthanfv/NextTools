@@ -88,7 +88,7 @@ fun QrCodeGeneratorCard(
       return@LaunchedEffect
     }
     val rendered =
-      withContext(Dispatchers.Default) { QrCodeGeneratorEngine.renderQrBitmap(payload, sizePx = 560) }
+      withContext(Dispatchers.Default) { QrCodeGeneratorEngine.renderQrBitmap(payload, sizePx = 1024) }
     generatedBitmap = rendered
     if (rendered == null) {
       validationError = "No se pudo generar la imagen QR para este contenido."
@@ -292,7 +292,7 @@ fun QrCodeGeneratorCard(
       }
       Spacer(modifier = Modifier.height(8.dp))
       Text(
-        text = "Fondo blanco de alto contraste listo para escanear con cualquier cámara.",
+        text = "Alta definición (1024×1024 PNG sin pérdida) lista para compartir o imprimir.",
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

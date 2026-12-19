@@ -55,7 +55,7 @@ object QrCodeGeneratorEngine {
   private const val MAX_SSID_LENGTH = 64
   private const val MAX_SHARE_FILES = 8
   private const val SHARED_MEDIA_DIR = "shared_media"
-  private const val DEFAULT_QR_SIZE_PX = 512
+  private const val DEFAULT_QR_SIZE_PX = 1024
 
   private val FORBIDDEN_URL_SCHEMES =
     listOf("javascript:", "file:", "data:", "intent:", "content:", "vbscript:")
@@ -179,7 +179,7 @@ object QrCodeGeneratorEngine {
       mapOf(
         EncodeHintType.CHARACTER_SET to "UTF-8",
         EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-        EncodeHintType.MARGIN to 2,
+        EncodeHintType.MARGIN to 4,
       )
     return QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, safeSize, safeSize, hints)
   }

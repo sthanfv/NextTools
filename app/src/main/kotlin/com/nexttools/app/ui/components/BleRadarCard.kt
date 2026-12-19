@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +57,7 @@ import kotlinx.coroutines.delay
  * descubre accesorios, relojes, audífonos y posibles balizas/rastreadores cercanos con estimación
  * de proximidad en metros y liberación automática del escáner en `ON_STOP` / `onDispose`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BleRadarCard(
   onNotify: (String) -> Unit,
@@ -66,10 +69,16 @@ fun BleRadarCard(
 
   var isScanning by remember { mutableStateOf(false) }
   var bleDevices by remember { mutableStateOf<List<BleDeviceItem>>(emptyList()) }
+  var onlyVeryClose by remember { mutableStateOf(false) }
+  var hideUnnamed by remember { mutableStateOf(false) }
   var statusNote by remember { mutableStateOf("Escanea accesorios y balizas Bluetooth cercanas (8 s, sin gastar batería en fondo).") }
   var stopHandle by remember { mutableStateOf<(() -> Unit)?>(null) }
   var btEnabled by remember { mutableStateOf(BleRadarEngine.isBluetoothAdapterEnabled(context)) }
   val bleSupported = remember(context) { BleRadarEngine.isBluetoothLeSupported(context) }
+  val visibleDevices =
+    remember(bleDevices, onlyVeryClose, hideUnnamed) {
+      BleRadarEngine.filterDevices(bleDevices, onlyVeryClose = onlyVeryClose, hideUnnamed = hideUnnamed)
+    }
 
   val stopActiveScan: () -> Unit = remember {
     {
@@ -250,7 +259,37 @@ fun BleRadarCard(
 
     if (bleDevices.isNotEmpty()) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      bleDevices.take(15).forEachIndexed { idx, device ->
+      FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
+        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
+      ) {
+        TactileFilterChip(
+          selected = onlyVeryClose,
+          onClick = { onlyVeryClose = !onlyVeryClose },
+          label = { Text("Solo cerca (< 3 m)", maxLines = 1, softWrap = false) },
+        )
+        TactileFilterChip(
+          selected = hideUnnamed,
+          onClick = { hideUnnamed = !hideUnnamed },
+          label = { Text("Con nombre", maxLines = 1, softWrap = false) },
+        )
+      }
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = "Muchos celulares y TVs rotan su código Bluetooth por privacidad y aparecen como «Dispositivo BLE».",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+      if (visibleDevices.isEmpty()) {
+        Text(
+          text = "Ningún equipo cumple el filtro actual. Desactiva un filtro para ver los ${bleDevices.size} detectados.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      visibleDevices.take(15).forEachIndexed { idx, device ->
         if (idx > 0) {
           HorizontalDivider(
             modifier = Modifier.padding(vertical = 8.dp),
@@ -291,7 +330,7 @@ private fun BleDeviceRow(
         .fillMaxWidth()
         .clip(MaterialTheme.shapes.small)
         .clickable(onClick = onCopy)
-        .padding(vertical = 2.dp),
+        .padding(horizontal = 8.dp, vertical = 6.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -338,7 +377,7 @@ private fun BleDeviceRow(
       style = MaterialTheme.typography.labelSmall,
       fontFamily = FontFamily.Monospace,
       color = Color(0xFF059669),
-      maxLines = 1,
+      maxLines = 2,
       overflow = TextOverflow.Ellipsis,
     )
     device.possibleTrackerHint?.let { hint ->

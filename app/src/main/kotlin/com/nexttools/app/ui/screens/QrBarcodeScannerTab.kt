@@ -140,8 +140,9 @@ private fun QrBarcodeScannerWorkspace(
 
   // Reloj guardián del escáner: consejos a los 8 s y auto-pausa a los 45 s si el código no se logra leer
   LaunchedEffect(isTabVisible, hasCameraPermission, scannerPaused, qrWorkspaceMode, cameraError, cameraRetryNonce) {
-    val activeScanReady = isTabVisible && hasCameraPermission && !scannerPaused
-    if (!activeScanReady || qrWorkspaceMode != 0 || cameraError != null) {
+    val cameraActive = isTabVisible && hasCameraPermission && !scannerPaused
+    val liveScanReady = qrWorkspaceMode == 0 && cameraError == null
+    if (!cameraActive || !liveScanReady) {
       if (watchdogPhase == QrWatchdogPhase.MOSTRAR_CONSEJOS) watchdogPhase = QrWatchdogPhase.ESCANEANDO
       return@LaunchedEffect
     }
@@ -275,7 +276,7 @@ private fun QrBarcodeScannerWorkspace(
               scannerPaused = false
               cameraRetryNonce += 1
             }
-            val toggleTorchSafely: () -> Unit = {
+            val toggleTorchSafely = {
               val next = !torchEnabled
               torchEnabled = next
               runCatching { boundCamera?.cameraControl?.enableTorch(next) }
@@ -354,7 +355,7 @@ private fun QrBarcodeScannerWorkspace(
             BentoGlassTile(
               label = "Formato",
               mainValue = current?.formatLabel ?: "Listo",
-              humanNote = current?.semanticCategory ?: "QR, EAN-13, Code-128",
+              humanNote = current?.semanticCategory ?: "QR y barras de productos",
               modifier = Modifier.weight(1f),
             )
             BentoGlassTile(
@@ -367,7 +368,7 @@ private fun QrBarcodeScannerWorkspace(
                   null -> "Anti-Phishing"
                 },
               humanNote =
-                if (current == null) "Detecta enlaces falsos + VirusTotal"
+                if (current == null) "Enlaces falsos y VirusTotal"
                 else "${current.securityWarnings.size} advertencias",
               modifier = Modifier.weight(1f),
             )

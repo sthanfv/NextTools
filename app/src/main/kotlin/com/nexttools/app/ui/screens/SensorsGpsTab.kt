@@ -4,15 +4,24 @@ import android.content.Context
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.resilience.HardwareAvailabilityStatus
 import com.nexttools.app.core.resilience.ResilientFallbackIntents
+import com.nexttools.app.core.resilience.SensorInventoryCatalog
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
@@ -27,6 +36,7 @@ import com.nexttools.app.ui.components.ResilientStatusBanner
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileTextButton
 import java.util.Locale
 
 /**
@@ -169,13 +179,67 @@ internal fun LazyListScope.sensorsGpsTabItems(
         )
 
         if (lat != null && lon != null) {
-          GpsCoordinateActionsBlock(
-            context = context,
-            lat = lat,
-            lon = lon,
-            offlineModeEnabled = offlineModeEnabled,
-            onNotifyMessage = onNotifyMessage,
+          Spacer(modifier = Modifier.height(10.dp))
+          AdaptiveActionRow(
+            primary = { mod ->
+              TactileOutlinedButton(
+                onClick = {
+                  if (ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)) {
+                    onNotifyMessage("Coordenadas copiadas: ${ResilientFallbackIntents.formatCoordinates(lat, lon)}")
+                  } else {
+                    onNotifyMessage("No se pudo copiar al portapapeles.")
+                  }
+                },
+                modifier = mod,
+                contentPadding = CompactButtonPadding,
+              ) {
+                Text(
+                  text = "Copiar",
+                  style = MaterialTheme.typography.labelLarge,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            },
+            secondary = { mod ->
+              TactileOutlinedButton(
+                onClick = {
+                  val outcome =
+                    ResilientFallbackIntents.openCoordinatesWithFallback(
+                      context = context,
+                      lat = lat,
+                      lon = lon,
+                      offlineModeEnabled = offlineModeEnabled,
+                    )
+                  onNotifyMessage(outcome.userMessage)
+                },
+                modifier = mod,
+                contentPadding = CompactButtonPadding,
+              ) {
+                Text(
+                  text = if (offlineModeEnabled) "Copiar (Offline)" else "Mapas / Plan B",
+                  style = MaterialTheme.typography.labelLarge,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            },
           )
+          Spacer(modifier = Modifier.height(8.dp))
+          TactileOutlinedButton(
+            onClick = {
+              if (!ResilientFallbackIntents.shareCoordinatesAsText(context, lat, lon)) {
+                ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)
+                onNotifyMessage("No hay app para compartir instalada; coordenadas copiadas al portapapeles.")
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text("Compartir ubicación por mensaje o notas", maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
         }
       }
     }
@@ -219,101 +283,89 @@ internal fun LazyListScope.sensorsGpsTabItems(
   }
 
   item(key = "gps_sensor_inventory", contentType = "collapsible_card") {
-    CollapsibleGlassCard(
-      title = "Sensores físicos",
-      subtitle = "Chips detectados en la placa del dispositivo",
-      summaryBadge = "${sensors.detectedSensorsCount} chips",
-      initialExpanded = false,
-    ) {
-      if (sensors.sensorNamesSummary.isEmpty()) {
-        Text(
-          text = "No se reportaron sensores físicos en la consulta del sistema.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      } else {
-        sensors.sensorNamesSummary.forEach { chip ->
-          Text(
-            text = "• $chip",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Spacer(modifier = Modifier.height(4.dp))
-        }
-      }
-    }
+    GpsPhysicalSensorsInventoryCard(
+      detectedCount = sensors.detectedSensorsCount,
+      sensorChips = sensors.sensorNamesSummary,
+    )
   }
 }
 
 @Composable
-private fun GpsCoordinateActionsBlock(
-  context: Context,
-  lat: Double,
-  lon: Double,
-  offlineModeEnabled: Boolean,
-  onNotifyMessage: (String) -> Unit,
+private fun GpsPhysicalSensorsInventoryCard(
+  detectedCount: Int,
+  sensorChips: List<String>,
 ) {
-  Spacer(modifier = Modifier.height(10.dp))
-  AdaptiveActionRow(
-    primary = { mod ->
-      TactileOutlinedButton(
-        onClick = {
-          if (ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)) {
-            onNotifyMessage("Coordenadas copiadas: ${ResilientFallbackIntents.formatCoordinates(lat, lon)}")
-          } else {
-            onNotifyMessage("No se pudo copiar al portapapeles.")
-          }
-        },
-        modifier = mod,
-        contentPadding = CompactButtonPadding,
-      ) {
-        Text(
-          text = "Copiar",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    },
-    secondary = { mod ->
-      TactileOutlinedButton(
-        onClick = {
-          val outcome =
-            ResilientFallbackIntents.openCoordinatesWithFallback(
-              context = context,
-              lat = lat,
-              lon = lon,
-              offlineModeEnabled = offlineModeEnabled,
-            )
-          onNotifyMessage(outcome.userMessage)
-        },
-        modifier = mod,
-        contentPadding = CompactButtonPadding,
-      ) {
-        Text(
-          text = if (offlineModeEnabled) "Copiar (Offline)" else "Mapas / Plan B",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    },
-  )
-  Spacer(modifier = Modifier.height(8.dp))
-  TactileOutlinedButton(
-    onClick = {
-      if (!ResilientFallbackIntents.shareCoordinatesAsText(context, lat, lon)) {
-        ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)
-        onNotifyMessage("No hay app para compartir instalada; coordenadas copiadas al portapapeles.")
-      }
-    },
-    modifier = Modifier.fillMaxWidth(),
-    contentPadding = CompactButtonPadding,
+  var showFullTechnicalList by rememberSaveable { mutableStateOf(false) }
+  val grouped = remember(sensorChips) { SensorInventoryCatalog.groupChips(sensorChips) }
+  val uniqueCount = sensorChips.size
+
+  CollapsibleGlassCard(
+    title = "Sensores del teléfono",
+    subtitle = "Explicados por categoría (físicos y ayudantes internos de Android)",
+    summaryBadge = if (detectedCount > 0) "$detectedCount en placa" else "0",
+    initialExpanded = false,
   ) {
-    Text("Compartir ubicación por mensaje o notas", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (sensorChips.isEmpty()) {
+      Text(
+        text = "No se reportaron sensores físicos en la consulta del sistema.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    } else {
+      Text(
+        text =
+          "Android reporta $detectedCount registros ($uniqueCount distintos tras quitar duplicados de reposo). " +
+            "Aquí ves para qué sirve cada grupo:",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      grouped.forEachIndexed { idx, group ->
+        MetricKeyValueRow(group.title, "${group.chips.size}")
+        Text(
+          text = group.explanation,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (idx < grouped.lastIndex) {
+          HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+        }
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      TactileTextButton(
+        onClick = { showFullTechnicalList = !showFullTechnicalList },
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text =
+            if (showFullTechnicalList) "Ocultar nombres técnicos de placa"
+            else "Ver todos los nombres técnicos ($uniqueCount)",
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      if (showFullTechnicalList) {
+        Spacer(modifier = Modifier.height(4.dp))
+        grouped.forEach { group ->
+          Text(
+            text = "${group.title} (${group.chips.size})",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          group.chips.forEach { chip ->
+            Text(
+              text = "• $chip",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+        }
+      }
+    }
   }
 }

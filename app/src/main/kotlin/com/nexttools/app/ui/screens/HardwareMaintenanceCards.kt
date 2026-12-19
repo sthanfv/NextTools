@@ -27,6 +27,7 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.UsageAccessRestrictedGuideCard
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
@@ -55,6 +56,8 @@ internal fun AppStorageSummaryBannerCard(
       ) {
         Text("Activar permiso de espacio", style = MaterialTheme.typography.labelLarge, maxLines = 1)
       }
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      UsageAccessRestrictedGuideCard(onOpenUsageAccessSettings = onOpenUsageAccessSettings)
     } else {
       MetricKeyValueRow("Archivos temporales recuperables", formatBytesReadable(summary.totalCacheBytes))
       MetricKeyValueRow("Tus datos guardados", formatBytesReadable(summary.totalDataBytes))

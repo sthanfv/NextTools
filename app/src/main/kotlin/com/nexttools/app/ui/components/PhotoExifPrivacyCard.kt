@@ -7,13 +7,20 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -28,8 +36,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.nexttools.app.data.storage.PhotoCleanVerificationResult
 import com.nexttools.app.data.storage.PhotoExifAuditReport
 import com.nexttools.app.data.storage.PhotoExifPrivacyEngine
+import com.nexttools.app.data.storage.PhotoExifTiffParser
+import com.nexttools.app.data.storage.PhotoMetadataCleanOptions
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -38,10 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Tarjeta interactiva de Privacidad de Fotos (EXIF) 100 % offline:
- * inspecciona ubicación GPS, modelo de cámara, fecha y bloques XMP/IPTC ocultos y permite
- * guardar o compartir una copia limpia sin pérdida de calidad visual.
+ * Tarjeta interactiva de Metadatos y Privacidad de Fotos (100 % local):
+ * extrae con precisión EXIF/GPS/XMP/IPTC/comentarios y permite elegir qué borrar
+ * (GPS, cámara, fecha o software/comentarios) verificando el resultado antes de guardar o compartir.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhotoExifPrivacyCard(
   onNotify: (String) -> Unit,
@@ -51,6 +63,8 @@ fun PhotoExifPrivacyCard(
 
   var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
   var auditReport by remember { mutableStateOf<PhotoExifAuditReport?>(null) }
+  var cleanOptions by remember { mutableStateOf(PhotoMetadataCleanOptions()) }
+  var lastVerificationSummary by remember { mutableStateOf<String?>(null) }
   var isProcessing by remember { mutableStateOf(false) }
 
   val pickPhotoLauncher =
@@ -67,6 +81,7 @@ fun PhotoExifPrivacyCard(
           if (report != null) {
             selectedPhotoUri = uri
             auditReport = report
+            lastVerificationSummary = null
           } else {
             onNotify("No se pudo leer la imagen (supera el límite de 16 MB o no es accesible).")
           }
@@ -84,22 +99,25 @@ fun PhotoExifPrivacyCard(
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { destUri ->
       val src = selectedPhotoUri
       val rep = auditReport
-      if (destUri == null || src == null || rep == null || isProcessing) return@rememberLauncherForActivityResult
+      val hasRequiredInputs = destUri != null && src != null && rep != null
+      if (!hasRequiredInputs || isProcessing) return@rememberLauncherForActivityResult
       isProcessing = true
       coroutineScope.launch {
         try {
-          val ok =
+          val verified =
             withContext(Dispatchers.IO) {
               runCatching {
                 context.contentResolver.openOutputStream(destUri)?.use { out ->
-                  PhotoExifPrivacyEngine.writeCleanPhotoToStream(context, src, rep, out)
-                } ?: false
-              }.getOrDefault(false)
+                  PhotoExifPrivacyEngine.writeCleanPhotoAndVerifyToStream(context, src, rep, out, cleanOptions)
+                }
+              }.getOrNull()
             }
-          onNotify(
-            if (ok) "Copia limpia guardada sin GPS ni metadatos EXIF."
-            else "No se pudo guardar la copia limpia en esa ubicación."
-          )
+          if (verified != null) {
+            lastVerificationSummary = verified.verificationSummary
+            onNotify("Copia limpia guardada: ${verified.verificationSummary}.")
+          } else {
+            onNotify("No se pudo guardar la copia limpia en esa ubicación.")
+          }
         } catch (ce: CancellationException) {
           throw ce
         } catch (_: Exception) {
@@ -111,8 +129,8 @@ fun PhotoExifPrivacyCard(
     }
 
   GlassCard(
-    title = "Privacidad de Fotos (EXIF)",
-    subtitle = "Revisa y borra GPS, cámara y fecha ocultos antes de compartir una foto",
+    title = "Metadatos y Privacidad de Fotos",
+    subtitle = "Extrae y borra de forma local GPS, cámara, fecha y datos ocultos antes de compartir",
   ) {
     TactileFilledTonalButton(
       enabled = !isProcessing,
@@ -134,41 +152,78 @@ fun PhotoExifPrivacyCard(
     val srcUri = selectedPhotoUri
     if (report != null && srcUri != null) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      val verdictColor =
-        when {
-          report.hasGpsLocation -> MaterialTheme.colorScheme.error
-          report.hasSensitiveMetadata -> Color(0xFFF59E0B)
-          else -> Color(0xFF34D399)
-        }
-      Text(
-        text = report.privacyVerdict,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = verdictColor,
-      )
-      Spacer(modifier = Modifier.height(6.dp))
+      PhotoMetadataAuditDetails(report = report)
 
-      val sizeKb = (report.fileSizeBytes / 1024L).coerceAtLeast(1L)
-      MetricKeyValueRow("Formato y tamaño", "${report.formatLabel} • $sizeKb KB")
-      val gpsLabel =
-        if (report.hasGpsLocation && report.gpsLatitude != null && report.gpsLongitude != null) {
-          String.format(Locale.US, "%.5f, %.5f (EXPUESTA)", report.gpsLatitude, report.gpsLongitude)
-        } else {
-          "Sin coordenadas GPS"
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      Text(
+        text = "Qué borrar antes de guardar o compartir (100 % en tu teléfono):",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
+      FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
+        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
+      ) {
+        TactileFilterChip(
+          selected = cleanOptions.removeGps,
+          onClick = { cleanOptions = cleanOptions.copy(removeGps = !cleanOptions.removeGps) },
+          label = { Text("GPS", maxLines = 1) },
+        )
+        TactileFilterChip(
+          selected = cleanOptions.removeCamera,
+          onClick = { cleanOptions = cleanOptions.copy(removeCamera = !cleanOptions.removeCamera) },
+          label = { Text("Cámara", maxLines = 1) },
+        )
+        TactileFilterChip(
+          selected = cleanOptions.removeDate,
+          onClick = { cleanOptions = cleanOptions.copy(removeDate = !cleanOptions.removeDate) },
+          label = { Text("Fecha", maxLines = 1) },
+        )
+        TactileFilterChip(
+          selected = cleanOptions.removeSoftwareAndOther,
+          onClick = { cleanOptions = cleanOptions.copy(removeSoftwareAndOther = !cleanOptions.removeSoftwareAndOther) },
+          label = { Text("Software y otros", maxLines = 1) },
+        )
+      }
+      if (!cleanOptions.removeAll) {
+        TactileTextButton(
+          onClick = { cleanOptions = PhotoMetadataCleanOptions() },
+        ) {
+          Text("Borrar todo (recomendado para máxima privacidad)", style = MaterialTheme.typography.labelMedium)
         }
-      MetricKeyValueRow("Ubicación GPS", gpsLabel)
-      report.cameraMakeModel?.let { MetricKeyValueRow("Cámara / Equipo", it) }
-      report.dateTimeOriginal?.let { MetricKeyValueRow("Fecha de captura", it) }
-      report.software?.let { MetricKeyValueRow("Software / Editor", it) }
-      if (report.metadataSegmentsFound.isNotEmpty()) {
-        MetricKeyValueRow("Bloques ocultos", report.metadataSegmentsFound.joinToString(", "))
+      }
+
+      lastVerificationSummary?.let { summary ->
+        Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = MaterialTheme.shapes.small,
+          color = Color(0xFF10B981).copy(alpha = 0.14f),
+          contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(NextToolsIcons.Verified, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
+            Text(
+              text = "Verificado localmente: $summary",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+        }
       }
 
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      val canClean = !isProcessing && cleanOptions.hasAnySelection
       AdaptiveActionRow(
         primary = { mod ->
           TactileButton(
-            enabled = !isProcessing,
+            enabled = canClean,
             onClick = {
               val fileName = "foto_limpia_${System.currentTimeMillis()}.${report.fileExtension}"
               saveCleanLauncher.launch(fileName)
@@ -183,13 +238,18 @@ fun PhotoExifPrivacyCard(
         },
         secondary = { mod ->
           TactileOutlinedButton(
-            enabled = !isProcessing,
+            enabled = canClean,
             onClick = {
               isProcessing = true
               coroutineScope.launch {
                 try {
-                  val shared = shareCleanPhotoFile(context, srcUri, report)
-                  if (!shared) onNotify("No se pudo compartir la foto limpia en este momento.")
+                  val verified = shareCleanPhotoFile(context, srcUri, report, cleanOptions)
+                  if (verified != null) {
+                    lastVerificationSummary = verified.verificationSummary
+                    onNotify("Foto lista para compartir: ${verified.verificationSummary}.")
+                  } else {
+                    onNotify("No se pudo compartir la foto limpia en este momento.")
+                  }
                 } catch (ce: CancellationException) {
                   throw ce
                 } catch (_: Exception) {
@@ -212,28 +272,82 @@ fun PhotoExifPrivacyCard(
   }
 }
 
+@Composable
+private fun PhotoMetadataAuditDetails(report: PhotoExifAuditReport) {
+  val verdictColor =
+    when {
+      report.hasGpsLocation -> MaterialTheme.colorScheme.error
+      report.hasSensitiveMetadata -> Color(0xFFF59E0B)
+      else -> Color(0xFF34D399)
+    }
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Text(
+      text = report.privacyVerdict,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = verdictColor,
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    val sizeKb = (report.fileSizeBytes / 1024L).coerceAtLeast(1L)
+    val dimPart = report.imageDimensions?.let { " • $it" }.orEmpty()
+    MetricKeyValueRow("Formato y tamaño", "${report.formatLabel} • $sizeKb KB$dimPart")
+    val gpsLabel =
+      if (report.hasGpsLocation && report.gpsLatitude != null && report.gpsLongitude != null) {
+        String.format(Locale.US, "%.5f, %.5f (EXPUESTA)", report.gpsLatitude, report.gpsLongitude)
+      } else {
+        "Sin coordenadas GPS"
+      }
+    MetricKeyValueRow("Ubicación GPS", gpsLabel)
+    report.gpsAltitudeMeters?.let { alt ->
+      MetricKeyValueRow("Altitud GPS", String.format(Locale.getDefault(), "%.0f m s. n. m.", alt))
+    }
+    report.gpsDateTimeUtc?.let { MetricKeyValueRow("Fecha/hora GPS", it) }
+    report.cameraMakeModel?.let { MetricKeyValueRow("Cámara / Equipo", it) }
+    report.cameraSerialOrOwner?.let { MetricKeyValueRow("Identidad de cámara", it) }
+    report.captureDetails?.let { MetricKeyValueRow("Ajustes de captura", it) }
+    report.dateTimeOriginal?.let { MetricKeyValueRow("Fecha de captura", it) }
+    report.authorOrCopyright?.let { MetricKeyValueRow("Autor / Derechos", it) }
+    report.software?.let { MetricKeyValueRow("Etiqueta de software", PhotoExifTiffParser.formatSoftwareLabel(it)) }
+    if (!report.xmpCreatorTool.isNullOrBlank() && !report.xmpCreatorTool.equals(report.software, ignoreCase = true)) {
+      MetricKeyValueRow("Editor XMP", report.xmpCreatorTool)
+    }
+    report.embeddedCommentPreview?.let { MetricKeyValueRow("Texto incrustado", it) }
+    if (report.metadataSegmentsFound.isNotEmpty()) {
+      MetricKeyValueRow("Bloques ocultos", report.metadataSegmentsFound.joinToString(", "))
+    }
+    if (report.estimatedStrippableBytes > 0L) {
+      MetricKeyValueRow("Datos ocultos eliminables", formatBytesReadable(report.estimatedStrippableBytes))
+    }
+  }
+}
+
 private suspend fun shareCleanPhotoFile(
   context: Context,
   sourceUri: Uri,
   report: PhotoExifAuditReport,
-): Boolean =
+  options: PhotoMetadataCleanOptions,
+): PhotoCleanVerificationResult? =
   withContext(Dispatchers.IO) {
-    val file = PhotoExifPrivacyEngine.writeShareableCleanPhoto(context, sourceUri, report) ?: return@withContext false
-    runCatching {
-      val authority = "${context.packageName}.fileprovider"
-      val uri = FileProvider.getUriForFile(context, authority, file)
-      val shareIntent =
-        Intent(Intent.ACTION_SEND).apply {
-          type = report.mimeType
-          putExtra(Intent.EXTRA_STREAM, uri)
-          clipData = ClipData.newRawUri("Foto limpia NextTools", uri)
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-      val chooser =
-        Intent.createChooser(shareIntent, "Compartir foto sin metadatos").apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-      context.startActivity(chooser)
-      true
-    }.getOrDefault(false)
+    val pair = PhotoExifPrivacyEngine.writeShareableCleanPhotoVerified(context, sourceUri, report, options)
+      ?: return@withContext null
+    val (file, verified) = pair
+    val started =
+      runCatching {
+        val authority = "${context.packageName}.fileprovider"
+        val uri = FileProvider.getUriForFile(context, authority, file)
+        val shareIntent =
+          Intent(Intent.ACTION_SEND).apply {
+            type = report.mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("Foto limpia NextTools", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+        val chooser =
+          Intent.createChooser(shareIntent, "Compartir foto sin metadatos").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+        context.startActivity(chooser)
+        true
+      }.getOrDefault(false)
+    if (started) verified else null
   }

@@ -20,7 +20,7 @@ import com.nexttools.app.domain.model.NetworkDataUsageReport
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
-import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.UsageAccessRestrictedGuideCard
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsSpacing
 
@@ -47,18 +47,10 @@ internal fun AppNetworkDataUsageCard(
     initialExpanded = report.topApps.isNotEmpty(),
   ) {
     if (!report.hasUsageAccessPermission) {
-      TactileOutlinedButton(
-        onClick = onOpenUsageAccessSettings,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-      ) {
-        Text(
-          text = "Activar Acceso de Uso en Android",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
+      UsageAccessRestrictedGuideCard(
+        initialExpanded = true,
+        onOpenUsageAccessSettings = onOpenUsageAccessSettings,
+      )
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
     }
 

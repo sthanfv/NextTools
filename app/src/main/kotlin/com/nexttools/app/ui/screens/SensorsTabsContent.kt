@@ -98,13 +98,17 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
             }
           }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = "SOS emite auxilio en clave Morse; Estrobo parpadea rápido para señalización nocturna (evita mirarlo si hay fotosensibilidad).",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
-
       if (governance.isSpeakerCleaning) {
         Spacer(modifier = Modifier.height(10.dp))
         AcousticWaveCanvas()
       }
-
       Spacer(modifier = Modifier.height(10.dp))
       if (governance.isSpeakerCleaning) {
         TactileButton(

@@ -193,7 +193,7 @@ internal fun HealthAlertsAndAppearanceSection(
           color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-          "Adapta la interfaz al fondo de pantalla",
+          "Toma tonos de tu fondo de pantalla en Android 12+ para botones, acentos y tarjetas",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -254,7 +254,12 @@ internal fun HealthAlertsAndAppearanceSection(
     }
   }
   Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-  Text("Mínimo de carga rápida", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  Text("Aviso de cargador lento (mínimo configurable)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  Text(
+    "Referencia editable (no es la potencia de tu teléfono): te avisa si el cargador o cable entrega menos vatios que este umbral.",
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
   Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
   FlowRow(
     modifier = Modifier.fillMaxWidth(),

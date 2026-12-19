@@ -15,7 +15,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -52,6 +52,7 @@ import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
+import com.nexttools.app.ui.components.NextToolsFloatingSnackbarHost
 import com.nexttools.app.ui.components.QuickToolSearchSheet
 import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
 import com.nexttools.app.ui.navigation.BatteryPowerMonitorPage
@@ -262,7 +263,7 @@ fun MainNavigation(
 
   LaunchedEffect(banner) {
     banner?.let { msg ->
-      snackbarHostState.showSnackbar(msg)
+      snackbarHostState.showSnackbar(message = msg, duration = SnackbarDuration.Long, withDismissAction = true)
       viewModel.clearBanner()
     }
   }
@@ -314,7 +315,7 @@ fun MainNavigation(
             notify = notify,
           )
         }
-        SnackbarHost(
+        NextToolsFloatingSnackbarHost(
           hostState = snackbarHostState,
           modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )
@@ -335,7 +336,7 @@ fun MainNavigation(
               snackbarHost = {
                 val snackbarBottomPadding =
                   if (!adaptiveSpec.useNavigationRail && bottomDockVisibleState.value) 88.dp else 12.dp
-                SnackbarHost(
+                NextToolsFloatingSnackbarHost(
                   hostState = snackbarHostState,
                   modifier = Modifier.navigationBarsPadding().padding(bottom = snackbarBottomPadding),
                 )
