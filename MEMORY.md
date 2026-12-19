@@ -1184,3 +1184,24 @@ Solicitud del usuario para dejar lista la parte ejecutable desde el repositorio 
   - Firma con `debug.keystore` (SHA-256 del certificado: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada mediante `apksigner` (v2/v3) y alineación `zipalign -c -v 4` confirmada.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual verde y Release `v2.8.2` (`versionCode = 26`) publicado como `latest` en GitHub.
+
+---
+
+## Revalidación dual y actualización de Release v2.8.2 (F-Droid / Play Store) — 2026-12-19
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `5406fb2c67e8209b6f44020e5b85f31f20087b45` (*feat(build): prepare app for F-Droid and Play Store release*) con `dependenciesInfo` desactivado (`includeInApk = false`, `includeInBundle = false`) en `app/build.gradle.kts`, metadatos Fastlane en español (`fastlane/metadata/android/es-ES/*`), `CHANGELOG.md` actualizado y `PENDIENTE_EN_PC.md`.
+  - Se re-ejecutó la validación dual completa (Estándar + Power Root), se re-firmaron los APKs y se actualizaron los artefactos y notas del Release `v2.8.2` en GitHub.
+- **Por qué cambió:**
+  - Garantizar compilaciones reproducibles libres del bloque propietario `dependenciesInfo` para F-Droid / IzzyOnDroid y verificar que el cambio en Gradle no afectara la compilación ni las pruebas.
+- **Archivos afectados:**
+  - `MEMORY.md` (registro de revalidación y actualización de hashes del release `v2.8.2`).
+  - Artefactos actualizados en GitHub Release `v2.8.2`:
+    - `NextTools-v2.8.2-R8-instalable.apk` (`2454074` bytes / `2.34 MB`, SHA-256: `367ABAEF60245C7F31DF44F1C68AE581B41D9B9B6E653A0FD3661FA89549DCA2`).
+    - `NextTools-v2.8.2-debug.apk` (`15647927` bytes / `14.92 MB`, SHA-256: `05FAC60F131727128754D9BCAE8AE12F685DF3A653E20076F66A4F9D7338F5A4`).
+- **Decisiones técnicas tomadas:**
+  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL` (121 tareas: 19 ejecutadas, 6 desde caché, 96 up-to-date).
+  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL` (28 tareas: 2 ejecutadas, 5 desde caché, 21 up-to-date).
+  - Se actualizaron el tag `v2.8.2` y los archivos adjuntos del release `v2.8.2` mediante `gh release upload --clobber` y `gh release edit --notes-file`.
+- **Estado actual del sistema:**
+  - Rama `main` y Release `v2.8.2` (`versionCode = 26`) sincronizados en GitHub con el APK reproducible R8.
