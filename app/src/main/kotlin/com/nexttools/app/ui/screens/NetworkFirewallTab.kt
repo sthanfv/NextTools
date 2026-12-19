@@ -170,6 +170,20 @@ private fun NetworkFirewallControlCard(
     title = if (firewallState.isActive) "Bloqueo de Internet · ACTIVO" else "Bloquear Internet por app",
     subtitle = firewallState.lastStatusMessage,
   ) {
+    if (firewallState.isActive) {
+      val packetsLabel =
+        if (firewallState.blockedPacketsCount > 0L) {
+          "Paquetes bloqueados en esta sesión: ${firewallState.blockedPacketsCount}"
+        } else {
+          "En espera: aún no hubo intentos de conexión bloqueados."
+        }
+      Text(
+        text = packetsLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+    }
     if (firewallState.blockedPackages.isNotEmpty()) {
       AdaptiveActionRow(
         primary = { mod ->

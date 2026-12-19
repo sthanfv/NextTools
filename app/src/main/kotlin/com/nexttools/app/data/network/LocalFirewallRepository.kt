@@ -226,7 +226,20 @@ class LocalFirewallRepository(private val context: Context) {
         current.copy(
           isActive = active,
           lastStatusMessage = message,
+          blockedPacketsCount = if (active) current.blockedPacketsCount else 0L,
         )
+      }
+    }
+
+    /** Actualiza el contador atómico en RAM de paquetes bloqueados por el sumidero local. */
+    internal fun updateBlockedPacketsCount(count: Long) {
+      val safeCount = count.coerceAtLeast(0L)
+      sharedState.update { current ->
+        if (current.isActive && current.blockedPacketsCount != safeCount) {
+          current.copy(blockedPacketsCount = safeCount)
+        } else {
+          current
+        }
       }
     }
 

@@ -23,6 +23,8 @@ import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexttools.app.core.share.IncomingShareIntentResolver
+import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.theme.NextToolsTheme
 import com.nexttools.app.ui.theme.rememberThemeStateHolder
@@ -106,13 +108,33 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * Extrae de forma segura el extra de acceso directo protegiendo la Activity exportada frente a
-   * Intents malformados (`BadParcelableException`) y filtrando por la lista blanca del ViewModel.
+   * Extrae de forma segura accesos directos o intenciones de compartir protegiendo la Activity exportada
+   * frente a Intents malformados (`BadParcelableException`) y filtrando por la lista blanca del ViewModel.
    */
-  private fun extractSafeShortcutAction(incomingIntent: Intent?): String? =
-    runCatching {
-      incomingIntent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
-    }.getOrNull()?.let(NextToolsViewModel::sanitizeLaunchShortcut)
+  private fun extractSafeShortcutAction(incomingIntent: Intent?): String? {
+    val explicitShortcut =
+      runCatching {
+        incomingIntent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
+      }.getOrNull()?.let(NextToolsViewModel::sanitizeLaunchShortcut)
+    if (explicitShortcut != null) return explicitShortcut
+
+    val shareRequest =
+      runCatching {
+        val sharedText = incomingIntent?.getStringExtra(Intent.EXTRA_TEXT)
+        IncomingShareIntentResolver.resolve(
+          action = incomingIntent?.action,
+          mimeType = incomingIntent?.type,
+          sharedText = sharedText,
+        )
+      }.getOrNull() ?: return null
+
+    return when (shareRequest.target) {
+      IncomingShareTarget.PHOTO_EXIF -> NextToolsViewModel.ROUTE_SHARE_PHOTO
+      IncomingShareTarget.PDF_TOOLBOX -> NextToolsViewModel.ROUTE_SHARE_PDF
+      IncomingShareTarget.VAULT_OPEN_MESSAGE -> NextToolsViewModel.ROUTE_SHARE_VAULT
+      IncomingShareTarget.QR_TEXT_REVIEW -> NextToolsViewModel.ROUTE_SHARE_QR
+    }
+  }
 
   /**
    * Mantiene el Splash Screen visible brevemente hasta hidratar las preferencias de tema en Dispatchers.IO

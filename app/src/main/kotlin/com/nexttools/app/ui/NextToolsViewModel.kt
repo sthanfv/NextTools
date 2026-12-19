@@ -196,6 +196,22 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       ROUTE_NOTIF_MAINTENANCE -> navigateToTool(NextToolsTab.HARDWARE, subTab = 2)
       ROUTE_NOTIF_NETWORK_LAN -> navigateToTool(NextToolsTab.RED, subTab = 2)
       ROUTE_NOTIF_RECORDS -> navigateToTool(NextToolsTab.ARCHIVOS, subTab = 0)
+      ROUTE_SHARE_PHOTO -> {
+        navigateToTool(NextToolsTab.SENSORES, subTab = 0)
+        showBannerMessage("Imagen recibida: abre «Privacidad de Fotos» para limpiar su ubicación y metadatos.")
+      }
+      ROUTE_SHARE_PDF -> {
+        navigateToTool(NextToolsTab.SENSORES, subTab = 0)
+        showBannerMessage("PDF recibido: abre «Caja PDF local» para verlo sin anuncios o limpiar sus metadatos.")
+      }
+      ROUTE_SHARE_VAULT -> {
+        navigateToTool(NextToolsTab.SENSORES, subTab = 0)
+        showBannerMessage("Mensaje cifrado detectado: abre «Claves y Mensajes» para desbloquearlo de forma local.")
+      }
+      ROUTE_SHARE_QR -> {
+        navigateToTool(NextToolsTab.SENSORES, subTab = 1)
+        showBannerMessage("Texto o enlace recibido: revisa su seguridad o genera un código QR sin conexión.")
+      }
     }
   }
 
@@ -220,6 +236,12 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val ROUTE_NOTIF_NETWORK_LAN = "notif_route_network_lan"
     const val ROUTE_NOTIF_RECORDS = "notif_route_records"
 
+    // Rutas de navegación desde la hoja de compartir nativa de Android (ACTION_SEND / ACTION_VIEW)
+    const val ROUTE_SHARE_PHOTO = "share_route_photo"
+    const val ROUTE_SHARE_PDF = "share_route_pdf"
+    const val ROUTE_SHARE_VAULT = "share_route_vault"
+    const val ROUTE_SHARE_QR = "share_route_qr"
+
     val ALLOWED_LAUNCH_SHORTCUTS: Set<String> =
       setOf(
         SHORTCUT_FLASHLIGHT_SOS,
@@ -233,6 +255,10 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         ROUTE_NOTIF_MAINTENANCE,
         ROUTE_NOTIF_NETWORK_LAN,
         ROUTE_NOTIF_RECORDS,
+        ROUTE_SHARE_PHOTO,
+        ROUTE_SHARE_PDF,
+        ROUTE_SHARE_VAULT,
+        ROUTE_SHARE_QR,
       )
 
     /**

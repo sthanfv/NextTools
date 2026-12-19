@@ -1426,3 +1426,29 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual verde y Release `v2.9.0` (`versionCode = 29`) publicado como `latest` en GitHub con enlace fijo actualizado.
+
+---
+
+## Evolución integral y Release oficial v2.9.1 (Compilación 30) — 2026-12-19
+
+- **Qué cambió:**
+  - **Hoja de compartir nativa (`ACTION_SEND` / `ACTION_VIEW`):** Se creó `IncomingShareIntentResolver.kt` (puro y testable en JVM) y se registró en `AndroidManifest.xml`, `MainActivity.kt` y `NextToolsViewModel.kt` para recibir imágenes (`image/*` → Utilidades/EXIF), PDFs (`application/pdf` → Utilidades/Caja PDF local), textos/enlaces (`text/plain` → QR / Barras) y mensajes cifrados (`NX2:`/`NT1:` → Claves y Mensajes).
+  - **Escudo APK anti-stalkerware / perfil espía:** Se añadieron dos reglas deterministas de alta precisión en `AppSecurityScannerRepository.kt` (`SMS + Llamadas + Ubicación en 2º plano` +40 pts, y app externa `Sideload + Micrófono + Ubicación en 2º plano` +35 pts) sin falsos positivos en apps cotidianas.
+  - **Contador de paquetes bloqueados en Cortafuegos local:** Se añadió `blockedPacketsCount: Long` en `LocalFirewallState`, `updateBlockedPacketsCount(...)` en `LocalFirewallRepository.kt`, conteo atómico dosificado en `LocalFirewallVpnService.kt` y visualización en `NetworkFirewallTab.kt`.
+  - **Higiene, pruebas y versionado:** Se creó `NextLevelFeaturesV291Test.kt`, se actualizó el tamaño real R8 en `README.md` (`~2.42 MB`), `CHANGELOG.md`, `ARCHITECTURE.md`, `fastlane/metadata/android/es-ES/changelogs/30.txt` y `app/build.gradle.kts` (`versionCode = 30`, `versionName = "2.9.1"`).
+- **Por qué cambió:**
+  - Llevar la app al siguiente nivel integrándola de forma nativa con Android (`Share Sheet`), reforzando el análisis de amenazas locales y ofreciendo transparencia real en el cortafuegos sin añadir dependencias pesadas ni romper el límite `≤ 450` líneas.
+- **Archivos afectados:**
+  - Nuevos: `app/src/main/kotlin/com/nexttools/app/core/share/IncomingShareIntentResolver.kt`, `app/src/test/kotlin/com/nexttools/app/NextLevelFeaturesV291Test.kt`, `fastlane/metadata/android/es-ES/changelogs/30.txt`.
+  - Modificados: `app/src/main/AndroidManifest.xml`, `app/src/main/kotlin/com/nexttools/app/MainActivity.kt`, `app/src/main/kotlin/com/nexttools/app/ui/NextToolsViewModel.kt`, `app/src/main/kotlin/com/nexttools/app/data/security/AppSecurityScannerRepository.kt`, `app/src/main/kotlin/com/nexttools/app/domain/model/AdvancedToolsModels.kt`, `app/src/main/kotlin/com/nexttools/app/data/network/LocalFirewallRepository.kt`, `app/src/main/kotlin/com/nexttools/app/service/LocalFirewallVpnService.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkFirewallTab.kt`, `app/build.gradle.kts`, `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+  - Artefactos publicados en GitHub Release `v2.9.1`:
+    - `NextTools-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `3AEA9FC9599020D000DE6BED5B44697F8B2836E0263783118FA0A8D6B035ED2A`).
+    - `NextTools-v2.9.1-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `3AEA9FC9599020D000DE6BED5B44697F8B2836E0263783118FA0A8D6B035ED2A`).
+    - `NextTools-v2.9.1-debug.apk` (`15746522` bytes / `15.02 MB`, SHA-256: `0B7B57C8D7639E42944D25746F0A91B2922BE9890C469A1442467B7C54C52E3A`).
+- **Decisiones técnicas tomadas:**
+  - Enrutamiento de `Share Sheet` reutilizando el canal existente `pendingShortcutAction` → `MainNavigation` → `NextToolsViewModel.applyLaunchShortcut(...)` para no exceder el límite de `450` líneas en `Navigation.kt`.
+  - Conteo atómico dosificado (primer paquete, cada 10 o cada 2 s) en `LocalFirewallVpnService` para evitar sobrecarga de CPU/recomposiciones.
+  - Validación dual: Estándar (`BUILD SUCCESSFUL in 13m 31s`, 121 tareas: 55 ejecutadas, 66 up-to-date) y Power Root (`BUILD SUCCESSFUL in 1m 52s`, 28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.1` (`versionCode = 30`) publicado como `latest` en GitHub con enlace fijo actualizado.

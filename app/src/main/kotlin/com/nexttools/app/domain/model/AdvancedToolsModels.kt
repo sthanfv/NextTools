@@ -118,6 +118,7 @@ data class LocalFirewallState(
   val isActive: Boolean = false,
   val blockedPackages: Set<String> = emptySet(),
   val lastStatusMessage: String = "Apagado. Todas tus apps tienen acceso normal a Internet.",
+  val blockedPacketsCount: Long = 0L,
 )
 
 /**

@@ -20,6 +20,7 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Servicio local de cortafuegos por aplicación basado en [VpnService] (Capa 4 — Nivel 1 sin Root).
@@ -167,6 +168,8 @@ class LocalFirewallVpnService : VpnService() {
 
   private fun startSinkholeDrainLoop(pfd: ParcelFileDescriptor) {
     tunnelRunning.set(true)
+    val blockedPackets = AtomicLong(0L)
+    var lastReportedAtMs = 0L
     val worker =
       Thread(
         {
@@ -177,6 +180,14 @@ class LocalFirewallVpnService : VpnService() {
             while (tunnelRunning.get() && !Thread.currentThread().isInterrupted) {
               val read = input.read(buffer)
               if (read < 0) break
+              if (read > 0) {
+                val total = blockedPackets.incrementAndGet()
+                val now = System.currentTimeMillis()
+                if (total == 1L || total % 10L == 0L || now - lastReportedAtMs >= 2000L) {
+                  lastReportedAtMs = now
+                  LocalFirewallRepository.updateBlockedPacketsCount(total)
+                }
+              }
             }
           } catch (_: IOException) {
             // Descriptor cerrado de forma esperada al detener o revocar el túnel

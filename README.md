@@ -1,6 +1,6 @@
-# NextTools v2.9.0
+# NextTools v2.9.1
 
-![Versión](https://img.shields.io/badge/versión-v2.9.0-2563EB?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v2.9.1-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
@@ -67,7 +67,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.9.0` (`versionCode = 29`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/`) |
+| **Versión de la app** | `2.9.1` (`versionCode = 30`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/`) |
 | **Estándares y guías oficiales** | [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 | **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 
@@ -102,7 +102,7 @@
 ./gradlew assembleRelease -PallowUnsignedReleaseCheck=true
 ```
 
-Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, plegado de `BuildConfig.DEBUG`, recorte personalizado de `kotlin.jvm.internal.Intrinsics`, `ComposerKt`, `Coroutines DebugKt`, `CameraX Logger` y quirks huérfanos, protección quirúrgica JNI/IPC de Compose, CameraX, Swappy, `LocalFirewallVpnService` y Shizuku 13.1.5, y `assets/dexopt/baseline.prof`, **`2.09 MB`**) y `app/build/outputs/apk/debug/app-debug.apk`. Para compilar la edición Power Root con Nivel 3 usa `-PenablePowerRoot=true` según [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
+Los artefactos compilados se generan en `app/build/outputs/apk/release/` (optimizado con R8 Full Mode, reducción estricta de recursos `keep.xml`, `localeFilters` `es/en`, plegado de `BuildConfig.DEBUG`, recorte personalizado de `kotlin.jvm.internal.Intrinsics`, `ComposerKt`, `Coroutines DebugKt`, `CameraX Logger` y quirks huérfanos, protección quirúrgica JNI/IPC de Compose, CameraX, Swappy, `LocalFirewallVpnService` y Shizuku 13.1.5, y `assets/dexopt/baseline.prof`, **`~2.42 MB`**) y `app/build/outputs/apk/debug/app-debug.apk`. Para compilar la edición Power Root con Nivel 3 usa `-PenablePowerRoot=true` según [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
 ### Descarga verificada desde GitHub Actions (Firma e Integridad SHA-256)
 

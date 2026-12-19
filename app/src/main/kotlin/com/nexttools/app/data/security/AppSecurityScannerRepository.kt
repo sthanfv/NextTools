@@ -357,6 +357,9 @@ class AppSecurityScannerRepository(
       val hasInstall = dangerousPerms.any { it.contains("Instalar APKs") }
       val hasSms = dangerousPerms.any { it.contains("SMS") }
       val hasAccessibility = dangerousPerms.any { it.contains("Accesibilidad") }
+      val hasCallLog = dangerousPerms.any { it.contains("llamadas") }
+      val hasMic = dangerousPerms.any { it.contains("Micrófono") }
+      val hasBgLocation = dangerousPerms.any { it.contains("segundo plano") }
 
       if (hasAccessibility && (hasSms || hasOverlay || hasInstall)) {
         score += 45
@@ -364,6 +367,14 @@ class AppSecurityScannerRepository(
       } else if (hasInstall && hasOverlay && isSideloaded) {
         score += 35
         reasons.add("App externa con permiso para instalar APKs y superponerse en pantalla.")
+      }
+
+      if (hasSms && hasCallLog && hasBgLocation) {
+        score += 40
+        reasons.add("Perfil tipo rastreador/espía: lee SMS, historial de llamadas y ubicación en segundo plano.")
+      } else if (hasMic && hasBgLocation && isSideloaded) {
+        score += 35
+        reasons.add("App externa con micrófono y ubicación en segundo plano simultáneos.")
       }
 
       if (dangerousPerms.size >= 4) {

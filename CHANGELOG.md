@@ -11,7 +11,23 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.0] — Compilación `29` (Actual)
+## [2.9.1] — Compilación `30` (Actual)
+
+### Hoja de Compartir Nativa, Detección Anti-Stalkerware y Contador de Bloqueos en Cortafuegos
+- **Integración nativa con el sistema (`IncomingShareIntentResolver`, `AndroidManifest.xml`, `MainActivity`, `NextToolsViewModel`):**
+  - NextTools ahora aparece en la hoja de compartir de Android (`ACTION_SEND` y `ACTION_VIEW`) para:
+    - **Imágenes (`image/*`)** → enruta a *Herramientas → Utilidades* (*Privacidad de Fotos* EXIF).
+    - **Documentos PDF (`application/pdf`)** → enruta a *Herramientas → Utilidades* (*Caja PDF local*).
+    - **Texto o enlaces (`text/plain`)** → detecta automáticamente mensajes cifrados `NX2:` / `NT1:` hacia *Claves y Mensajes* o enlaces/textos hacia *QR / Barras*.
+- **Escudo APK endurecido contra perfiles espía / rastreadores (`AppSecurityScannerRepository`):**
+  - Nuevas reglas deterministas de alta precisión: combinación `SMS + Historial de llamadas + Ubicación en segundo plano` (+40 pts) y apps externas con `Micrófono + Ubicación en segundo plano` (+35 pts), manteniendo cero falsos positivos en apps cotidianas.
+- **Transparencia en vivo del Cortafuegos local (`LocalFirewallState`, `LocalFirewallRepository`, `LocalFirewallVpnService`, `NetworkFirewallTab`):**
+  - Contador atómico en RAM (`blockedPacketsCount`) actualizado sin sobrecargar CPU ni batería para mostrar cuántos paquetes fueron bloqueados en la sesión activa.
+- **Higiene y pruebas:** Tamaño real R8 actualizado en `README.md` (`~2.42 MB`), nueva suite `NextLevelFeaturesV291Test` y changelog `fastlane/metadata/android/es-ES/changelogs/30.txt`.
+
+---
+
+## [2.9.0] — Compilación `29`
 
 ### Diagnóstico + Cura Guiada al 100 % y Mosaicos Accionables en Equipo → Salud
 - **Motor determinista de cura (`DeviceHealthRemediationEngine`):**
