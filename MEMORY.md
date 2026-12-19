@@ -1077,3 +1077,22 @@ El usuario solicitó eliminar el exceso de tecnicismos y la referencia a *Proton
 ### Estado actual del sistema
 - **Auditoría estática integral y PoC criptográfica (147 archivos `.kt` en `app/src/main/kotlin/` + 23 suites de pruebas + Gradle):** ✅ Verificado en el paso final (`ERRORS: 0`).
 - **Versión lista para GitHub/APK:** **`v2.8.1` (`versionCode = 25`)**.
+
+---
+
+## Registro de Cierre — Validación Real, Firma y Release Oficial v2.8.1 (Compilación 25)
+
+### Qué cambió
+1. **Corrección en módulo `:baselineprofile` (`baselineprofile/build.gradle.kts`):**
+   - Incorporación de `implementation(libs.androidx.test.runner)` para resolver `androidx.test.filters.LargeTest` en `BaselineProfileGenerator` y `NextToolsMacrobenchmarkTest`.
+2. **Validación dual, firma y publicación en GitHub (`v2.8.1`):**
+   - Puerta integral Estándar (`verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `:app:verifyBaselineProfilePackaging`) y sabor Power Root (`-PenablePowerRoot=true`) aprobadas al 100 %.
+   - Firma v2+v3 (`apksigner`), verificación `zipalign -c -v 4`, hashes `SHA-256` y publicación del release `v2.8.1` en GitHub.
+
+### Archivos afectados
+- `baselineprofile/build.gradle.kts`
+- `MEMORY.md`
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.8.1` en GitHub:** ✅ Publicado y verificado.
