@@ -315,30 +315,27 @@ private fun NativePdfPageViewerDialog(
   var pageBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
   var isLoadingPage by remember(uri) { mutableStateOf(true) }
   var renderFailed by remember(uri) { mutableStateOf(false) }
+  var renderErrorDetail by remember(uri) { mutableStateOf<String?>(null) }
 
-  DisposableEffect(session) {
-    onDispose { session.close() }
-  }
+  DisposableEffect(session) { onDispose { session.close() } }
 
   LaunchedEffect(session, currentPage) {
     val cached = session.getCachedPage(currentPage)
     if (cached != null) {
-      pageBitmap = cached
-      renderFailed = false
-      isLoadingPage = false
+      pageBitmap = cached; renderFailed = false; renderErrorDetail = null; isLoadingPage = false
       scrollState.scrollTo(0)
       withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
       return@LaunchedEffect
     }
     // Mantiene visible la página previa mientras se renderiza la nueva para evitar parpadeos
     isLoadingPage = true
-    val rendered = withContext(Dispatchers.IO) { session.renderPage(currentPage) }
+    val result = withContext(Dispatchers.IO) { session.renderPageWithDiagnostics(currentPage) }
+    val rendered = result.bitmap
     if (rendered != null) {
-      pageBitmap = rendered
-      renderFailed = false
+      pageBitmap = rendered; renderFailed = false; renderErrorDetail = null
       scrollState.scrollTo(0)
     } else if (pageBitmap == null) {
-      renderFailed = true
+      renderFailed = true; renderErrorDetail = result.errorDetail
     }
     isLoadingPage = false
     withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
@@ -398,11 +395,13 @@ private fun NativePdfPageViewerDialog(
                   }
                 }
               }
-              renderFailed -> Text(
-                text = "No se pudo renderizar esta página.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(24.dp),
-              )
+              renderFailed -> Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("No se pudo renderizar esta página.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                renderErrorDetail?.let { detail ->
+                  Spacer(modifier = Modifier.height(6.dp))
+                  Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+              }
               else -> CircularProgressIndicator(modifier = Modifier.padding(32.dp))
             }
             if (isLoadingPage && bmp != null) {

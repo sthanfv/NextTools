@@ -1080,19 +1080,65 @@ El usuario solicitó eliminar el exceso de tecnicismos y la referencia a *Proton
 
 ---
 
-## Registro de Cierre — Validación Real, Firma y Release Oficial v2.8.1 (Compilación 25)
+## Registro de Cierre — Licencia Oficial GNU GPL v3.0, Gobernanza Pública GitHub y Base de Donaciones (`v2.8.1`)
 
 ### Qué cambió
-1. **Corrección en módulo `:baselineprofile` (`baselineprofile/build.gradle.kts`):**
-   - Incorporación de `implementation(libs.androidx.test.runner)` para resolver `androidx.test.filters.LargeTest` en `BaselineProfileGenerator` y `NextToolsMacrobenchmarkTest`.
-2. **Validación dual, firma y publicación en GitHub (`v2.8.1`):**
-   - Puerta integral Estándar (`verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleRelease`, `:app:verifyBaselineProfilePackaging`) y sabor Power Root (`-PenablePowerRoot=true`) aprobadas al 100 %.
-   - Firma v2+v3 (`apksigner`), verificación `zipalign -c -v 4`, hashes `SHA-256` y publicación del release `v2.8.1` en GitHub.
+1. **Licencia oficial y protección de marca (`LICENSE`, `NOTICE.md`, `TERMS_OF_SERVICE.md`, `AppLegalAndVersionCatalog.kt`):**
+   - Copiado verbatim del texto oficial **GNU General Public License v3.0 (`GPL-3.0`)** desde `/usr/share/common-licenses/GPL-3` hacia `LICENSE` (674 líneas) para detección automática `GPL-3.0` en GitHub y compatibilidad plena con F-Droid y las librerías permisivas Apache 2.0 / MIT.
+   - Actualizados `NOTICE.md`, `TERMS_OF_SERVICE.md` (revisión legal **`2026.2`**) y `AppLegalAndVersionCatalog.kt` declarando `NextTools (código propio)` bajo `GNU GPL v3.0` y reservando explícitamente el nombre **«NextTools»** y su logotipo/ícono oficial para las compilaciones oficiales.
+2. **Gobernanza comunitaria y base de donaciones en GitHub:**
+   - Creado `.github/FUNDING.yml` con todos los canales comentados (`github`, `ko_fi`, `liberapay`, `buy_me_a_coffee`, `open_collective`, `custom`) para que el usuario active únicamente sus cuentas reales sin enlaces rotos.
+   - Creados `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/reporte_error.yml`, `.github/ISSUE_TEMPLATE/propuesta_funcion.yml` y `.github/PULL_REQUEST_TEMPLATE.md` íntegramente en español.
+3. **README visual y pruebas de cumplimiento (`README.md`, `AppVersioningAndLegalComplianceAuditTest.kt`, `CHANGELOG.md`):**
+   - Insignias profesionales en `README.md` (versión `v2.8.1`, `GPL-3.0`, Android API 26–36, Kotlin `2.3.20`, privacidad 100 % local), tabla de gobernanza y sección **Licencia, Marca Oficial y Apoyo Voluntario**.
+   - Ampliada `AppVersioningAndLegalComplianceAuditTest.kt` para validar la presencia de `LICENSE` (`GNU GENERAL PUBLIC LICENSE`), `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` y `.github/FUNDING.yml`.
+
+### Por qué cambió
+El usuario aceptó la recomendación de adoptar **GNU GPL v3.0** + protección de marca oficial y preparar la estructura profesional de GitHub y canales de donación voluntaria para el futuro paso del repositorio a público.
 
 ### Archivos afectados
-- `baselineprofile/build.gradle.kts`
-- `MEMORY.md`
+- **Nuevos:** `LICENSE`, `.github/FUNDING.yml`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/reporte_error.yml`, `.github/ISSUE_TEMPLATE/propuesta_funcion.yml`, `.github/PULL_REQUEST_TEMPLATE.md`.
+- **Modificados:** `NOTICE.md`, `TERMS_OF_SERVICE.md`, `AppLegalAndVersionCatalog.kt`, `AppVersioningAndLegalComplianceAuditTest.kt`, `README.md`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Texto canónico verbatim en `LICENSE`:** Se conservó el texto oficial de la FSF sin alteraciones ni traducción parcial para que el detector *Licensee* de GitHub y F-Droid reconozcan automáticamente `GPL-3.0`, mientras toda la explicación práctica y legal vive 100 % en español en `NOTICE.md`, `TERMS_OF_SERVICE.md`, `README.md` y la app.
+- **Canales comentados en `.github/FUNDING.yml`:** Evita publicar enlaces ficticios o rotos hasta que el usuario introduzca sus usuarios reales.
+- **Revisión legal `2026.2` manteniendo `v2.8.1 (25)`:** No cambia la funcionalidad del APK; la actualización legal queda sincronizada en código y documentos.
 
 ### Estado actual del sistema
-- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
-- **Release `v2.8.1` en GitHub:** ✅ Publicado y verificado.
+- **Auditoría estática y documental:** ✅ Verificada en el paso final (`ERRORS: 0`).
+- **Pendiente del usuario antes de pasar el repo a Público:** revisar historial Git por si hay datos personales, completar `.github/FUNDING.yml` con sus cuentas reales de donación y activar *Security Advisories* en *Settings → Code security*.
+
+---
+
+## Registro de Cierre — Parche `v2.8.2` (`26`): Corrección Crítica de `PdfRenderer` (`RGB_565` → `ARGB_8888`) y Diagnóstico en Pantalla
+
+### Qué cambió
+1. **Causa raíz corregida en `PdfPageViewerSession.kt`:**
+   - Android `PdfRenderer.Page.render()` **exige obligatoriamente `Bitmap.Config.ARGB_8888`**; el cambio previo a `RGB_565` provocaba `IllegalArgumentException` en cada página y `runCatching { ... }.getOrNull()` lo ocultaba mostrando *«No se pudo renderizar esta página.»*.
+   - Se cambió a `Bitmap.Config.ARGB_8888`, manteniendo la sesión persistente de `PdfRenderer`, la caché LRU de 3 páginas, el precargado adyacente, la altura estable de `430.dp` y el modo oscuro sin parpadeo.
+2. **Diagnóstico visible en el teléfono (`PdfRenderResult`, `PdfPrivacyToolboxCard.kt`):**
+   - Añadido `renderPageWithDiagnostics(...)` con registro `Log.w("NextToolsPdfViewer", ...)` y `PdfPageCachePolicy.formatRenderError(...)`. Si un documento dañado o protegido falla al abrir o renderizar, el diálogo muestra en pantalla el motivo exacto (`errorDetail`) debajo del aviso.
+3. **Regresión automatizada y versión parche (`PrivacyToolboxAndV280AuditTest.kt`, `app/build.gradle.kts`, `CHANGELOG.md`, `README.md`):**
+   - Subida SemVer de `2.8.1 (25)` → **`2.8.2 (26)`** para actualización directa sobre el APK instalado.
+   - Nueva aserción que exige `Bitmap.Config.ARGB_8888`, prohíbe `Bitmap.Config.RGB_565` en `PdfPageViewerSession.kt` y verifica `formatRenderError`.
+
+### Por qué cambió
+El usuario probó el visor PDF actualizado en su teléfono y reportó que todas las páginas mostraban *«No se pudo renderizar esta página.»* sin detalle de error visible.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/data/storage/PdfPageViewerSession.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt`
+- `app/src/test/kotlin/com/nexttools/app/PrivacyToolboxAndV280AuditTest.kt`
+- `app/build.gradle.kts`, `CHANGELOG.md`, `README.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Mantener caché LRU + sesión persistente con `ARGB_8888`:** Corrige el error obligatorio de la API de Android sin sacrificar la fluidez ni reintroducir el parpadeo anterior.
+- **No depender de `ADB logcat`:** Devolver `errorDetail` desde el propio motor permite diagnosticar fallos puntuales de PDFs externos directamente en el teléfono.
+
+### Estado actual del sistema
+- **Auditoría estática y documental:** ✅ Verificada en el paso final (`ERRORS: 0`).
+- **Refuerzo adicional `.gitignore` (`v2.8.2`):** añadidos patrones de exclusión para `*.p12`, `*.pfx`, `*.pem`, `*.key`, `.env`, `.env.*` (permitiendo `.env.example`) y `*.log` antes de pasar el repositorio a público.
+- **Versión lista para compilar/instalar:** **`v2.8.2` (`versionCode = 26`)**.
+
+

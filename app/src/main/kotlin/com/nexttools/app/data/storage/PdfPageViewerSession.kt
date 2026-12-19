@@ -7,10 +7,20 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 
 /**
- * Políticas puras (testeables en JVM) para precarga adyacente y escalado liviano de páginas PDF
- * orientado a 60 FPS fluidos con bajo consumo de RAM y ancho de banda gráfico.
+ * Resultado del renderizado local de una página PDF con detalle diagnóstico opcional
+ * para informar al usuario directamente en pantalla si un archivo falla.
+ */
+data class PdfRenderResult(
+  val bitmap: Bitmap?,
+  val errorDetail: String? = null,
+)
+
+/**
+ * Políticas puras (testeables en JVM) para precarga adyacente, escalado liviano y diagnóstico
+ * de páginas PDF orientado a 60 FPS fluidos con bajo consumo de RAM y ancho de banda gráfico.
  */
 object PdfPageCachePolicy {
 
@@ -46,12 +56,19 @@ object PdfPageCachePolicy {
     val outH = (safeSrcH * scale).toInt().coerceIn(MIN_WIDTH_PX, MAX_HEIGHT_PX)
     return outW to outH
   }
+
+  /** Convierte excepciones nativas de [PdfRenderer] en un diagnóstico breve legible en el teléfono. */
+  fun formatRenderError(error: Throwable): String {
+    val kind = error::class.java.simpleName.ifBlank { "Error" }
+    val rawMsg = error.message?.replace('\n', ' ')?.trim().orEmpty().take(90)
+    return if (rawMsg.isNotEmpty()) "$kind: $rawMsg" else kind
+  }
 }
 
 /**
  * Sesión persistente y sincronizada sobre [PdfRenderer] con caché LRU de hasta 3 páginas
- * (`RGB_565` opaco, mitad de RAM y carga GPU que `ARGB_8888`) y precarga de páginas adyacentes
- * para pasar de página al instante sin reabrir el documento ni provocar parpadeos visuales.
+ * (`ARGB_8888`, único formato admitido oficialmente por [PdfRenderer.Page.render]) y precarga
+ * de páginas adyacentes para pasar de página al instante sin reabrir el documento ni parpadear.
  */
 class PdfPageViewerSession(
   private val context: Context,
@@ -76,35 +93,50 @@ class PdfPageViewerSession(
       pageCache[pageIndex]?.takeUnless { it.isRecycled }
     }
 
-  /**
-   * Renderiza (o devuelve desde caché) la página [pageIndex] reutilizando el [PdfRenderer] abierto.
-   * Debe invocarse desde un hilo de E/S (`Dispatchers.IO`).
-   */
+  /** Renderiza la página [pageIndex] devolviendo tanto el bitmap como el motivo técnico si falla. */
+  fun renderPageWithDiagnostics(
+    pageIndex: Int,
+    targetWidthPx: Int = PdfPageCachePolicy.DEFAULT_VIEWER_WIDTH_PX,
+  ): PdfRenderResult =
+    synchronized(renderLock) {
+      if (isClosed) return PdfRenderResult(null, "Visor cerrado.")
+      pageCache[pageIndex]?.takeUnless { it.isRecycled }?.let { return PdfRenderResult(it) }
+
+      val (activeRenderer, openError) = ensureRendererLocked()
+      if (activeRenderer == null) return PdfRenderResult(null, openError ?: "No se pudo abrir el PDF.")
+      if (activeRenderer.pageCount <= 0) return PdfRenderResult(null, "El documento no contiene páginas.")
+      val safeIndex = pageIndex.coerceIn(0, activeRenderer.pageCount - 1)
+      pageCache[safeIndex]?.takeUnless { it.isRecycled }?.let { return PdfRenderResult(it) }
+
+      return try {
+        val rendered =
+          activeRenderer.openPage(safeIndex).use { page ->
+            val (outW, outH) = PdfPageCachePolicy.computeScaledDimensions(page.width, page.height, targetWidthPx)
+            // Android exige ARGB_8888 en PdfRenderer.Page.render(); RGB_565 lanza IllegalArgumentException
+            val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            pageCache[safeIndex] = bitmap
+            bitmap
+          }
+        PdfRenderResult(rendered)
+      } catch (oom: OutOfMemoryError) {
+        val detail = PdfPageCachePolicy.formatRenderError(oom)
+        Log.w(TAG, "Memoria insuficiente al renderizar página $safeIndex: $detail")
+        PdfRenderResult(null, "Memoria insuficiente ($detail)")
+      } catch (err: Exception) {
+        val detail = PdfPageCachePolicy.formatRenderError(err)
+        Log.w(TAG, "Error al renderizar página $safeIndex: $detail", err)
+        PdfRenderResult(null, detail)
+      }
+    }
+
+  /** Atajo compatible que devuelve solo el [Bitmap] renderizado (o `null` ante fallo). */
   fun renderPage(
     pageIndex: Int,
     targetWidthPx: Int = PdfPageCachePolicy.DEFAULT_VIEWER_WIDTH_PX,
-  ): Bitmap? =
-    synchronized(renderLock) {
-      if (isClosed) return null
-      pageCache[pageIndex]?.takeUnless { it.isRecycled }?.let { return it }
-
-      val activeRenderer = ensureRendererLocked() ?: return null
-      if (activeRenderer.pageCount <= 0) return null
-      val safeIndex = pageIndex.coerceIn(0, activeRenderer.pageCount - 1)
-      pageCache[safeIndex]?.takeUnless { it.isRecycled }?.let { return it }
-
-      runCatching {
-        activeRenderer.openPage(safeIndex).use { page ->
-          val (outW, outH) = PdfPageCachePolicy.computeScaledDimensions(page.width, page.height, targetWidthPx)
-          val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
-          val canvas = Canvas(bitmap)
-          canvas.drawColor(Color.WHITE)
-          page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-          pageCache[safeIndex] = bitmap
-          bitmap
-        }
-      }.getOrNull()
-    }
+  ): Bitmap? = renderPageWithDiagnostics(pageIndex, targetWidthPx).bitmap
 
   /** Precarga silenciosamente las páginas vecinas para que pulsar Siguiente/Anterior sea instantáneo. */
   fun prefetchAdjacent(
@@ -133,16 +165,31 @@ class PdfPageViewerSession(
     }
   }
 
-  private fun ensureRendererLocked(): PdfRenderer? {
-    renderer?.let { return it }
-    val pfd = runCatching { context.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: return null
-    val created = runCatching { PdfRenderer(pfd) }.getOrNull()
-    if (created == null) {
+  private fun ensureRendererLocked(): Pair<PdfRenderer?, String?> {
+    renderer?.let { return it to null }
+    val pfd =
+      try {
+        context.contentResolver.openFileDescriptor(uri, "r")
+          ?: return null to "No se obtuvo acceso al archivo."
+      } catch (err: Exception) {
+        val detail = PdfPageCachePolicy.formatRenderError(err)
+        Log.w(TAG, "No se pudo abrir FileDescriptor PDF: $detail", err)
+        return null to detail
+      }
+    return try {
+      val created = PdfRenderer(pfd)
+      fileDescriptor = pfd
+      renderer = created
+      created to null
+    } catch (err: Exception) {
       runCatching { pfd.close() }
-      return null
+      val detail = PdfPageCachePolicy.formatRenderError(err)
+      Log.w(TAG, "PdfRenderer rechazó el archivo: $detail", err)
+      null to detail
     }
-    fileDescriptor = pfd
-    renderer = created
-    return created
+  }
+
+  private companion object {
+    const val TAG = "NextToolsPdfViewer"
   }
 }

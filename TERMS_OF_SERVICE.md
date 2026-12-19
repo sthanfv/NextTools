@@ -1,7 +1,7 @@
 # Términos y Condiciones de Uso — NextTools
 
 **Última actualización:** Diciembre de 2026  
-**Versión legal:** `2026.1`  
+**Versión legal:** `2026.2`  
 **Aplicación:** NextTools (`com.nexttools.app`)
 
 ---
@@ -43,9 +43,11 @@ NextTools se proporciona **"tal cual" ("AS-IS") y "según disponibilidad"**, sin
 
 ---
 
-## 6. Propiedad Intelectual y Licencias de Terceros
+## 6. Propiedad Intelectual, Licencia GPL-3.0 y Terceros
 
-El código original de NextTools y sus componentes están protegidos por la normativa aplicable de propiedad intelectual. Las librerías de código abierto integradas (Kotlin, AndroidX, Jetpack Compose, CameraX, Swappy, ZXing y Shizuku API) se distribuyen bajo sus respectivas licencias (Apache 2.0 / MIT), consultables en [`NOTICE.md`](NOTICE.md) y dentro de la propia aplicación en **Acerca de NextTools → Licencias**.
+El código original de **NextTools** se publica como software libre bajo la licencia **GNU General Public License v3.0 (`GPL-3.0`)**, disponible íntegramente en [`LICENSE`](LICENSE). El nombre **«NextTools»** y su ícono oficial quedan reservados para las compilaciones oficiales del proyecto; cualquier versión derivada redistribuida debe usar una identidad visual y un nombre distintos.
+
+Las librerías de código abierto integradas (Kotlin, AndroidX, Jetpack Compose, CameraX, Swappy, ZXing y Shizuku API) se distribuyen bajo sus respectivas licencias permisivas (**Apache 2.0 / MIT**), compatibles con GPL-3.0 y consultables en [`NOTICE.md`](NOTICE.md) y dentro de la aplicación en **Acerca de NextTools → Licencias**.
 
 ---
 

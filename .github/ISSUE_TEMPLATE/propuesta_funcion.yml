@@ -1,0 +1,31 @@
+name: Proponer una mejora o función
+description: Sugiere una nueva utilidad, mejora de interfaz o idea de privacidad 100 % local.
+title: "[Idea] "
+labels: ["mejora"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        NextTools prioriza herramientas **100 % locales, ligeras, sin anuncios y fáciles de entender**.
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué necesidad o problema resuelve?
+      placeholder: Describe en palabras cotidianas para qué te serviría esta función.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: ¿Cómo te imaginas que funcione?
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy_fit
+    attributes:
+      label: Compatibilidad con la filosofía de NextTools
+      options:
+        - label: Funciona sin Internet o solo consulta la red cuando el usuario pulsa un botón explícito.
+          required: true
+        - label: No requiere anuncios, cuentas obligatorias ni rastreadores.
+          required: true

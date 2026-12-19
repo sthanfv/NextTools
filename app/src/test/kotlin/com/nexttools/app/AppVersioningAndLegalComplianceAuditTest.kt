@@ -59,11 +59,25 @@ class AppVersioningAndLegalComplianceAuditTest {
     )
     assertTrue("app/build.gradle.kts debe exponer EDITION_LABEL en BuildConfig", gradleText.contains("EDITION_LABEL"))
 
-    // 2. Documentos legales y de versionado obligatorios en la raíz del proyecto
-    listOf("PRIVACY_POLICY.md", "TERMS_OF_SERVICE.md", "CHANGELOG.md", "NOTICE.md").forEach { fileName ->
+    // 2. Documentos legales, licencia GPLv3, gobernanza y versionado obligatorios en la raíz
+    listOf(
+      "LICENSE",
+      "PRIVACY_POLICY.md",
+      "TERMS_OF_SERVICE.md",
+      "CHANGELOG.md",
+      "NOTICE.md",
+      "SECURITY.md",
+      "CONTRIBUTING.md",
+      "CODE_OF_CONDUCT.md",
+      ".github/FUNDING.yml",
+    ).forEach { fileName ->
       val f = File(root, fileName)
-      assertTrue("Debe existir $fileName en la raíz del proyecto", f.exists() && f.readText().length > 200)
+      assertTrue("Debe existir $fileName en la raíz o .github/", f.exists() && f.readText().length > 200)
     }
+    assertTrue(
+      "LICENSE debe corresponder a GNU GPL v3.0",
+      File(root, "LICENSE").readText().contains("GNU GENERAL PUBLIC LICENSE"),
+    )
 
     // 3. Visor Acerca de y Legal conectado a BuildConfig y expuesto en Ficha y Buscador Rápido
     val aboutCode = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/AboutAndLegalSection.kt").readText()

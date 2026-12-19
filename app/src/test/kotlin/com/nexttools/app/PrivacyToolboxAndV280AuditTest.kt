@@ -223,6 +223,16 @@ class PrivacyToolboxAndV280AuditTest {
     assertTrue("El visor debe usar sesión persistente con caché LRU", pdfCard.contains("PdfPageViewerSession"))
     assertFalse("El visor no debe usar fondo claro fijo 0xFFF3F4F6 en modo oscuro", pdfCard.contains("0xFFF3F4F6"))
     assertFalse("Los botones de paginación no deben parpadear con && !isRendering", pdfCard.contains("!isRendering"))
+    assertTrue("El visor debe mostrar el detalle técnico si falla el render", pdfCard.contains("renderPageWithDiagnostics"))
+
+    val pdfSession =
+      listOf(
+        File("src/main/kotlin/com/nexttools/app/data/storage/PdfPageViewerSession.kt"),
+        File("app/src/main/kotlin/com/nexttools/app/data/storage/PdfPageViewerSession.kt"),
+      ).first { it.exists() }.readText()
+    assertTrue("PdfRenderer exige ARGB_8888 obligatoriamente", pdfSession.contains("Bitmap.Config.ARGB_8888"))
+    assertFalse("Prohibido RGB_565 en PdfRenderer (lanza IllegalArgumentException)", pdfSession.contains("Bitmap.Config.RGB_565"))
+    assertTrue(PdfPageCachePolicy.formatRenderError(IllegalArgumentException("formato inválido")).contains("IllegalArgumentException"))
 
     val rootDir = listOf(File("."), File("..")).first { File(it, "gradle.properties").exists() }
     val gradleProps = File(rootDir, "gradle.properties").readText()

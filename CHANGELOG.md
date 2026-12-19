@@ -11,7 +11,17 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.8.1] — Compilación `25` (Actual)
+## [2.8.2] — Compilación `26` (Actual)
+
+### Corrección del Visor PDF Nativo
+- **Visor PDF (`PdfPageViewerSession`, `PdfPrivacyToolboxCard`):**
+  - Corregida la causa raíz de *«No se pudo renderizar esta página.»*: Android `PdfRenderer.Page.render()` exige estrictamente **`Bitmap.Config.ARGB_8888`**; usar `RGB_565` lanzaba `IllegalArgumentException` silenciosa. Se restauró `ARGB_8888` conservando la sesión persistente, la caché LRU de 3 páginas, el precargado adyacente, el modo oscuro y la eliminación de parpadeo.
+  - Agregado `PdfRenderResult` con `errorDetail` + registro `Log.w("NextToolsPdfViewer", ...)` para mostrar en pantalla el motivo técnico exacto si un PDF dañado o restringido falla en el teléfono.
+- **Pruebas (`PrivacyToolboxAndV280AuditTest`):** Nueva regresión que exige `Bitmap.Config.ARGB_8888`, prohíbe `Bitmap.Config.RGB_565` en `PdfPageViewerSession.kt` y valida `PdfPageCachePolicy.formatRenderError(...)`.
+
+---
+
+## [2.8.1] — Compilación `25`
 
 ### Criptografía Multicapa, Interfaz Intuitiva, Visor PDF y Compilación Incremental
 - **Claves y Mensajes Privados — Motor Multicapa «Doble Candado» (`MultiLayerVaultCipher` NX2 + `PasswordAndVaultCard` + `QuickToolSearchSheet`):**
@@ -25,6 +35,10 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
   - Filtros `releasesOnly()` en repositorios, aplicación declarativa de `detekt` sin `subprojects` ansioso, `providers.*` + validación de firma en `doFirst` (preservando la *Configuration Cache*), `buildFeatures` mínimos y limpieza de dependencias.
 - **Remediaciones de auditoría forense y QA (`PasswordAndVaultCard`, `PdfPrivacyToolboxCard`, `PdfPrivacyToolboxEngine`, `AppContainer`, `FirewallPersistenceReceiver`, `AndroidManifest.xml`, `proguard-rules.pro`, `MainActivity`, `NextToolsViewModel`):**
   - Auto-limpieza de secretos en `ON_STOP`, topes de entrada, purga automática con confinamiento canónico de `cacheDir/shared_media/`, sanitización de `DISPLAY_NAME`, bloqueos atómicos `AtomicBoolean` con `try/finally`, cero `!!`, retiro de `LOCKED_BOOT_COMPLETED`, regla R8 para `FirewallPersistenceReceiver` y lista blanca + `runCatching` en `MainActivity`.
+
+- **Gobernanza Open Source, Licencia `GPL-3.0` y preparación para donaciones (`LICENSE`, `NOTICE.md`, `TERMS_OF_SERVICE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`, `AppLegalAndVersionCatalog.kt`, `README.md`):**
+  - Incorporación del texto oficial íntegro **GNU General Public License v3.0 (`GPL-3.0`)** en `LICENSE` (100 % compatible con las dependencias Apache 2.0 / MIT documentadas en `NOTICE.md` y lista para GitHub/F-Droid).
+  - Aviso explícito de protección del nombre **«NextTools»** e ícono oficial para compilaciones oficiales, plantillas estructuradas de Issues y Pull Requests en español, política de reporte privado de seguridad (`SECURITY.md`), insignia visual en `README.md`, revisión legal `2026.2` y plantilla `.github/FUNDING.yml` comentada lista para activar canales de apoyo voluntario sin enlaces rotos.
 
 ---
 

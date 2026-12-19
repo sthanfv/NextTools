@@ -1,4 +1,10 @@
-# NextTools v2.8.1
+# NextTools v2.8.2
+
+![Versión](https://img.shields.io/badge/versión-v2.8.2-2563EB?style=flat-square)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
+![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![Privacidad](https://img.shields.io/badge/privacidad-100%25%20local-0EA5E9?style=flat-square)
 
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md), [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) y [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
@@ -17,7 +23,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.8.1)
+## Módulos y Herramientas (v2.8.2)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`, ahora con **Historial de Batería y Tendencias Térmicas a 7 y 30 días 100 % offline** sin drenaje en segundo plano), **Limpieza Rápida**, **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Procesos reales RAM/CPU y pantalla encendida (Nivel 2 Shizuku)**, **Motor Root Aislado + Sensores internos, desgaste flash UFS/eMMC, BMS, GPU y kernel (Nivel 3, solo edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (10 pruebas honestas con estado `No incluido`, pantalla dedicada de Altavoces Estéreo + Auricular de Llamada con confirmación humana, rejilla táctil 4×6 de zonas muertas, vibración, micrófono con aviso de silencio, sensor de proximidad con detección de ausencia física, botones de volumen, linterna flash LED y sensores de luz/acelerómetro)**.
@@ -61,9 +67,9 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.8.1` (`versionCode = 25`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md)) |
+| **Versión de la app** | `2.8.2` (`versionCode = 26`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md)) |
 | **Estándares y guías oficiales** | [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
-| **Cumplimiento Legal y Licencias** | [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`NOTICE.md`](NOTICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
+| **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 
 > **Importante antes de compilar en otro computador o subir a GitHub:** Empieza por [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) para ver en orden qué instructivos leer; luego sigue [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) (JDK 21, SDK 36, **NDK + CMake `>= 3.22.1`**, `keystore.properties` y R8) y [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) para ejecutar las pruebas y el checklist QA del APK en teléfono real.
 
@@ -112,4 +118,11 @@ El flujo `.github/workflows/android-ci.yml` ejecuta pruebas (incluyendo compilac
 - **Verificación periódica de Baseline Profile y Startup (`.github/workflows/baseline-profile-performance.yml`):** Se ejecuta automáticamente cada lunes (`06:00 UTC`) o bajo demanda (`workflow_dispatch`) corriendo `./scripts/verify-baseline-and-startup.sh --ci` (Detekt, pruebas estándar y sabor Power `-PenablePowerRoot=true`, R8, verificación binaria de `assets/dexopt/baseline.prof` y librerías `.so`), y ofrece un trabajo opcional en emulador Android API 34 con KVM para ejecutar `NextToolsMacrobenchmarkTest` y publicar los reportes JSON de `TTID`, `TTFD` y `FrameTiming`.
 - **Alternativa en la nube (Codemagic):** El archivo raíz `codemagic.yaml` incluye los flujos `nexttools-android-instalable` (Detekt, tests estándar + sabor Power `-PenablePowerRoot=true`, verificación Baseline Profile y Debug firmado listo para descargar al teléfono sin secretos) y `nexttools-android-release-firmado` (Detekt, tests estándar + Power, Release R8 oficial y auditoría binaria posterior de `verifyBaselineProfilePackaging` mediante el grupo `nexttools_signing` con limpieza garantizada vía `trap`).
 
+---
 
+## Licencia, Marca Oficial y Apoyo Voluntario
+
+- **Licencia de software libre (`GPL-3.0`):** El código fuente de **NextTools** está licenciado bajo la **GNU General Public License v3.0** ([`LICENSE`](LICENSE)). Todas las librerías de terceros integradas (**Apache 2.0 / MIT**) mantienen sus créditos en [`NOTICE.md`](NOTICE.md).
+- **Identidad y marca:** El nombre **«NextTools»** y su logotipo oficial identifican únicamente a las compilaciones oficiales del proyecto. Los *forks* redistribuidos deben utilizar un nombre, `applicationId` e ícono distintos.
+- **Apoyar el proyecto (100 % voluntario):** NextTools mantiene todas sus herramientas de seguridad, privacidad y diagnóstico **libres y sin anuncios**. Cuando el repositorio se publique y actives tus cuentas en [`.github/FUNDING.yml`](.github/FUNDING.yml), GitHub habilitará automáticamente el botón **Sponsor** en la cabecera del proyecto (compatible con GitHub Sponsors, Ko-fi, Liberapay, Buy Me a Coffee, Open Collective o PayPal).
+- **Comunidad y seguridad:** Revisa [`CONTRIBUTING.md`](CONTRIBUTING.md) antes de enviar cambios, [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) para las normas de convivencia y [`SECURITY.md`](SECURITY.md) para reportar vulnerabilidades en privado.

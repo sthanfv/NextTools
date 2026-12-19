@@ -1,0 +1,21 @@
+# Configuración oficial del botón "Sponsor" (Patrocinar / Donar) en GitHub.
+# Descomenta únicamente las plataformas donde ya tengas cuenta activa y reemplaza los usuarios de ejemplo.
+# Mientras las líneas permanezcan comentadas, GitHub no mostrará enlaces rotos.
+
+# GitHub Sponsors (recomendado si tu país está habilitado):
+# github: tu-usuario-github
+
+# Ko-fi (pago único o mensual sin comisiones en donaciones directas):
+# ko_fi: tu-usuario-kofi
+
+# Liberapay (ideal para comunidad de software libre / F-Droid):
+# liberapay: tu-usuario-liberapay
+
+# Buy Me a Coffee:
+# buy_me_a_coffee: tu-usuario-bmac
+
+# Open Collective:
+# open_collective: nexttools
+
+# Enlaces personalizados (máximo 4, p. ej. PayPal.me o página de apoyo):
+# custom: ["https://paypal.me/tu-usuario"]

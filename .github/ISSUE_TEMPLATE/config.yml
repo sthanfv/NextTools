@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad de seguridad (Privado)
+    url: https://docs.github.com/es/code-security/security-advisories
+    about: Para fallos de seguridad, usa la pestaña Security → Report a vulnerability (ver SECURITY.md).

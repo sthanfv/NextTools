@@ -59,7 +59,7 @@ data class AppVersionMetadata(
  */
 object AppLegalAndVersionCatalog {
 
-  const val LEGAL_REVISION = "2026.1"
+  const val LEGAL_REVISION = "2026.2"
   const val LEGAL_UPDATED_DATE = "Diciembre 2026"
   private val SEMVER_REGEX = Regex("^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
 
@@ -147,6 +147,13 @@ object AppLegalAndVersionCatalog {
             "La aplicación se ofrece \"tal cual\" (AS-IS), sin garantía de compatibilidad absoluta en todos " +
             "los modelos o hardware con fallas previas.",
       ),
+      LegalSectionEntry(
+        title = "4. Código abierto (GPL-3.0) y marca oficial",
+        body =
+          "El código propio de NextTools es libre bajo GNU GPL v3.0 (archivo LICENSE). Puedes auditarlo o " +
+            "mejorarlo manteniendo la misma licencia. El nombre «NextTools» y su ícono identifican únicamente " +
+            "a las compilaciones oficiales.",
+      ),
     )
 
   val permissionsTransparencySections: List<LegalSectionEntry> =
@@ -171,6 +178,7 @@ object AppLegalAndVersionCatalog {
 
   val openSourceLicenses: List<OpenSourceLicenseEntry> =
     listOf(
+      OpenSourceLicenseEntry("NextTools (código propio)", "GNU GPL v3.0", "Licencia principal del proyecto; nombre e ícono oficiales reservados"),
       OpenSourceLicenseEntry("Kotlin & Kotlinx Coroutines", "Apache 2.0", "Lenguaje y concurrencia estructurada"),
       OpenSourceLicenseEntry("AndroidX Core, Lifecycle & SplashScreen", "Apache 2.0", "Ciclo de vida y arranque rápido"),
       OpenSourceLicenseEntry("Jetpack Compose & Material Design 3", "Apache 2.0", "Interfaz adaptativa y animaciones"),

@@ -13,3 +13,12 @@
 *.keystore
 *.jks
 /keystore.properties
+# Certificados, llaves privadas y variables locales (protección para repositorio público)
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+*.log

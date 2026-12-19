@@ -1,0 +1,63 @@
+name: Reportar un error
+description: Informa un fallo, cierre inesperado o problema visual en NextTools.
+title: "[Error] "
+labels: ["error"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar NextTools. **No adjuntes capturas con contraseñas, direcciones IP privadas ni datos personales.**
+        Puedes copiar la versión exacta en *Mi Equipo → Ficha → Acerca de NextTools y Legal → Copiar versión y datos de soporte*.
+  - type: input
+    id: app_version
+    attributes:
+      label: Versión de NextTools
+      placeholder: "Ej.: v2.8.1 (25)"
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edición instalada
+      options:
+        - Estándar (sin Root / opcional Shizuku)
+        - Power Root (Nivel 3)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Teléfono y versión de Android
+      placeholder: "Ej.: Redmi Note 10 Pro — Android 14 / HyperOS"
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Sección afectada
+      options:
+        - Mi Equipo (Salud / Escudo / Limpieza / Ficha)
+        - Herramientas (Utilidades / PDF / Claves / EXIF)
+        - Escáner QR / Barras
+        - Sensores / GPS
+        - Internet (Estado / Pruebas / Red Local / BLE / Cortafuegos)
+        - Historial / Notificaciones / Widget
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir el fallo
+      placeholder: |
+        1. Abrir ...
+        2. Pulsar ...
+        3. Observar ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Qué esperabas que ocurriera y qué ocurrió
+    validations:
+      required: true
