@@ -1404,3 +1404,25 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 
 
 
+
+---
+
+## Validación dual y Release oficial v2.9.0 (Compilación 29) — 2026-12-19
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `fa05397549300c33b84169a08f1076547f6123e9` (*feat(app): bump version to v2.9.0 (compilation 29)*) con el nuevo motor determinista `DeviceHealthRemediationEngine`, sección interactiva `HealthCurePlanSection`, medición real Antes vs Después en *Limpieza Rápida*, scroll dirigido *Salud → Limpieza*, mosaicos Bento accionables en *Salud*, *Monitor de Energía* y *Red*, y suite `HealthCurePlanV290Test`.
+  - Se ejecutó la validación dual completa (Estándar + Power Root), se firmaron los APKs y se publicó el release `v2.9.0` incluyendo el archivo de enlace fijo `NextTools-R8-instalable.apk`.
+- **Por qué cambió:**
+  - Validar la estabilidad de la v2.9.0 en ambos sabores y actualizar el release oficial y el enlace fijo permanente.
+- **Archivos afectados:**
+  - `MEMORY.md` (registro de cierre de validación y release `v2.9.0`).
+  - Artefactos publicados en GitHub Release `v2.9.0`:
+    - `NextTools-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `AE8E96DCA681ED67C5183E0A32E80F3B83C75E02D5578492C63C4C1527E61726`).
+    - `NextTools-v2.9.0-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `AE8E96DCA681ED67C5183E0A32E80F3B83C75E02D5578492C63C4C1527E61726`).
+    - `NextTools-v2.9.0-debug.apk` (`15746235` bytes / `15.02 MB`, SHA-256: `B3B1BD9307C82F6E989E42D83F195BED0B32F886C743CDD63AA51B986DC41F94`).
+- **Decisiones técnicas tomadas:**
+  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL in 14m 13s` (121 tareas: 56 ejecutadas, 65 up-to-date).
+  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL in 1m 53s` (28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual verde y Release `v2.9.0` (`versionCode = 29`) publicado como `latest` en GitHub con enlace fijo actualizado.
