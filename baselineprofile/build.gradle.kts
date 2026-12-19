@@ -2,6 +2,7 @@
 plugins {
   alias(libs.plugins.android.test)
   alias(libs.plugins.androidx.baselineprofile)
+  alias(libs.plugins.detekt)
 }
 
 android {
@@ -39,7 +40,24 @@ baselineProfile {
 
 dependencies {
   implementation(libs.androidx.test.ext.junit)
-  implementation(libs.androidx.test.espresso.core)
   implementation(libs.androidx.test.uiautomator)
   implementation(libs.androidx.benchmark.macro.junit4)
+}
+
+detekt {
+  buildUponDefaultConfig.set(true)
+  allRules.set(false)
+  parallel.set(true)
+  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+  source.setFrom(files("src/main/kotlin"))
+}
+
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+  jvmTarget.set("17")
+  reports {
+    html.required.set(true)
+    sarif.required.set(true)
+    markdown.required.set(true)
+    checkstyle.required.set(false)
+  }
 }

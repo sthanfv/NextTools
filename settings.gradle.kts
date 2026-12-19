@@ -1,14 +1,22 @@
 pluginManagement {
   repositories {
     google {
+      mavenContent { releasesOnly() }
       content {
         includeGroupByRegex("androidx.*")
         includeGroupByRegex("com\\.android.*")
         includeGroupByRegex("com\\.google.*")
       }
     }
-    mavenCentral()
-    gradlePluginPortal()
+    mavenCentral {
+      mavenContent { releasesOnly() }
+    }
+    gradlePluginPortal {
+      content {
+        excludeGroupByRegex("androidx.*")
+        excludeGroupByRegex("com\\.android.*")
+      }
+    }
   }
 }
 
@@ -16,13 +24,16 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google {
+      mavenContent { releasesOnly() }
       content {
         includeGroupByRegex("androidx.*")
         includeGroupByRegex("com\\.android.*")
         includeGroupByRegex("com\\.google.*")
       }
     }
-    mavenCentral()
+    mavenCentral {
+      mavenContent { releasesOnly() }
+    }
   }
 }
 

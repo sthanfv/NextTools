@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -62,11 +63,11 @@ import kotlin.math.roundToInt
 private const val CLIPBOARD_CLEAR_DELAY_MS = 45_000L
 private const val MAX_VAULT_TEXT_CHARS = 32_768
 private const val MAX_MASTER_KEY_CHARS = 256
+private const val MAX_EXTRA_KEY_CHARS = 128
 
 /**
- * Tarjeta interactiva 100 % offline estilo Proton Pass:
- * 1) Generador criptográfico (Contraseña aleatoria, Frase memorable en español y PIN) con entropía real.
- * 2) Cifrador y descifrador local de mensajes/notas con AES-256-GCM + PBKDF2-HMAC-SHA256.
+ * Tarjeta intuitiva sin conexión para crear contraseñas seguras y proteger o abrir mensajes
+ * privados con doble candado criptográfico local.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,8 +86,8 @@ fun PasswordAndVaultCard(
   }
 
   GlassCard(
-    title = "Contraseñas y Cifrado (Offline)",
-    subtitle = "Generador criptográfico estilo Proton Pass y cifrado local AES-256-GCM sin nube.",
+    title = "Claves y Mensajes Privados",
+    subtitle = "Crea contraseñas seguras y protege textos con doble candado sin Internet.",
     modifier = modifier,
   ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -94,16 +95,14 @@ fun PasswordAndVaultCard(
         TactileFilterChip(
           selected = config.mode == mode,
           onClick = { updateConfigAndRegenerate(config.copy(mode = mode)) },
-          label = { Text(mode.label, maxLines = 1, softWrap = false) },
+          label = { Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
           modifier = Modifier.weight(1f),
         )
       }
     }
-
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
     GeneratedSecretDisplayBox(secret = generatedSecret, strength = strength)
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-
     AdaptiveActionRow(
       primary = { mod ->
         TactileButton(
@@ -112,57 +111,48 @@ fun PasswordAndVaultCard(
           contentPadding = CompactButtonPadding,
           hapticType = TactileFeedbackType.CONFIRM,
         ) {
-          Icon(imageVector = NextToolsIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(NextToolsIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Regenerar", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          Text("Nueva clave", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
       },
       secondary = { mod ->
         TactileFilledTonalButton(
           onClick = {
-            copySecretWithAutoClear(context, generatedSecret, "Contraseña NextTools")
-            onNotify("Copiada al portapapeles privado (se borrará sola en 45 s).")
+            copySecretWithAutoClear(context, generatedSecret, "Clave NextTools")
+            onNotify("Copiada. Se borrará sola del portapapeles en 45 s.")
           },
           modifier = mod,
           contentPadding = CompactButtonPadding,
         ) {
-          Icon(imageVector = NextToolsIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(NextToolsIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Copiar (45 s)", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          Text("Copiar", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
       },
     )
-
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
     GeneratorOptionsBlock(config = config, onUpdate = ::updateConfigAndRegenerate)
-
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-
-    ExpandableTechnicalSection(toggleTitle = "Cifrar o descifrar nota / mensaje (AES-256-GCM)") {
-      LocalAesVaultSection(
+    ExpandableTechnicalSection(toggleTitle = "Proteger o abrir un mensaje privado") {
+      PrivateMessageVaultSection(
         onNotify = onNotify,
-        onCopySensitive = { text, label ->
-          copySecretWithAutoClear(context, text, label)
-        },
+        onCopySensitive = { text, label -> copySecretWithAutoClear(context, text, label) },
+        onShareText = { text -> shareProtectedText(context, text, onNotify) },
       )
     }
   }
 }
 
 @Composable
-private fun GeneratedSecretDisplayBox(
-  secret: String,
-  strength: PasswordStrengthReport,
-) {
-  val strengthColor =
-    when {
-      strength.entropyBits < 45 -> Color(0xFFEF4444)
-      strength.entropyBits < 65 -> Color(0xFFF59E0B)
-      else -> Color(0xFF10B981)
-    }
-
+private fun GeneratedSecretDisplayBox(secret: String, strength: PasswordStrengthReport) {
+  val strengthColor = when {
+    strength.entropyBits < 45 -> Color(0xFFEF4444)
+    strength.entropyBits < 65 -> Color(0xFFF59E0B)
+    else -> Color(0xFF10B981)
+  }
   Surface(
     shape = MaterialTheme.shapes.medium,
     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -181,16 +171,13 @@ private fun GeneratedSecretDisplayBox(
         color = strengthColor,
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(strength.strengthLabel, style = MaterialTheme.typography.labelMedium, color = strengthColor, fontWeight = FontWeight.SemiBold)
         Text(
-          text = "${strength.strengthLabel} (${strength.entropyBits} bits)",
-          style = MaterialTheme.typography.labelMedium,
-          color = strengthColor,
-          fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-          text = "Fuerza bruta: ${strength.crackTimeLabel}",
+          text = strength.crackTimeLabel,
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -199,66 +186,51 @@ private fun GeneratedSecretDisplayBox(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeneratorOptionsBlock(
-  config: PasswordGeneratorConfig,
-  onUpdate: (PasswordGeneratorConfig) -> Unit,
-) {
+private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (PasswordGeneratorConfig) -> Unit) {
   when (config.mode) {
     PasswordGeneratorMode.ALEATORIA -> {
-      MetricKeyValueRow("Longitud", "${config.length} caracteres")
+      MetricKeyValueRow("Largo", "${config.length} caracteres")
       Slider(
         value = config.length.toFloat(),
         onValueChange = { onUpdate(config.copy(length = it.roundToInt().coerceIn(8, 64))) },
         valueRange = 8f..64f,
         steps = 55,
       )
-      FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        TactileFilterChip(config.includeUppercase, { onUpdate(config.copy(includeUppercase = !config.includeUppercase)) }, { Text("A-Z", maxLines = 1) })
-        TactileFilterChip(config.includeLowercase, { onUpdate(config.copy(includeLowercase = !config.includeLowercase)) }, { Text("a-z", maxLines = 1) })
-        TactileFilterChip(config.includeDigits, { onUpdate(config.copy(includeDigits = !config.includeDigits)) }, { Text("0-9", maxLines = 1) })
-        TactileFilterChip(config.includeSymbols, { onUpdate(config.copy(includeSymbols = !config.includeSymbols)) }, { Text("!@#", maxLines = 1) })
-        TactileFilterChip(config.avoidAmbiguous, { onUpdate(config.copy(avoidAmbiguous = !config.avoidAmbiguous)) }, { Text("Sin 0/O/l/1", maxLines = 1) })
+      FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TactileFilterChip(config.includeUppercase, { onUpdate(config.copy(includeUppercase = !config.includeUppercase)) }, { Text("Mayúsculas", maxLines = 1) })
+        TactileFilterChip(config.includeLowercase, { onUpdate(config.copy(includeLowercase = !config.includeLowercase)) }, { Text("Minúsculas", maxLines = 1) })
+        TactileFilterChip(config.includeDigits, { onUpdate(config.copy(includeDigits = !config.includeDigits)) }, { Text("Números", maxLines = 1) })
+        TactileFilterChip(config.includeSymbols, { onUpdate(config.copy(includeSymbols = !config.includeSymbols)) }, { Text("Símbolos", maxLines = 1) })
+        TactileFilterChip(config.avoidAmbiguous, { onUpdate(config.copy(avoidAmbiguous = !config.avoidAmbiguous)) }, { Text("Sin confusas", maxLines = 1) })
       }
     }
     PasswordGeneratorMode.FRASE_MEMORABLE -> {
-      MetricKeyValueRow("Palabras en español", "${config.wordCount} palabras")
+      MetricKeyValueRow("Cantidad", "${config.wordCount} palabras fáciles")
       Slider(
         value = config.wordCount.toFloat(),
         onValueChange = { onUpdate(config.copy(wordCount = it.roundToInt().coerceIn(3, 8))) },
         valueRange = 3f..8f,
         steps = 4,
       )
-      FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
+      FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TactileFilterChip(
           selected = config.capitalizeWords,
           onClick = { onUpdate(config.copy(capitalizeWords = !config.capitalizeWords)) },
-          label = { Text("Mayúsculas", maxLines = 1) },
+          label = { Text("Con mayúsculas", maxLines = 1) },
         )
         TactileFilterChip(
           selected = config.appendNumberToPassphrase,
           onClick = { onUpdate(config.copy(appendNumberToPassphrase = !config.appendNumberToPassphrase)) },
-          label = { Text("+ Número", maxLines = 1) },
+          label = { Text("Añadir número", maxLines = 1) },
         )
-        listOf("-" to "Guion (-)", "." to "Punto (.)", "_" to "Bajo (_)").forEach { (sep, label) ->
-          TactileFilterChip(
-            selected = config.passphraseSeparator == sep,
-            onClick = { onUpdate(config.copy(passphraseSeparator = sep)) },
-            label = { Text(label, maxLines = 1) },
-          )
+        listOf("-" to "Guion (-)", "." to "Punto (.)", " " to "Espacio").forEach { (sep, label) ->
+          TactileFilterChip(config.passphraseSeparator == sep, { onUpdate(config.copy(passphraseSeparator = sep)) }, { Text(label, maxLines = 1) })
         }
       }
     }
     PasswordGeneratorMode.PIN -> {
       val pinLen = config.length.coerceIn(4, 12)
-      MetricKeyValueRow("Dígitos del PIN", "$pinLen dígitos")
+      MetricKeyValueRow("Largo del PIN", "$pinLen dígitos")
       Slider(
         value = pinLen.toFloat(),
         onValueChange = { onUpdate(config.copy(length = it.roundToInt().coerceIn(4, 12))) },
@@ -270,57 +242,56 @@ private fun GeneratorOptionsBlock(
 }
 
 @Composable
-private fun LocalAesVaultSection(
+private fun PrivateMessageVaultSection(
   onNotify: (String) -> Unit,
   onCopySensitive: (String, String) -> Unit,
+  onShareText: (String) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
   val cryptoLock = remember { AtomicBoolean(false) }
   var inputText by remember { mutableStateOf("") }
   var masterKey by remember { mutableStateOf("") }
+  var useExtraKey by remember { mutableStateOf(false) }
+  var extraKey by remember { mutableStateOf("") }
   var showKey by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
   var statusNote by remember { mutableStateOf<String?>(null) }
   var isWorking by remember { mutableStateOf(false) }
+  val looksProtected = remember(inputText) { PasswordAndVaultCryptoEngine.isProtectedMessage(inputText) }
 
   fun wipeSensitiveState() {
-    inputText = ""
-    masterKey = ""
-    resultText = ""
-    showKey = false
-    statusNote = null
+    inputText = ""; masterKey = ""; extraKey = ""; useExtraKey = false
+    resultText = ""; showKey = false; statusNote = null
   }
 
-  // Limpia texto, clave maestra y salida descifrada al pasar a segundo plano (protege RAM y Recientes)
+  // Borra claves y mensajes al salir de la pantalla para proteger la memoria y la vista de Recientes
   DisposableEffect(lifecycleOwner) {
-    val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_STOP) wipeSensitiveState()
-    }
+    val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) wipeSensitiveState() }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  fun runVaultCrypto(decrypt: Boolean) {
+  fun runVaultOp(openMessage: Boolean) {
     if (!cryptoLock.compareAndSet(false, true)) return
     val textSnap = inputText
     val keySnap = masterKey
+    val extraSnap = if (useExtraKey) extraKey else ""
     isWorking = true
     scope.launch {
       try {
-        val res =
-          withContext(Dispatchers.Default) {
-            if (decrypt) PasswordAndVaultCryptoEngine.decryptLocalText(textSnap, keySnap)
-            else PasswordAndVaultCryptoEngine.encryptLocalText(textSnap, keySnap)
-          }
+        val res = withContext(Dispatchers.Default) {
+          if (openMessage) PasswordAndVaultCryptoEngine.decryptLocalText(textSnap, keySnap, extraSnap)
+          else PasswordAndVaultCryptoEngine.encryptLocalText(textSnap, keySnap, extraSnap)
+        }
         if (res.success) resultText = res.outputText
         statusNote = res.message
         onNotify(res.message)
       } catch (ce: CancellationException) {
         throw ce
       } catch (_: Exception) {
-        statusNote = "Error al procesar la operación criptográfica local."
-        onNotify("Error al procesar la operación criptográfica local.")
+        statusNote = "No se pudo completar la operación en este momento."
+        onNotify("No se pudo completar la operación en este momento.")
       } finally {
         cryptoLock.set(false)
         isWorking = false
@@ -330,99 +301,129 @@ private fun LocalAesVaultSection(
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(
-      text = "Cifra una nota o contraseña antes de enviarla por chat o correo. Quien la reciba solo podrá leerla con la misma clave.",
+      text = "Escribe un mensaje y protégelo con una clave antes de enviarlo. Solo quien conozca la clave podrá leerlo.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(
       value = inputText,
       onValueChange = { inputText = it.take(MAX_VAULT_TEXT_CHARS) },
-      label = { Text("Texto a cifrar o bloque NT1:... a descifrar") },
+      label = { Text("1. Escribe tu mensaje o pega uno protegido") },
       minLines = 2,
       maxLines = 4,
       shape = MaterialTheme.shapes.small,
       modifier = Modifier.fillMaxWidth(),
     )
+    if (looksProtected) {
+      Text(
+        text = "Mensaje protegido detectado: escribe tu clave y toca «Abrir mensaje».",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
     OutlinedTextField(
       value = masterKey,
       onValueChange = { masterKey = it.take(MAX_MASTER_KEY_CHARS) },
-      label = { Text("Clave secreta (mínimo 6 caracteres)") },
+      label = { Text("2. Clave secreta (mínimo 6 caracteres)") },
       singleLine = true,
       visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
       shape = MaterialTheme.shapes.small,
       modifier = Modifier.fillMaxWidth(),
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      TactileTextButton(onClick = { showKey = !showKey }) {
-        Text(if (showKey) "Ocultar clave" else "Mostrar clave", style = MaterialTheme.typography.labelMedium)
-      }
-      if (inputText.isNotEmpty() || resultText.isNotEmpty() || masterKey.isNotEmpty()) {
-        TactileTextButton(onClick = ::wipeSensitiveState) {
-          Text("Limpiar RAM", style = MaterialTheme.typography.labelMedium)
+      TactileFilterChip(
+        selected = useExtraKey,
+        onClick = { useExtraKey = !useExtraKey; if (!useExtraKey) extraKey = "" },
+        label = { Text("Doble llave (extra)", maxLines = 1) },
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TactileTextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Ocultar" else "Ver", style = MaterialTheme.typography.labelMedium) }
+        if (inputText.isNotEmpty() || resultText.isNotEmpty() || masterKey.isNotEmpty()) {
+          TactileTextButton(onClick = ::wipeSensitiveState) { Text("Borrar todo", style = MaterialTheme.typography.labelMedium) }
         }
       }
     }
-
+    if (useExtraKey) {
+      OutlinedTextField(
+        value = extraKey,
+        onValueChange = { extraKey = it.take(MAX_EXTRA_KEY_CHARS) },
+        label = { Text("Segunda llave o código acordado aparte") },
+        singleLine = true,
+        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
     AdaptiveActionRow(
       primary = { mod ->
         TactileButton(
-          onClick = { runVaultCrypto(decrypt = false) },
+          onClick = { runVaultOp(openMessage = looksProtected) },
           enabled = !isWorking,
           modifier = mod,
           contentPadding = CompactButtonPadding,
         ) {
-          Text(if (isWorking) "Procesando..." else "Cifrar AES-256", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          val label = when {
+            isWorking -> "Procesando..."
+            looksProtected -> "Abrir mensaje"
+            else -> "Proteger mensaje"
+          }
+          Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
       },
       secondary = { mod ->
         TactileOutlinedButton(
-          onClick = { runVaultCrypto(decrypt = true) },
+          onClick = { runVaultOp(openMessage = !looksProtected) },
           enabled = !isWorking,
           modifier = mod,
           contentPadding = CompactButtonPadding,
         ) {
-          Text("Descifrar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          Text(if (looksProtected) "Proteger de nuevo" else "Abrir mensaje", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
       },
     )
-
-    statusNote?.let { note ->
-      Text(text = note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-    }
-
+    statusNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     if (resultText.isNotEmpty()) {
       Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(
-            text = resultText,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          TactileFilledTonalButton(
-            onClick = {
-              onCopySensitive(resultText, "Resultado cifrado NextTools")
-              onNotify("Resultado copiado al portapapeles (se borrará en 45 s).")
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(resultText, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurface)
+          AdaptiveActionRow(
+            primary = { mod ->
+              TactileFilledTonalButton(
+                onClick = {
+                  onCopySensitive(resultText, "Mensaje privado NextTools")
+                  onNotify("Copiado. Se borrará solo del portapapeles en 45 s.")
+                },
+                modifier = mod,
+                contentPadding = CompactButtonPadding,
+              ) { Text("Copiar", maxLines = 1) }
             },
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = CompactButtonPadding,
-          ) {
-            Text("Copiar resultado (45 s)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-          }
+            secondary = { mod ->
+              TactileOutlinedButton(onClick = { onShareText(resultText) }, modifier = mod, contentPadding = CompactButtonPadding) {
+                Text("Compartir", maxLines = 1)
+              }
+            },
+          )
         }
       }
     }
   }
 }
 
-private fun copySecretWithAutoClear(
-  context: Context,
-  secret: String,
-  label: String,
-) {
+private fun shareProtectedText(context: Context, text: String, onNotify: (String) -> Unit) {
+  val sendIntent = Intent(Intent.ACTION_SEND).apply {
+    type = "text/plain"
+    putExtra(Intent.EXTRA_TEXT, text)
+  }
+  val chooser = Intent.createChooser(sendIntent, "Enviar mensaje protegido").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+  runCatching { context.startActivity(chooser) }
+    .onFailure { onNotify("No hay apps disponibles para compartir el mensaje.") }
+}
+
+private fun copySecretWithAutoClear(context: Context, secret: String, label: String) {
   val appCtx = context.applicationContext
   val clipboard = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
   val clip = ClipData.newPlainText(label, secret)

@@ -11,26 +11,34 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.8.0] — Compilación `24` (Actual)
+## [2.8.1] — Compilación `25` (Actual)
+
+### Criptografía Multicapa, Interfaz Intuitiva, Visor PDF y Compilación Incremental
+- **Claves y Mensajes Privados — Motor Multicapa «Doble Candado» (`MultiLayerVaultCipher` NX2 + `PasswordAndVaultCard` + `QuickToolSearchSheet`):**
+  - Interfaz rediseñada en lenguaje 100 % cotidiano (cero tecnicismos ni referencias a marcas ajenas): modos *Clave segura / Palabras / PIN*, auto-detección de mensajes protegidos al pegarlos, opción de **Doble llave (extra)** y botón directo **Compartir**.
+  - Motor criptográfico reforzado **`NX2`** (compatible de lectura con mensajes `NT1` previos): `PBKDF2-HMAC-SHA256` (`250 000` iteraciones) con sal CSPRNG de 24 bytes y mezcla HMAC opcional de la segunda llave, derivación de 3 subclaves independientes (`K_interna`, `K_externa`, `K_sello`), relleno aleatorio en bloques de 64 bytes que oculta la longitud real del mensaje, cifrado en cascada de doble capa (`AES-256-CBC` interno + `AES-256-GCM` externo con AAD) y sello `HMAC-SHA256` de compromiso de clave verificado en tiempo constante antes de descifrar.
+- **Visor PDF sin parpadeo y optimizado para modo oscuro/60 FPS (`PdfPageViewerSession`, `PdfPrivacyToolboxCard`):**
+  - Sesión persistente con único `PdfRenderer`, caché LRU de 3 páginas en `RGB_565` (mitad de RAM/ancho de banda GPU) y precarga automática de páginas vecinas.
+  - Eliminación total del parpadeo al pasar de página (hoja siempre montada, altura estable de `430.dp`, botones sin parpadeo, reinicio de scroll y marco adaptable a modo oscuro).
+- **Aceleración de compilación incremental en Gradle (`gradle.properties`, `settings.gradle.kts`, `libs.versions.toml`, `build.gradle.kts`, `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`):**
+  - Activación de `org.gradle.configuration-cache.parallel=true`, `org.gradle.vfs.watch=true`, `kotlin.incremental.useClasspathSnapshot=true`, `kotlin.compiler.execution.strategy=daemon`, `android.experimental.cacheCompileLibResources=true` y `android.r8.optimizedResourceShrinking=true`.
+  - Filtros `releasesOnly()` en repositorios, aplicación declarativa de `detekt` sin `subprojects` ansioso, `providers.*` + validación de firma en `doFirst` (preservando la *Configuration Cache*), `buildFeatures` mínimos y limpieza de dependencias.
+- **Remediaciones de auditoría forense y QA (`PasswordAndVaultCard`, `PdfPrivacyToolboxCard`, `PdfPrivacyToolboxEngine`, `AppContainer`, `FirewallPersistenceReceiver`, `AndroidManifest.xml`, `proguard-rules.pro`, `MainActivity`, `NextToolsViewModel`):**
+  - Auto-limpieza de secretos en `ON_STOP`, topes de entrada, purga automática con confinamiento canónico de `cacheDir/shared_media/`, sanitización de `DISPLAY_NAME`, bloqueos atómicos `AtomicBoolean` con `try/finally`, cero `!!`, retiro de `LOCKED_BOOT_COMPLETED`, regla R8 para `FirewallPersistenceReceiver` y lista blanca + `runCatching` en `MainActivity`.
+
+---
+
+## [2.8.0] — Compilación `24`
 
 ### Añadido y Mejorado
 - **Persistencia real del Cortafuegos local tras actualizaciones y reinicios (`FirewallPersistenceReceiver`, `LocalFirewallRepository`, `LocalFirewallVpnService`, `NetworkFirewallTab`):**
   - Guarda de forma persistente si el usuario dejó el bloqueo activo y restaura automáticamente las reglas al actualizar el APK (`MY_PACKAGE_REPLACED`), tras desbloquear después de un reinicio (`BOOT_COMPLETED`) o al abrir la app, junto con botón directo a *«VPN siempre activa»* en Ajustes de Android.
 - **Caja de Herramientas PDF 100 % Local (`PdfPrivacyToolboxEngine` + `PdfPrivacyToolboxCard`):**
-  - Visor nativo ligero sin publicidad ni librerías externas (`android.graphics.pdf.PdfRenderer` con navegación página por página y liberación estricta de bitmaps) más auditor y limpiador forense de metadatos ocultos (`/Info` y XMP) preservando exactamente los offsets `xref` para mantener el PDF vectorial intacto antes de guardar o compartir.
-- **Generador de Contraseñas estilo Proton Pass y Cifrado Local AES-256-GCM (`PasswordAndVaultCryptoEngine` + `PasswordAndVaultCard`):**
-  - Generador 100 % offline respaldado por `SecureRandom` del kernel Linux en 3 modos (*Contraseña aleatoria sin ambiguos*, *Frase memorable en español de 256 palabras* y *PIN criptográfico*) con cálculo real de entropía en bits y tiempo de fuerza bruta, copiado privado con auto-borrado a los 45 s (`EXTRA_IS_SENSITIVE`) y cifrado/descifrado local autenticado `AES-256-GCM` + `PBKDF2-HMAC-SHA256` (`150 000` iteraciones, formato portable `NT1:...`).
+  - Visor nativo ligero sin publicidad ni librerías externas (`android.graphics.pdf.PdfRenderer` con navegación página por página) más auditor y limpiador forense de metadatos ocultos (`/Info` y XMP) preservando exactamente los offsets `xref`.
+- **Generador de Contraseñas y Cifrado Local (`PasswordAndVaultCryptoEngine` + `PasswordAndVaultCard`):**
+  - Generador 100 % offline respaldado por `SecureRandom` en 3 modos, copiado privado con auto-borrado a los 45 s (`EXTRA_IS_SENSITIVE`) y cifrado local autenticado.
 - **Pulido de campo (UI, Hardware y Sensores):**
-  - Filtros de aplicaciones (*Instaladas, Sistema, Todas, Temporales*) alineados en una sola fila horizontal deslizable (`LazyRow`) en **Mi Equipo → Limpieza**.
-  - Estimación honesta del estándar de almacenamiento (`~UFS 4.0 / 3.1 / 2.2 / eMMC`) tras la prueba de velocidad y capacidades Bluetooth (`5.2+ LE Audio / 5.0+ 2M PHY / 4.x BLE`) en **Mi Equipo → Ficha**.
-  - Detección de sensores de proximidad virtuales/ultrasónicos (como *Elliptic Labs* en Xiaomi/Poco) en **Herramientas → Sensores** explicando que solo se activan durante llamadas.
-  - Guía rápida desplegable de 3 pasos para activar **Shizuku** sin Root en **Funciones avanzadas**, e integración de las nuevas herramientas en el **Buscador Rápido**.
-
-### Seguridad y QA (Auditoría Forense)
-- **Borrado automático en segundo plano y tope de entrada (`PasswordAndVaultCard`):** Limpieza de texto, clave maestra y salida descifrada en `ON_STOP`, topes estrictos de entrada (`32 768` / `256` caracteres) y bloqueo atómico `AtomicBoolean` con `try/finally` en operaciones `PBKDF2`/`AES-256-GCM`.
-- **Purga automática de temporales compartidos (`AppContainer`, `PdfPrivacyToolboxEngine`):** Limpieza por TTL (`15 min`) y por eventos de memoria/cierre sobre `cacheDir/shared_media/` con verificación de confinamiento de ruta canónica.
-- **Sanitización de nombres PDF y eliminación de condiciones de carrera (`PdfPrivacyToolboxEngine`, `PdfPrivacyToolboxCard`):** Sanitización de `OpenableColumns.DISPLAY_NAME` contra secuencias de salto de ruta y caracteres de control, cero operadores `!!` y bloqueo atómico `AtomicBoolean` con verificación de consistencia `selectedUri == uri`.
-- **Endurecimiento de producción e Intents (`FirewallPersistenceReceiver`, `AndroidManifest.xml`, `proguard-rules.pro`, `MainActivity`, `NextToolsViewModel`):** Retiro de `LOCKED_BOOT_COMPLETED` incompatible con almacenamiento cifrado por credenciales, guardia anti-reentrancia en el receptor, regla R8 `-keep` explícita para `FirewallPersistenceReceiver`, protección contra `BadParcelableException` y lista blanca `ALLOWED_LAUNCH_SHORTCUTS` en `MainActivity`.
+  - Filtros de aplicaciones en una sola fila horizontal deslizable (`LazyRow`), estimación de almacenamiento (`~UFS / eMMC`) y Bluetooth, detección de sensores de proximidad virtuales/ultrasónicos y guía rápida de 3 pasos para Shizuku sin Root.
 
 ---
 

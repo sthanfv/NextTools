@@ -1,31 +1,23 @@
 package com.nexttools.app.data.security
 
 import androidx.compose.runtime.Immutable
-import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
-import java.util.Arrays
-import java.util.Base64
 import java.util.Locale
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.math.log2
 
-/** Modos del generador criptográfico local estilo Proton Pass. */
+/** Modos simples del generador de claves privadas sin conexión. */
 enum class PasswordGeneratorMode(val label: String) {
-  ALEATORIA("Contraseña"),
-  FRASE_MEMORABLE("Frase"),
+  ALEATORIA("Clave segura"),
+  FRASE_MEMORABLE("Palabras"),
   PIN("PIN"),
 }
 
-/** Configuración inmutable del generador criptográfico de contraseñas y frases de paso. */
+/** Configuración inmutable del generador de contraseñas, frases fáciles y PIN. */
 @Immutable
 data class PasswordGeneratorConfig(
   val mode: PasswordGeneratorMode = PasswordGeneratorMode.ALEATORIA,
-  val length: Int = 20,
-  val wordCount: Int = 5,
+  val length: Int = 18,
+  val wordCount: Int = 4,
   val includeUppercase: Boolean = true,
   val includeLowercase: Boolean = true,
   val includeDigits: Boolean = true,
@@ -36,7 +28,7 @@ data class PasswordGeneratorConfig(
   val appendNumberToPassphrase: Boolean = true,
 )
 
-/** Evaluación matemática real de entropía y resistencia frente a fuerza bruta offline. */
+/** Evaluación comprensible de la fortaleza real de una contraseña generada. */
 @Immutable
 data class PasswordStrengthReport(
   val entropyBits: Int,
@@ -45,7 +37,7 @@ data class PasswordStrengthReport(
   val progressFraction: Float,
 )
 
-/** Resultado de cifrado o descifrado local AES-256-GCM sin almacenamiento en la nube. */
+/** Resultado de proteger o abrir un mensaje privado en el dispositivo. */
 @Immutable
 data class LocalCryptoResult(
   val success: Boolean,
@@ -54,19 +46,10 @@ data class LocalCryptoResult(
 )
 
 /**
- * Motor criptográfico 100 % local y sin dependencias externas respaldado por el generador CSPRNG
- * del kernel Linux (`SecureRandom`) y cifrado autenticado `AES-256-GCM` + `PBKDF2-HMAC-SHA256`.
+ * Motor local de generación de claves (`SecureRandom`) y protección multicapa de mensajes privados
+ * sin depender de servidores externos ni librerías de terceros.
  */
 object PasswordAndVaultCryptoEngine {
-
-  private const val PAYLOAD_PREFIX = "NT1:"
-  private const val SALT_BYTES = 16
-  private const val GCM_IV_BYTES = 12
-  private const val GCM_TAG_BITS = 128
-  private const val KEY_BITS = 256
-  private const val PBKDF2_ITERATIONS = 150_000
-  private const val MAX_PLAINTEXT_CHARS = 32_768
-  private const val MIN_PASSPHRASE_CHARS = 6
 
   private const val UPPER_FULL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   private const val UPPER_CLEAR = "ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -115,7 +98,7 @@ object PasswordAndVaultCryptoEngine {
       "genio", "glaciar", "globo", "golfo", "grano", "gruta", "halcon", "horizonte",
     )
 
-  /** Genera una contraseña, frase de paso memorable o PIN utilizando únicamente `SecureRandom`. */
+  /** Genera una clave segura, frase de palabras en español o PIN usando `SecureRandom`. */
   fun generate(config: PasswordGeneratorConfig): String =
     when (config.mode) {
       PasswordGeneratorMode.ALEATORIA -> generateRandomPassword(config)
@@ -123,16 +106,19 @@ object PasswordAndVaultCryptoEngine {
       PasswordGeneratorMode.PIN -> generatePin(config.length.coerceIn(4, 12))
     }
 
-  /** Evalúa la entropía real (bits) y el tiempo estimado de descifrado de cualquier secreto. */
+  /** Indica si el texto pegado corresponde a un mensaje protegido listo para abrirse. */
+  fun isProtectedMessage(rawText: String): Boolean = MultiLayerVaultCipher.isProtectedMessage(rawText)
+
+  /** Evalúa la resistencia real de una clave expresándola en lenguaje cotidiano claro. */
   fun evaluateStrength(secret: String, config: PasswordGeneratorConfig? = null): PasswordStrengthReport {
     if (secret.isEmpty()) {
-      return PasswordStrengthReport(0, "Vacía", "Instantáneo", 0f)
+      return PasswordStrengthReport(0, "Vacía", "Crea una clave para empezar", 0f)
     }
     val bits =
       if (config?.mode == PasswordGeneratorMode.FRASE_MEMORABLE) {
         val words = config.wordCount.coerceIn(3, 8)
         val wordBits = words * log2(PASSPHRASE_WORDLIST.size.toDouble())
-        val extraBits = (if (config.appendNumberToPassphrase) log2(100.0 * words) else 0.0)
+        val extraBits = if (config.appendNumberToPassphrase) log2(100.0 * words) else 0.0
         (wordBits + extraBits).toInt()
       } else {
         var pool = 0
@@ -145,108 +131,33 @@ object PasswordAndVaultCryptoEngine {
 
     val (label, crackTime, progress) =
       when {
-        bits < 40 -> Triple("Débil", "Segundos a minutos", 0.22f)
-        bits < 60 -> Triple("Aceptable", "Horas a días", 0.45f)
-        bits < 80 -> Triple("Fuerte", "Años", 0.72f)
-        bits < 105 -> Triple("Muy fuerte", "Siglos", 0.90f)
-        else -> Triple("Grado bancario", "Milenios", 1.0f)
+        bits < 40 -> Triple("Corta", "Fácil de adivinar", 0.24f)
+        bits < 60 -> Triple("Aceptable", "Añade más longitud", 0.48f)
+        bits < 80 -> Triple("Segura", "Muy difícil de adivinar", 0.74f)
+        bits < 105 -> Triple("Muy segura", "Tardaría siglos en adivinarse", 0.90f)
+        else -> Triple("Máxima protección", "Prácticamente imposible de adivinar", 1.0f)
       }
     return PasswordStrengthReport(bits, label, crackTime, progress)
   }
 
   /**
-   * Cifra [plainText] de forma autenticada con `AES-256-GCM` derivando la clave mediante
-   * `PBKDF2WithHmacSHA256` (150 000 iteraciones + salt aleatorio de 16 bytes + IV de 12 bytes).
+   * Protege [plainText] con cifrado multicapa `NX2` (doble capa independiente + ocultación de
+   * longitud + sello de integridad) usando [masterPassword] y una llave extra opcional [extraSecret].
    */
-  fun encryptLocalText(plainText: String, masterPassword: String): LocalCryptoResult {
-    if (plainText.isEmpty()) return LocalCryptoResult(false, message = "Escribe el texto o nota que deseas cifrar.")
-    if (plainText.length > MAX_PLAINTEXT_CHARS) {
-      return LocalCryptoResult(false, message = "El texto supera el límite seguro de 32 KB.")
-    }
-    if (masterPassword.length < MIN_PASSPHRASE_CHARS) {
-      return LocalCryptoResult(false, message = "Usa una clave de al menos $MIN_PASSPHRASE_CHARS caracteres.")
-    }
-
-    val salt = ByteArray(SALT_BYTES).also { secureRandom.nextBytes(it) }
-    val iv = ByteArray(GCM_IV_BYTES).also { secureRandom.nextBytes(it) }
-    val passChars = masterPassword.toCharArray()
-    var keyBytes: ByteArray? = null
-    return try {
-      keyBytes = deriveAes256Key(passChars, salt)
-      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-      cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
-      val cipherBytes = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-
-      val packed = ByteArray(SALT_BYTES + GCM_IV_BYTES + cipherBytes.size)
-      System.arraycopy(salt, 0, packed, 0, SALT_BYTES)
-      System.arraycopy(iv, 0, packed, SALT_BYTES, GCM_IV_BYTES)
-      System.arraycopy(cipherBytes, 0, packed, SALT_BYTES + GCM_IV_BYTES, cipherBytes.size)
-
-      val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(packed)
-      LocalCryptoResult(
-        success = true,
-        outputText = "$PAYLOAD_PREFIX$encoded",
-        message = "Cifrado localmente con AES-256-GCM (sin salir de tu teléfono).",
-      )
-    } catch (_: Throwable) {
-      LocalCryptoResult(false, message = "No se pudo cifrar el mensaje en este dispositivo.")
-    } finally {
-      Arrays.fill(passChars, '\u0000')
-      keyBytes?.let { Arrays.fill(it, 0.toByte()) }
-    }
-  }
+  fun encryptLocalText(
+    plainText: String,
+    masterPassword: String,
+    extraSecret: String = "",
+  ): LocalCryptoResult = MultiLayerVaultCipher.encryptV2(plainText, masterPassword, extraSecret)
 
   /**
-   * Descifra un bloque `NT1:...` validando su etiqueta criptográfica GCM de 128 bits.
+   * Abre un mensaje protegido (`NX2:...` o `NT1:...` heredado) verificando su integridad.
    */
-  fun decryptLocalText(encodedPayload: String, masterPassword: String): LocalCryptoResult {
-    val trimmed = encodedPayload.trim()
-    if (!trimmed.startsWith(PAYLOAD_PREFIX)) {
-      return LocalCryptoResult(false, message = "Formato no reconocido: debe iniciar con '$PAYLOAD_PREFIX'.")
-    }
-    if (masterPassword.isEmpty()) {
-      return LocalCryptoResult(false, message = "Ingresa la clave secreta para descifrar.")
-    }
-
-    val passChars = masterPassword.toCharArray()
-    var keyBytes: ByteArray? = null
-    return try {
-      val packed = Base64.getUrlDecoder().decode(trimmed.removePrefix(PAYLOAD_PREFIX))
-      val minLength = SALT_BYTES + GCM_IV_BYTES + (GCM_TAG_BITS / 8)
-      if (packed.size < minLength) {
-        return LocalCryptoResult(false, message = "El mensaje cifrado está incompleto o corrupto.")
-      }
-      val salt = packed.copyOfRange(0, SALT_BYTES)
-      val iv = packed.copyOfRange(SALT_BYTES, SALT_BYTES + GCM_IV_BYTES)
-      val cipherBytes = packed.copyOfRange(SALT_BYTES + GCM_IV_BYTES, packed.size)
-
-      keyBytes = deriveAes256Key(passChars, salt)
-      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-      cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
-      val plainBytes = cipher.doFinal(cipherBytes)
-      val plain = String(plainBytes, StandardCharsets.UTF_8)
-      Arrays.fill(plainBytes, 0.toByte())
-      LocalCryptoResult(
-        success = true,
-        outputText = plain,
-        message = "Mensaje descifrado y verificado localmente (integridad intacta).",
-      )
-    } catch (_: Throwable) {
-      LocalCryptoResult(false, message = "Clave incorrecta o mensaje alterado: no se pudo descifrar.")
-    } finally {
-      Arrays.fill(passChars, '\u0000')
-      keyBytes?.let { Arrays.fill(it, 0.toByte()) }
-    }
-  }
-
-  private fun deriveAes256Key(passwordChars: CharArray, salt: ByteArray): ByteArray {
-    val spec = PBEKeySpec(passwordChars, salt, PBKDF2_ITERATIONS, KEY_BITS)
-    return try {
-      SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-    } finally {
-      spec.clearPassword()
-    }
-  }
+  fun decryptLocalText(
+    encodedPayload: String,
+    masterPassword: String,
+    extraSecret: String = "",
+  ): LocalCryptoResult = MultiLayerVaultCipher.decryptAny(encodedPayload, masterPassword, extraSecret)
 
   private fun generateRandomPassword(config: PasswordGeneratorConfig): String {
     val targetLen = config.length.coerceIn(8, 64)

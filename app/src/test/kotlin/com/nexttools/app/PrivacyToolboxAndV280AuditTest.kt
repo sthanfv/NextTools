@@ -4,6 +4,7 @@ import com.nexttools.app.data.security.PasswordAndVaultCryptoEngine
 import com.nexttools.app.data.security.PasswordGeneratorConfig
 import com.nexttools.app.data.security.PasswordGeneratorMode
 import com.nexttools.app.data.sensors.SensorsRepository
+import com.nexttools.app.data.storage.PdfPageCachePolicy
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.screens.estimateStorageStandardLabel
@@ -18,10 +19,10 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 
 /**
- * Suite JVM determinista para validar las funciones y blindajes de NextTools v2.8.0:
- * - Caja PDF local (auditoría de /Info + XMP y limpieza lossless preservando offsets xref).
- * - Generador criptográfico estilo Proton Pass (contraseña, frase memorable, PIN) y AES-256-GCM.
- * - Persistencia del cortafuegos tras actualización/reinicio y pulidos de sensores/UFS/Bluetooth.
+ * Suite JVM determinista para validar las funciones y blindajes de NextTools v2.8.x:
+ * - Caja PDF local (auditoría de /Info + XMP, limpieza lossless y visor sin parpadeo).
+ * - Generador de claves (clave segura, palabras fáciles, PIN) y motor multicapa NX2 (doble candado).
+ * - Persistencia del cortafuegos, blindajes forenses y optimización incremental de Gradle.
  */
 class PrivacyToolboxAndV280AuditTest {
 
@@ -60,7 +61,7 @@ class PrivacyToolboxAndV280AuditTest {
   }
 
   @Test
-  fun generadorContrasenasEstiloProtonPassCumpleEntropiaYReglas() {
+  fun generadorClavesCumpleEntropiaYReglas() {
     assertEquals(256, PasswordAndVaultCryptoEngine.PASSPHRASE_WORDLIST.size)
     assertEquals(256, PasswordAndVaultCryptoEngine.PASSPHRASE_WORDLIST.distinct().size)
 
@@ -90,27 +91,43 @@ class PrivacyToolboxAndV280AuditTest {
   }
 
   @Test
-  fun cifradoLocalAes256GcmProtegeConfidencialidadEIntegridad() {
-    val secretMessage = "Clave Wi-Fi oficina: Norte-2026 • Nota técnica con acentos áéíóú"
+  fun cifradoMulticapaNx2ProtegeConfidencialidadDobleLlaveLongitudEIntegridad() {
+    val secretMessage = "Clave Wi-Fi oficina: Norte-2026 • Nota privada con acentos áéíóú"
     val masterKey = "MiClaveFuerte#2026"
 
     val enc1 = PasswordAndVaultCryptoEngine.encryptLocalText(secretMessage, masterKey)
     val enc2 = PasswordAndVaultCryptoEngine.encryptLocalText(secretMessage, masterKey)
     assertTrue(enc1.success)
-    assertTrue(enc1.outputText.startsWith("NT1:"))
-    assertNotEquals("Cada cifrado debe usar salt e IV aleatorios distintos", enc1.outputText, enc2.outputText)
+    assertTrue(enc1.outputText.startsWith("NX2:"))
+    assertTrue(PasswordAndVaultCryptoEngine.isProtectedMessage(enc1.outputText))
+    assertFalse(PasswordAndVaultCryptoEngine.isProtectedMessage("Hola mundo"))
+    assertNotEquals("Cada cifrado debe usar sal e IVs aleatorios distintos", enc1.outputText, enc2.outputText)
 
     val decOk = PasswordAndVaultCryptoEngine.decryptLocalText(enc1.outputText, masterKey)
     assertTrue(decOk.success)
     assertEquals(secretMessage, decOk.outputText)
 
     val decWrongKey = PasswordAndVaultCryptoEngine.decryptLocalText(enc1.outputText, "OtraClaveIncorrecta")
-    assertFalse("Clave incorrecta debe fallar la autenticación GCM", decWrongKey.success)
+    assertFalse("Clave incorrecta debe ser rechazada", decWrongKey.success)
+
+    // Ocultación de longitud real en bloques de 64 bytes
+    val shortEnc = PasswordAndVaultCryptoEngine.encryptLocalText("Sí", masterKey)
+    val mediumEnc = PasswordAndVaultCryptoEngine.encryptLocalText("Nos vemos a las ocho en punto en la plaza", masterKey)
+    assertEquals("Mensajes dentro del mismo bloque deben producir igual tamaño cifrado", shortEnc.outputText.length, mediumEnc.outputText.length)
+
+    // Doble llave opcional (segundo rotor independiente)
+    val dualEnc = PasswordAndVaultCryptoEngine.encryptLocalText(secretMessage, masterKey, extraSecret = "Canal-77")
+    assertTrue(dualEnc.success)
+    assertFalse("Sin la llave extra debe fallar", PasswordAndVaultCryptoEngine.decryptLocalText(dualEnc.outputText, masterKey).success)
+    assertFalse("Con llave extra incorrecta debe fallar", PasswordAndVaultCryptoEngine.decryptLocalText(dualEnc.outputText, masterKey, "Otro").success)
+    val dualDec = PasswordAndVaultCryptoEngine.decryptLocalText(dualEnc.outputText, masterKey, extraSecret = "Canal-77")
+    assertTrue(dualDec.success)
+    assertEquals(secretMessage, dualDec.outputText)
 
     val lastChar = enc1.outputText.last()
     val tampered = enc1.outputText.dropLast(1) + if (lastChar == 'A') 'B' else 'A'
     val decTampered = PasswordAndVaultCryptoEngine.decryptLocalText(tampered, masterKey)
-    assertFalse("Un bloque alterado debe ser rechazado por GCM", decTampered.success)
+    assertFalse("Un bloque alterado debe ser rechazado por el sello de integridad", decTampered.success)
   }
 
   @Test
@@ -165,7 +182,9 @@ class PrivacyToolboxAndV280AuditTest {
         File("app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt"),
       ).first { it.exists() }.readText()
     assertTrue("La bóveda debe limpiar secretos en ON_STOP", vaultCard.contains("Lifecycle.Event.ON_STOP"))
-    assertTrue("La bóveda debe proteger PBKDF2 con AtomicBoolean", vaultCard.contains("AtomicBoolean"))
+    assertTrue("La bóveda debe proteger concurrencia con AtomicBoolean", vaultCard.contains("AtomicBoolean"))
+    assertFalse("La interfaz no debe mencionar marcas ajenas", vaultCard.contains("Proton", ignoreCase = true))
+    assertFalse("La interfaz no debe mostrar jerga AES-256 ni Fuerza bruta", vaultCard.contains("AES-256") || vaultCard.contains("Fuerza bruta"))
 
     val pdfCard =
       listOf(
@@ -181,5 +200,45 @@ class PrivacyToolboxAndV280AuditTest {
         File("app/src/main/kotlin/com/nexttools/app/core/di/AppContainer.kt"),
       ).first { it.exists() }.readText()
     assertTrue("AppContainer debe purgar cacheDir/shared_media con verificación canónica", containerCode.contains("purgeSharedMediaCache"))
+  }
+
+  @Test
+  fun visorPdfSinParpadeoYOptimizacionesGradleIncrementales() {
+    assertEquals(emptyList<Int>(), PdfPageCachePolicy.computePrefetchOrder(currentPage = 0, pageCount = 1))
+    assertEquals(listOf(1), PdfPageCachePolicy.computePrefetchOrder(currentPage = 0, pageCount = 5))
+    assertEquals(listOf(3, 1), PdfPageCachePolicy.computePrefetchOrder(currentPage = 2, pageCount = 5))
+    assertEquals(listOf(3), PdfPageCachePolicy.computePrefetchOrder(currentPage = 4, pageCount = 5))
+
+    val (w, h) = PdfPageCachePolicy.computeScaledDimensions(srcWidth = 595, srcHeight = 842, targetWidthPx = 1080)
+    assertEquals(1080, w)
+    assertTrue("Debe preservar proporción A4 aproximada", h in 1500..1560)
+    val (clampedW, _) = PdfPageCachePolicy.computeScaledDimensions(srcWidth = 1000, srcHeight = 1000, targetWidthPx = 4000)
+    assertEquals("Debe acotar ancho máximo GPU", 1280, clampedW)
+
+    val pdfCard =
+      listOf(
+        File("src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt"),
+        File("app/src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt"),
+      ).first { it.exists() }.readText()
+    assertTrue("El visor debe usar sesión persistente con caché LRU", pdfCard.contains("PdfPageViewerSession"))
+    assertFalse("El visor no debe usar fondo claro fijo 0xFFF3F4F6 en modo oscuro", pdfCard.contains("0xFFF3F4F6"))
+    assertFalse("Los botones de paginación no deben parpadear con && !isRendering", pdfCard.contains("!isRendering"))
+
+    val rootDir = listOf(File("."), File("..")).first { File(it, "gradle.properties").exists() }
+    val gradleProps = File(rootDir, "gradle.properties").readText()
+    assertTrue(gradleProps.contains("org.gradle.configuration-cache.parallel=true"))
+    assertTrue(gradleProps.contains("org.gradle.vfs.watch=true"))
+    assertTrue(gradleProps.contains("kotlin.incremental.useClasspathSnapshot=true"))
+
+    val settingsGradle = File(rootDir, "settings.gradle.kts").readText()
+    assertTrue("Repositorios deben filtrar releasesOnly para acelerar resolución", settingsGradle.contains("releasesOnly()"))
+
+    val rootBuild = File(rootDir, "build.gradle.kts").readText()
+    assertFalse("El build raíz no debe usar subprojects ansioso", rootBuild.contains("subprojects {"))
+
+    val appBuild = File(rootDir, "app/build.gradle.kts").readText()
+    assertTrue("app/build.gradle.kts debe aplicar detekt declarativamente", appBuild.contains("alias(libs.plugins.detekt)"))
+    assertTrue("org.json debe venir del catálogo libs.versions.toml", appBuild.contains("libs.org.json"))
+    assertFalse("No debe depender de startParameter.taskNames en app/build.gradle.kts", appBuild.contains("startParameter.taskNames"))
   }
 }

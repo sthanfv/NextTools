@@ -6,16 +6,16 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nexttools.app.data.storage.PdfMetadataAuditReport
+import com.nexttools.app.data.storage.PdfPageViewerSession
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import kotlinx.coroutines.CancellationException
@@ -260,37 +262,21 @@ fun PdfPrivacyToolboxCard(
   }
 
   val activeUri = selectedUri
-  val activeReport = report
-  val canShowViewer = showViewerDialog && activeUri != null && (activeReport?.pageCount ?: 0) > 0
-  if (canShowViewer && activeReport != null) {
-    NativePdfPageViewerDialog(
-      uri = activeUri,
-      fileName = activeReport.fileName,
-      pageCount = activeReport.pageCount,
-      onDismiss = { showViewerDialog = false },
-    )
+  val activeReport = report?.takeIf { it.pageCount > 0 }
+  if (showViewerDialog && activeUri != null && activeReport != null) {
+    NativePdfPageViewerDialog(activeUri, activeReport.fileName, activeReport.pageCount) { showViewerDialog = false }
   }
 }
 
 @Composable
 private fun PdfAuditStatusBanner(report: PdfMetadataAuditReport) {
-  val accent =
-    when {
-      !report.isValidPdf -> MaterialTheme.colorScheme.error
-      report.hasAnyMetadata -> Color(0xFFF59E0B)
-      else -> Color(0xFF10B981)
-    }
-  Surface(
-    shape = MaterialTheme.shapes.small,
-    color = accent.copy(alpha = 0.14f),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Text(
-      text = report.summaryLabel,
-      style = MaterialTheme.typography.bodySmall,
-      color = accent,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-    )
+  val accent = when {
+    !report.isValidPdf -> MaterialTheme.colorScheme.error
+    report.hasAnyMetadata -> Color(0xFFF59E0B)
+    else -> Color(0xFF10B981)
+  }
+  Surface(shape = MaterialTheme.shapes.small, color = accent.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
+    Text(report.summaryLabel, style = MaterialTheme.typography.bodySmall, color = accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
   }
 }
 
@@ -298,12 +284,11 @@ private fun PdfAuditStatusBanner(report: PdfMetadataAuditReport) {
 private fun PdfAuditMetricsBlock(report: PdfMetadataAuditReport) {
   MetricKeyValueRow("Archivo", report.fileName)
   if (report.fileSizeBytes > 0L) {
-    val pagesLabel =
-      when {
-        report.isPasswordProtected -> "Protegido con contraseña"
-        report.pageCount > 0 -> "${report.pageCount} pág."
-        else -> "PDF"
-      }
+    val pagesLabel = when {
+      report.isPasswordProtected -> "Protegido con contraseña"
+      report.pageCount > 0 -> "${report.pageCount} pág."
+      else -> "PDF"
+    }
     MetricKeyValueRow("Tamaño y páginas", "${formatBytesReadable(report.fileSizeBytes)} • $pagesLabel")
   }
   report.pdfVersion?.let { MetricKeyValueRow("Versión", it) }
@@ -324,24 +309,39 @@ private fun NativePdfPageViewerDialog(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
+  val scrollState = rememberScrollState()
+  val session = remember(uri) { PdfPageViewerSession(context, uri) }
   var currentPage by remember(uri) { mutableIntStateOf(0) }
-  var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
-  var isRendering by remember { mutableStateOf(true) }
+  var pageBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
+  var isLoadingPage by remember(uri) { mutableStateOf(true) }
+  var renderFailed by remember(uri) { mutableStateOf(false) }
 
-  DisposableEffect(uri) {
-    onDispose {
-      pageBitmap?.recycle()
-      pageBitmap = null
-    }
+  DisposableEffect(session) {
+    onDispose { session.close() }
   }
 
-  LaunchedEffect(uri, currentPage) {
-    isRendering = true
-    val rendered = withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.renderPdfPageBitmap(context, uri, currentPage) }
-    val previous = pageBitmap
-    pageBitmap = rendered
-    if (previous != null && previous !== rendered) previous.recycle()
-    isRendering = false
+  LaunchedEffect(session, currentPage) {
+    val cached = session.getCachedPage(currentPage)
+    if (cached != null) {
+      pageBitmap = cached
+      renderFailed = false
+      isLoadingPage = false
+      scrollState.scrollTo(0)
+      withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
+      return@LaunchedEffect
+    }
+    // Mantiene visible la página previa mientras se renderiza la nueva para evitar parpadeos
+    isLoadingPage = true
+    val rendered = withContext(Dispatchers.IO) { session.renderPage(currentPage) }
+    if (rendered != null) {
+      pageBitmap = rendered
+      renderFailed = false
+      scrollState.scrollTo(0)
+    } else if (pageBitmap == null) {
+      renderFailed = true
+    }
+    isLoadingPage = false
+    withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
   }
 
   Dialog(
@@ -351,6 +351,7 @@ private fun NativePdfPageViewerDialog(
     Surface(
       shape = MaterialTheme.shapes.large,
       color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
       modifier = Modifier.fillMaxWidth(0.95f).padding(vertical = 16.dp),
     ) {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,26 +377,37 @@ private fun NativePdfPageViewerDialog(
           TactileTextButton(onClick = onDismiss) { Text("Cerrar") }
         }
 
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 280.dp, max = 520.dp)
-            .background(Color(0xFFF3F4F6), MaterialTheme.shapes.medium)
-            .verticalScroll(rememberScrollState()),
-          contentAlignment = Alignment.Center,
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier = Modifier.fillMaxWidth().height(430.dp),
         ) {
-          val bmp = pageBitmap
-          when {
-            isRendering -> CircularProgressIndicator(modifier = Modifier.padding(32.dp))
-            bmp != null -> {
-              Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = "Página ${currentPage + 1} de $fileName",
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth(),
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val bmp = pageBitmap
+            when {
+              bmp != null -> {
+                Box(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(8.dp)) {
+                  Surface(color = Color.White, shape = MaterialTheme.shapes.small, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                      bitmap = bmp.asImageBitmap(),
+                      contentDescription = "Página ${currentPage + 1} de $fileName",
+                      contentScale = ContentScale.FillWidth,
+                      modifier = Modifier.fillMaxWidth(),
+                    )
+                  }
+                }
+              }
+              renderFailed -> Text(
+                text = "No se pudo renderizar esta página.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
               )
+              else -> CircularProgressIndicator(modifier = Modifier.padding(32.dp))
             }
-            else -> Text("No se pudo renderizar esta página.", color = Color.DarkGray, modifier = Modifier.padding(24.dp))
+            if (isLoadingPage && bmp != null) {
+              LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter))
+            }
           }
         }
 
@@ -404,7 +416,7 @@ private fun NativePdfPageViewerDialog(
             primary = { mod ->
               TactileOutlinedButton(
                 onClick = { if (currentPage > 0) currentPage -= 1 },
-                enabled = currentPage > 0 && !isRendering,
+                enabled = currentPage > 0,
                 modifier = mod,
                 contentPadding = CompactButtonPadding,
               ) { Text("Anterior", maxLines = 1) }
@@ -412,7 +424,7 @@ private fun NativePdfPageViewerDialog(
             secondary = { mod ->
               TactileFilledTonalButton(
                 onClick = { if (currentPage < pageCount - 1) currentPage += 1 },
-                enabled = currentPage < pageCount - 1 && !isRendering,
+                enabled = currentPage < pageCount - 1,
                 modifier = mod,
                 contentPadding = CompactButtonPadding,
               ) { Text("Siguiente", maxLines = 1) }

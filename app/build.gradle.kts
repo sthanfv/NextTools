@@ -6,6 +6,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.androidx.baselineprofile)
+  alias(libs.plugins.detekt)
 }
 
 val releaseKeystorePropsFile = rootProject.file("keystore.properties")
@@ -21,14 +22,14 @@ android {
   compileSdk = 36
 
   val enablePowerRoot =
-    (findProperty("enablePowerRoot")?.toString()?.toBooleanStrictOrNull() == true)
+    providers.gradleProperty("enablePowerRoot").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
 
   defaultConfig {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 24
-    versionName = "2.8.0"
+    versionCode = 25
+    versionName = "2.8.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField(
@@ -52,25 +53,9 @@ android {
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")
   val envReleaseStorePath =
-    releaseKeystoreProps.getProperty("storeFile") ?: System.getenv("NEXTTOOLS_KEYSTORE_PATH")
+    releaseKeystoreProps.getProperty("storeFile")
+      ?: providers.environmentVariable("NEXTTOOLS_KEYSTORE_PATH").orNull
   val hasReleaseKeystore = !envReleaseStorePath.isNullOrBlank() && file(envReleaseStorePath).exists()
-  val isPlayStoreBundleRequested =
-    gradle.startParameter.taskNames.any { it.contains("bundleRelease", ignoreCase = true) }
-  val isAssembleReleaseRequested =
-    gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }
-  val allowUnsignedReleaseCheck =
-    (findProperty("allowUnsignedReleaseCheck")?.toString()?.toBooleanStrictOrNull() == true)
-
-  if (isPlayStoreBundleRequested && !hasReleaseKeystore) {
-    throw GradleException(
-      "Para generar el paquete AAB de Google Play Store (bundleRelease) debes configurar un keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH."
-    )
-  }
-  if (isAssembleReleaseRequested && !hasReleaseKeystore && !allowUnsignedReleaseCheck) {
-    throw GradleException(
-      "Bloqueado por seguridad: assembleRelease requiere keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH (usa -PallowUnsignedReleaseCheck=true solo para validar R8 sin firma en CI)."
-    )
-  }
 
   signingConfigs {
     // Usa debug.keystore local de la raíz solo si existe; de lo contrario, usa la firma debug estándar del Android SDK
@@ -86,11 +71,14 @@ android {
       create("releaseConfig") {
         storeFile = file(envReleaseStorePath!!)
         storePassword =
-          releaseKeystoreProps.getProperty("storePassword") ?: System.getenv("NEXTTOOLS_KEYSTORE_PASSWORD")
+          releaseKeystoreProps.getProperty("storePassword")
+            ?: providers.environmentVariable("NEXTTOOLS_KEYSTORE_PASSWORD").orNull
         keyAlias =
-          releaseKeystoreProps.getProperty("keyAlias") ?: System.getenv("NEXTTOOLS_KEY_ALIAS")
+          releaseKeystoreProps.getProperty("keyAlias")
+            ?: providers.environmentVariable("NEXTTOOLS_KEY_ALIAS").orNull
         keyPassword =
-          releaseKeystoreProps.getProperty("keyPassword") ?: System.getenv("NEXTTOOLS_KEY_PASSWORD")
+          releaseKeystoreProps.getProperty("keyPassword")
+            ?: providers.environmentVariable("NEXTTOOLS_KEY_PASSWORD").orNull
       }
     }
   }
@@ -123,7 +111,13 @@ android {
     aidl = true
     buildConfig = true
     prefab = true
+    resValues = false
+    viewBinding = false
     shaders = false
+  }
+
+  testOptions {
+    unitTests.isIncludeAndroidResources = false
   }
 
   val localPropertiesFile = rootProject.file("local.properties")
@@ -138,8 +132,8 @@ android {
   val sdkDirCandidates =
     listOfNotNull(
       localSdkDir,
-      System.getenv("ANDROID_SDK_ROOT"),
-      System.getenv("ANDROID_HOME"),
+      providers.environmentVariable("ANDROID_SDK_ROOT").orNull,
+      providers.environmentVariable("ANDROID_HOME").orNull,
     ).distinct().map { file(it) }
   val hasNativeToolchain =
     sdkDirCandidates.any { sdk ->
@@ -149,7 +143,7 @@ android {
         cmakeDir.isDirectory && !cmakeDir.listFiles().isNullOrEmpty()
     }
   val requireSwappyNative =
-    (findProperty("requireSwappyNative")?.toString()?.toBooleanStrictOrNull() == true)
+    providers.gradleProperty("requireSwappyNative").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
   if (requireSwappyNative && !hasNativeToolchain) {
     throw GradleException(
       "Se solicitó -PrequireSwappyNative=true pero faltan Android NDK y/o CMake >= 3.22.1 en el SDK. Consulta BUILD_AND_OPTIMIZATION_STANDARDS.md para instalarlos con sdkmanager o Android Studio."
@@ -237,16 +231,67 @@ dependencies {
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Pruebas unitarias locales
+  // Pruebas unitarias locales (org.json centralizado en libs.versions.toml)
   testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
-  testImplementation("org.json:json:20240303")
+  testImplementation(libs.org.json)
 
   // Pruebas instrumentadas en Android (JUnit4 + Compose Test Rule)
-  androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
+}
+
+// Validación de firma Release en fase de ejecución (sin inspección ansiosa de tareas para mantener caliente la Configuration Cache)
+val releaseStorePathForCheck =
+  releaseKeystoreProps.getProperty("storeFile")
+    ?: providers.environmentVariable("NEXTTOOLS_KEYSTORE_PATH").orNull
+val releaseKeystoreConfigured =
+  !releaseStorePathForCheck.isNullOrBlank() && file(releaseStorePathForCheck).exists()
+val allowUnsignedReleaseProvider =
+  providers.gradleProperty("allowUnsignedReleaseCheck").map { it.equals("true", ignoreCase = true) }.orElse(false)
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+  val requestedTask = name
+  val hasKeystore = releaseKeystoreConfigured
+  val allowUnsigned = allowUnsignedReleaseProvider
+  doFirst {
+    if (requestedTask == "bundleRelease" && !hasKeystore) {
+      throw GradleException(
+        "Para generar el paquete AAB de Google Play Store (bundleRelease) debes configurar un keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH."
+      )
+    }
+    if (requestedTask == "assembleRelease" && !hasKeystore && !allowUnsigned.get()) {
+      throw GradleException(
+        "Bloqueado por seguridad: assembleRelease requiere keystore real en keystore.properties o NEXTTOOLS_KEYSTORE_PATH (usa -PallowUnsignedReleaseCheck=true solo para validar R8 sin firma en CI)."
+      )
+    }
+  }
+}
+
+detekt {
+  buildUponDefaultConfig.set(true)
+  allRules.set(false)
+  parallel.set(true)
+  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+  source.setFrom(
+    files(
+      "src/main/kotlin",
+      "src/power/kotlin",
+      "src/standard/kotlin",
+      "src/test/kotlin",
+      "src/androidTest/kotlin",
+    ),
+  )
+}
+
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+  jvmTarget.set("17")
+  reports {
+    html.required.set(true)
+    sarif.required.set(true)
+    markdown.required.set(true)
+    checkstyle.required.set(false)
+  }
 }
 
 // Tarea Gradle de auditoría automática del Baseline Profile, Startup Profile y empaquetado R8 (compatible con Configuration Cache)

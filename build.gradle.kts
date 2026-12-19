@@ -1,41 +1,11 @@
-// Archivo de construcción de nivel superior con configuración común, análisis estático Detekt
-// y tareas agregadas de calidad y verificación de Baseline Profiles para todos los módulos.
+// Archivo de construcción raíz desacoplado (sin bloque subprojects para máxima velocidad
+// de Configuration Cache y compatibilidad con Project Isolation en Gradle 9).
 plugins {
   alias(libs.plugins.android.application) apply false
   alias(libs.plugins.android.test) apply false
   alias(libs.plugins.androidx.baselineprofile) apply false
   alias(libs.plugins.compose.compiler) apply false
   alias(libs.plugins.detekt) apply false
-}
-
-subprojects {
-  apply(plugin = "dev.detekt")
-
-  extensions.configure<dev.detekt.gradle.extensions.DetektExtension>("detekt") {
-    buildUponDefaultConfig.set(true)
-    allRules.set(false)
-    parallel.set(true)
-    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-    source.setFrom(
-      files(
-        "src/main/kotlin",
-        "src/power/kotlin",
-        "src/standard/kotlin",
-        "src/test/kotlin",
-        "src/androidTest/kotlin",
-      ),
-    )
-  }
-
-  tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
-    jvmTarget.set("17")
-    reports {
-      html.required.set(true)
-      sarif.required.set(true)
-      markdown.required.set(true)
-      checkstyle.required.set(false)
-    }
-  }
 }
 
 // Tarea agregada de verificación integral ejecutable sin emulador (local y CI)

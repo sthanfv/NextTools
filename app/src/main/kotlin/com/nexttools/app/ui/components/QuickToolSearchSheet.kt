@@ -181,9 +181,9 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "password_vault",
-        title = "Contraseñas y Cifrado AES-256 (Offline)",
-        subtitle = "Herramientas → Utilidades • Generador estilo Proton Pass, frases y notas cifradas",
-        keywords = "contrasena password clave frase pin cifrar descifrar aes boveda proton pass seguridad",
+        title = "Claves y Mensajes Privados (Sin Internet)",
+        subtitle = "Herramientas → Utilidades • Crea contraseñas y protege mensajes con doble candado",
+        keywords = "contrasena password clave frase pin mensaje privado secreto proteger abrir candado seguridad",
         targetTab = NextToolsTab.SENSORES,
         targetSubTab = 0,
       ),
