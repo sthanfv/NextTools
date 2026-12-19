@@ -1,4 +1,4 @@
-# Guía Exhaustiva de Verificación, Compilación y QA del APK — NextTools v2.4.1
+# Guía Exhaustiva de Verificación, Compilación y QA del APK — NextTools v2.9.0 (`versionCode = 29`)
 
 Esta guía reúne los **pasos exactos, verificables y en orden** para comprobar que todo el código nativo de **NextTools** (`com.nexttools.app`) compila sin errores, supera todas las pruebas automatizadas y funciona al 100 % en un teléfono Android real después de descargar la versión actualizada.
 
@@ -41,6 +41,9 @@ Antes de lanzar toda la batería pesada, valida en pocos segundos los módulos r
   --tests "com.nexttools.app.SecurityAndResilienceAuditTest" \
   --tests "com.nexttools.app.CriticalAuditRegressionTest" \
   --tests "com.nexttools.app.ForensicPreReleaseAuditTest" \
+  --tests "com.nexttools.app.PrivacyToolboxAndV280AuditTest" \
+  --tests "com.nexttools.app.RecordsAndSearchPolishTest" \
+  --tests "com.nexttools.app.HealthCurePlanV290Test" \
   :app:detekt --no-daemon
 ```
 

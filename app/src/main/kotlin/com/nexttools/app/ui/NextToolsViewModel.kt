@@ -93,14 +93,10 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     opensHardwareCheck: Boolean = false,
     opensPowerMonitor: Boolean = false,
   ) {
+    setPowerMonitorOpen(opensPowerMonitor)
+    setHardwareCheckModalOpen(opensHardwareCheck)
     _selectedTab.value = tab
     _subTabRequest.value = SubTabRequest(tab = tab, subTab = subTab, nonce = System.nanoTime())
-    if (opensHardwareCheck) {
-      setHardwareCheckModalOpen(true)
-    }
-    if (opensPowerMonitor) {
-      setPowerMonitorOpen(true)
-    }
   }
 
   fun setHardwareCheckModalOpen(open: Boolean) {
@@ -185,24 +181,16 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit = {}) {
     when (sanitizeLaunchShortcut(shortcutAction)) {
       SHORTCUT_FLASHLIGHT_SOS -> {
-        selectTab(NextToolsTab.SENSORES)
+        navigateToTool(NextToolsTab.SENSORES, subTab = 0)
         showBannerMessage("Acceso rápido: toca SOS para activar la señal luminosa.")
       }
-      SHORTCUT_HARDWARE_CHECK -> {
-        selectTab(NextToolsTab.HARDWARE)
-        setHardwareCheckModalOpen(true)
-      }
-      SHORTCUT_POWER_MONITOR -> {
-        selectTab(NextToolsTab.HARDWARE)
-        setPowerMonitorOpen(true)
-      }
+      SHORTCUT_HARDWARE_CHECK ->
+        navigateToTool(NextToolsTab.HARDWARE, subTab = 0, opensHardwareCheck = true)
+      SHORTCUT_POWER_MONITOR ->
+        navigateToTool(NextToolsTab.HARDWARE, subTab = 0, opensPowerMonitor = true)
       SHORTCUT_NETWORK_TEST -> navigateToTool(NextToolsTab.RED, subTab = 1)
       SHORTCUT_SOUND_METER -> navigateToTool(NextToolsTab.SENSORES, subTab = 0)
-      SHORTCUT_QR_SCANNER -> {
-        setPowerMonitorOpen(false)
-        setHardwareCheckModalOpen(false)
-        navigateToTool(NextToolsTab.SENSORES, subTab = 1)
-      }
+      SHORTCUT_QR_SCANNER -> navigateToTool(NextToolsTab.SENSORES, subTab = 1)
       ROUTE_NOTIF_HEALTH -> navigateToTool(NextToolsTab.HARDWARE, subTab = 0)
       ROUTE_NOTIF_SECURITY_SHIELD -> navigateToTool(NextToolsTab.HARDWARE, subTab = 1)
       ROUTE_NOTIF_MAINTENANCE -> navigateToTool(NextToolsTab.HARDWARE, subTab = 2)

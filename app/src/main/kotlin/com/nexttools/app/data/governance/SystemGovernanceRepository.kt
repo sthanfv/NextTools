@@ -144,9 +144,10 @@ class SystemGovernanceRepository(
         val (stopped, _) = shizukuBridge.forceStopPackage(packageName)
         if (stopped) return@withContext true to null
       }
-      if (isRootBackendReady()) {
+      val rootBackend = activeRootBackend()
+      if (rootBackend != null) {
         val (stopped, _) =
-          rootPowerBackend!!.executeGovernanceCommand(arrayOf("am", "force-stop", packageName))
+          rootBackend.executeGovernanceCommand(arrayOf("am", "force-stop", packageName))
         if (stopped) return@withContext true to null
       }
       val intent =
@@ -170,9 +171,10 @@ class SystemGovernanceRepository(
           false to "No se pudo pausar $packageName: $detail"
         }
       }
-      if (isRootBackendReady()) {
+      val rootBackend = activeRootBackend()
+      if (rootBackend != null) {
         val (ok, detail) =
-          rootPowerBackend!!.executeGovernanceCommand(
+          rootBackend.executeGovernanceCommand(
             arrayOf("pm", "disable-user", "--user", "0", packageName),
           )
         return@withContext if (ok) {
@@ -192,12 +194,13 @@ class SystemGovernanceRepository(
       if (shizukuBridge?.isShizukuReady() == true) {
         return@withContext shizukuBridge.restorePackage(packageName)
       }
-      if (isRootBackendReady()) {
+      val rootBackend = activeRootBackend()
+      if (rootBackend != null) {
         val installRes =
-          rootPowerBackend!!.executeGovernanceCommand(
+          rootBackend.executeGovernanceCommand(
             arrayOf("cmd", "package", "install-existing", packageName),
           )
-        val enableRes = rootPowerBackend.executeGovernanceCommand(arrayOf("pm", "enable", packageName))
+        val enableRes = rootBackend.executeGovernanceCommand(arrayOf("pm", "enable", packageName))
         return@withContext if (installRes.first || enableRes.first) {
           true to "Aplicación restaurada y activada correctamente."
         } else {
@@ -217,10 +220,11 @@ class SystemGovernanceRepository(
         val (ok, detail) = shizukuBridge.setBackgroundRestricted(packageName, restrict)
         return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
       }
-      if (isRootBackendReady()) {
+      val rootBackend = activeRootBackend()
+      if (rootBackend != null) {
         val mode = if (restrict) "ignore" else "allow"
         val (ok, detail) =
-          rootPowerBackend!!.executeGovernanceCommand(
+          rootBackend.executeGovernanceCommand(
             arrayOf("cmd", "appops", "set", packageName, "RUN_IN_BACKGROUND", mode),
           )
         return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
@@ -256,11 +260,12 @@ class SystemGovernanceRepository(
       ensureActive()
       val cacheCleanedBytes =
         clearDirContentsSafely(context.cacheDir) + clearDirContentsSafely(context.externalCacheDir)
+      val rootBackend = activeRootBackend()
       val globalTrimmed =
         when {
           shizukuBridge?.isShizukuReady() == true -> shizukuBridge.trimAllAppCaches().first
-          isRootBackendReady() ->
-            rootPowerBackend!!.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
+          rootBackend != null ->
+            rootBackend.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
           else -> false
         }
       val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
@@ -283,8 +288,9 @@ class SystemGovernanceRepository(
       if (!SAFE_GOVERNOR_ALLOWLIST.contains(targetGovernor)) {
         return@withContext false to "Perfil '$targetGovernor' bloqueado por validación de seguridad."
       }
-      if (isRootBackendReady()) {
-        return@withContext rootPowerBackend!!.applyCpuGovernor(targetGovernor)
+      val rootBackend = activeRootBackend()
+      if (rootBackend != null) {
+        return@withContext rootBackend.applyCpuGovernor(targetGovernor)
       }
       false to "Modo estándar seguro: Android administra automáticamente la energía del procesador."
     }
@@ -304,9 +310,10 @@ class SystemGovernanceRepository(
 
   fun stopSpeakerWaterEjection() = actuators.stopSpeakerAudio()
 
-  private fun isRootBackendReady(): Boolean {
-    val status = rootPowerBackend?.status?.value ?: return false
-    return status.isPowerBuild && status.rootGranted
+  private fun activeRootBackend(): RootPowerBackend? {
+    val backend = rootPowerBackend ?: return null
+    val status = backend.status.value
+    return if (status.isPowerBuild && status.rootGranted) backend else null
   }
 
   private fun isPackageInstalled(packageName: String): Boolean =

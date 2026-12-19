@@ -3,6 +3,8 @@ package com.nexttools.app.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +30,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
@@ -249,7 +254,7 @@ fun GlassCard(
 }
 
 /**
- * Mosaico Bento compacto de lectura instantánea ("Dato primero"):
+ * Mosaico Bento compacto de lectura instantánea ("Dato primero") opcionalmente accionable:
  * etiqueta breve, cifra dominante y nota de una sola línea que escala con seguridad en fuentes grandes.
  */
 @Composable
@@ -258,13 +263,33 @@ fun BentoGlassTile(
   mainValue: String,
   humanNote: String,
   modifier: Modifier = Modifier,
+  onClick: (() -> Unit)? = null,
 ) {
+  val view = LocalView.current
   val fontScale = LocalDensity.current.fontScale
   val valueStyle =
     if (fontScale >= 1.2f || mainValue.length > 10) MaterialTheme.typography.titleMedium
     else MaterialTheme.typography.headlineSmall
 
-  GlassCard(fillHeight = true, modifier = modifier) {
+  val interactiveModifier =
+    if (onClick != null) {
+      val interactionSource = remember { MutableInteractionSource() }
+      modifier
+        .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_TEXT)
+        .clip(MaterialTheme.shapes.large)
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          role = Role.Button,
+        ) {
+          view.performTactileFeedback(TactileFeedbackType.CONFIRM)
+          onClick()
+        }
+    } else {
+      modifier
+    }
+
+  GlassCard(fillHeight = true, modifier = interactiveModifier) {
     Column {
       Text(
         text = label,

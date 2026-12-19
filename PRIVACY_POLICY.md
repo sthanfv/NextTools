@@ -1,7 +1,7 @@
 # Política de Privacidad — NextTools
 
 **Última actualización:** Diciembre de 2026  
-**Versión legal:** `2026.1`  
+**Versión legal:** `2026.2`  
 **Aplicación:** NextTools (`com.nexttools.app`)
 
 ---
@@ -13,7 +13,8 @@
 - **NO recopila, NO vende y NO transmite** datos personales, identificadores de publicidad ni telemetría a servidores propios o de terceros.
 - **NO integra SDKs de anuncios ni rastreadores de analítica.**
 - **NO requiere crear cuenta ni iniciar sesión.**
-- Almacena tu historial de diagnósticos, registros de batería y preferencias **exclusivamente en almacenamiento privado local** dentro de tu dispositivo (`MODE_PRIVATE` / SQLite local).
+- Almacena tu historial de diagnósticos (cargado bajo demanda de 25 en 25), registros de batería y preferencias **exclusivamente en almacenamiento privado local** dentro de tu dispositivo (`MODE_PRIVATE` / SQLite local).
+- Las herramientas **Privacidad de Fotos (EXIF)**, **Caja PDF Local** y **Claves y Mensajes Privados** procesan tus archivos, contraseñas y mensajes **100 % en el teléfono** sin subir copias ni guardar claves en disco; los campos de la bóveda se limpian al pasar la app a segundo plano (`ON_STOP`) y el portapapeles sensible se borra automáticamente a los 45 segundos.
 
 ---
 

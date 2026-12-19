@@ -4,11 +4,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.nexttools.app.domain.model.BackgroundWakeupItem
 import com.nexttools.app.domain.model.CpuCoreSnapshot
@@ -42,6 +47,16 @@ class NextToolsThemeAndPowerScreensTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
+  private val verticalLazyListMatcher =
+    SemanticsMatcher("VerticalLazyList") { node ->
+      node.config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
+        node.config.contains(SemanticsActions.ScrollToIndex)
+    }
+
+  private fun scrollVerticalListTo(text: String) {
+    composeTestRule.onNode(verticalLazyListMatcher).performScrollToNode(hasText(text))
+  }
+
   @Test
   fun pantallaHardware_permiteCambiarTemaDinamicoClaroOscuroSistema() {
     var updatedConfig: LocalAlertConfig? = null
@@ -65,7 +80,8 @@ class NextToolsThemeAndPowerScreensTest {
     }
 
     composeTestRule.onNodeWithText("Tema de la aplicación").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Apariencia y alertas").performScrollTo().performClick()
+    scrollVerticalListTo("Apariencia y alertas")
+    composeTestRule.onNodeWithText("Apariencia y alertas").performClick()
     composeTestRule.onNodeWithText("Tema de la aplicación").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Oscuro").performScrollTo().performClick()
     assertEquals(ThemePreference.OSCURO, updatedConfig?.themePreference)
@@ -73,7 +89,8 @@ class NextToolsThemeAndPowerScreensTest {
     composeTestRule.onNodeWithText("Claro").performScrollTo().performClick()
     assertEquals(ThemePreference.CLARO, updatedConfig?.themePreference)
 
-    composeTestRule.onNodeWithText("Apariencia y alertas").performScrollTo().performClick()
+    scrollVerticalListTo("Apariencia y alertas")
+    composeTestRule.onNodeWithText("Apariencia y alertas").performClick()
     composeTestRule.onNodeWithText("Tema de la aplicación").assertDoesNotExist()
   }
 
@@ -178,14 +195,18 @@ class NextToolsThemeAndPowerScreensTest {
     assertTrue("El botón Auditar ahora debe disparar onRunAudit", auditClicked)
 
     composeTestRule.onNodeWithText("Segundo plano").performClick()
-    composeTestRule.onNodeWithText("Chat Vivo").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Chat Vivo")
+    composeTestRule.onNodeWithText("Chat Vivo").assertIsDisplayed()
     composeTestRule.onNodeWithText("Impiden reposo").performClick()
     composeTestRule.onNodeWithText("Notas Hoy").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Detener").performScrollTo().performClick()
+    scrollVerticalListTo("Detener")
+    composeTestRule.onNodeWithText("Detener").performClick()
     assertEquals("com.example.chatvivo", stoppedPkg)
 
     composeTestRule.onNodeWithText("Procesador").performClick()
-    composeTestRule.onNodeWithText("Núcleos del procesador").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Núcleo 1 • Eficiencia").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Núcleos del procesador")
+    composeTestRule.onNodeWithText("Núcleos del procesador").assertIsDisplayed()
+    scrollVerticalListTo("Núcleo 1 • Eficiencia")
+    composeTestRule.onNodeWithText("Núcleo 1 • Eficiencia").assertIsDisplayed()
   }
 }

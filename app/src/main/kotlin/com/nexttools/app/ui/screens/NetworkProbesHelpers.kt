@@ -1,5 +1,8 @@
 package com.nexttools.app.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,9 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
+import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
@@ -90,4 +99,79 @@ internal fun NetworkProbesQualityGuideCard(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
+}
+
+/** Abre Ajustes Wi-Fi del sistema con respaldo seguro a Ajustes generales. */
+internal fun openAndroidWifiSettings(context: Context) {
+  runCatching {
+    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }.onFailure {
+    runCatching {
+      context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+}
+
+/** Abre Ajustes de red móvil / modo avión con respaldo seguro a Ajustes generales. */
+internal fun openAndroidWirelessSettings(context: Context) {
+  runCatching {
+    context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  }.onFailure {
+    runCatching {
+      context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+}
+
+/**
+ * Fila de cura rápida en Red → Estado cuando el equipo está sin conexión, con señal Wi-Fi débil
+ * o con veredicto de inestabilidad/latencia alta.
+ */
+@Composable
+internal fun NetworkStatusCureActionRow(
+  isConnected: Boolean,
+  isWeakWifi: Boolean,
+  offlineModeEnabled: Boolean = false,
+  onOpenWifiSettings: () -> Unit,
+  onOpenMobileSettings: () -> Unit = onOpenWifiSettings,
+  onRunQualityProbe: () -> Unit,
+  onOpenFirewallTab: () -> Unit,
+) {
+  Spacer(modifier = Modifier.height(10.dp))
+  AdaptiveActionRow(
+    primary = { mod ->
+      TactileFilledTonalButton(
+        onClick = { if (!isConnected || isWeakWifi) onOpenWifiSettings() else onRunQualityProbe() },
+        modifier = mod,
+        contentPadding = CompactButtonPadding,
+      ) {
+        val primaryLabel =
+          when {
+            !isConnected || isWeakWifi -> "Ajustes Wi-Fi"
+            offlineModeEnabled -> "Ir a Pruebas"
+            else -> "Probar calidad"
+          }
+        Text(
+          text = primaryLabel,
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    },
+    secondary = { mod ->
+      TactileOutlinedButton(
+        onClick = { if (isConnected) onOpenFirewallTab() else onOpenMobileSettings() },
+        modifier = mod,
+        contentPadding = CompactButtonPadding,
+      ) {
+        Text(
+          text = if (isConnected) "Bloquear apps" else "Redes y señal",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    },
+  )
 }

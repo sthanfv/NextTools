@@ -245,6 +245,14 @@ object QuickToolSearchCatalog {
         targetSubTab = 2,
       ),
       QuickToolCatalogItem(
+        id = "local_firewall",
+        title = "Cortafuegos Local (Bloquear Internet por App)",
+        subtitle = "Internet → Bloqueo • Bloquea salida a red por app con VPN local sin Root",
+        keywords = "cortafuegos firewall bloqueo bloquear apps internet vpn local privacidad datos",
+        targetTab = NextToolsTab.RED,
+        targetSubTab = 3,
+      ),
+      QuickToolCatalogItem(
         id = "history_export",
         title = "Historial SQLite, Comparador y Exportar PDF/CSV",
         subtitle = "Historial • Guardados, Antes vs. Después y reporte técnico A4",
@@ -294,7 +302,7 @@ object QuickToolSearchCatalog {
   fun iconFor(item: QuickToolCatalogItem): ImageVector =
     when (item.id) {
       "health", "hw_check", "power_monitor" -> NextToolsIcons.Battery
-      "apk_auditor", "about_legal", "password_vault" -> NextToolsIcons.Shield
+      "apk_auditor", "about_legal", "password_vault", "local_firewall" -> NextToolsIcons.Shield
       "game_mode" -> NextToolsIcons.GameMode
       "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner
       "specs_drm", "deep_processes_root" -> NextToolsIcons.HardwareChip
@@ -332,11 +340,7 @@ fun QuickToolSearchSheet(
   ) {
     val itemShape = MaterialTheme.shapes.small
     Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .padding(horizontal = NextToolsSpacing.screenHorizontal)
-          .padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = NextToolsSpacing.screenHorizontal).padding(bottom = 24.dp),
     ) {
       Text(
         text = "Buscar herramienta o utilidad",
@@ -376,10 +380,7 @@ fun QuickToolSearchSheet(
                 .fillMaxWidth()
                 .tactilePressScale(rowInteraction, pressedScale = 0.985f)
                 .clip(itemShape)
-                .clickable(
-                  interactionSource = rowInteraction,
-                  indication = null,
-                ) {
+                .clickable(interactionSource = rowInteraction, indication = null) {
                   view.performTactileFeedback(TactileFeedbackType.CLICK)
                   onSelectTool(tool)
                   onDismiss()
@@ -393,10 +394,7 @@ fun QuickToolSearchSheet(
               contentColor = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(38.dp),
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-              ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(
                   imageVector = QuickToolSearchCatalog.iconFor(tool),
                   contentDescription = null,

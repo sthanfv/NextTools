@@ -1,5 +1,7 @@
 package com.nexttools.app.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +21,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexttools.app.domain.insights.DeviceHealthRemediationEngine
+import com.nexttools.app.domain.insights.HealthCureAction
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeepBatteryReport
@@ -134,16 +138,31 @@ fun HardwareScreen(
       subTab = requestedSubTab.coerceIn(0, 3)
     }
   }
+  var pendingMaintenanceScrollIndex by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(subTab) {
     onSubTabChanged(subTab)
     if (subTab == 3) deepTelemetry.onEnsureExtendedSpecsLoaded()
-    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+    if (subTab == 2 && pendingMaintenanceScrollIndex > 0) {
+      val targetIndex = pendingMaintenanceScrollIndex
+      pendingMaintenanceScrollIndex = 0
+      listState.scrollToItem(targetIndex)
+    } else if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
       listState.scrollToItem(0)
     }
   }
   val securityFindings =
     remember(securityAuditReport.items) {
       securityAuditReport.items.filter { it.riskLevel != SecurityRiskLevel.SEGURO || it.riskReasons.isNotEmpty() }
+    }
+  val healthCurePlan =
+    remember(snapshot, alertConfig, securityFindings.size, appStorageSummary.totalCacheBytes, governance.activeTier) {
+      DeviceHealthRemediationEngine.buildPlan(
+        hw = snapshot,
+        alertConfig = alertConfig,
+        securityFindingsCount = securityFindings.size,
+        recoverableCacheBytes = appStorageSummary.totalCacheBytes,
+        activeTier = governance.activeTier,
+      )
     }
   var showAllApps by rememberSaveable { mutableStateOf(false) }
   var appSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -268,6 +287,38 @@ fun HardwareScreen(
             onApplyRootGovernor = onApplyRootGovernor,
             onOpenPowerMonitor = onOpenPowerMonitor,
             deepTelemetry = deepTelemetry,
+            healthCurePlan = healthCurePlan,
+            onExecuteCureAction = { action ->
+              when (action) {
+                HealthCureAction.OPTIMIZE_MEMORY -> onOptimizeMemoryClick()
+                HealthCureAction.OPEN_POWER_MONITOR -> onOpenPowerMonitor()
+                HealthCureAction.OPEN_CLEANER_APPS -> {
+                  appSearchQuery = ""
+                  appFilterMode = 0
+                  pendingMaintenanceScrollIndex = 3
+                  subTab = 2
+                }
+                HealthCureAction.OPEN_CLEANER_STORAGE -> {
+                  appSearchQuery = ""
+                  appFilterMode = 3
+                  pendingMaintenanceScrollIndex = 2
+                  subTab = 2
+                }
+                HealthCureAction.OPEN_SECURITY_SHIELD -> {
+                  securityOnlyFindings = securityFindings.isNotEmpty()
+                  subTab = 1
+                }
+                HealthCureAction.OPEN_BATTERY_SAVER -> {
+                  runCatching {
+                    context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                  }.onFailure {
+                    runCatching {
+                      context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                  }
+                }
+              }
+            },
           )
 
         1 ->

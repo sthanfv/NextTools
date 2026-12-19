@@ -6,8 +6,8 @@ Gracias por ayudar a mantener **NextTools** seguro para todos. La privacidad loc
 
 | Versión | Soporte de seguridad |
 | :--- | :--- |
-| `2.8.x` (actual) | ✅ Soportada |
-| `< 2.8.0` | ❌ Sin soporte (actualiza a la última versión) |
+| `2.9.x` (actual: `2.9.0` / `29`) | ✅ Soportada |
+| `< 2.9.0` | ❌ Sin soporte (actualiza a la última versión) |
 
 ## Cómo Reportar una Vulnerabilidad
 

@@ -207,6 +207,7 @@ fun BatteryPowerMonitorScreen(
               onRecordBatterySampleNow = onRecordBatterySampleNow,
               onOpenBatterySaverSettings = onOpenBatterySaverSettings,
               onGoToBackgroundTab = { selectedSection = 1 },
+              onGoToCpuTab = { selectedSection = 2 },
             )
 
           1 ->

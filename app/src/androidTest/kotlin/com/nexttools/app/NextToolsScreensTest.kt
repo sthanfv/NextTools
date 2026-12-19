@@ -1,13 +1,19 @@
 package com.nexttools.app
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,6 +53,16 @@ class NextToolsScreensTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
+  private val verticalLazyListMatcher =
+    SemanticsMatcher("VerticalLazyList") { node ->
+      node.config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
+        node.config.contains(SemanticsActions.ScrollToIndex)
+    }
+
+  private fun scrollVerticalListTo(text: String) {
+    composeTestRule.onNode(verticalLazyListMatcher).performScrollToNode(hasText(text))
+  }
+
   @Test
   fun pantallaHardware_ejecutaAccionesPrincipalesYAbreChequeoTecnico() {
     var quickCleanClicked = false
@@ -79,10 +95,12 @@ class NextToolsScreensTest {
     }
 
     composeTestRule.onNodeWithText("Xiaomi Redmi Note 10 Pro").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Salud de Batería").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Salud de Batería")
+    composeTestRule.onNodeWithText("Salud de Batería").assertIsDisplayed()
 
-    composeTestRule.onNodeWithText("Limpieza Rápida").performScrollTo().performClick()
-    composeTestRule.onNodeWithText("Guardar").performClick()
+    scrollVerticalListTo("Limpieza Rápida")
+    composeTestRule.onNodeWithText("Limpieza Rápida").performClick()
+    composeTestRule.onNodeWithContentDescription("Guardar revisión").performClick()
     assertTrue("El botón Limpieza Rápida debe disparar onOptimizeMemoryClick", quickCleanClicked)
     assertTrue("El botón Guardar debe disparar onSaveSnapshotClick", saveClicked)
 
@@ -178,19 +196,23 @@ class NextToolsScreensTest {
     composeTestRule.onNodeWithText("App Externa").assertIsDisplayed()
     composeTestRule.onNodeWithText("Calculadora Segura").assertDoesNotExist()
 
-    // 2. Sub-pestaña Limpieza: Acelerar Wi-Fi y búsqueda en el Gestor de Apps
+    // 2. Sub-pestaña Limpieza: Wi-Fi Baja Latencia y búsqueda en el Gestor de Apps
     composeTestRule.onNodeWithText("Limpieza").performClick()
-    composeTestRule.onNodeWithText("Acelerar Wi-Fi").performClick()
-    assertTrue("Acelerar Wi-Fi debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
+    composeTestRule.onNodeWithText("Wi-Fi Baja Latencia").performClick()
+    assertTrue("Wi-Fi Baja Latencia debe disparar onToggleWifiLowLatency(true)", wifiGamingEnabled)
 
-    composeTestRule.onNodeWithText("Buscar una app").performScrollTo().performTextInput("Notas")
-    composeTestRule.onNodeWithText("Notas Privadas").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Buscar una app")
+    composeTestRule.onNodeWithText("Buscar una app").performTextInput("Notas")
+    scrollVerticalListTo("Notas Privadas")
+    composeTestRule.onNodeWithText("Notas Privadas").assertIsDisplayed()
     composeTestRule.onNodeWithText("Reproductor HD").assertDoesNotExist()
 
     // 3. Sub-pestaña Ficha: acordeón colapsable de pantalla, códecs y DRM
     composeTestRule.onNodeWithText("Ficha").performClick()
-    composeTestRule.onNodeWithText("Pantalla, Códecs y DRM").performScrollTo().assertIsDisplayed().performClick()
-    composeTestRule.onNodeWithText("Resolución física").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Pantalla, Códecs y DRM")
+    composeTestRule.onNodeWithText("Pantalla, Códecs y DRM").assertIsDisplayed().performClick()
+    scrollVerticalListTo("Resolución física")
+    composeTestRule.onNodeWithText("Resolución física").assertIsDisplayed()
   }
 
   @Test
@@ -205,6 +227,7 @@ class NextToolsScreensTest {
           sensors =
             SensorsSnapshot(
               hasCompass = true,
+              hasMagnetometer = true,
               azimuthDegrees = 45f,
               cardinalDirection = "NE",
               magneticFieldMicroTesla = 52f,
@@ -225,11 +248,14 @@ class NextToolsScreensTest {
     composeTestRule.onNodeWithText("SOS").performClick()
     assertEquals(FlashlightMode.SOS, selectedFlashlight)
 
+    scrollVerticalListTo("Expulsar agua / polvo (165 Hz)")
     composeTestRule.onNodeWithText("Expulsar agua / polvo (165 Hz)").performClick()
     assertTrue("Debe disparar onToggleSpeakerCleaner", speakerCleanerToggled)
 
     composeTestRule.onNodeWithText("Sensores").performClick()
+    scrollVerticalListTo("Detector de Metales")
     composeTestRule.onNodeWithText("Detector de Metales").assertIsDisplayed()
+    scrollVerticalListTo("Calibrar 0 µT")
     composeTestRule.onNodeWithText("Calibrar 0 µT").performClick()
     assertTrue("Debe disparar calibración a 0 µT", metalCalibrated)
   }
@@ -266,9 +292,12 @@ class NextToolsScreensTest {
 
     // Con Modo Offline activo, las salidas externas deben bloquearse y ofrecer desactivación
     composeTestRule.onNodeWithText("Modo 100 % Offline Activado").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Detalles avanzados de red").performScrollTo().performClick()
-    composeTestRule.onNodeWithText("Consultar Mi IP Pública").performScrollTo().assertIsNotEnabled()
-    composeTestRule.onNodeWithText("Desactivar Modo Offline").performScrollTo().performClick()
+    scrollVerticalListTo("Detalles avanzados de red")
+    composeTestRule.onNodeWithText("Detalles avanzados de red").performClick()
+    scrollVerticalListTo("Consultar Mi IP Pública")
+    composeTestRule.onNodeWithText("Consultar Mi IP Pública").assertIsNotEnabled()
+    scrollVerticalListTo("Desactivar Modo Offline")
+    composeTestRule.onNodeWithText("Desactivar Modo Offline").performClick()
     assertTrue("Debe permitir desactivar el Modo Offline desde la tarjeta", offlineDisabledClicked)
 
     // Verificación en línea de pruebas de red (Ping y DNS) sobre dominio ingresado por el usuario
@@ -340,14 +369,18 @@ class NextToolsScreensTest {
     }
 
     composeTestRule.onNodeWithText("Red").performClick()
-    composeTestRule.onNodeWithText("Prueba DNS Cloudflare").performScrollTo().assertIsDisplayed()
+    scrollVerticalListTo("Prueba DNS Cloudflare")
+    composeTestRule.onNodeWithText("Prueba DNS Cloudflare").assertIsDisplayed()
     composeTestRule.onNodeWithText("Revisión Xiaomi").assertDoesNotExist()
 
-    composeTestRule.onNodeWithText("Eliminar").performScrollTo().performClick()
+    scrollVerticalListTo("Eliminar")
+    composeTestRule.onNodeWithText("Eliminar").performClick()
     assertEquals(20L, deletedRecordId)
 
-    composeTestRule.onNodeWithText("Exportar o vaciar historial").performScrollTo().performClick()
-    composeTestRule.onNodeWithText("Vaciar todo el historial").performScrollTo().performClick()
+    scrollVerticalListTo("Exportar o vaciar historial")
+    composeTestRule.onNodeWithText("Exportar o vaciar historial").performClick()
+    scrollVerticalListTo("Vaciar todo el historial")
+    composeTestRule.onNodeWithText("Vaciar todo el historial").performClick()
     composeTestRule.onNodeWithText("¿Vaciar todo el Historial?").assertIsDisplayed()
     composeTestRule.onNodeWithText("Sí, vaciar").performClick()
     assertTrue("Debe confirmar el vaciado permanente del historial", clearAllConfirmed)

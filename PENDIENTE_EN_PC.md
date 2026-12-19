@@ -1,16 +1,16 @@
-# Lista de Pasos Pendientes en PC — NextTools (`v2.8.2` / `versionCode = 26`)
+# Lista de Pasos Pendientes en PC — NextTools (`v2.9.0` / `versionCode = 29`)
 
 Esta guía reúne **únicamente** las tareas que no pueden ejecutarse dentro de este entorno sin JDK/Android SDK, ni desde un repositorio privado.
 
 ---
 
-## 1. Compilar y Validar el APK `v2.8.2 (26)` en tu Computador
+## 1. Compilar y Validar el APK `v2.9.0 (29)` en tu Computador
 
 ```bash
 git pull origin main
 
-# 1. Pruebas unitarias (incluyendo visor PDF, cifrado NX2, licencia GPL-3.0 y reglas)
-./gradlew :app:testStandardDebugUnitTest :app:detekt
+# 1. Pruebas unitarias (incl. Plan de Cura v2.9.0, visor PDF ARGB_8888, NX2, Opción B, Historial incremental y reglas)
+./gradlew :app:testDebugUnitTest :app:detekt :app:compileDebugAndroidTestKotlin --no-daemon
 
 # 2. Compilar sabor Estándar (Debug y Release)
 ./gradlew :app:assembleStandardDebug
@@ -34,11 +34,11 @@ git pull origin main
    Si devuelve vacío, es seguro pasar a público.
 2. **Activar canales reales de donación** en `.github/FUNDING.yml` (descomenta únicamente las cuentas que ya tengas activas: GitHub Sponsors, Ko-fi, Liberapay, Buy Me a Coffee, PayPal, etc.).
 3. **Activar seguridad en GitHub:** *Settings → Code security → Private vulnerability reporting*.
-4. **Publicar etiqueta de versión (`git tag v2.8.2`)** y subir al *Release* el APK junto con su suma `SHA-256`:
+4. **Publicar etiqueta de versión (`git tag v2.9.0`)** y subir al *Release* el APK junto con su suma `SHA-256`:
    ```bash
    sha256sum app/build/outputs/apk/release/*.apk > SHA256SUMS.txt
    ```
-5. **Añadir capturas reales en `README.md`** (4–6 imágenes en modo claro y oscuro).
+5. **Añadir capturas reales en `README.md`** (4–6 imágenes en modo claro y oscuro, incluyendo el Plan de Cura Guiada al 100 % de v2.9.0).
 
 ---
 

@@ -52,6 +52,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
   onRecordBatterySampleNow: () -> Unit = {},
   onOpenBatterySaverSettings: () -> Unit,
   onGoToBackgroundTab: () -> Unit,
+  onGoToCpuTab: () -> Unit = {},
 ) {
   item(key = "power_overview_hero", contentType = "power_hero") {
     PowerOverviewHeroCard(
@@ -81,26 +82,28 @@ internal fun LazyListScope.powerMonitorOverviewItems(
       else -> "Sin bloqueos activos"
     }
 
+  val onPowerTileTap = { if (!report.isAuditing) onRunAudit() }
+
   if (isTablet) {
     item(key = "power_overview_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
-        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
-        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
-        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f))
-        BentoGlassTile("Segundo plano", bgMain, bgNote, Modifier.weight(1f))
+        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f), onClick = onGoToBackgroundTab)
+        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f), onClick = onPowerTileTap)
+        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f), onClick = onGoToCpuTab)
+        BentoGlassTile("Apps en 2º plano", bgMain, bgNote, Modifier.weight(1f), onClick = onGoToBackgroundTab)
       }
     }
   } else {
     item(key = "power_overview_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
-        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f))
-        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f))
+        BentoGlassTile("Reposo profundo", deepSleepMain, deepSleepNote, Modifier.weight(1f), onClick = onGoToBackgroundTab)
+        BentoGlassTile("Consumo actual", powerMain, powerNote, Modifier.weight(1f), onClick = onPowerTileTap)
       }
     }
     item(key = "power_overview_bento_2", contentType = "bento_row") {
       EqualHeightBentoRow {
-        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f))
-        BentoGlassTile("Segundo plano", bgMain, bgNote, Modifier.weight(1f))
+        BentoGlassTile("Procesador", cpuMain, cpuNote, Modifier.weight(1f), onClick = onGoToCpuTab)
+        BentoGlassTile("Apps en 2º plano", bgMain, bgNote, Modifier.weight(1f), onClick = onGoToBackgroundTab)
       }
     }
   }

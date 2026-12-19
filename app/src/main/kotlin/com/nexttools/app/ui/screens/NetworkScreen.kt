@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.LanHostItem
@@ -163,6 +164,22 @@ fun NetworkScreen(
               }
               MetricKeyValueRow("Dirección en tu red", network.localIpv4)
 
+              val isWeakWifi = network.wifiFrequencyMhz > 0 && network.wifiRssiDbm < -70
+              if (!network.isConnected || isWeakWifi || verdict.mood != HealthMood.OPTIMO) {
+                NetworkStatusCureActionRow(
+                  isConnected = network.isConnected,
+                  isWeakWifi = isWeakWifi,
+                  offlineModeEnabled = offlineModeEnabled,
+                  onOpenWifiSettings = { openAndroidWifiSettings(context) },
+                  onOpenMobileSettings = { openAndroidWirelessSettings(context) },
+                  onRunQualityProbe = {
+                    subTab = 1
+                    if (!offlineModeEnabled) onRunQuickCheck()
+                  },
+                  onOpenFirewallTab = { subTab = 3 },
+                )
+              }
+
               Spacer(modifier = Modifier.height(10.dp))
               ExpandableTechnicalSection(toggleTitle = "Detalles avanzados de red") {
                 if (network.wifiBssid.isNotBlank()) {
@@ -202,6 +219,7 @@ fun NetworkScreen(
                   mainValue = "${network.wifiLinkSpeedMbps} Mbps",
                   humanNote = network.wifiStandard.ifBlank { "Wi-Fi activo" },
                   modifier = Modifier.weight(1f),
+                  onClick = { subTab = 1 },
                 )
                 BentoGlassTile(
                   label = "Tipo y canal Wi-Fi",
@@ -210,6 +228,7 @@ fun NetworkScreen(
                   ),
                   humanNote = "Canal ${network.wifiChannel}",
                   modifier = Modifier.weight(1f),
+                  onClick = { openAndroidWifiSettings(context) },
                 )
               }
             }

@@ -8,6 +8,7 @@ import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.storage.DiagnosticDatabase
+import com.nexttools.app.domain.insights.DeviceHealthRemediationEngine
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.ExtendedDeviceTelemetrySnapshot
@@ -284,7 +285,12 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       _governanceState.update { it.copy(isExecutingAction = true) }
       onHaptic()
       try {
-        val report = container.governanceRepository.runSafeSystemOptimization()
+        val before = withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() }
+        val baseReport = container.governanceRepository.runSafeSystemOptimization()
+        val after = withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() }
+        lastHardwareSnapshot = after
+        oneShotRefreshTick.value += 1
+        val report = DeviceHealthRemediationEngine.formatQuickOptimizationOutcome(before, after, baseReport)
         _governanceState.update { it.copy(isExecutingAction = false, lastActionReport = report) }
         onNotify(report)
       } finally { _governanceState.update { it.copy(isExecutingAction = false) } }

@@ -129,9 +129,9 @@ class PowerConsumptionMonitorEngine(
       val alarm = withTimeoutOrNull(PRIVILEGED_PROBE_TIMEOUT_MS) { shizukuBridge.readDumpsysAlarm() } ?: (false to "")
       return power to alarm
     }
-    if (isRootAuditReady()) {
+    val backend = activeRootAuditBackend()
+    if (backend != null) {
       ResourceBudgetGovernor.cooperativeThrottleCheck(1, budgetProvider)
-      val backend = rootPowerBackend!!
       val power =
         withTimeoutOrNull(PRIVILEGED_PROBE_TIMEOUT_MS) {
           backend.executeGovernanceCommand(arrayOf("dumpsys", "power"))
@@ -145,11 +145,12 @@ class PowerConsumptionMonitorEngine(
     return (false to "") to (false to "")
   }
 
-  private suspend fun isRootAuditReady(): Boolean {
-    val backend = rootPowerBackend ?: return false
+  private suspend fun activeRootAuditBackend(): RootPowerBackend? {
+    val backend = rootPowerBackend ?: return null
     val current = backend.status.value
-    if (!current.isPowerBuild) return false
-    return current.rootGranted || backend.refreshRootStatus().rootGranted
+    if (!current.isPowerBuild) return null
+    val granted = current.rootGranted || backend.refreshRootStatus().rootGranted
+    return if (granted) backend else null
   }
 
   fun createBatterySaverSettingsIntent(): Intent =

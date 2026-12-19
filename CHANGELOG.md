@@ -11,7 +11,29 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.8.4] — Compilación `28` (Actual)
+## [2.9.0] — Compilación `29` (Actual)
+
+### Diagnóstico + Cura Guiada al 100 % y Mosaicos Accionables en Equipo → Salud
+- **Motor determinista de cura (`DeviceHealthRemediationEngine`):**
+  - Sincronizado punto por punto con `HumanInsightsEngine.evaluateDevice` (temperatura, RAM, almacenamiento y batería baja descargando) para explicar exactamente qué resta puntos y separar cuántos son recuperables ahora por software frente a factores físicos (enfriar `< 39.5 °C` o cargar).
+  - Incorpora además recomendaciones preventivas accionables (cargador lento, hallazgos de *Escudo APK* y caché acumulada `>= 256 MB`).
+- **Plan de Cura interactivo integrado en la tarjeta principal (`HealthCurePlanSection`, `HardwareHealthTab`, `HardwareScreen`):**
+  - Banner táctil compacto *"¿Cómo llegar al 100 %? (+X pts)"* (o estado óptimo al `100 %` / recomendaciones preventivas) desplegable con un toque —también al tocar el anillo `HealthScoreRing`— con desglose `-X pts` y botones directos que ejecutan *Limpieza Rápida*, abren *Limpieza → Apps*, *Limpieza → Mayor caché*, *Escudo APK*, *Monitor de Energía* o *Ahorro de batería* del sistema.
+- **Medición real Antes vs Después en Limpieza Rápida (`DeviceHealthRemediationEngine`, `HardwareMaintenanceViewModel`):**
+  - Captura el estado real antes y después de optimizar, refresca el panel al instante e informa la mejora concreta (por ejemplo `Salud: 82 → 90 (+8 pts) • +360 MB RAM libres`) junto con los puntos físicos pendientes por calor o batería baja.
+- **Scroll dirigido de Salud → Limpieza (`HardwareScreen`):**
+  - Al tocar *RAM / Ver apps* o *Espacio / Ver mayor caché*, la sub-pestaña *Limpieza* desplaza automáticamente hasta *Aplicaciones* o *Caché y almacenamiento real* en lugar de quedarse arriba en *Modo Juegos*.
+- **Mosaicos Bento accionables en Salud, Monitor de Energía y Red (`GlassPrimitives`, `HardwareHealthTab`, `BatteryPowerMonitorTabs`, `BatteryPowerMonitorScreen`, `NetworkScreen`, `NetworkProbesHelpers`):**
+  - En *Salud*: *Batería* y *Temperatura* abren el Monitor de Energía; *RAM* abre *Limpieza → Apps*; *Espacio* abre *Limpieza → Mayor caché*.
+  - En *Monitor de Energía*: *Reposo profundo* y *Segundo plano* abren la pestaña *Segundo plano*; *Procesador* abre *Procesador*; *Consumo actual* relanza la auditoría.
+  - En *Red → Estado*: botones directos de cura (*Ajustes Wi-Fi*, *Probar calidad*, *Bloquear apps*) cuando no hay conexión, la señal Wi-Fi es débil (`< -70 dBm`) o el diagnóstico detecta inestabilidad, más mosaicos Wi-Fi accionables.
+- **Pulido visual en Salud (`HardwareHealthTab`):**
+  - *Aviso Preventivo* ahora incluye botón directo *"Revisar carga y temperatura"*, el nombre comercial del equipo permite hasta 2 líneas sin truncarse (`Xiaomi Redmi Note 10 Pro`), y las etiquetas de *Salud de Batería* se acortaron (*Capacidad*, *Estado físico*, *Ritmo de carga*) para mantener alineación de una sola línea.
+- **Pruebas y metadatos:** Suite `HealthCurePlanV290Test` (`6` pruebas JVM) y changelog `fastlane/metadata/android/es-ES/changelogs/29.txt`.
+
+---
+
+## [2.8.4] — Compilación `28`
 
 ### Pantallas Más Aireadas (Opción B), Claves sin Recortes e Historial Lazy Incremental
 - **Utilidades despejada (`SensorsTabsContent`, `PhotoExifPrivacyCard`, `PdfPrivacyToolboxCard`, `PasswordAndVaultCard`):**
