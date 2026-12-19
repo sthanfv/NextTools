@@ -1187,21 +1187,37 @@ Solicitud del usuario para dejar lista la parte ejecutable desde el repositorio 
 
 ---
 
-## Revalidación dual y actualización de Release v2.8.2 (F-Droid / Play Store) — 2026-12-19
+## Registro de Cierre — `v2.8.3` (`27`): Historial en Cajones por Fecha, Búsqueda Optimizada y Dock Inferior Suave
 
-- **Qué cambió:**
-  - Se integró desde `origin/main` el commit `5406fb2c67e8209b6f44020e5b85f31f20087b45` (*feat(build): prepare app for F-Droid and Play Store release*) con `dependenciesInfo` desactivado (`includeInApk = false`, `includeInBundle = false`) en `app/build.gradle.kts`, metadatos Fastlane en español (`fastlane/metadata/android/es-ES/*`), `CHANGELOG.md` actualizado y `PENDIENTE_EN_PC.md`.
-  - Se re-ejecutó la validación dual completa (Estándar + Power Root), se re-firmaron los APKs y se actualizaron los artefactos y notas del Release `v2.8.2` en GitHub.
-- **Por qué cambió:**
-  - Garantizar compilaciones reproducibles libres del bloque propietario `dependenciesInfo` para F-Droid / IzzyOnDroid y verificar que el cambio en Gradle no afectara la compilación ni las pruebas.
-- **Archivos afectados:**
-  - `MEMORY.md` (registro de revalidación y actualización de hashes del release `v2.8.2`).
-  - Artefactos actualizados en GitHub Release `v2.8.2`:
-    - `NextTools-v2.8.2-R8-instalable.apk` (`2454074` bytes / `2.34 MB`, SHA-256: `367ABAEF60245C7F31DF44F1C68AE581B41D9B9B6E653A0FD3661FA89549DCA2`).
-    - `NextTools-v2.8.2-debug.apk` (`15647927` bytes / `14.92 MB`, SHA-256: `05FAC60F131727128754D9BCAE8AE12F685DF3A653E20076F66A4F9D7338F5A4`).
-- **Decisiones técnicas tomadas:**
-  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL` (121 tareas: 19 ejecutadas, 6 desde caché, 96 up-to-date).
-  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL` (28 tareas: 2 ejecutadas, 5 desde caché, 21 up-to-date).
-  - Se actualizaron el tag `v2.8.2` y los archivos adjuntos del release `v2.8.2` mediante `gh release upload --clobber` y `gh release edit --notes-file`.
-- **Estado actual del sistema:**
-  - Rama `main` y Release `v2.8.2` (`versionCode = 26`) sincronizados en GitHub con el APK reproducible R8.
+### Qué cambió
+1. **Historial contenido y agrupado por fecha (`RecordsHistoryFilter.kt`, `RecordsHistoryControls.kt`, `RecordsScreen.kt`):**
+   - Cajones plegables por fecha local (*Hoy*, *Ayer* y `d MMM yyyy`): el día más reciente inicia abierto y los anteriores plegados con su contador (*"X registros • Toca para abrir"*), más control *Abrir todos / Plegar días*.
+   - Tope inicial de `8` registros por día con botón *Mostrar X más* para impedir crecimiento vertical infinito.
+   - Buscador interno por título, resumen, categoría, fecha y hora (normalizado sin tildes, `Regex.replace` nativo Kotlin y `NUMERIC_DATE_FMT` precompilado) + chips rápidos (*Todas, Hoy, Ayer, 7 días, Fecha*).
+   - Selector `DatePickerDialog` blindado con `SelectableDates` y `yearRange` acotados estrictamente a `[primerRegistro .. hoy]` (bloquea años inválidos como `1940` o `2050`).
+   - Extraída `DiagnosticRecordCard` a `RecordsHistoryControls.kt` para mantener `RecordsScreen.kt` cómodamente bajo `450` líneas conservando `remember(filteredRecords)` y `AdaptiveTwoColumnCardPair(`.
+2. **Buscador rápido optimizado (`QuickToolSearchSheet.kt`):**
+   - Índice pre-normalizado sin tildes (`by lazy`), regex de espacios reutilizada y orden por relevancia (*inicio de título → título → subtítulo → palabra clave*).
+3. **Barra inferior suave en normal y animaciones reducidas (`NavigationBars.kt`, `Navigation.kt`):**
+   - Diagnóstico exacto al usuario: antes desaparecía en **`280 ms`** con animaciones activas, pero al tener **animaciones reducidas activas en el teléfono** caía a **`tween(0)` (`0 ms`, salto instantáneo)**.
+   - Ajustado a **`300 ms` al aparecer / `320 ms` al ocultar** (`CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)` + desvanecimiento suave) en modo normal y **`180 ms` (`FastOutSlowInEasing`)** con suave desvanecimiento y deriva mínima de `12 px` con animaciones reducidas.
+   - Histéresis de scroll elevada de `-32f / +28f` a **`-56f / +40f`** en `Navigation.kt`.
+4. **Versión, pruebas y metadatos (`app/build.gradle.kts`, `RecordsAndSearchPolishTest.kt`, `changelogs/27.txt`, `CHANGELOG.md`, `README.md`):**
+   - Incremento SemVer a **`2.8.3` (`versionCode = 27`)**.
+   - Pruebas JVM nuevas cubriendo bloqueo de `1940`/`2050`, agrupación y búsqueda por hora/sin tildes, orden del buscador rápido y transición sin `tween(0)` en la barra inferior.
+
+### Por qué cambió
+El usuario solicitó evitar que el Historial se haga infinito usando cajones desplegables agrupados por fecha con selector seguro (sin años absurdos), buscador interno/hora, optimización del buscador rápido de herramientas y transición más fluida de la barra inferior explicando por qué desaparecía de golpe en su teléfono con animaciones reducidas.
+
+### Archivos afectados
+- **Nuevos:** `RecordsHistoryFilter.kt`, `RecordsHistoryControls.kt`, `RecordsAndSearchPolishTest.kt`, `fastlane/metadata/android/es-ES/changelogs/27.txt`.
+- **Modificados:** `RecordsScreen.kt`, `QuickToolSearchSheet.kt`, `NavigationBars.kt`, `Navigation.kt`, `app/build.gradle.kts`, `CHANGELOG.md`, `README.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Mantener `remember(filteredRecords)` y `AdaptiveTwoColumnCardPair(` en `RecordsScreen.kt`:** Garantiza compatibilidad directa con `EnergyEfficiencyAndAdaptiveUiAuditTest`.
+- **Animación de `180 ms` en `LocalSystemAnimatorsEnabled == false` solo para el dock flotante:** Respeta la preferencia de bajo movimiento evitando el teletransporte abrupto de `0 ms` que percibía el usuario.
+- **Usar `NextToolsIcons.ExpandMore` rotado en `graphicsLayer`:** Reutiliza iconografía existente sin inflar vectores innecesarios.
+
+### Estado actual del sistema
+- **Auditoría estática, límites de líneas, sintaxis y contratos:** Verificado al cierre (`ERRORS: 0`).
+- **Versión lista para compilar/publicar en PC o CI:** **`v2.8.3` (`versionCode = 27`)**.

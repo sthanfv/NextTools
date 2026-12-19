@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.model.RecordsHistoryFilter
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.theme.NextToolsSheetShape
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -261,14 +262,33 @@ object QuickToolSearchCatalog {
       ),
     )
 
-  fun filter(query: String): List<QuickToolCatalogItem> {
-    val clean = query.trim().lowercase()
-    if (clean.isEmpty()) return items
-    val tokens = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return items.filter { item ->
-      val searchable = "${item.title} ${item.subtitle} ${item.keywords}".lowercase()
-      tokens.all { token -> searchable.contains(token) }
+  private val WHITESPACE_REGEX = Regex("\\s+")
+  private class IndexedTool(val item: QuickToolCatalogItem, val title: String, val sub: String, val all: String)
+  private val indexedItems: List<IndexedTool> by lazy {
+    items.map { item ->
+      val t = RecordsHistoryFilter.normalizeSearchText(item.title)
+      val s = RecordsHistoryFilter.normalizeSearchText(item.subtitle)
+      val k = RecordsHistoryFilter.normalizeSearchText(item.keywords)
+      IndexedTool(item, t, s, "$t $s $k")
     }
+  }
+
+  /** Filtra sin tildes usando índice precalculado y ordena por relevancia (título > subtítulo > clave). */
+  fun filter(query: String): List<QuickToolCatalogItem> {
+    val clean = RecordsHistoryFilter.normalizeSearchText(query.trim())
+    if (clean.isEmpty()) return items
+    val tokens = clean.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+    return indexedItems
+      .mapNotNull { entry ->
+        if (!tokens.all { entry.all.contains(it) }) return@mapNotNull null
+        var score = if (entry.title.startsWith(clean)) 100 else 0
+        tokens.forEach { t ->
+          score += if (entry.title.startsWith(t)) 45 else if (entry.title.contains(t)) 30 else if (entry.sub.contains(t)) 15 else 5
+        }
+        entry.item to score
+      }
+      .sortedByDescending { it.second }
+      .map { it.first }
   }
 
   fun iconFor(item: QuickToolCatalogItem): ImageVector =

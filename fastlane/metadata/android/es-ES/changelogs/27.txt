@@ -1,0 +1,4 @@
+• Historial en cajones plegables por fecha (Hoy, Ayer y días previos) con tope de 8 por día y botón «Mostrar más».
+• Buscador interno del historial (nombre, categoría, fecha y hora) y selector de fecha seguro entre tu primer registro y hoy.
+• Buscador rápido de herramientas optimizado (sin tildes y ordenado por relevancia).
+• Barra inferior más suave (300/320 ms normal y 180 ms con animaciones reducidas) y scroll menos sensible.

@@ -128,10 +128,10 @@ fun MainNavigation(
           accumulatedDy = 0f
         }
         accumulatedDy += available.y
-        if (accumulatedDy < -32f) {
+        if (accumulatedDy < -56f) {
           if (bottomDockVisibleState.value) bottomDockVisibleState.value = false
           accumulatedDy = 0f
-        } else if (accumulatedDy > 28f) {
+        } else if (accumulatedDy > 40f) {
           if (!bottomDockVisibleState.value) bottomDockVisibleState.value = true
           accumulatedDy = 0f
         }

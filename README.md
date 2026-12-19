@@ -1,6 +1,6 @@
-# NextTools v2.8.2
+# NextTools v2.8.3
 
-![Versión](https://img.shields.io/badge/versión-v2.8.2-2563EB?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v2.8.3-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
@@ -23,7 +23,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.8.2)
+## Módulos y Herramientas (v2.8.3)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`, ahora con **Historial de Batería y Tendencias Térmicas a 7 y 30 días 100 % offline** sin drenaje en segundo plano), **Limpieza Rápida**, **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Procesos reales RAM/CPU y pantalla encendida (Nivel 2 Shizuku)**, **Motor Root Aislado + Sensores internos, desgaste flash UFS/eMMC, BMS, GPU y kernel (Nivel 3, solo edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (10 pruebas honestas con estado `No incluido`, pantalla dedicada de Altavoces Estéreo + Auricular de Llamada con confirmación humana, rejilla táctil 4×6 de zonas muertas, vibración, micrófono con aviso de silencio, sensor de proximidad con detección de ausencia física, botones de volumen, linterna flash LED y sensores de luz/acelerómetro)**.
@@ -49,7 +49,7 @@
 - **Experiencia Global Material 3 (`FloatingStatusSnackbar` + `Theme.kt`):** Avisos globales flotantes redondeados con duración larga (`SnackbarDuration.Long`) y botón táctil `✕` de cierre manual, además de tinte dinámico sutil Material You (`resolveEffectiveSurfaces`) sobre las superficies Liquid Glass en Android 12+.
 
 ### 4. Historial, Notificaciones Nivel Google (`SystemNotificationHelper`) y Widget
-- **SQLite v2 en modo WAL** con paginación por defecto (`200`), retención transaccional automática (`500` registros), filtro dedicado `ESCÁNER QR`, opción de **ocultar GPS, Wi-Fi, IPs, gateway, DNS y MAC/BSSID al exportar o compartir** activada por defecto (`ExportPrivacyRedactor`), exportación completa verificada (**PDF A4 multipágina**, **CSV endurecido** y **JSON** saneado contra `NaN`/`Infinity` con comprobación real de flujo SAF) y techo estricto de payload tras escape (`128 KB`).
+- **SQLite v2 en modo WAL** con paginación por defecto (`200`), retención transaccional automática (`500` registros), **agrupación en cajones plegables por fecha (`Hoy`, `Ayer`, `d MMM yyyy`) con límite de `8` visibles por día**, **buscador interno por texto/fecha/hora sin tildes**, **selector de fecha acotado estrictamente entre el primer registro guardado y hoy (anti-errores como `1940` o `2050`)**, filtro dedicado `ESCÁNER QR`, opción de **ocultar GPS, Wi-Fi, IPs, gateway, DNS y MAC/BSSID al exportar o compartir** activada por defecto (`ExportPrivacyRedactor`), exportación completa verificada (**PDF A4 multipágina**, **CSV endurecido** y **JSON** saneado contra `NaN`/`Infinity` con comprobación real de flujo SAF) y techo estricto de payload tras escape (`128 KB`).
 - **Notificaciones Nativas Estándar Google (Material 3 / Android 14–16, 100 % en español):** Ícono monocromo oficial 24 dp (`ic_stat_nexttools`), acento semántico por severidad, privacidad en pantalla bloqueada (`VISIBILITY_PRIVATE`), **estilo nativo centrado en progreso segmentado (`Notification.ProgressStyle`) en Android 16 (API 36)** con degradación transparente en API 26–35, 3 canales calibrados (*Alertas de seguridad y batería*, *Tareas en curso* silenciosas con barra de progreso, botón *Cancelar* y limpieza garantizada en `finally`, y *Resultados y reportes* agrupados con expiración automática), conciencia de primer plano, `InboxStyle` en hallazgos del Escudo APK y Red Local, deep-linking directo a cada sub-pestaña y acciones en línea (**Ver**, **Abrir**, **Compartir**, **Silenciar 1 h**).
 - **Widget Nativo Ultra-Ligero** con protección anti-spam de frecuencia mínima (`2 s`) y **App Shortcuts**.
 
@@ -67,7 +67,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.4.2` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.5.3` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `2.8.2` (`versionCode = 26`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md)) |
+| **Versión de la app** | `2.8.3` (`versionCode = 27`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md)) |
 | **Estándares y guías oficiales** | [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 | **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 

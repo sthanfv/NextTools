@@ -11,7 +11,22 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.8.2] — Compilación `26` (Actual)
+## [2.8.3] — Compilación `27` (Actual)
+
+### Historial en Cajones por Fecha, Búsqueda Optimizada y Barra Inferior Suave
+- **Historial ordenado y acotado (`RecordsHistoryFilter`, `RecordsHistoryControls`, `RecordsScreen`):**
+  - Agrupación automática por fecha local (*Hoy*, *Ayer* y `d MMM yyyy`) en cajones plegables (solo el día más reciente abierto al entrar, botón *Abrir todos / Plegar días*), con tope de `8` registros visibles por día y botón *Mostrar X más* para evitar pantallas infinitas.
+  - Nuevo buscador interno por título, resumen, categoría, fecha y hora (sin distinguir tildes) y accesos rápidos de fecha (*Todas, Hoy, Ayer, 7 días, Fecha*).
+  - Selector de fecha Material 3 blindado (`SelectableDates` + `yearRange`) que impide elegir años absurdos como `1940` o `2050`: solo permite fechas entre el primer registro guardado y hoy.
+- **Buscador rápido de herramientas optimizado (`QuickToolSearchSheet`):**
+  - Índice pre-normalizado sin tildes calculado una sola vez (`lazy`), expresión regular de espacios en caché y orden por relevancia (*título al inicio → título → subtítulo → palabra clave*).
+- **Barra inferior más fluida (`NavigationBars`, `Navigation`):**
+  - Corregido el salto brusco al ocultar/mostrar la barra inferior cuando el teléfono tiene **animaciones reducidas**: se sustituyó `tween(0)` por una transición suave de **`180 ms`** (`FastOutSlowInEasing`, desvanecimiento y mínima deriva vertical). En modo normal pasa a **`300 ms` al aparecer / `320 ms` al ocultarse** con desvanecimiento suave y mayor histéresis de scroll (`-56f` / `+40f`).
+- **Pruebas y metadatos:** Nueva suite `RecordsAndSearchPolishTest` y changelog Fastlane `fastlane/metadata/android/es-ES/changelogs/27.txt`.
+
+---
+
+## [2.8.2] — Compilación `26`
 
 ### Corrección del Visor PDF Nativo
 - **Visor PDF (`PdfPageViewerSession`, `PdfPrivacyToolboxCard`):**

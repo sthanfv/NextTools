@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,22 +22,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.DiagnosticRecord
+import com.nexttools.app.domain.model.RecordDatePreset
+import com.nexttools.app.domain.model.RecordsHistoryFilter
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
+import com.nexttools.app.ui.components.DiagnosticRecordCard
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.RecordDateGroupHeader
+import com.nexttools.app.ui.components.RecordsDatePresetRow
+import com.nexttools.app.ui.components.RecordsSafeDatePickerDialog
+import com.nexttools.app.ui.components.RecordsSearchField
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -50,7 +54,7 @@ import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDate
 import java.util.Locale
 
 private val RecordFilterCategories =
@@ -64,8 +68,8 @@ private val RecordFilterCategories =
   )
 
 /**
- * Pestaña 4 (Historial): Exportación PDF/CSV/JSON agrupada bajo acordeón limpio,
- * comparador colapsable Antes vs. Después y registros con espacios en blanco optimizados.
+ * Pestaña 4 (Historial): Exportación PDF/CSV/JSON en acordeón, búsqueda por texto/fecha/hora,
+ * selector de fecha acotado (sin años futuros o inválidos) y cajones plegables por día.
  */
 @Composable
 fun RecordsScreen(
@@ -82,15 +86,47 @@ fun RecordsScreen(
   modifier: Modifier = Modifier,
 ) {
   val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • h:mm a", Locale.getDefault()) }
-  var selectedCategory by rememberSaveable { mutableStateOf("TODAS") }
-  var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
+  val todayEpochDay = remember(records) { LocalDate.now().toEpochDay() }
+  val validDateRange = remember(records, todayEpochDay) {
+    RecordsHistoryFilter.computeValidDateRange(records, todayEpochDay)
+  }
 
-  val filteredRecords =
-    remember(records, selectedCategory) {
-      if (selectedCategory == "TODAS") records
-      else records.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+  var selectedCategory by rememberSaveable { mutableStateOf("TODAS") }
+  var selectedDatePresetName by rememberSaveable { mutableStateOf(RecordDatePreset.TODAS.name) }
+  var exactEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+  var searchQuery by rememberSaveable { mutableStateOf("") }
+  var showDatePicker by rememberSaveable { mutableStateOf(false) }
+  var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
+  var expandedDays by remember { mutableStateOf<Set<Long>?>(null) }
+  var expandedLimitDays by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+  val selectedDatePreset = remember(selectedDatePresetName) {
+    RecordDatePreset.entries.firstOrNull { it.name == selectedDatePresetName } ?: RecordDatePreset.TODAS
+  }
+  val dateGroups =
+    remember(records, selectedCategory, selectedDatePreset, exactEpochDay, searchQuery, todayEpochDay) {
+      RecordsHistoryFilter.filterAndGroup(
+        records = records,
+        selectedCategory = selectedCategory,
+        datePreset = selectedDatePreset,
+        exactEpochDay = exactEpochDay,
+        searchQuery = searchQuery,
+        todayEpochDay = todayEpochDay,
+      )
     }
-  val recordPairs = remember(filteredRecords) { filteredRecords.chunked(2) }
+  val filteredRecords = remember(dateGroups) { dateGroups.flatMap { it.records } }
+  val totalFilteredCount = remember(filteredRecords) { filteredRecords.size }
+  val activeExpandedDays =
+    remember(expandedDays, dateGroups, searchQuery, selectedDatePreset) {
+      when {
+        searchQuery.isNotBlank() || selectedDatePreset == RecordDatePreset.FECHA_EXACTA ->
+          dateGroups.map { it.epochDay }.toSet()
+        expandedDays != null -> expandedDays.orEmpty()
+        else -> dateGroups.firstOrNull()?.let { setOf(it.epochDay) }.orEmpty()
+      }
+    }
+  val hasActiveFilter =
+    selectedCategory != "TODAS" || selectedDatePreset != RecordDatePreset.TODAS || searchQuery.isNotBlank()
 
   val comparisonPair =
     remember(records) {
@@ -100,6 +136,19 @@ fun RecordsScreen(
           .mapNotNull { DiagnosticDatabase.extractComparableMetrics(it) }
       if (comparable.size >= 2) comparable[0] to comparable[1] else null
     }
+
+  if (showDatePicker && records.isNotEmpty()) {
+    RecordsSafeDatePickerDialog(
+      validDateRange = validDateRange,
+      currentEpochDay = exactEpochDay,
+      onConfirmEpochDay = { pickedDay ->
+        exactEpochDay = pickedDay
+        selectedDatePresetName = RecordDatePreset.FECHA_EXACTA.name
+        expandedDays = null
+      },
+      onDismiss = { showDatePicker = false },
+    )
+  }
 
   if (showClearConfirmDialog) {
     AlertDialog(
@@ -186,7 +235,6 @@ fun RecordsScreen(
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
-      // 1 y 2. Panel principal + Comparador Antes vs. Después (en 2 columnas en pantallas grandes)
       if (comparisonPair != null) {
         val (latest, previous) = comparisonPair
         val batDelta = latest.batteryPercent - previous.batteryPercent
@@ -217,8 +265,10 @@ fun RecordsScreen(
         item(key = "records_header", contentType = "records_header") { headerCard() }
       }
 
-      // 3. Filtros por Categoría
       if (records.isNotEmpty()) {
+        item(key = "records_search_bar", contentType = "search_bar") {
+          RecordsSearchField(query = searchQuery, onQueryChange = { searchQuery = it })
+        }
         item(key = "records_filter_chips", contentType = "filter_row") {
           LazyRow(
             modifier = Modifier.fillMaxWidth(),
@@ -233,13 +283,47 @@ fun RecordsScreen(
             }
           }
         }
+        item(key = "records_date_presets", contentType = "date_filter_row") {
+          RecordsDatePresetRow(
+            selectedPreset = selectedDatePreset,
+            exactEpochDay = exactEpochDay,
+            todayEpochDay = todayEpochDay,
+            onSelectPreset = { preset ->
+              selectedDatePresetName = preset.name
+              if (preset != RecordDatePreset.FECHA_EXACTA) exactEpochDay = null
+            },
+            onOpenDatePicker = { showDatePicker = true },
+          )
+        }
+        if (dateGroups.size > 1) {
+          item(key = "records_group_summary", contentType = "group_summary") {
+            val allOpen = activeExpandedDays.size >= dateGroups.size
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "$totalFilteredCount resultados en ${dateGroups.size} días",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              TactileTextButton(
+                onClick = {
+                  expandedDays = if (allOpen) emptySet() else dateGroups.map { it.epochDay }.toSet()
+                },
+              ) {
+                Text(if (allOpen) "Plegar días" else "Abrir todos", style = MaterialTheme.typography.labelMedium)
+              }
+            }
+          }
+        }
       }
 
-      // 4. Listado de Registros con Detalle Desplegable y Compartir
-      if (filteredRecords.isEmpty()) {
+      if (dateGroups.isEmpty()) {
         item(key = "records_empty", contentType = "empty_card") {
           GlassCard(
-            title = if (records.isEmpty()) "Sin revisiones todavía" else "Sin registros en esta categoría",
+            title = if (records.isEmpty()) "Sin revisiones todavía" else "Sin registros que coincidan",
             subtitle = "Tus datos permanecen siempre en este dispositivo",
           ) {
             Text(
@@ -247,81 +331,82 @@ fun RecordsScreen(
                 if (records.isEmpty()) {
                   "Guarda una captura de tu equipo, un chequeo técnico, un punto GPS o una prueba de red para iniciar tu bitácora."
                 } else {
-                  "Selecciona «Todas» arriba para ver todo tu historial."
+                  "Prueba otra fecha, cambia la categoría o limpia la búsqueda para ver tus registros guardados."
                 },
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (hasActiveFilter) {
+              Spacer(modifier = Modifier.height(8.dp))
+              TactileTextButton(
+                onClick = {
+                  selectedCategory = "TODAS"
+                  selectedDatePresetName = RecordDatePreset.TODAS.name
+                  exactEpochDay = null
+                  searchQuery = ""
+                },
+              ) {
+                Text("Quitar filtros", style = MaterialTheme.typography.labelLarge)
+              }
+            }
           }
         }
-      } else if (isTablet) {
-        items(
-          items = recordPairs,
-          key = { pair -> "rec_pair_${pair.first().id}_${pair.getOrNull(1)?.id ?: 0L}" },
-          contentType = { "diagnostic_record_pair" },
-        ) { pair ->
-          AdaptiveTwoColumnCardPair(
-            isTablet = true,
-            first = { DiagnosticRecordCard(pair[0], dateFormat, onShareRecord, onDeleteRecord) },
-            second = {
-              val second = pair.getOrNull(1)
-              if (second != null) DiagnosticRecordCard(second, dateFormat, onShareRecord, onDeleteRecord)
-              else Box(modifier = Modifier.fillMaxWidth())
-            },
-          )
-        }
       } else {
-        items(items = filteredRecords, key = { it.id }, contentType = { "diagnostic_record_card" }) { record ->
-          DiagnosticRecordCard(record, dateFormat, onShareRecord, onDeleteRecord)
-        }
-      }
-    }
-  }
-}
+        dateGroups.forEach { group ->
+          val isExpanded = group.epochDay in activeExpandedDays
+          item(key = "day_header_${group.epochDay}", contentType = "date_group_header") {
+            RecordDateGroupHeader(
+              label = group.label,
+              count = group.records.size,
+              expanded = isExpanded,
+              onToggle = {
+                val base = activeExpandedDays
+                expandedDays = if (isExpanded) base - group.epochDay else base + group.epochDay
+              },
+            )
+          }
+          if (isExpanded) {
+            val showAllForDay = group.epochDay in expandedLimitDays
+            val visibleRecords =
+              if (showAllForDay) group.records
+              else group.records.take(RecordsHistoryFilter.DEFAULT_VISIBLE_PER_DAY)
+            val remaining = group.records.size - visibleRecords.size
 
-@Composable
-private fun DiagnosticRecordCard(
-  record: DiagnosticRecord,
-  dateFormat: SimpleDateFormat,
-  onShareRecord: (DiagnosticRecord) -> Unit,
-  onDeleteRecord: (Long) -> Unit,
-) {
-  val formattedDate = remember(record.createdAtMs) { dateFormat.format(Date(record.createdAtMs)) }
-  GlassCard(title = record.title, subtitle = "${record.category} • $formattedDate") {
-    Text(
-      text = record.summary,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurface,
-      fontWeight = FontWeight.Medium,
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-    ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Text(
-          text = record.payloadJson,
-          style = MaterialTheme.typography.bodySmall,
-          fontFamily = FontFamily.Monospace,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.fillMaxWidth().padding(NextToolsSpacing.consolePadding),
-        )
-      }
-    }
-    Spacer(modifier = Modifier.height(6.dp))
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.End,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TactileTextButton(onClick = { onShareRecord(record) }) {
-        Text("Compartir", style = MaterialTheme.typography.labelLarge)
-      }
-      TactileTextButton(onClick = { onDeleteRecord(record.id) }, hapticType = TactileFeedbackType.REJECT) {
-        Text("Eliminar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+            if (isTablet) {
+              val pairs = visibleRecords.chunked(2)
+              items(
+                items = pairs,
+                key = { pair -> "rec_pair_${pair.first().id}_${pair.getOrNull(1)?.id ?: 0L}" },
+                contentType = { "diagnostic_record_pair" },
+              ) { pair ->
+                AdaptiveTwoColumnCardPair(
+                  isTablet = true,
+                  first = { DiagnosticRecordCard(pair[0], dateFormat, onShareRecord, onDeleteRecord) },
+                  second = {
+                    val second = pair.getOrNull(1)
+                    if (second != null) DiagnosticRecordCard(second, dateFormat, onShareRecord, onDeleteRecord)
+                    else Box(modifier = Modifier.fillMaxWidth())
+                  },
+                )
+              }
+            } else {
+              items(items = visibleRecords, key = { it.id }, contentType = { "diagnostic_record_card" }) { record ->
+                DiagnosticRecordCard(record, dateFormat, onShareRecord, onDeleteRecord)
+              }
+            }
+
+            if (remaining > 0) {
+              item(key = "day_more_${group.epochDay}", contentType = "date_group_more") {
+                TactileOutlinedButton(
+                  onClick = { expandedLimitDays = expandedLimitDays + group.epochDay },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text("Mostrar $remaining más de ${group.label}", style = MaterialTheme.typography.labelLarge)
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

@@ -2,6 +2,7 @@ package com.nexttools.app.ui.navigation
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -175,10 +176,17 @@ fun NextToolsBottomDock(
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
   val visible = visibleProvider()
+  val dockDurationMs =
+    when {
+      animatorsOn && visible -> 300
+      animatorsOn -> 320
+      else -> 180
+    }
+  val dockEasing = if (animatorsOn) SmoothDockEasing else FastOutSlowInEasing
   val hideProgressState =
     animateFloatAsState(
       targetValue = if (visible) 0f else 1f,
-      animationSpec = if (animatorsOn) tween(durationMillis = 280, easing = SmoothDockEasing) else tween(0),
+      animationSpec = tween(durationMillis = dockDurationMs, easing = dockEasing),
       label = "DeslizamientoDockInferior",
     )
 
@@ -188,8 +196,9 @@ fun NextToolsBottomDock(
         .fillMaxWidth()
         .graphicsLayer {
           val progress = hideProgressState.value
-          translationY = progress * (size.height + 24f)
-          alpha = (1f - progress * 0.25f).coerceIn(0f, 1f)
+          // Con animaciones reducidas usa un desvanecimiento suave con mínima deriva en vez de un salto brusco de 0 ms
+          translationY = if (animatorsOn) progress * (size.height + 24f) else progress * 12f
+          alpha = (1f - progress * if (animatorsOn) 0.8f else 1f).coerceIn(0f, 1f)
         },
     shape = NextToolsDockShape,
     color = surfaces.dockSurface,
