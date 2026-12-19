@@ -1452,3 +1452,30 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.1` (`versionCode = 30`) publicado como `latest` en GitHub con enlace fijo actualizado.
+
+---
+
+## Configuración avanzada de permisos Shizuku/Root con verificación de UID en vivo — Release v2.9.2 (Compilación 31) — 2026-12-19
+
+- **Qué cambió:**
+  - **Verificación de UID en tiempo de ejecución (`PrivilegeBridgeState`, `ShizukuPrivilegeBridge`):** Se añadieron `appProcessUid`, `shizukuUid`, `rootProbeUid`, `lastUidCheckedAtMs` y el helper `runtimeUidSummary()`. En tiempo de ejecución se leen `Process.myUid()`, `Shizuku.getUid()` (`2000` ADB o `0` Root) y `rootProbeUid` (`0` únicamente en compilación Power Root verificada).
+  - **Sección avanzada en *Equipo → Salud* (`HardwarePrivilegeCards`):** Nuevo acordeón *"Configuración avanzada: permisos y UID en vivo"* con filas claras para **UID de NextTools**, **UID de Shizuku** y **UID de Root (su)** (en edición Estándar indica explícitamente *"Excluido en Estándar (Play / F-Droid)"*) y botón **"Verificar UID ahora"**.
+  - **Pruebas y documentación:** Prueba unitaria ampliada en `NextLevelFeaturesV291Test.kt`, `app/build.gradle.kts` (`2.9.2` / `31`), `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md` y `fastlane/metadata/android/es-ES/changelogs/31.txt`.
+- **Por qué cambió:**
+  - Dar transparencia y control explícito sobre el nivel de privilegio real en ejecución (app normal vs Shizuku `uid 2000` vs Root `uid 0`) sin romper el aislamiento estricto de la edición Estándar para Google Play / F-Droid.
+- **Archivos afectados:**
+  - `app/src/main/kotlin/com/nexttools/app/domain/model/AdvancedToolsModels.kt`
+  - `app/src/main/kotlin/com/nexttools/app/core/privilege/ShizukuPrivilegeBridge.kt`
+  - `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegeCards.kt` (`433` líneas, ≤ `450`)
+  - `app/src/test/kotlin/com/nexttools/app/NextLevelFeaturesV291Test.kt`
+  - `app/build.gradle.kts`, `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `MEMORY.md`, `fastlane/metadata/android/es-ES/changelogs/31.txt`
+  - Artefactos publicados en GitHub Release `v2.9.2`:
+    - `NextTools-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `B206EDD31EF090F5450C39CF141328CD51352021D076BB3A0BAD876D563391B8`).
+    - `NextTools-v2.9.2-R8-instalable.apk` (`2540090` bytes / `2.42 MB`, SHA-256: `B206EDD31EF090F5450C39CF141328CD51352021D076BB3A0BAD876D563391B8`).
+    - `NextTools-v2.9.2-debug.apk` (`15746526` bytes / `15.02 MB`, SHA-256: `E698E55892B2FB4526D192618B49DB59D9BCE28B0EBFC83FB0CFD949E686EC0F`).
+- **Decisiones técnicas tomadas:**
+  - Cero referencias a `su` en `src/main` y `src/standard`; la verificación real de `uid=0` sigue aislada en `src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`.
+  - Validación dual: Estándar (`BUILD SUCCESSFUL in 12m 48s`, 121 tareas: 52 ejecutadas, 69 up-to-date) y Power Root (`BUILD SUCCESSFUL in 1m 59s`, 28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.2` (`versionCode = 31`) publicado como `latest` en GitHub con enlace fijo actualizado.

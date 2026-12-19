@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.Process
 import com.nexttools.app.BuildConfig
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.domain.model.ActivePrivilegeTier
@@ -126,6 +127,9 @@ class ShizukuPrivilegeBridge(private val context: Context) {
       }
     val summary = ShizukuBridgeProtocol.buildStatusSummary(activeTier, binderAlive, granted, installed)
 
+    val appProcessUid = runCatching { Process.myUid() }.getOrDefault(-1)
+    val shizukuUid = if (binderAlive) runCatching { Shizuku.getUid() }.getOrNull() else null
+    val rootProbeUid = if (BuildConfig.POWER_ROOT_ENABLED && rootGranted) 0 else null
     val snapshot =
       PrivilegeBridgeState(
         shizukuInstalled = installed,
@@ -136,6 +140,10 @@ class ShizukuPrivilegeBridge(private val context: Context) {
         rootGranted = rootGranted,
         activeTier = activeTier,
         statusSummary = summary,
+        appProcessUid = appProcessUid,
+        shizukuUid = shizukuUid,
+        rootProbeUid = rootProbeUid,
+        lastUidCheckedAtMs = System.currentTimeMillis(),
       )
     _state.value = snapshot
     return snapshot

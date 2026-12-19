@@ -143,7 +143,30 @@ data class PrivilegeBridgeState(
   val rootGranted: Boolean = false,
   val activeTier: ActivePrivilegeTier = ActivePrivilegeTier.LEVEL_1_PUBLIC_SDK,
   val statusSummary: String = "Todo listo en modo normal sin configuraciones extra.",
-)
+  val appProcessUid: Int = -1,
+  val shizukuUid: Int? = null,
+  val rootProbeUid: Int? = null,
+  val lastUidCheckedAtMs: Long = 0L,
+) {
+  /** Describe de forma legible los UID verificados en tiempo de ejecución (App / Shizuku / Root). */
+  fun runtimeUidSummary(): String {
+    val appLabel = if (appProcessUid >= 0) "App: uid $appProcessUid" else "App: sin comprobar"
+    val shizukuLabel =
+      when (shizukuUid) {
+        0 -> "Shizuku: uid 0 (Root)"
+        2000 -> "Shizuku: uid 2000 (ADB)"
+        null -> "Shizuku: inactivo"
+        else -> "Shizuku: uid $shizukuUid"
+      }
+    val rootLabel =
+      when {
+        !rootBuildEnabled -> "Root: excluido (Estándar)"
+        rootProbeUid == 0 -> "Root: uid 0"
+        else -> "Root: no concedido"
+      }
+    return "$appLabel • $shizukuLabel • $rootLabel"
+  }
+}
 
 /**
  * Proceso o paquete detectado como consumidor relevante de activaciones en reposo (Capa 7).

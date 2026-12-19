@@ -4,6 +4,7 @@ import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.data.security.AppSecurityScannerRepository
 import com.nexttools.app.domain.model.LocalFirewallState
+import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.NextToolsViewModel
 import org.junit.Assert.assertEquals
@@ -128,5 +129,32 @@ class NextLevelFeaturesV291Test {
     val active = initial.copy(isActive = true, blockedPacketsCount = 42L)
     assertNotNull(active)
     assertEquals(42L, active.blockedPacketsCount)
+  }
+
+  @Test
+  fun resumenDeUidEnTiempoDeEjecucionDistingueEstandarShizukuYRoot() {
+    val standard =
+      PrivilegeBridgeState(
+        rootBuildEnabled = false,
+        appProcessUid = 10243,
+        shizukuUid = 2000,
+      )
+    assertEquals(
+      "App: uid 10243 • Shizuku: uid 2000 (ADB) • Root: excluido (Estándar)",
+      standard.runtimeUidSummary(),
+    )
+
+    val powerRoot =
+      PrivilegeBridgeState(
+        rootBuildEnabled = true,
+        rootGranted = true,
+        appProcessUid = 10243,
+        shizukuUid = 0,
+        rootProbeUid = 0,
+      )
+    assertEquals(
+      "App: uid 10243 • Shizuku: uid 0 (Root) • Root: uid 0",
+      powerRoot.runtimeUidSummary(),
+    )
   }
 }

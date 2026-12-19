@@ -64,6 +64,7 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
       privilegeState = privilegeState,
       onRequestShizukuPermission = onRequestShizukuPermission,
       onRefreshPrivilegeState = onRefreshPrivilegeState,
+      onRefreshRootStatus = onRefreshRootStatus,
     )
   }
   item(key = "deep_battery_card", contentType = "collapsible_card") {
@@ -97,6 +98,7 @@ internal fun PrivilegeCenterCard(
   privilegeState: PrivilegeBridgeState,
   onRequestShizukuPermission: () -> Unit,
   onRefreshPrivilegeState: () -> Unit,
+  onRefreshRootStatus: () -> Unit = {},
 ) {
   CollapsibleGlassCard(
     title = "Funciones avanzadas",
@@ -184,6 +186,38 @@ internal fun PrivilegeCenterCard(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+    ExpandableTechnicalSection(toggleTitle = "Configuración avanzada: permisos y UID en vivo") {
+      val appUidText = if (privilegeState.appProcessUid >= 0) "uid ${privilegeState.appProcessUid} (app normal)" else "Pendiente"
+      val shizukuUidText =
+        when (privilegeState.shizukuUid) {
+          0 -> "uid 0 (Shizuku sobre Root)"
+          2000 -> "uid 2000 (Shizuku ADB)"
+          null -> "Sin conexión"
+          else -> "uid ${privilegeState.shizukuUid}"
+        }
+      val rootUidText =
+        when {
+          !privilegeState.rootBuildEnabled -> "Excluido en Estándar (Play / F-Droid)"
+          privilegeState.rootProbeUid == 0 -> "uid 0 (su verificado)"
+          else -> "No concedido"
+        }
+      MetricKeyValueRow("UID de NextTools", appUidText)
+      MetricKeyValueRow("UID de Shizuku", shizukuUidText)
+      MetricKeyValueRow("UID de Root (su)", rootUidText)
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      TactileFilledTonalButton(
+        onClick = {
+          onRefreshPrivilegeState()
+          if (privilegeState.rootBuildEnabled) onRefreshRootStatus()
+        },
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = CompactButtonPadding,
+      ) {
+        Text("Verificar UID ahora", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }

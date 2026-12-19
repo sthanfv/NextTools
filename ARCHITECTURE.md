@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.9.1
+# Arquitectura Técnica — NextTools v2.9.2
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -43,7 +43,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 │       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
 │       └── NextToolsMacrobenchmarkTest.kt        # Suite oficial Macrobenchmark: StartupTimingMetric (TTID/TTFD), FrameTimingMetric (scroll + Pager 120 FPS) y objetivo diagnóstico frameTimingYTrazaDiagnosticaCambioTema120Fps (FrameTimingMetric + TraceSectionMetric Perfetto)
 └── app/
-    ├── build.gradle.kts                          # v2.9.1 (versionCode = 30), dependenciesInfo desactivado (F-Droid reproducible), aidl = true, bandera -PenablePowerRoot=true (src/standard/kotlin vs src/power/kotlin), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
+    ├── build.gradle.kts                          # v2.9.2 (versionCode = 31), dependenciesInfo desactivado (F-Droid reproducible), aidl = true, bandera -PenablePowerRoot=true (src/standard/kotlin vs src/power/kotlin), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
     ├── proguard-rules.pro                        # Reglas R8 Full Mode personalizadas (-repackageclasses 'o', -allowaccessmodification, recorte de Intrinsics/ComposerKt/Coroutines DebugKt/CameraX Logger/BuildConfig.DEBUG, quirks allowshrinking sin vídeo huérfano, protección quirúrgica JNI de Compose/CameraX/Swappy/.so, LocalFirewallVpnService, ShizukuProvider + AIDL IShellUserService, Startup/ProfileInstaller y ZXing)
     └── src/
         ├── standard/kotlin/com/nexttools/app/data/privilege/

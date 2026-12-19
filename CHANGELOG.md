@@ -11,7 +11,19 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.1] — Compilación `30` (Actual)
+## [2.9.2] — Compilación `31` (Actual)
+
+### Configuración Avanzada de Permisos Shizuku y Root (`su`) con Verificación de UID en Vivo
+- **Comprobación de UID en tiempo de ejecución (`PrivilegeBridgeState`, `ShizukuPrivilegeBridge`):**
+  - Captura y expone el UID real del proceso de NextTools (`Process.myUid()`), el UID en vivo de Shizuku (`Shizuku.getUid()`: `2000` ADB o `0` Root) y el UID verificado de Root (`uid 0` solo en compilación Power `-PenablePowerRoot=true`).
+  - Nuevo helper `PrivilegeBridgeState.runtimeUidSummary()` para presentar los 3 UIDs en formato claro y legible.
+- **Sección avanzada en Equipo → Salud (`HardwarePrivilegeCards`):**
+  - Nuevo acordeón *"Configuración avanzada: permisos y UID en vivo"* con filas de **UID de NextTools**, **UID de Shizuku** y **UID de Root (su)** (en Estándar indica explícitamente *"Excluido en Estándar (Play / F-Droid)"* preservando aislamiento estricto) y botón **"Verificar UID ahora"**.
+- **Pruebas y metadatos:** Prueba unitaria ampliada en `NextLevelFeaturesV291Test` y changelog `fastlane/metadata/android/es-ES/changelogs/31.txt`.
+
+---
+
+## [2.9.1] — Compilación `30`
 
 ### Hoja de Compartir Nativa, Detección Anti-Stalkerware y Contador de Bloqueos en Cortafuegos
 - **Integración nativa con el sistema (`IncomingShareIntentResolver`, `AndroidManifest.xml`, `MainActivity`, `NextToolsViewModel`):**
