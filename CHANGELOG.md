@@ -11,14 +11,30 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.7.1] — Compilación `23` (Actual)
+## [2.8.0] — Compilación `24` (Actual)
 
-### Mejorado y Validado (Pruebas de campo en dispositivos reales)
-- Consolidación y validación completa en ambos sabores (Estándar + Power Root) de las mejoras de campo de `bf68b83`: inventario completo de sensores (`SensorInventoryCatalog`), QR HD `1024×1024 px`, sanitizador selectivo EXIF/XMP (`PhotoExifSelectiveSanitizer`), guía visual de Acceso de Uso (`UsageAccessRestrictedGuideCard`), Radar BLE mejorado, 5 servidores de prueba de red, `NextToolsFloatingSnackbarHost`, Material You extendido y `FieldPolishV270AuditTest`.
+### Añadido y Mejorado
+- **Persistencia real del Cortafuegos local tras actualizaciones y reinicios (`FirewallPersistenceReceiver`, `LocalFirewallRepository`, `LocalFirewallVpnService`, `NetworkFirewallTab`):**
+  - Guarda de forma persistente si el usuario dejó el bloqueo activo y restaura automáticamente las reglas al actualizar el APK (`MY_PACKAGE_REPLACED`), tras desbloquear después de un reinicio (`BOOT_COMPLETED`) o al abrir la app, junto con botón directo a *«VPN siempre activa»* en Ajustes de Android.
+- **Caja de Herramientas PDF 100 % Local (`PdfPrivacyToolboxEngine` + `PdfPrivacyToolboxCard`):**
+  - Visor nativo ligero sin publicidad ni librerías externas (`android.graphics.pdf.PdfRenderer` con navegación página por página y liberación estricta de bitmaps) más auditor y limpiador forense de metadatos ocultos (`/Info` y XMP) preservando exactamente los offsets `xref` para mantener el PDF vectorial intacto antes de guardar o compartir.
+- **Generador de Contraseñas estilo Proton Pass y Cifrado Local AES-256-GCM (`PasswordAndVaultCryptoEngine` + `PasswordAndVaultCard`):**
+  - Generador 100 % offline respaldado por `SecureRandom` del kernel Linux en 3 modos (*Contraseña aleatoria sin ambiguos*, *Frase memorable en español de 256 palabras* y *PIN criptográfico*) con cálculo real de entropía en bits y tiempo de fuerza bruta, copiado privado con auto-borrado a los 45 s (`EXTRA_IS_SENSITIVE`) y cifrado/descifrado local autenticado `AES-256-GCM` + `PBKDF2-HMAC-SHA256` (`150 000` iteraciones, formato portable `NT1:...`).
+- **Pulido de campo (UI, Hardware y Sensores):**
+  - Filtros de aplicaciones (*Instaladas, Sistema, Todas, Temporales*) alineados en una sola fila horizontal deslizable (`LazyRow`) en **Mi Equipo → Limpieza**.
+  - Estimación honesta del estándar de almacenamiento (`~UFS 4.0 / 3.1 / 2.2 / eMMC`) tras la prueba de velocidad y capacidades Bluetooth (`5.2+ LE Audio / 5.0+ 2M PHY / 4.x BLE`) en **Mi Equipo → Ficha**.
+  - Detección de sensores de proximidad virtuales/ultrasónicos (como *Elliptic Labs* en Xiaomi/Poco) en **Herramientas → Sensores** explicando que solo se activan durante llamadas.
+  - Guía rápida desplegable de 3 pasos para activar **Shizuku** sin Root en **Funciones avanzadas**, e integración de las nuevas herramientas en el **Buscador Rápido**.
+
+### Seguridad y QA (Auditoría Forense)
+- **Borrado automático en segundo plano y tope de entrada (`PasswordAndVaultCard`):** Limpieza de texto, clave maestra y salida descifrada en `ON_STOP`, topes estrictos de entrada (`32 768` / `256` caracteres) y bloqueo atómico `AtomicBoolean` con `try/finally` en operaciones `PBKDF2`/`AES-256-GCM`.
+- **Purga automática de temporales compartidos (`AppContainer`, `PdfPrivacyToolboxEngine`):** Limpieza por TTL (`15 min`) y por eventos de memoria/cierre sobre `cacheDir/shared_media/` con verificación de confinamiento de ruta canónica.
+- **Sanitización de nombres PDF y eliminación de condiciones de carrera (`PdfPrivacyToolboxEngine`, `PdfPrivacyToolboxCard`):** Sanitización de `OpenableColumns.DISPLAY_NAME` contra secuencias de salto de ruta y caracteres de control, cero operadores `!!` y bloqueo atómico `AtomicBoolean` con verificación de consistencia `selectedUri == uri`.
+- **Endurecimiento de producción e Intents (`FirewallPersistenceReceiver`, `AndroidManifest.xml`, `proguard-rules.pro`, `MainActivity`, `NextToolsViewModel`):** Retiro de `LOCKED_BOOT_COMPLETED` incompatible con almacenamiento cifrado por credenciales, guardia anti-reentrancia en el receptor, regla R8 `-keep` explícita para `FirewallPersistenceReceiver`, protección contra `BadParcelableException` y lista blanca `ALLOWED_LAUNCH_SHORTCUTS` en `MainActivity`.
 
 ---
 
-## [2.7.0] — Compilación `22`
+## [2.7.0] — Compilación `22` / [2.7.1] — Compilación `23`
 
 ### Añadido y Mejorado (Pruebas de campo en dispositivos reales)
 - **Inventario completo y explicado de sensores físicos (`SensorInventoryCatalog`):**

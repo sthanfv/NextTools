@@ -190,6 +190,9 @@
 -keep public class com.nexttools.app.service.LocalFirewallVpnService {
     public <init>();
 }
+-keep public class com.nexttools.app.service.FirewallPersistenceReceiver {
+    public <init>();
+}
 
 # ------------------------------------------------------------------------------
 # 9. ZXing Core 100 % offline (solo values() para EnumMap, ofuscación segura y sin J2SE)

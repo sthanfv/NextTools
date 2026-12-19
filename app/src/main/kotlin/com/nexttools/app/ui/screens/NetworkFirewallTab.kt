@@ -2,12 +2,15 @@ package com.nexttools.app.ui.screens
 
 import android.app.Activity
 import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.LocalFirewallState
@@ -33,6 +37,7 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileSwitch
+import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.VpnProminentDisclosureDialog
 
 /**
@@ -198,6 +203,24 @@ private fun NetworkFirewallControlCard(
         onStopFirewall = onStopFirewall,
         onActivate = requestActivateFirewall,
       )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    val ctx = LocalContext.current
+    Text(
+      text =
+        "Tus reglas se guardan en el teléfono y se restauran tras actualizar o reiniciar. " +
+          "Para bloqueo permanente a nivel sistema, activa «VPN siempre activa» en Ajustes.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    TactileTextButton(
+      onClick = {
+        runCatching {
+          ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+      },
+    ) {
+      Text("Abrir ajustes de VPN siempre activa", style = MaterialTheme.typography.labelLarge)
     }
   }
 }

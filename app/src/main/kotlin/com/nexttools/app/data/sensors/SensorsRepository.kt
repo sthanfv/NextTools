@@ -72,6 +72,8 @@ class SensorsRepository(private val context: Context) {
     val pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
     val lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
     val proximitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    val isVirtualProximity =
+      proximitySensor != null && isLikelyVirtualProximitySensor(proximitySensor.name, proximitySensor.vendor)
 
     val gravity = FloatArray(3)
     val geomagnetic = FloatArray(3)
@@ -117,6 +119,7 @@ class SensorsRepository(private val context: Context) {
           hasLightSensor = lightSensor != null,
           hasPressureSensor = pressureSensor != null,
           hasProximitySensor = proximitySensor != null,
+          isVirtualProximitySensor = isVirtualProximity,
           unresponsiveSensors = unresponsiveLabels,
           azimuthDegrees = smoothedAzimuth,
           cardinalDirection = azimuthToCardinal(smoothedAzimuth),
@@ -430,6 +433,12 @@ class SensorsRepository(private val context: Context) {
       val directions = listOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
       val index = (((normalizeDegrees(degrees) + 22.5f) / 45f).toInt()) % 8
       return directions[index]
+    }
+
+    /** Detecta si el sensor de proximidad es virtual/ultrasónico (ej. Elliptic Labs en Xiaomi/Poco). */
+    fun isLikelyVirtualProximitySensor(name: String?, vendor: String?): Boolean {
+      val combined = "${name.orEmpty()} ${vendor.orEmpty()}".lowercase()
+      return listOf("elliptic", "virtual", "ultrasound", "ultrasonic", "earpiece", "touch_prox").any { it in combined }
     }
   }
 }

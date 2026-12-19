@@ -32,6 +32,7 @@ import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
+import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -168,6 +169,20 @@ internal fun PrivilegeCenterCard(
           style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+
+    if (!privilegeState.shizukuPermissionGranted) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      ExpandableTechnicalSection(toggleTitle = "Guía rápida: cómo activar Shizuku en 3 pasos") {
+        Text(
+          text =
+            "1. Instala Shizuku (Play Store o GitHub) y abre Opciones de desarrollador en tu teléfono.\n" +
+              "2. Activa «Depuración inalámbrica», entra en Shizuku → Emparejar e inicia el servicio con Wi-Fi.\n" +
+              "3. Regresa aquí, pulsa «Comprobar estado» y toca «Activar permiso» para conceder acceso seguro sin Root.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }

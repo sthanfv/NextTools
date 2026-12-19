@@ -1,14 +1,13 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +46,6 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
  * Sub-pestaña 2 de Equipo: Modo Juegos, Limpiador SAF + Duplicados SHA-256
  * con listas agrupadas en acordeones colapsables y Gestor UAD-NG aireado.
  */
-@OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.hardwareMaintenanceItems(
   isTablet: Boolean = false,
   governance: GovernanceStatus,
@@ -112,7 +110,7 @@ fun LazyListScope.hardwareMaintenanceItems(
     )
   }
 
-  // 3. Aplicaciones con FlowRow anti-truncado para chips y acciones
+  // 3. Aplicaciones con fila horizontal deslizable de filtros (Instaladas, Sistema, Todas, Temporales)
   item(key = "mgr_filter_header", contentType = "mgr_filter_header") {
     GlassCard(title = "Aplicaciones (${filteredApps.size})") {
       OutlinedTextField(
@@ -124,31 +122,38 @@ fun LazyListScope.hardwareMaintenanceItems(
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      FlowRow(
+      LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
-        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
       ) {
-        TactileFilterChip(
-          selected = appFilterMode == 0,
-          onClick = { onAppFilterChange(0) },
-          label = { Text("Instaladas", maxLines = 1, softWrap = false) },
-        )
-        TactileFilterChip(
-          selected = appFilterMode == 1,
-          onClick = { onAppFilterChange(1) },
-          label = { Text("Sistema", maxLines = 1, softWrap = false) },
-        )
-        TactileFilterChip(
-          selected = appFilterMode == 2,
-          onClick = { onAppFilterChange(2) },
-          label = { Text("Todas", maxLines = 1, softWrap = false) },
-        )
-        TactileFilterChip(
-          selected = appFilterMode == 3,
-          onClick = { onAppFilterChange(3) },
-          label = { Text("Más temporales", maxLines = 1, softWrap = false) },
-        )
+        item(key = "filter_installed") {
+          TactileFilterChip(
+            selected = appFilterMode == 0,
+            onClick = { onAppFilterChange(0) },
+            label = { Text("Instaladas", maxLines = 1, softWrap = false) },
+          )
+        }
+        item(key = "filter_system") {
+          TactileFilterChip(
+            selected = appFilterMode == 1,
+            onClick = { onAppFilterChange(1) },
+            label = { Text("Sistema", maxLines = 1, softWrap = false) },
+          )
+        }
+        item(key = "filter_all") {
+          TactileFilterChip(
+            selected = appFilterMode == 2,
+            onClick = { onAppFilterChange(2) },
+            label = { Text("Todas", maxLines = 1, softWrap = false) },
+          )
+        }
+        item(key = "filter_temp") {
+          TactileFilterChip(
+            selected = appFilterMode == 3,
+            onClick = { onAppFilterChange(3) },
+            label = { Text("Temporales", maxLines = 1, softWrap = false) },
+          )
+        }
       }
       if (installedApps.isEmpty()) {
         Spacer(modifier = Modifier.height(10.dp))

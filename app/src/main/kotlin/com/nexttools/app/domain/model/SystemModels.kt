@@ -257,6 +257,7 @@ data class SensorsSnapshot(
   val hasLightSensor: Boolean = false,
   val hasPressureSensor: Boolean = false,
   val hasProximitySensor: Boolean = false,
+  val isVirtualProximitySensor: Boolean = false,
   val unresponsiveSensors: List<String> = emptyList(),
   val azimuthDegrees: Float = 0f,
   val cardinalDirection: String = "N",

@@ -172,6 +172,22 @@ object QuickToolSearchCatalog {
         targetSubTab = 0,
       ),
       QuickToolCatalogItem(
+        id = "pdf_toolbox",
+        title = "Caja PDF Local (Visor y Limpiar Metadatos)",
+        subtitle = "Herramientas → Utilidades • Abre PDFs sin publicidad y borra autor y fechas ocultas",
+        keywords = "pdf visor lector metadatos limpiar borrar autor privacidad documento",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
+        id = "password_vault",
+        title = "Contraseñas y Cifrado AES-256 (Offline)",
+        subtitle = "Herramientas → Utilidades • Generador estilo Proton Pass, frases y notas cifradas",
+        keywords = "contrasena password clave frase pin cifrar descifrar aes boveda proton pass seguridad",
+        targetTab = NextToolsTab.SENSORES,
+        targetSubTab = 0,
+      ),
+      QuickToolCatalogItem(
         id = "qr_scanner",
         title = "Escáner y Generador QR / Barras (Offline)",
         subtitle = "Herramientas → QR/Barras • Escanea, crea códigos QR Wi-Fi/URL y consulta VirusTotal",
@@ -258,7 +274,7 @@ object QuickToolSearchCatalog {
   fun iconFor(item: QuickToolCatalogItem): ImageVector =
     when (item.id) {
       "health", "hw_check", "power_monitor" -> NextToolsIcons.Battery
-      "apk_auditor", "about_legal" -> NextToolsIcons.Shield
+      "apk_auditor", "about_legal", "password_vault" -> NextToolsIcons.Shield
       "game_mode" -> NextToolsIcons.GameMode
       "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner
       "specs_drm", "deep_processes_root" -> NextToolsIcons.HardwareChip

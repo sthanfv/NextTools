@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v2.7.1
+# Arquitectura Técnica — NextTools v2.8.0
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -41,7 +41,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 │       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
 │       └── NextToolsMacrobenchmarkTest.kt        # Suite oficial Macrobenchmark: StartupTimingMetric (TTID/TTFD), FrameTimingMetric (scroll + Pager 120 FPS) y objetivo diagnóstico frameTimingYTrazaDiagnosticaCambioTema120Fps (FrameTimingMetric + TraceSectionMetric Perfetto)
 └── app/
-    ├── build.gradle.kts                          # v2.7.0 (versionCode = 22), aidl = true, bandera -PenablePowerRoot=true (por defecto false con src/standard/kotlin para Play Store y src/power/kotlin aislado para Root), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, tarea verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
+    ├── build.gradle.kts                          # v2.8.0 (versionCode = 24), aidl = true, bandera -PenablePowerRoot=true (por defecto false con src/standard/kotlin para Play Store y src/power/kotlin aislado para Root), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, tarea verifyBaselineProfilePackaging, localeFilters (es/en), R8 + ShrinkResources estricto
     ├── proguard-rules.pro                        # Reglas R8 Full Mode personalizadas (-repackageclasses 'o', -allowaccessmodification, recorte de Intrinsics/ComposerKt/Coroutines DebugKt/CameraX Logger/BuildConfig.DEBUG, quirks allowshrinking sin vídeo huérfano, protección quirúrgica JNI de Compose/CameraX/Swappy/.so, LocalFirewallVpnService, ShizukuProvider + AIDL IShellUserService, Startup/ProfileInstaller y ZXing)
     └── src/
         ├── standard/kotlin/com/nexttools/app/data/privilege/
@@ -51,7 +51,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │   ├── RootPowerBackend.kt               # Motor Root Nivel 3 compilado SOLO con -PenablePowerRoot=true (límite de carga sysfs, limpieza huérfanos, governor CPU)
         │   └── RootDeepTelemetryReader.kt        # Lector profundo solo lectura Nivel 3 (zonas térmicas, desgaste UFS/eMMC, BMS, GPU kgsl/devfreq e integridad kernel/SELinux)
         ├── main/
-        │   ├── AndroidManifest.xml               # Theme.NextTools.Starting, allowBackup=false, enableOnBackInvokedCallback=true, <queries> geo/https (Android 11–16 sin Google Maps), <uses-feature required=false> (cámara/luz/proximidad/BLE), PACKAGE_USAGE_STATS, CHANGE_WIFI_STATE, BLUETOOTH_SCAN (neverForLocation), FOREGROUND_SERVICE_SPECIAL_USE, LocalFirewallVpnService, FileProvider y ShizukuProvider
+        │   ├── AndroidManifest.xml               # Theme.NextTools.Starting, allowBackup=false, enableOnBackInvokedCallback=true, <queries> geo/https (Android 11–16 sin Google Maps), <uses-feature required=false> (cámara/luz/proximidad/BLE), PACKAGE_USAGE_STATS, CHANGE_WIFI_STATE, BLUETOOTH_SCAN (neverForLocation), RECEIVE_BOOT_COMPLETED, FOREGROUND_SERVICE_SPECIAL_USE, LocalFirewallVpnService, FirewallPersistenceReceiver, FileProvider y ShizukuProvider
         │   ├── aidl/com/nexttools/app/core/privilege/
         │   │   └── IShellUserService.aidl        # Contrato AIDL oficial Shizuku IUserService (destroy = 16777114, executeCommand(String[] args))
         │   ├── baseline-prof.txt                 # Perfil base AOT para arranque instantáneo, SplashScreen y animaciones Compose a 120 FPS

@@ -2,6 +2,9 @@
 
 package com.nexttools.app.ui.screens
 
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,7 +13,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import com.nexttools.app.domain.model.ExtendedDeviceTelemetrySnapshot
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
@@ -105,6 +110,7 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
             Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
             MetricKeyValueRow("Velocidad de guardado", String.format(Locale.getDefault(), "%.0f MB/s (ideal > 100 MB/s)", speed.writeSpeedMbPerSec))
             MetricKeyValueRow("Velocidad de lectura", String.format(Locale.getDefault(), "%.0f MB/s (ideal > 200 MB/s)", speed.readSpeedMbPerSec))
+            MetricKeyValueRow("Estándar estimado", estimateStorageStandardLabel(speed.readSpeedMbPerSec, speed.writeSpeedMbPerSec))
             MetricKeyValueRow("Evaluación", speed.verdictLabel)
           }
           Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -132,12 +138,15 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
       isTablet = isTablet,
       first = {
         val p = ext.peripherals
+        val ctx = LocalContext.current
         val btSummary =
-          when {
-            p.bluetoothLeAudioSupported -> "Bluetooth LE Audio"
-            p.bluetoothLeSupported -> "Bluetooth bajo consumo (BLE)"
-            p.bluetoothSupported -> "Bluetooth estándar"
-            else -> "No disponible"
+          remember(p.bluetoothSupported, p.bluetoothLeSupported, p.bluetoothLeAudioSupported) {
+            describeBluetoothStandardEstimate(
+              context = ctx,
+              btSupported = p.bluetoothSupported,
+              leSupported = p.bluetoothLeSupported,
+              leAudioSupported = p.bluetoothLeAudioSupported,
+            )
           }
         CollapsibleGlassCard(
           title = "Audio, USB y Bluetooth",
@@ -148,7 +157,7 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
           MetricKeyValueRow("Salidas de sonido", p.activeOutputDevices.ifEmpty { listOf("Altavoz estándar") }.joinToString(" • "))
           MetricKeyValueRow("Entradas de micrófono", p.activeInputDevices.ifEmpty { listOf("Micrófono estándar") }.joinToString(" • "))
           MetricKeyValueRow("Accesorios USB conectados", p.connectedUsbDevices.ifEmpty { listOf("Ninguno conectado ahora") }.joinToString(" • "))
-          MetricKeyValueRow("Soporte Bluetooth", btSummary)
+          MetricKeyValueRow("Bluetooth (capacidad)", btSummary)
         }
       },
       second = {
@@ -215,3 +224,51 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
     )
   }
 }
+
+/**
+ * Estima de forma honesta el estándar de memoria flash (UFS / eMMC) a partir de la lectura/escritura
+ * medida localmente, ya que Android bloquea sin Root la lectura directa del nodo `ufshcd` del kernel.
+ */
+internal fun estimateStorageStandardLabel(readMbPerSec: Float, writeMbPerSec: Float): String =
+  when {
+    readMbPerSec >= 2800f && writeMbPerSec >= 700f -> "~UFS 4.0 (estimado por velocidad)"
+    readMbPerSec >= 1500f -> "~UFS 3.1 (estimado por velocidad)"
+    readMbPerSec >= 900f -> "~UFS 3.0 / 3.1 (estimado)"
+    readMbPerSec >= 380f -> "~UFS 2.1 / 2.2 (estimado)"
+    else -> "~eMMC 5.1 / UFS 2.0 (estimado)"
+  }
+
+/**
+ * Estima la generación Bluetooth usando las capacidades reales declaradas por `BluetoothAdapter`
+ * (LE 2M PHY, Coded PHY, Extended Advertising y LE Audio) sin requerir permisos intrusivos.
+ */
+internal fun describeBluetoothStandardEstimate(
+  context: Context,
+  btSupported: Boolean,
+  leSupported: Boolean,
+  leAudioSupported: Boolean,
+): String {
+  if (!btSupported) return "No disponible"
+  val adapter = runCatching { (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter }.getOrNull()
+  val has2mPhy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching { adapter?.isLe2MPhySupported == true }.getOrDefault(false)
+  val hasCodedPhy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching { adapter?.isLeCodedPhySupported == true }.getOrDefault(false)
+  val hasExtAdv =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+      runCatching { adapter?.isLeExtendedAdvertisingSupported == true }.getOrDefault(false)
+  return formatBluetoothCapabilitiesLabel(leSupported, leAudioSupported, has2mPhy, hasCodedPhy, hasExtAdv)
+}
+
+internal fun formatBluetoothCapabilitiesLabel(
+  leSupported: Boolean,
+  leAudioSupported: Boolean,
+  has2mPhy: Boolean,
+  hasCodedPhy: Boolean,
+  hasExtAdv: Boolean,
+): String =
+  when {
+    leAudioSupported -> "Bluetooth 5.2+ (LE Audio y BLE 2M)"
+    has2mPhy && hasCodedPhy -> "Bluetooth 5.0+ (BLE 2M PHY y largo alcance)"
+    has2mPhy || hasExtAdv -> "Bluetooth 5.0+ (BLE alta velocidad)"
+    leSupported -> "Bluetooth 4.x+ (bajo consumo BLE)"
+    else -> "Bluetooth clásico"
+  }

@@ -937,27 +937,76 @@ El usuario solicitó optimizar el módulo de privacidad de fotos EXIF con extrac
 
 ---
 
-## Registro de Cierre — v2.7.1 (Pulido de Campo: Sensores, QR HD, EXIF Selectivo, Guía Acceso de Uso, BLE y Release Oficial)
+## Registro de Cierre — v2.8.0 (Caja PDF Local, Generador de Contraseñas/AES-256 estilo Proton Pass, Persistencia del Cortafuegos y Pulido de Campo)
 
 ### Qué cambió
-1. **Integración de mejoras de pruebas de campo (`bf68b83`):**
-   - `SensorInventoryCatalog.kt`, `PhotoExifSelectiveSanitizer.kt` + `PhotoExifTiffParser.kt` (EXIF/XMP completo y borrado selectivo), `FloatingStatusSnackbar.kt`, `RestrictedPermissionGuideCard.kt`, `NetworkProbesHelpers.kt`, QR HD `1024×1024 px`, filtros BLE, Material You en `Theme.kt` y `FieldPolishV270AuditTest.kt`.
-2. **Actualización de versión (`app/build.gradle.kts`):**
-   - Incremento de `versionCode = 22` → `23` y `versionName = "2.7.0"` → `"2.7.1"` para instalación directa sobre `v2.7.0`.
-3. **Validación dual (Estándar + Power Root) y Release `v2.7.1` en GitHub:**
-   - Ejecución completa de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+1. **Persistencia real del Cortafuegos local (`FirewallPersistenceReceiver.kt`, `LocalFirewallRepository.kt`, `LocalFirewallVpnService.kt`, `AndroidManifest.xml`, `NetworkFirewallTab.kt`):**
+   - Se agregó la preferencia `KEY_SHOULD_KEEP_ACTIVE` (desactivada únicamente ante detención explícita del usuario o limpieza total de reglas), el permiso `RECEIVE_BOOT_COMPLETED` y el receptor interno no exportado `FirewallPersistenceReceiver` (`MY_PACKAGE_REPLACED`, `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED`).
+   - Además, `LocalFirewallRepository.ensureLoaded()` reanuda automáticamente el túnel si el usuario lo dejó encendido y el OEM detuvo el servicio tras actualizar el APK, y `NetworkFirewallTab` incorpora acceso directo a *«VPN siempre activa»* en Ajustes de Android.
+2. **Caja de Herramientas PDF 100 % local (`PdfPrivacyToolboxEngine.kt`, `PdfPrivacyToolboxCard.kt`):**
+   - Visor nativo ligero con `android.graphics.pdf.PdfRenderer` (cero librerías externas ni publicidad, liberación estricta de bitmaps en `onDispose`) + auditor y limpiador lossless en el lugar de metadatos `/Info` (`/Title`, `/Author`, `/Subject`, `/Keywords`, `/Creator`, `/Producer`, `/CreationDate`, `/ModDate`) y bloques XMP `<x:xmpmeta>` manteniendo intactos los offsets `xref`, con verificación automática antes/después y guardado/compartición segura por SAF/`FileProvider`.
+3. **Generador de Contraseñas estilo Proton Pass y Cifrado Local AES-256-GCM (`PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`):**
+   - Motor criptográfico 100 % offline con `SecureRandom` (CSPRNG Linux) en 3 modos (*Contraseña aleatoria sin ambiguos*, *Frase memorable en español de 256 palabras = 8 bits/palabra* y *PIN criptográfico*), cálculo real de entropía/tiempo de fuerza bruta, portapapeles protegido (`EXTRA_IS_SENSITIVE`) con auto-limpieza a los `45 s` mediante `Handler` en `applicationContext`, y cifrado/descifrado autenticado `AES-256-GCM` + `PBKDF2WithHmacSHA256` (`150 000` iteraciones, salt `16 B`, IV `12 B`, tag `128 bits`, formato `NT1:...`) con borrado en memoria de claves.
+4. **Pulido de campo e integración (`HardwareMaintenanceTab.kt`, `HardwareDeepTelemetryCards.kt`, `SensorsRepository.kt`, `SystemModels.kt`, `SensorsTabsContent.kt`, `HardwarePrivilegeCards.kt`, `QuickToolSearchSheet.kt`, `app/build.gradle.kts`):**
+   - Filtros de apps (*Instaladas, Sistema, Todas, Temporales*) alineados en `LazyRow` horizontal único.
+   - Estimación honesta de estándar de almacenamiento (`~UFS 4.0 / 3.1 / 2.2 / eMMC`) tras la prueba de velocidad y de generación Bluetooth (`5.2+ LE Audio`, `5.0+ 2M PHY / Coded PHY`, `4.x BLE`).
+   - Detección de sensores de proximidad virtuales/ultrasónicos (`Elliptic Labs` en Xiaomi/Poco) explicando que se activan en llamadas.
+   - Guía rápida de 3 pasos para activar Shizuku sin Root, nuevas entradas en el Buscador Rápido y subida SemVer a **`v2.8.0` (`versionCode = 24`)** sobre `2.7.1 (23)`.
+5. **Nueva suite de pruebas JVM (`PrivacyToolboxAndV280AuditTest.kt`):**
+   - 4 pruebas deterministas verificando limpieza PDF preservando longitud `xref`, diccionario/entropía/modos del generador Proton Pass, cifrado/descifrado y rechazo por alteración de `AES-256-GCM`, estimadores UFS/Bluetooth, proximidad virtual y manifiesto de persistencia del cortafuegos.
 
 ### Por qué cambió
-Solicitud del usuario tras subir mejoras de pruebas de campo a `main` para bajarlas, validarlas con rigor, compilar y publicar el nuevo release.
+El usuario aprobó implementar las herramientas de alto valor práctico y privacidad 100 % local (Caja PDF sin librerías pesadas, generador de contraseñas + cifrado local estilo Proton Pass y persistencia del cortafuegos al actualizar/reiniciar), además de pulir los detalles observados en pruebas reales (pestaña Temporales horizontal, UFS/Bluetooth, proximidad virtual en Poco F3 y guía rápida de Shizuku) y normalizar el versionado.
 
 ### Archivos afectados
-- `app/build.gradle.kts`
-- `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`
+- **Nuevos:** `FirewallPersistenceReceiver.kt`, `PdfPrivacyToolboxEngine.kt`, `PdfPrivacyToolboxCard.kt`, `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`, `PrivacyToolboxAndV280AuditTest.kt`.
+- **Modificados:** `AndroidManifest.xml`, `app/build.gradle.kts`, `LocalFirewallRepository.kt`, `LocalFirewallVpnService.kt`, `NetworkFirewallTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareDeepTelemetryCards.kt`, `HardwarePrivilegeCards.kt`, `SystemModels.kt`, `SensorsRepository.kt`, `SensorsTabsContent.kt`, `QuickToolSearchSheet.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
 
 ### Decisiones técnicas tomadas
-- **Versión `v2.7.1` (`versionCode = 23`):** Permite actualizar directamente sobre `v2.7.0` (`versionCode = 22`) manteniendo SemVer y trazabilidad en `CHANGELOG.md`.
+- **Limpieza PDF lossless por sobrescritura en el lugar (`0x20` / `'0'`):** Mantiene los offsets de la tabla `xref` 100 % exactos sin re-renderizar ni corromper PDFs, y sin añadir dependencias de varios megabytes.
+- **`AES/GCM/NoPadding` + `PBKDF2WithHmacSHA256` (`150 000` iteraciones) + `SecureRandom`:** Confidencialidad e integridad autenticada estándar de la industria usando exclusivamente la capa criptográfica nativa de Android/Linux.
+- **Versión `2.8.0 (24)`:** Salto de versión MENOR por encima de la compilación local `2.7.1 (23)` del usuario para permitir instalación directa sin desinstalar y reflejar las nuevas herramientas mayores.
 
 ### Estado actual del sistema
-- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
-- **Release `v2.7.1` en GitHub:** ✅ Publicado y verificado.
-- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+- **Auditoría estática integral y de seguridad (`145` archivos `.kt` en `app/src/main/kotlin/` + 16 archivos tocados):** ✅ `0` errores (`≤ 450` líneas en 145/145 archivos, `≤ 160` caracteres, `0` `ComplexCondition >= 4`, `0` imports sin uso, `0` RNG/cifrados débiles, balance léxico exacto).
+- **Documentación (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
+---
+
+## Registro de Cierre — Auditoría Forense, Pentesting de Flujos UI y Remediación Integral (v2.8.0)
+
+### Qué cambió
+Se ejecutó una auditoría forense y de pentesting enfocada en gestión de estado/secretos en UI, sanitización de entradas externas, condiciones de carrera en flujos críticos y exposición en compilación Release R8 sobre los 145 archivos fuente de NextTools, corrigiendo en código y pruebas los **6 hallazgos reales verificados**:
+
+1. **Borrado automático de secretos en segundo plano y topes de entrada (`PasswordAndVaultCard.kt`):**
+   - `LocalAesVaultSection` ahora observa `Lifecycle.Event.ON_STOP` mediante `DisposableEffect(LocalLifecycleOwner.current)` para limpiar al instante `inputText`, `masterKey`, `resultText`, `showKey` y `statusNote`, evitando la exposición de secretos descifrados en memoria UI y capturas de la vista de Recientes de Android.
+   - Se impusieron topes estrictos de entrada en la interfaz (`MAX_VAULT_TEXT_CHARS = 32_768` y `MAX_MASTER_KEY_CHARS = 256`).
+2. **Purga automática y confinamiento canónico de `cacheDir/shared_media/` (`AppContainer.kt`, `PdfPrivacyToolboxEngine.kt`):**
+   - `AppContainer.purgeSharedMediaCache(maxAgeMs)` elimina archivos temporales compartibles (PDFs, fotos limpias y QR) comprobando `canonicalPath` dentro de `shared_media`, invocándose en `onMemoryPressure`, `onEmergencyMemoryRecovery`, `onTrimMemory` y `releaseActiveHardwareResources`.
+   - `PdfPrivacyToolboxEngine.writeShareableCleanPdf` purga archivos con más de `15 min` y valida el confinamiento canónico antes de escribir y emitir el `Uri` de `FileProvider`.
+3. **Eliminación de condiciones de carrera y operadores `!!` (`PasswordAndVaultCard.kt`, `PdfPrivacyToolboxCard.kt`):**
+   - En `PasswordAndVaultCard.kt` se serializaron las operaciones `PBKDF2`/`AES-256-GCM` con `AtomicBoolean.compareAndSet(false, true)`, captura de snapshot inmutable de entradas, propagación de `CancellationException` y liberación garantizada en `finally`.
+   - En `PdfPrivacyToolboxCard.kt` se introdujo `AtomicBoolean` en selección, guardado y compartición de PDF, se eliminaron todos los operadores `!!` y se verifica `selectedUri == uri` antes de publicar un informe asíncrono.
+4. **Sanitización estricta de `OpenableColumns.DISPLAY_NAME` (`PdfPrivacyToolboxEngine.kt`):**
+   - Nueva función `sanitizeDisplayFileName(rawName)` que extrae únicamente el nombre base tras `/` y `\`, elimina secuencias `..`, caracteres de control y símbolos inseguros, acota a `80` caracteres y garantiza extensión `.pdf` segura tanto en inspección como en `suggestCleanFileName`.
+5. **Direct Boot, concurrencia y regla R8 de `FirewallPersistenceReceiver` (`AndroidManifest.xml`, `FirewallPersistenceReceiver.kt`, `app/proguard-rules.pro`):**
+   - Se retiró `LOCKED_BOOT_COMPLETED` (incompatible con preferencias cifradas por credenciales cuando el equipo aún está bloqueado), se añadió guardia `AtomicBoolean` (`restoreInFlight`) anti-reentrancia en el receptor y se registró `-keep public class com.nexttools.app.service.FirewallPersistenceReceiver { public <init>(); }` en `app/proguard-rules.pro`.
+6. **Blindaje de `Intent` entrante exportado (`MainActivity.kt`, `NextToolsViewModel.kt`):**
+   - Se añadió `NextToolsViewModel.ALLOWED_LAUNCH_SHORTCUTS` + `sanitizeLaunchShortcut(rawAction)` y `MainActivity.extractSafeShortcutAction(intent)` envuelto en `runCatching` para resistir extras manipulados o `BadParcelableException` en `onCreate` y `onNewIntent`.
+7. **Regresión automatizada (`PrivacyToolboxAndV280AuditTest.kt`):**
+   - Se incorporó `auditoriaForenseSanitizaNombresPdfYValidaIntentsEntrantesYBlindajes()` cubriendo los 6 hallazgos.
+
+### Por qué cambió
+Solicitud directa del usuario para ejecutar una auditoría forense y de pentesting/QA exhaustiva sobre los flujos de interfaz, fugas de estado/almacenamiento, validación de entradas, condiciones de carrera y exposición en producción, reparando inmediatamente cada hallazgo verificado.
+
+### Archivos afectados
+- **Modificados:** `PasswordAndVaultCard.kt`, `PdfPrivacyToolboxCard.kt`, `PdfPrivacyToolboxEngine.kt`, `AppContainer.kt`, `FirewallPersistenceReceiver.kt`, `AndroidManifest.xml`, `app/proguard-rules.pro`, `MainActivity.kt`, `NextToolsViewModel.kt`, `PrivacyToolboxAndV280AuditTest.kt`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Purga diferenciada en `releaseActiveHardwareResources(preserveStorageWrites)`:** Usa TTL de `15 min` cuando solo se cierra una instancia de pantalla conservando operaciones de guardado/compartición activas, y purga inmediata (`0 ms`) en presión de memoria o cierre total, equilibrando privacidad y experiencia al compartir hacia otras apps.
+- **Bloqueos síncronos `AtomicBoolean` + `try/finally` en Compose:** Evita la ventana de carrera entre toques rápidos antes de la recomposición de `enabled = !isBusy` y garantiza que ninguna cancelación deje controles bloqueados permanentemente.
+
+### Estado actual del sistema
+- **Auditoría estática integral, reglas Detekt y verificación PoC (145 archivos `.kt` en `app/src/main/kotlin/` + 23 suites de pruebas + XML):** ✅ `ERRORS: 0` (máx. `445` líneas en los archivos modificados, `≤ 450` en 145/145 archivos, `0` líneas `> 160`, `0` `ComplexCondition >= 4`, `0` `!!` en `PdfPrivacyToolboxCard`, 6/6 PoCs verificadas).
+- **Documentación (`CHANGELOG.md`, `MEMORY.md` y reporte `walkthrough.md`):** ✅ 100 % sincronizada en español.

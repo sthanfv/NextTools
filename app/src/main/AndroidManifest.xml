@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Permisos opcionales solicitados únicamente bajo consentimiento explícito del usuario -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -106,6 +107,16 @@
         <receiver
             android:name=".core.notification.NotificationActionReceiver"
             android:exported="false" />
+
+        <!-- Receptor interno para restaurar el bloqueo de Internet tras actualizar la app o desbloquear tras reinicio -->
+        <receiver
+            android:name=".service.FirewallPersistenceReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Acceso rápido en la barra de Android protegido por BIND_QUICK_SETTINGS_TILE -->
         <service

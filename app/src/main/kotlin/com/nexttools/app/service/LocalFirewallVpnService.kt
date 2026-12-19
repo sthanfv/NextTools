@@ -47,6 +47,7 @@ class LocalFirewallVpnService : VpnService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     serviceDestroyed.set(false)
     if (intent?.action == ACTION_STOP) {
+      LocalFirewallRepository.persistDesiredActive(applicationContext, false)
       tearDownTunnel("Bloqueo de Internet detenido.")
       stopSelf()
       return START_NOT_STICKY

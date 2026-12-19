@@ -38,6 +38,8 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.MissingHardwareNotice
+import com.nexttools.app.ui.components.PasswordAndVaultCard
+import com.nexttools.app.ui.components.PdfPrivacyToolboxCard
 import com.nexttools.app.ui.components.PhotoExifPrivacyCard
 import com.nexttools.app.ui.components.SensorEducationalGuideAccordion
 import com.nexttools.app.ui.components.SoundMeterResilientNotice
@@ -212,31 +214,25 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 
           Spacer(modifier = Modifier.height(12.dp))
           if (soundMeter.isRunning) {
-            TactileButton(
-              onClick = onToggleSoundMeter,
-              modifier = Modifier.fillMaxWidth(),
-              hapticType = TactileFeedbackType.TOGGLE_OFF,
-            ) {
+            TactileButton(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_OFF) {
               Text("Detener sonómetro", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
           } else {
-            TactileFilledTonalButton(
-              onClick = onToggleSoundMeter,
-              modifier = Modifier.fillMaxWidth(),
-              hapticType = TactileFeedbackType.TOGGLE_ON,
-            ) {
-              Text(
-                text = if (soundMeter.hasAudioPermission) "Medir ruido" else "Activar micrófono",
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-              )
+            TactileFilledTonalButton(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_ON) {
+              Text(if (soundMeter.hasAudioPermission) "Medir ruido" else "Activar micrófono", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
           }
         }
       },
-      second = {
-        PhotoExifPrivacyCard(onNotify = onNotifyMessage)
-      },
+      second = { PhotoExifPrivacyCard(onNotify = onNotifyMessage) },
+    )
+  }
+
+  item(key = "util_pdf_and_password_pair", contentType = "adaptive_pair") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = { PdfPrivacyToolboxCard(onNotify = onNotifyMessage) },
+      second = { PasswordAndVaultCard(onNotify = onNotifyMessage) },
     )
   }
 }
@@ -346,7 +342,9 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     when {
       !sensors.hasProximitySensor -> "No presente en este modelo"
       "Proximidad" in sensors.unresponsiveSensors -> "Pausado por protección"
-      sensors.proximityCm != null -> if (sensors.proximityCm < 2f) "Cubierto" else "Libre"
+      sensors.proximityCm != null && sensors.proximityCm < 2f -> "Cubierto"
+      sensors.isVirtualProximitySensor -> "Virtual (se activa en llamadas)"
+      sensors.proximityCm != null -> "Libre"
       else -> "Acerca tu mano arriba"
     }
 

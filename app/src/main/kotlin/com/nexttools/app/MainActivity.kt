@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
 
     configureSplashTransition(splashScreen)
-    pendingShortcutAction.value = intent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
+    pendingShortcutAction.value = extractSafeShortcutAction(intent)
 
     val initialConfig = rootViewModel.container.alertPreferencesRepository.currentConfig
     enableEdgeToEdge()
@@ -102,8 +102,17 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    pendingShortcutAction.value = intent.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
+    pendingShortcutAction.value = extractSafeShortcutAction(intent)
   }
+
+  /**
+   * Extrae de forma segura el extra de acceso directo protegiendo la Activity exportada frente a
+   * Intents malformados (`BadParcelableException`) y filtrando por la lista blanca del ViewModel.
+   */
+  private fun extractSafeShortcutAction(incomingIntent: Intent?): String? =
+    runCatching {
+      incomingIntent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
+    }.getOrNull()?.let(NextToolsViewModel::sanitizeLaunchShortcut)
 
   /**
    * Mantiene el Splash Screen visible brevemente hasta hidratar las preferencias de tema en Dispatchers.IO

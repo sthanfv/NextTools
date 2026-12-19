@@ -48,12 +48,19 @@ class LocalFirewallRepository(private val context: Context) {
               .filter { isPackageEligibleForFirewall(it, context.packageName) }
               .toSet()
           }.getOrDefault(emptySet())
+        val shouldAutoRestore =
+          runCatching { prefs.getBoolean(KEY_SHOULD_KEEP_ACTIVE, false) }.getOrDefault(false)
         if (!mutatedBeforeLoad) {
           sharedState.update { current ->
             if (current.blockedPackages.isEmpty()) current.copy(blockedPackages = saved) else current
           }
         }
         loadedFromDisk = true
+        val activePackages = sharedState.value.blockedPackages
+        val needsAutoRestore = shouldAutoRestore && !sharedState.value.isActive && activePackages.isNotEmpty()
+        if (needsAutoRestore && createVpnConsentIntent() == null) {
+          refreshActiveFirewallService(activePackages)
+        }
       }
     }
   }
@@ -126,7 +133,7 @@ class LocalFirewallRepository(private val context: Context) {
       ioMutex.withLock {
         mutatedBeforeLoad = true
         loadedFromDisk = true
-        prefs.edit().remove(KEY_BLOCKED_PACKAGES).apply()
+        prefs.edit().remove(KEY_BLOCKED_PACKAGES).putBoolean(KEY_SHOULD_KEEP_ACTIVE, false).apply()
         sharedState.update {
           it.copy(
             blockedPackages = emptySet(),
@@ -163,6 +170,7 @@ class LocalFirewallRepository(private val context: Context) {
       return false
     }
 
+    persistDesiredActive(context, true)
     refreshActiveFirewallService(blocked)
     return true
   }
@@ -171,6 +179,7 @@ class LocalFirewallRepository(private val context: Context) {
    * Detiene el servicio del bloqueo de Internet de forma inmediata y limpia.
    */
   fun stopFirewall() {
+    persistDesiredActive(context, false)
     val serviceIntent = Intent(context, LocalFirewallVpnService::class.java)
     runCatching { context.stopService(serviceIntent) }
     updateRuntimeStatus(
@@ -200,6 +209,7 @@ class LocalFirewallRepository(private val context: Context) {
   companion object {
     private const val PREFS_NAME = "nexttools_firewall_prefs"
     private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+    private const val KEY_SHOULD_KEEP_ACTIVE = "firewall_should_keep_active"
 
     private val sharedState = MutableStateFlow(LocalFirewallState())
 
@@ -221,6 +231,28 @@ class LocalFirewallRepository(private val context: Context) {
     }
 
     internal fun currentBlockedPackages(): Set<String> = sharedState.value.blockedPackages
+
+    /**
+     * Guarda si el usuario dejó el cortafuegos encendido para restaurarlo tras actualizaciones
+     * del APK o reinicios del teléfono sin requerir reconfiguración manual.
+     */
+    internal fun persistDesiredActive(context: Context, desiredActive: Boolean) {
+      runCatching {
+        context
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .edit()
+          .putBoolean(KEY_SHOULD_KEEP_ACTIVE, desiredActive)
+          .apply()
+      }
+    }
+
+    /** Indica si el cortafuegos debe restaurarse automáticamente tras reinicio o actualización. */
+    internal fun shouldRestoreFirewallOnRestart(context: Context): Boolean =
+      runCatching {
+        context
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .getBoolean(KEY_SHOULD_KEEP_ACTIVE, false)
+      }.getOrDefault(false)
 
     /**
      * Recupera desde disco las reglas persistidas si el proceso de NextTools fue reiniciado por

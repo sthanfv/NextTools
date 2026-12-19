@@ -183,7 +183,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
    * actuadores físicos sin confirmación para impedir abusos desde Intents externos (OWASP MASVS-PLATFORM).
    */
   fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit = {}) {
-    when (shortcutAction) {
+    when (sanitizeLaunchShortcut(shortcutAction)) {
       SHORTCUT_FLASHLIGHT_SOS -> {
         selectTab(NextToolsTab.SENSORES)
         showBannerMessage("Acceso rápido: toca SOS para activar la señal luminosa.")
@@ -231,5 +231,29 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val ROUTE_NOTIF_MAINTENANCE = "notif_route_maintenance"
     const val ROUTE_NOTIF_NETWORK_LAN = "notif_route_network_lan"
     const val ROUTE_NOTIF_RECORDS = "notif_route_records"
+
+    val ALLOWED_LAUNCH_SHORTCUTS: Set<String> =
+      setOf(
+        SHORTCUT_FLASHLIGHT_SOS,
+        SHORTCUT_HARDWARE_CHECK,
+        SHORTCUT_POWER_MONITOR,
+        SHORTCUT_NETWORK_TEST,
+        SHORTCUT_SOUND_METER,
+        SHORTCUT_QR_SCANNER,
+        ROUTE_NOTIF_HEALTH,
+        ROUTE_NOTIF_SECURITY_SHIELD,
+        ROUTE_NOTIF_MAINTENANCE,
+        ROUTE_NOTIF_NETWORK_LAN,
+        ROUTE_NOTIF_RECORDS,
+      )
+
+    /**
+     * Valida contra lista blanca estricta el extra de acceso directo proveniente de un [android.content.Intent]
+     * externo para descartar valores manipulados o fuera de contrato.
+     */
+    fun sanitizeLaunchShortcut(rawAction: String?): String? {
+      val trimmed = rawAction?.trim().orEmpty()
+      return if (trimmed in ALLOWED_LAUNCH_SHORTCUTS) trimmed else null
+    }
   }
 }

@@ -44,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Contenedor único de inyección de dependencias (AppContainer) siguiendo el estándar oficial Android.
@@ -164,6 +165,7 @@ class AppContainer(val application: Application) {
    */
   fun onMemoryPressure(trimLevel: Int) {
     securityAuditCache.clear()
+    purgeSharedMediaCache(maxAgeMs = 0L)
     resourceBudgetGovernor.notifyMemoryPressure(trimLevel)
     if (ResourceBudgetGovernor.shouldCancelHeavyBackgroundTasks(trimLevel)) {
       taskOrchestrator.cancelHeavyBackgroundLanes()
@@ -175,6 +177,7 @@ class AppContainer(val application: Application) {
    */
   fun onEmergencyMemoryRecovery() {
     securityAuditCache.clear()
+    purgeSharedMediaCache(maxAgeMs = 0L)
     resourceBudgetGovernor.notifyOutOfMemoryRecovered()
     taskOrchestrator.cancelHeavyBackgroundLanes()
   }
@@ -184,6 +187,26 @@ class AppContainer(val application: Application) {
    */
   fun onTrimMemory() {
     securityAuditCache.clear()
+    purgeSharedMediaCache(maxAgeMs = 0L)
+  }
+
+  /**
+   * Elimina archivos temporales compartibles (PDFs, fotos limpias y QR) de `cacheDir/shared_media/`
+   * verificando confinamiento de ruta canónica para impedir fugas residuales en disco.
+   */
+  fun purgeSharedMediaCache(maxAgeMs: Long = 0L) {
+    runCatching {
+      val shareDir = File(application.cacheDir, "shared_media")
+      if (!shareDir.exists() || !shareDir.isDirectory) return@runCatching
+      val canonicalRoot = shareDir.canonicalPath + File.separator
+      val cutoff = if (maxAgeMs > 0L) System.currentTimeMillis() - maxAgeMs else Long.MAX_VALUE
+      shareDir.listFiles()?.forEach { entry ->
+        val safePath = runCatching { entry.canonicalPath }.getOrNull().orEmpty()
+        if (entry.isFile && safePath.startsWith(canonicalRoot) && entry.lastModified() <= cutoff) {
+          runCatching { entry.delete() }
+        }
+      }
+    }
   }
 
   /**
@@ -224,6 +247,7 @@ class AppContainer(val application: Application) {
     runCatching { actuatorController.setFlashlightState(false) }
     actuatorController.stopSpeakerAudio()
     gameBoosterRepository.releaseAll()
+    purgeSharedMediaCache(maxAgeMs = if (preserveStorageWrites) 15L * 60L * 1000L else 0L)
     if (shizukuBridgeLazy.isInitialized()) {
       if (preserveStorageWrites) {
         runCatching { shizukuBridgeLazy.value.unbindTransientService() }
