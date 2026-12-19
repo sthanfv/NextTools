@@ -85,8 +85,8 @@ object AppLegalAndVersionCatalog {
     )
 
   /** Divulgación prominente obligatoria de Google Play antes de invocar `VpnService.prepare()`. */
-  val vpnProminentDisclosureTitle = "Aviso importante antes de activar el bloqueo"
-  val vpnProminentDisclosureBody =
+  const val vpnProminentDisclosureTitle = "Aviso importante antes de activar el bloqueo"
+  const val vpnProminentDisclosureBody =
     "Para bloquear Internet únicamente a las aplicaciones que elijas, NextTools utiliza el servicio VPN local de Android (VpnService).\n\n" +
       "• Funciona 100 % dentro de tu teléfono: NO envía tu tráfico a ningún servidor externo.\n" +
       "• NO registra, lee ni comparte las páginas o datos de tus aplicaciones.\n" +

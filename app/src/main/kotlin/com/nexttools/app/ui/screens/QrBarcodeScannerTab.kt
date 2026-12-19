@@ -140,7 +140,8 @@ private fun QrBarcodeScannerWorkspace(
 
   // Reloj guardián del escáner: consejos a los 8 s y auto-pausa a los 45 s si el código no se logra leer
   LaunchedEffect(isTabVisible, hasCameraPermission, scannerPaused, qrWorkspaceMode, cameraError, cameraRetryNonce) {
-    if (!isTabVisible || !hasCameraPermission || scannerPaused || qrWorkspaceMode != 0 || cameraError != null) {
+    val activeScanReady = isTabVisible && hasCameraPermission && !scannerPaused
+    if (!activeScanReady || qrWorkspaceMode != 0 || cameraError != null) {
       if (watchdogPhase == QrWatchdogPhase.MOSTRAR_CONSEJOS) watchdogPhase = QrWatchdogPhase.ESCANEANDO
       return@LaunchedEffect
     }
@@ -274,7 +275,7 @@ private fun QrBarcodeScannerWorkspace(
               scannerPaused = false
               cameraRetryNonce += 1
             }
-            val toggleTorchSafely = {
+            val toggleTorchSafely: () -> Unit = {
               val next = !torchEnabled
               torchEnabled = next
               runCatching { boundCamera?.cameraControl?.enableTorch(next) }

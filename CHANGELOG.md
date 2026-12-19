@@ -11,7 +11,14 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.5.0] — Compilación `20` (Actual)
+## [2.7.0] — Compilación `22` (Actual)
+
+### Añadido
+- **Eficiencia Energética Estricta (`SubTabResourcePolicy`), Resiliencia ("Modo Guerra" / `DeviceResilienceContract`) y Cumplimiento Legal (`AppLegalAndVersionCatalog` + `AboutAndLegalSection` + `VpnProminentDisclosureDialog`)** verificados en ambos sabores (Estándar + Power Root).
+
+---
+
+## [2.5.0–2.6.0] — Compilaciones `20–21`
 
 ### Añadido
 - **Versionado visible y cumplimiento legal integral (Estándar Android / Google Play / F-Droid):**

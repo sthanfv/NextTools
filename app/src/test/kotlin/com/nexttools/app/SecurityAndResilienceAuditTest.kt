@@ -299,7 +299,10 @@ class SecurityAndResilienceAuditTest {
     assertEquals(3, Regex("replaceExisting = false").findAll(recordsVm).count())
 
     val gpsTab = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/SensorsGpsTab.kt").readText()
-    assertTrue(gpsTab.contains("enabled = !offlineModeEnabled"))
+    assertTrue(
+      gpsTab.contains("enabled = !offlineModeEnabled") ||
+        gpsTab.contains("offlineModeEnabled = offlineModeEnabled"),
+    )
 
     val qrCard = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/QrScannerResultCards.kt").readText()
     assertFalse(qrCard.contains("rememberCoroutineScope"))

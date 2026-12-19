@@ -95,7 +95,7 @@ class SensorsRepository(private val context: Context) {
     var proximityCm: Float? = null
 
     val receivedTypes = ConcurrentHashMap.newKeySet<Int>()
-    @Volatile var unresponsiveLabels: List<String> = emptyList()
+    var unresponsiveLabels: List<String> = emptyList()
     val summaryNames = formatSensorInventoryNames(allSensors)
 
     fun emitCurrentState(force: Boolean = false) {

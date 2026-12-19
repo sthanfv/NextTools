@@ -274,7 +274,7 @@ private fun StorageCleanerAndDuplicatesCard(
             onClick = onCancelStorageScan,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = CompactButtonPadding,
-            feedbackType = TactileFeedbackType.DESTRUCTIVE,
+            hapticType = TactileFeedbackType.REJECT,
           ) { Text("Cancelar", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } else if (storageCleanReport.candidates.isNotEmpty()) {
           TactileFilledTonalButton(
@@ -282,7 +282,7 @@ private fun StorageCleanerAndDuplicatesCard(
             enabled = !storageCleanReport.isDeleting,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = CompactButtonPadding,
-            feedbackType = TactileFeedbackType.DESTRUCTIVE,
+            hapticType = TactileFeedbackType.REJECT,
           ) { Text("Limpiar basura", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
       },
@@ -306,9 +306,8 @@ private fun StorageCleanerAndDuplicatesCard(
     if (duplicateScanReport.topFolders.isNotEmpty()) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       ExpandableTechnicalSection(
-        title = "Carpetas que más ocupan (${duplicateScanReport.topFolders.size})",
-        summary = "Top por tamaño",
-        initiallyExpanded = false,
+        toggleTitle = "Carpetas que más ocupan (${duplicateScanReport.topFolders.size})",
+        initialExpanded = false,
       ) {
         duplicateScanReport.topFolders.take(6).forEach { folder ->
           MetricKeyValueRow("${folder.folderName} (${folder.fileCount})", formatBytesReadable(folder.totalBytes))
@@ -319,9 +318,8 @@ private fun StorageCleanerAndDuplicatesCard(
     if (duplicateScanReport.duplicateGroups.isNotEmpty()) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       ExpandableTechnicalSection(
-        title = "Archivos duplicados (${duplicateScanReport.duplicateGroups.size} grupos)",
-        summary = formatBytesReadable(duplicateScanReport.totalWastedBytes),
-        initiallyExpanded = false,
+        toggleTitle = "Archivos duplicados (${duplicateScanReport.duplicateGroups.size} grupos • ${formatBytesReadable(duplicateScanReport.totalWastedBytes)})",
+        initialExpanded = false,
       ) {
         duplicateScanReport.duplicateGroups.take(6).forEach { group ->
           Text(
@@ -345,7 +343,7 @@ private fun StorageCleanerAndDuplicatesCard(
               )
               TactileTextButton(
                 onClick = { onDeleteStorageCandidate(dup) },
-                feedbackType = TactileFeedbackType.DESTRUCTIVE,
+                hapticType = TactileFeedbackType.REJECT,
               ) { Text("Borrar copia") }
             }
           }
@@ -357,9 +355,10 @@ private fun StorageCleanerAndDuplicatesCard(
     if (storageCleanReport.candidates.isNotEmpty()) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       ExpandableTechnicalSection(
-        title = "Archivos sugeridos para limpiar (${storageCleanReport.candidates.size})",
-        summary = formatBytesReadable(storageCleanReport.totalReclaimableBytes),
-        initiallyExpanded = false,
+        toggleTitle =
+          "Archivos sugeridos para limpiar (${storageCleanReport.candidates.size} • " +
+            "${formatBytesReadable(storageCleanReport.totalReclaimableBytes)})",
+        initialExpanded = false,
       ) {
         storageCleanReport.candidates.take(10).forEach { item ->
           val categoryColor =
@@ -383,7 +382,7 @@ private fun StorageCleanerAndDuplicatesCard(
             TactileTextButton(
               onClick = { onDeleteStorageCandidate(item) },
               enabled = !storageCleanReport.isDeleting,
-              feedbackType = TactileFeedbackType.DESTRUCTIVE,
+              hapticType = TactileFeedbackType.REJECT,
             ) { Text("Borrar") }
           }
         }

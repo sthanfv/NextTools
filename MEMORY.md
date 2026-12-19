@@ -856,3 +856,32 @@ El usuario solicitó establecer un orden profesional de versionado visible en lo
 - **Auditoría estática integral (135 archivos `.kt` en `app/src/main/kotlin/` + pruebas + documentos legales):** ✅ `0` errores (`0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` `LongMethod > 300`, `0` imports sin uso ni comodín, `0` controles Material sin `Tactile*`, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, todas las aserciones de `AppVersioningAndLegalComplianceAuditTest` verificadas).
 - **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality` (contenedor sin JDK/Android SDK).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `LEEME_PRIMERO_COMPILACION.md`, `PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `CHANGELOG.md`, `NOTICE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — v2.7.0 (Cumplimiento Legal Play Store/F-Droid, Resiliencia Modo Guerra, Eficiencia por Sub-Pestaña y Release Oficial)
+
+### Qué cambió
+1. **Integración de cumplimiento legal, resiliencia y eficiencia (`f199e37`):**
+   - Documentación legal en raíz (`PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `CHANGELOG.md`, `NOTICE.md`) y visor offline dentro de la app (`AppLegalAndVersionCatalog.kt`, `AboutAndLegalSection.kt`) + `VpnProminentDisclosureDialog` antes del consentimiento VPN.
+   - Eficiencia energética por sub-pestaña (`SubTabResourcePolicy.kt`), watchdogs/disyuntores ("Modo Guerra" en `DeviceResilienceContract.kt`, `ResilientStateCard.kt`), respaldo de Mapas en 4 pasos, `HyperlocalWeatherClient.kt` y `HardwareCheckAudioOverlay.kt` (Auricular + Estéreo).
+   - 3 nuevas suites de auditoría: `AppVersioningAndLegalComplianceAuditTest`, `EnergyEfficiencyAndAdaptiveUiAuditTest` y `HostileDeviceResilienceAuditTest`.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 21` → `22` y `versionName = "2.6.0"` → `"2.7.0"` para instalación directa sobre `v2.6.0`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.7.0` en GitHub:**
+   - Ejecución de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras subir los cambios de cumplimiento legal, resiliencia y eficiencia energética a `main` para validar con rigor, compilar y publicar el nuevo release.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.7.0` (`versionCode = 22`):** Sigue SemVer (`MENOR`) por incorporar módulos nuevos (cumplimiento legal, Modo Guerra y `SubTabResourcePolicy`), permitiendo actualizar encima de `v2.6.0` (`versionCode = 21`).
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.7.0` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
