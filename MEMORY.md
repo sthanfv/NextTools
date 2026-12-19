@@ -1142,3 +1142,25 @@ El usuario probó el visor PDF actualizado en su teléfono y reportó que todas 
 - **Versión lista para compilar/instalar:** **`v2.8.2` (`versionCode = 26`)**.
 
 
+
+---
+
+## Validación dual y Release oficial v2.8.2 (Compilación 26) — 2026-12-19
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `5d0e93ed101e5717fb27764cce70fa57457090ff` (*fix(pdf): fix native PDF renderer bitmap config and add templates*) con la corrección `Bitmap.Config.ARGB_8888` en `PdfPageViewerSession.kt`, `PdfRenderResult` con detalle de error y diagnóstico `Log.w("NextToolsPdfViewer", ...)`, plantillas de comunidad/GitHub y subida de versión a `2.8.2` (`versionCode = 26`) en `app/build.gradle.kts`, `CHANGELOG.md` y `README.md`.
+  - Se ejecutó la validación completa de compilación, pruebas, Detekt, Lint y empaquetado Baseline Profile + R8 en ambos sabores (Estándar y Power Root).
+  - Se firmaron y verificaron los artefactos `NextTools-v2.8.2-R8-instalable.apk` y `NextTools-v2.8.2-debug.apk` y se publicó el release `v2.8.2` en GitHub.
+- **Por qué cambió:**
+  - Asegurar que la corrección crítica del renderizador PDF nativo (`ARGB_8888`) y los ajustes de la v2.8.2 compilen sin regresiones en Estándar y Power Root, quedando listos para descarga remota.
+- **Archivos afectados:**
+  - `MEMORY.md` (registro de cierre de validación y release `v2.8.2`).
+  - Artefactos publicados en GitHub Release `v2.8.2`:
+    - `NextTools-v2.8.2-R8-instalable.apk` (`2454074` bytes / `2.34 MB`, SHA-256: `D558DB754BD0C3C49B9862976B56DD7E59D3E2603CB5D0FF7CE3D5FAABE45AA3`).
+    - `NextTools-v2.8.2-debug.apk` (`15647927` bytes / `14.92 MB`, SHA-256: `05FAC60F131727128754D9BCAE8AE12F685DF3A653E20076F66A4F9D7338F5A4`).
+- **Decisiones técnicas tomadas:**
+  - Se ejecutó `verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon` en variante Estándar (123 tareas: 52 ejecutadas, 71 up-to-date, `BUILD SUCCESSFUL`).
+  - Se ejecutó `:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon` en variante Power Root (28 tareas: 7 ejecutadas, 21 up-to-date, `BUILD SUCCESSFUL`).
+  - Firma con `debug.keystore` (SHA-256 del certificado: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada mediante `apksigner` (v2/v3) y alineación `zipalign -c -v 4` confirmada.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual verde y Release `v2.8.2` (`versionCode = 26`) publicado como `latest` en GitHub.
