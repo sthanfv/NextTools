@@ -1,0 +1,20 @@
+NextTools es una caja de herramientas todo en uno para Android pensada para cuidar tu privacidad, diagnosticar tu teléfono y resolver tareas diarias sin anuncios, sin cuentas y funcionando 100 % sin Internet por defecto.
+
+¿Qué incluye NextTools?
+
+• Mi Equipo y Salud: estado real de batería, temperatura, memoria, procesador, pruebas rápidas de pantalla/audio/táctil y ficha completa de hardware (pantalla, cámaras, códecs, GPU y almacenamiento).
+• Escudo de Privacidad APK: revisa qué permisos y rastreadores tienen tus aplicaciones instaladas sin subir archivos a ningún servidor.
+• Limpieza y Modo Juegos: calcula el espacio y caché real por aplicación, detecta archivos duplicados en carpetas que tú elijas y reduce distracciones mientras juegas.
+• Claves y Mensajes Privados: crea contraseñas seguras, frases fáciles o PIN con auto-borrado del portapapeles en 45 segundos, y protege o abre mensajes con doble candado y segunda llave opcional.
+• Privacidad de Fotos (EXIF) y Caja PDF Local: elimina ubicación GPS, modelo de cámara, fecha y metadatos ocultos antes de compartir tus fotos o documentos PDF, con visor integrado sin publicidad.
+• Escáner y Generador QR/Barras: lectura rápida sin conexión con alertas ante enlaces sospechosos y generación de códigos QR nítidos en tu teléfono.
+• Sensores y GPS: brújula, nivel de burbuja, sonómetro en RAM (sin grabar voz), detector de metales, luxómetro, barómetro y linterna LED con modo SOS.
+• Internet y Cortafuegos Local: revisa canales Wi-Fi saturados, calidad de señal móvil, dispositivos cercanos en tu red local / Bluetooth BLE y bloquea Internet por aplicación mediante VPN 100 % local (sin servidores externos).
+
+Privacidad por diseño:
+- Sin anuncios, sin analíticas y sin cuentas obligatorias.
+- Tu historial se guarda únicamente en tu dispositivo.
+- Al exportar o compartir reportes se ocultan por defecto GPS, Wi-Fi, IP y MAC.
+- Opcionalmente soporta Shizuku (Nivel 2) para acciones avanzadas sin Root y edición Power Root (Nivel 3) compilada aparte.
+
+Software libre bajo licencia GNU GPL v3.0.

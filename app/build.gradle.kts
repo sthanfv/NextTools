@@ -162,6 +162,12 @@ android {
     )
   }
 
+  dependenciesInfo {
+    // Requerido por F-Droid / IzzyOnDroid para evitar el bloque binario cifrado de Google en el APK/AAB
+    includeInApk = false
+    includeInBundle = false
+  }
+
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"

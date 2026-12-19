@@ -1141,6 +1141,26 @@ El usuario probó el visor PDF actualizado en su teléfono y reportó que todas 
 - **Refuerzo adicional `.gitignore` (`v2.8.2`):** añadidos patrones de exclusión para `*.p12`, `*.pfx`, `*.pem`, `*.key`, `.env`, `.env.*` (permitiendo `.env.example`) y `*.log` antes de pasar el repositorio a público.
 - **Versión lista para compilar/instalar:** **`v2.8.2` (`versionCode = 26`)**.
 
+---
+
+## Registro de Cierre — Preparación para Tiendas (F-Droid / IzzyOnDroid / Play Store) y Guía `PENDIENTE_EN_PC.md` (`v2.8.2`)
+
+### Qué cambió
+1. **`app/build.gradle.kts`:** añadido bloque `dependenciesInfo { includeInApk = false; includeInBundle = false }` dentro de `android {}` para eliminar el bloque cifrado de metadatos de Google requerido por F-Droid e IzzyOnDroid en compilaciones reproducibles.
+2. **Metadatos Fastlane en español (`fastlane/metadata/android/es-ES/`):** creados `title.txt`, `short_description.txt`, `full_description.txt` y `changelogs/26.txt` en español cotidiano (cero tecnicismos y cero marcas ajenas) cumpliendo los límites exactos de Google Play y F-Droid.
+3. **Guía de entrega (`PENDIENTE_EN_PC.md`):** creada lista breve de pasos pendientes exclusivos de PC/cuentas externas (comandos de compilación, auditoría `git log`, `.github/FUNDING.yml`, activos PNG, GitHub Pages, videos/formularios de Play Console y 12 testers / 14 días).
+
+### Por qué cambió
+Solicitud del usuario para dejar lista la parte ejecutable desde el repositorio y entregar un instructivo claro para completar los pasos externos desde PC, además de explorar qué herramientas Linux/Android reales de alto valor podrían agregarse en próximas versiones.
+
+### Archivos afectados
+- `app/build.gradle.kts`, `fastlane/metadata/android/es-ES/title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/26.txt`, `PENDIENTE_EN_PC.md`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Límites Fastlane, sintaxis Gradle y documentación:** ✅ Verificados en el paso final (`ERRORS: 0`).
+- **Pendiente en PC:** ver [`PENDIENTE_EN_PC.md`](PENDIENTE_EN_PC.md).
+
+
 
 
 ---

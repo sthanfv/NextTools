@@ -18,6 +18,7 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
   - Corregida la causa raíz de *«No se pudo renderizar esta página.»*: Android `PdfRenderer.Page.render()` exige estrictamente **`Bitmap.Config.ARGB_8888`**; usar `RGB_565` lanzaba `IllegalArgumentException` silenciosa. Se restauró `ARGB_8888` conservando la sesión persistente, la caché LRU de 3 páginas, el precargado adyacente, el modo oscuro y la eliminación de parpadeo.
   - Agregado `PdfRenderResult` con `errorDetail` + registro `Log.w("NextToolsPdfViewer", ...)` para mostrar en pantalla el motivo técnico exacto si un PDF dañado o restringido falla en el teléfono.
 - **Pruebas (`PrivacyToolboxAndV280AuditTest`):** Nueva regresión que exige `Bitmap.Config.ARGB_8888`, prohíbe `Bitmap.Config.RGB_565` en `PdfPageViewerSession.kt` y valida `PdfPageCachePolicy.formatRenderError(...)`.
+- **Preparación F-Droid / IzzyOnDroid / Play Store (`app/build.gradle.kts`, `fastlane/metadata/android/es-ES/*`, `PENDIENTE_EN_PC.md`):** Desactivado `dependenciesInfo` (`includeInApk = false`, `includeInBundle = false`) para compilaciones reproducibles, añadidos textos oficiales Fastlane en español (`v2.8.2 / 26`) y guía de pasos pendientes en PC.
 
 ---
 
