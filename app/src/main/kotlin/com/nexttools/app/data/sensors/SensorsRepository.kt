@@ -18,25 +18,22 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.core.resilience.LivenessWatchdogPolicy
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
-import java.net.URL
-import java.util.Locale
-import javax.net.ssl.HttpsURLConnection
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /**
  * Repositorio físico de sensores, brújula 3D compensada por inclinación, GPS GNSS y clima hiperlocal.
@@ -46,24 +43,29 @@ import org.json.JSONObject
  */
 class SensorsRepository(private val context: Context) {
 
-  private val sensorManager by lazy {
-    context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-  }
+  private val sensorManager by lazy { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+  private val locationManager by lazy { context.getSystemService(Context.LOCATION_SERVICE) as LocationManager }
 
-  private val locationManager by lazy {
-    context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-  }
+  /** Lee una sola vez el catálogo de sensores instalados sin registrar listeners físicos (0 mW). */
+  suspend fun loadSensorInventorySummary(): Pair<Int, List<String>> =
+    withContext(Dispatchers.IO) {
+      val allSensors = runCatching { sensorManager.getSensorList(Sensor.TYPE_ALL) }.getOrDefault(emptyList())
+      allSensors.size to formatSensorInventoryNames(allSensors)
+    }
 
-  /**
-   * Observa los sensores físicos del dispositivo únicamente mientras la vista esté suscrita.
-   */
-  fun observeSensors(peakResetCounter: StateFlow<Int>? = null): Flow<SensorsSnapshot> = callbackFlow {
-    val allSensors =
-      try {
-        sensorManager.getSensorList(Sensor.TYPE_ALL)
-      } catch (_: Exception) {
-        emptyList()
+  private fun formatSensorInventoryNames(allSensors: List<Sensor>): List<String> =
+    allSensors
+      .map { s ->
+        val clean =
+          s.name.replace(Regex("\\b(Non-wakeup|Wakeup)\\b", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim()
+        "$clean (${s.vendor})"
       }
+      .distinct()
+      .take(16)
+
+  /** Observa los sensores físicos del dispositivo únicamente mientras la vista esté suscrita. */
+  fun observeSensors(peakResetCounter: StateFlow<Int>? = null): Flow<SensorsSnapshot> = callbackFlow {
+    val allSensors = runCatching { sensorManager.getSensorList(Sensor.TYPE_ALL) }.getOrDefault(emptyList())
 
     val accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     val magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
@@ -92,14 +94,9 @@ class SensorsRepository(private val context: Context) {
     var lightLux: Float? = null
     var proximityCm: Float? = null
 
-    val summaryNames =
-      allSensors
-        .map { s ->
-          val clean = s.name.replace(Regex("\\b(Non-wakeup|Wakeup)\\b", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim()
-          "$clean (${s.vendor})"
-        }
-        .distinct()
-        .take(16)
+    val receivedTypes = ConcurrentHashMap.newKeySet<Int>()
+    @Volatile var unresponsiveLabels: List<String> = emptyList()
+    val summaryNames = formatSensorInventoryNames(allSensors)
 
     fun emitCurrentState(force: Boolean = false) {
       val now = SystemClock.elapsedRealtime()
@@ -115,6 +112,12 @@ class SensorsRepository(private val context: Context) {
       trySend(
         SensorsSnapshot(
           hasCompass = accelSensor != null && magSensor != null,
+          hasAccelerometer = accelSensor != null,
+          hasMagnetometer = magSensor != null,
+          hasLightSensor = lightSensor != null,
+          hasPressureSensor = pressureSensor != null,
+          hasProximitySensor = proximitySensor != null,
+          unresponsiveSensors = unresponsiveLabels,
           azimuthDegrees = smoothedAzimuth,
           cardinalDirection = azimuthToCardinal(smoothedAzimuth),
           compassAccuracyLevel = compassAccuracy,
@@ -134,12 +137,13 @@ class SensorsRepository(private val context: Context) {
       )
     }
 
-    // Emisión inicial inmediata con el inventario de sensores disponibles
+    // Emisión inicial inmediata con el inventario y presencia real de chips
     emitCurrentState(force = true)
 
     val listener =
       object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
+          receivedTypes.add(event.sensor.type)
           val currentResetToken = peakResetCounter?.value ?: lastResetToken
           if (currentResetToken != lastResetToken) {
             lastResetToken = currentResetToken
@@ -190,13 +194,8 @@ class SensorsRepository(private val context: Context) {
               }
             }
 
-            Sensor.TYPE_LIGHT -> {
-              lightLux = event.values.firstOrNull()
-            }
-
-            Sensor.TYPE_PROXIMITY -> {
-              proximityCm = event.values.firstOrNull()
-            }
+            Sensor.TYPE_LIGHT -> lightLux = event.values.firstOrNull()
+            Sensor.TYPE_PROXIMITY -> proximityCm = event.values.firstOrNull()
           }
 
           if (hasGravity && hasMagnetic) {
@@ -223,30 +222,48 @@ class SensorsRepository(private val context: Context) {
       HandlerThread("NextToolsSensors", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     val sensorHandler = Handler(sensorThread.looper)
 
-    listOfNotNull(accelSensor, magSensor, pressureSensor, lightSensor, proximitySensor).forEach {
-      sensor ->
+    val monitoredSensors = listOfNotNull(accelSensor, magSensor, pressureSensor, lightSensor, proximitySensor)
+    monitoredSensors.forEach { sensor ->
       if (sensor.reportingMode != Sensor.REPORTING_MODE_ONE_SHOT) {
-        sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI, sensorHandler)
+        sensorManager.registerListener(listener, sensor, resolveSensorSamplingDelay(sensor.type), sensorHandler)
       }
     }
 
+    // Reloj guardián de 4 s: detecta chips presentes pero mudos/dañados y los desregistra para no malgastar batería
+    val silenceWatchdog =
+      launch {
+        delay(LivenessWatchdogPolicy.SENSOR_SILENCE_TIMEOUT_MS)
+        val stuck = mutableListOf<String>()
+        listOf(
+          accelSensor to "Acelerómetro",
+          magSensor to "Brújula / Magnetómetro",
+          pressureSensor to "Barómetro",
+        ).forEach { (sensor, label) ->
+          if (sensor != null && !receivedTypes.contains(sensor.type)) {
+            stuck.add(label)
+            runCatching { sensorManager.unregisterListener(listener, sensor) }
+          }
+        }
+        if (stuck.isNotEmpty()) {
+          unresponsiveLabels = stuck
+          emitCurrentState(force = true)
+        }
+      }
+
     awaitClose {
+      silenceWatchdog.cancel()
       sensorManager.unregisterListener(listener)
       sensorThread.quitSafely()
     }
   }.flowOn(Dispatchers.IO)
 
   private fun hasFineLocationPermission(): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-      PackageManager.PERMISSION_GRANTED
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-  /**
-   * Verifica si el usuario otorgó permiso de ubicación precisa o aproximada.
-   */
+  /** Verifica si el usuario otorgó permiso de ubicación precisa o aproximada. */
   fun hasLocationPermission(): Boolean =
     hasFineLocationPermission() ||
-      ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-      PackageManager.PERMISSION_GRANTED
+      ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
   /**
    * Observa coordenadas GPS reales y satélites GNSS cuando el permiso ha sido concedido.
@@ -254,43 +271,52 @@ class SensorsRepository(private val context: Context) {
    */
   @SuppressLint("MissingPermission")
   fun observeGps(): Flow<GpsWeatherSnapshot> = callbackFlow {
+    val hasGpsHw = runCatching { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS) }.getOrDefault(true)
     val finePermitted = hasFineLocationPermission()
     val permitted = finePermitted || hasLocationPermission()
     val gpsEnabled =
       runCatching {
-          (finePermitted && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) ||
-            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-        }
-        .getOrDefault(false)
+        (finePermitted && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) ||
+          locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+      }.getOrDefault(false)
 
     if (!permitted) {
-      trySend(GpsWeatherSnapshot(hasLocationPermission = false, isGpsProviderEnabled = gpsEnabled))
+      trySend(GpsWeatherSnapshot(hasLocationPermission = false, hasGpsHardware = hasGpsHw, isGpsProviderEnabled = gpsEnabled))
+      close()
+      return@callbackFlow
+    }
+    if (!gpsEnabled) {
+      trySend(
+        GpsWeatherSnapshot(
+          hasLocationPermission = true, hasGpsHardware = hasGpsHw, isGpsProviderEnabled = false,
+          statusMessage = "La ubicación del teléfono está apagada. Actívala en Ajustes para obtener coordenadas.",
+        )
+      )
       close()
       return@callbackFlow
     }
 
     var visibleSats = 0
     var fixedSats = 0
+    var takingLong = false
+    var timedOut = false
+    var statusMsg: String? = null
     var latestLocation: Location? =
       runCatching {
-          (if (finePermitted) locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null)
-            ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        }
-        .getOrNull()
+        (if (finePermitted) locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null)
+          ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+      }.getOrNull()
 
     fun emitGpsState() {
       val loc = latestLocation
       trySend(
         GpsWeatherSnapshot(
-          hasLocationPermission = true,
-          isGpsProviderEnabled = gpsEnabled,
-          latitude = loc?.latitude,
-          longitude = loc?.longitude,
-          altitudeMeters = loc?.altitude,
-          speedKmh = (loc?.speed ?: 0f) * 3.6f,
-          accuracyMeters = loc?.accuracy,
-          visibleSatellites = visibleSats,
-          fixedSatellites = fixedSats,
+          hasLocationPermission = true, hasGpsHardware = hasGpsHw, isGpsProviderEnabled = gpsEnabled,
+          isTakingLong = takingLong && loc == null, isSearchTimedOut = timedOut && loc == null,
+          statusMessage = if (loc != null) null else statusMsg,
+          latitude = loc?.latitude, longitude = loc?.longitude, altitudeMeters = loc?.altitude,
+          speedKmh = (loc?.speed ?: 0f) * 3.6f, accuracyMeters = loc?.accuracy,
+          visibleSatellites = visibleSats, fixedSatellites = fixedSats,
           lastUpdateTimestamp = loc?.time ?: System.currentTimeMillis(),
         )
       )
@@ -303,9 +329,7 @@ class SensorsRepository(private val context: Context) {
         override fun onSatelliteStatusChanged(status: GnssStatus) {
           visibleSats = status.satelliteCount
           var used = 0
-          for (i in 0 until status.satelliteCount) {
-            if (status.usedInFix(i)) used++
-          }
+          for (i in 0 until status.satelliteCount) { if (status.usedInFix(i)) used++ }
           fixedSats = used
           emitGpsState()
         }
@@ -315,6 +339,9 @@ class SensorsRepository(private val context: Context) {
       object : LocationListener {
         override fun onLocationChanged(location: Location) {
           latestLocation = location
+          takingLong = false
+          timedOut = false
+          statusMsg = null
           emitGpsState()
         }
       }
@@ -332,80 +359,65 @@ class SensorsRepository(private val context: Context) {
         gnssRegistered = true
       }
     } catch (_: SecurityException) {
-      trySend(GpsWeatherSnapshot(hasLocationPermission = false, isGpsProviderEnabled = gpsEnabled))
+      trySend(GpsWeatherSnapshot(hasLocationPermission = false, hasGpsHardware = hasGpsHw, isGpsProviderEnabled = gpsEnabled))
     }
 
+    // Reloj guardián GPS: a los 12 s avisa interiores; a los 30 s sin fix apaga la radio para cuidar tu batería
+    val gpsWatchdog =
+      launch {
+        delay(LivenessWatchdogPolicy.GPS_SLOW_HINT_MS)
+        if (latestLocation == null) {
+          takingLong = true
+          statusMsg = "Tardando en captar señal. Acércate a una ventana o sal al exterior para recibir satélites."
+          emitGpsState()
+        }
+        delay(LivenessWatchdogPolicy.GPS_STALL_TIMEOUT_MS - LivenessWatchdogPolicy.GPS_SLOW_HINT_MS)
+        if (latestLocation == null) {
+          timedOut = true
+          takingLong = false
+          statusMsg = "No se logró señal GPS tras 30 s. Apagamos la búsqueda para cuidar tu batería; toca Reintentar."
+          emitGpsState()
+          close()
+        }
+      }
+
     awaitClose {
+      gpsWatchdog.cancel()
       runCatching { locationManager.removeUpdates(locationListener) }
       if (gnssRegistered) runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
     }
   }.flowOn(Dispatchers.IO)
 
-  /**
-   * Consulta condiciones meteorológicas reales mediante HTTPS a Open-Meteo usando coordenadas GPS.
-   * No requiere claves de API ni envía identificadores del dispositivo.
-   */
+  /** Consulta condiciones meteorológicas reales mediante HTTPS a Open-Meteo usando coordenadas GPS. */
   suspend fun fetchHyperlocalWeather(
     latitude: Double,
     longitude: Double,
-  ): Triple<String, Double?, Double?> =
-    withContext(Dispatchers.IO) {
-      if (latitude.isNaN() || longitude.isNaN() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
-        return@withContext Triple("Coordenadas GPS fuera de rango válido", null, null)
-      }
-      // Redondeo a ~1.1 km (2 decimales) por privacidad antes de consultar el clima público
-      val latStr = String.format(Locale.US, "%.2f", latitude)
-      val lonStr = String.format(Locale.US, "%.2f", longitude)
-      val endpoint =
-        "https://api.open-meteo.com/v1/forecast?latitude=$latStr&longitude=$lonStr&current_weather=true"
-
-      var conn: HttpsURLConnection? = null
-      try {
-        conn = (URL(endpoint).openConnection() as HttpsURLConnection).apply {
-          requestMethod = "GET"
-          connectTimeout = 6000
-          readTimeout = 6000
-          instanceFollowRedirects = false
-          setRequestProperty("Accept", "application/json")
-        }
-        val code = conn.responseCode
-        if (code != 200) {
-          return@withContext Triple("Error HTTP $code al consultar clima", null, null)
-        }
-        val body =
-          conn.inputStream.use {
-            com.nexttools.app.data.network.NetworkDiagnosticsProbes.readBoundedStreamText(it, 16_384)
-          }
-        val current = JSONObject(body).optJSONObject("current_weather")
-          ?: return@withContext Triple("Respuesta meteorológica sin datos actuales", null, null)
-
-        val temp = current.optDouble("temperature").takeIf { it.isFinite() }
-        val wind = current.optDouble("windspeed").takeIf { it.isFinite() }
-        val desc = describeWmoWeatherCode(current.optInt("weathercode", -1))
-        Triple(desc, temp, wind)
-      } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        Triple("No fue posible consultar el clima (${SystemNotificationHelper.translateThrowableToSpanish(e)}).", null, null)
-      } finally {
-        conn?.disconnect()
-      }
-    }
+  ): Triple<String, Double?, Double?> = HyperlocalWeatherClient.fetch(latitude, longitude)
 
   companion object {
     private const val MIN_EMIT_INTERVAL_MS = 55L
 
     /**
-     * Normaliza cualquier ángulo en grados al rango [0, 360).
+     * Diferencia la frecuencia de muestreo por tipo de sensor para ahorrar batería:
+     * acelerómetro y magnetómetro (brújula/nivel) usan `SENSOR_DELAY_UI`;
+     * sensores ambientales lentos (luz, barómetro, proximidad) usan `SENSOR_DELAY_NORMAL`.
      */
+    fun resolveSensorSamplingDelay(sensorType: Int): Int =
+      when (sensorType) {
+        Sensor.TYPE_ACCELEROMETER,
+        Sensor.TYPE_MAGNETIC_FIELD,
+        -> SensorManager.SENSOR_DELAY_UI
+        else -> SensorManager.SENSOR_DELAY_NORMAL
+      }
+
+    /** Normaliza cualquier ángulo en grados al rango [0, 360). */
     fun normalizeDegrees(degrees: Float): Float {
       var normalized = degrees % 360f
       if (normalized < 0f) normalized += 360f
       return normalized
     }
 
-    /**
-     * Suaviza la transición circular entre 359° y 0° para evitar saltos bruscos de aguja.
-     */
+    /** Suaviza la transición circular entre 359° y 0° para evitar saltos bruscos de aguja. */
     fun smoothAngleDegrees(current: Float, target: Float, factor: Float = 0.2f): Float {
       var delta = target - current
       if (delta > 180f) delta -= 360f
@@ -413,29 +425,11 @@ class SensorsRepository(private val context: Context) {
       return normalizeDegrees(current + factor * delta)
     }
 
-    /**
-     * Convierte grados acimutales en punto cardinal en español.
-     */
+    /** Convierte grados acimutales en punto cardinal en español. */
     fun azimuthToCardinal(degrees: Float): String {
       val directions = listOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
       val index = (((normalizeDegrees(degrees) + 22.5f) / 45f).toInt()) % 8
       return directions[index]
     }
-
-    /**
-     * Traduce códigos meteorológicos estándar WMO de Open-Meteo a español.
-     */
-    private fun describeWmoWeatherCode(code: Int): String =
-      when (code) {
-        0 -> "Cielo despejado"
-        1, 2, 3 -> "Parcialmente nublado"
-        45, 48 -> "Niebla / bruma"
-        51, 53, 55 -> "Llovizna ligera"
-        61, 63, 65 -> "Lluvia activa"
-        71, 73, 75 -> "Nieve"
-        80, 81, 82 -> "Chubascos"
-        95, 96, 99 -> "Tormenta eléctrica"
-        else -> "Condición meteorológica estándar (código ${(code * 1f).roundToInt()})"
-      }
   }
 }

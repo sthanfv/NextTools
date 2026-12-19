@@ -13,7 +13,7 @@ Este documento corto te indica **qué instructivos debes leer y en qué orden** 
 3. **[`CODING_STANDARDS.md`](CODING_STANDARDS.md)** — **Reglas de código y Detekt (solo si vas a editar código antes de compilar).**
    - Resume las normas que valida Gradle/Detekt automáticamente (como el límite de `≤ 450` líneas por archivo `.kt` y `0` incidencias Detekt).
 4. **[`README.md`](README.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`MEMORY.md`](MEMORY.md)** — **Referencia técnica y estado actual.**
-   - Útiles si necesitas consultar qué hace cada módulo o el historial de correcciones aplicadas hasta `v2.4.1`.
+   - Útiles si necesitas consultar qué hace cada módulo o el historial de cambios aplicados hasta `v2.5.0` (ver también [`CHANGELOG.md`](CHANGELOG.md), [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) y [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) para publicación en Play Store / F-Droid / GitHub).
 
 ---
 

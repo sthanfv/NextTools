@@ -1,11 +1,9 @@
 package com.nexttools.app.ui.components
 
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,12 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +41,6 @@ import com.nexttools.app.domain.model.HardwareCheckState
 import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
 
 private val PixelCheckColors =
   listOf(
@@ -70,10 +62,13 @@ private val MultiTouchColors =
 @Composable
 fun HardwareCheckDialog(
   isStereoTesting: Boolean,
+  isEarpieceTesting: Boolean = false,
+  hasProximitySensor: Boolean = true,
   proximityCm: Float? = null,
   soundMeter: SoundMeterSnapshot = SoundMeterSnapshot(),
   checklist: HardwareChecklistReport = HardwareChecklistReport(),
   onRunStereoTest: () -> Unit,
+  onRunEarpieceTest: () -> Unit = {},
   onTestVibration: () -> Unit,
   onToggleMicrophoneTest: () -> Unit = {},
   onUpdateCheckItem: (String, HardwareCheckState) -> Unit = { _, _ -> },
@@ -194,75 +189,21 @@ fun HardwareCheckDialog(
         }
       }
 
-      3 -> {
-        val focusRequester = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .background(Color(0xCC080D16))
-              .padding(NextToolsSpacing.screenHorizontal)
-              .focusRequester(focusRequester)
-              .focusable()
-              .onPreviewKeyEvent { keyEvent ->
-                when (keyEvent.nativeKeyEvent.keyCode) {
-                  KeyEvent.KEYCODE_VOLUME_UP -> {
-                    volumeUpDetected = true
-                    true
-                  }
-                  KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    volumeDownDetected = true
-                    true
-                  }
-                  else -> false
-                }
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          GlassCard(
-            title = "Proximidad, Micrófono y Botones",
-            subtitle = "Cada prueba aprobada se marca sola automáticamente",
-            modifier = Modifier.widthIn(max = 520.dp),
-          ) {
-            MetricKeyValueRow(
-              "Sensor de Proximidad",
-              when {
-                proximityCm == null -> "No disponible"
-                proximityCm < 2.5f -> "¡Cubierto! (${String.format(Locale.getDefault(), "%.1f cm", proximityCm)})"
-                else -> "Libre (${String.format(Locale.getDefault(), "%.1f cm", proximityCm)})"
-              },
-            )
-            MetricKeyValueRow("Estado Proximidad", if (proximityTriggered) "Aprobado ✓" else "Acerca tu mano arriba")
-            MetricKeyValueRow("Botón Volumen +", if (volumeUpDetected) "Aprobado ✓" else "Presiona Vol +")
-            MetricKeyValueRow("Botón Volumen -", if (volumeDownDetected) "Aprobado ✓" else "Presiona Vol -")
-            Spacer(modifier = Modifier.height(8.dp))
-            MetricKeyValueRow(
-              "Nivel Micrófono",
-              if (soundMeter.isRunning) {
-                String.format(Locale.getDefault(), "%.0f dB (Pico %.0f dB)", soundMeter.currentDb, soundMeter.peakDb)
-              } else if (checklist.items["Micrófono"] == HardwareCheckState.APROBADO) {
-                "Aprobado ✓"
-              } else "En pausa",
-            )
-            if (soundMeter.isRunning) {
-              LinearProgressIndicator(
-                progress = { ((soundMeter.currentDb - 25f) / 85f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-                strokeCap = StrokeCap.Round,
-              )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            TactileFilledTonalButton(onClick = onToggleMicrophoneTest, modifier = Modifier.fillMaxWidth()) {
-              Text(if (soundMeter.isRunning) "Detener Micrófono" else "Probar Micrófono en Vivo")
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            TactileButton(onClick = { activeMode = 0 }, modifier = Modifier.fillMaxWidth()) {
-              Text("Volver al Chequeo Técnico")
-            }
-          }
-        }
-      }
+      3 ->
+        ProximityMicButtonsCheckOverlay(
+          hasProximitySensor = hasProximitySensor,
+          proximityCm = proximityCm,
+          proximityTriggered = proximityTriggered,
+          volumeUpDetected = volumeUpDetected,
+          volumeDownDetected = volumeDownDetected,
+          soundMeter = soundMeter,
+          checklist = checklist,
+          onVolumeUp = { volumeUpDetected = true },
+          onVolumeDown = { volumeDownDetected = true },
+          onToggleMicrophoneTest = onToggleMicrophoneTest,
+          onUpdateCheckItem = onUpdateCheckItem,
+          onClose = { activeMode = 0 },
+        )
 
       4 ->
         TouchGridCheckOverlay(
@@ -274,6 +215,16 @@ fun HardwareCheckDialog(
         SensorsAndFlashCheckOverlay(
           onFlashPassed = { onUpdateCheckItem("Linterna Flash LED", HardwareCheckState.APROBADO) },
           onSensorsPassed = { onUpdateCheckItem("Sensores (Luz / Acelerómetro)", HardwareCheckState.APROBADO) },
+          onClose = { activeMode = 0 },
+        )
+
+      6 ->
+        AudioAndEarpieceCheckOverlay(
+          isStereoTesting = isStereoTesting,
+          isEarpieceTesting = isEarpieceTesting,
+          onRunStereoTest = onRunStereoTest,
+          onRunEarpieceTest = onRunEarpieceTest,
+          onConfirmResult = { st -> onUpdateCheckItem("Altavoces Estéreo", st) },
           onClose = { activeMode = 0 },
         )
 
@@ -329,8 +280,8 @@ fun HardwareCheckDialog(
                 ) {
                   Text("Vibración", maxLines = 1)
                 }
-                TactileFilledTonalButton(onClick = onRunStereoTest, modifier = Modifier.weight(1f)) {
-                  Text(if (isStereoTesting) "Detener" else "Estéreo L/R", maxLines = 1)
+                TactileFilledTonalButton(onClick = { activeMode = 6 }, modifier = Modifier.weight(1f)) {
+                  Text("Audio y Auricular", maxLines = 1)
                 }
               }
               Row(
@@ -350,7 +301,7 @@ fun HardwareCheckDialog(
 
               Spacer(modifier = Modifier.height(4.dp))
               Text(
-                text = "Resultados (toca una fila si deseas cambiarla manualmente):",
+                text = "Resultados (toca una fila para cambiar entre Aprobado, Revisar o No incluido):",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
@@ -361,12 +312,14 @@ fun HardwareCheckDialog(
                   when (state) {
                     HardwareCheckState.PENDIENTE -> HardwareCheckState.APROBADO
                     HardwareCheckState.APROBADO -> HardwareCheckState.REVISAR
-                    HardwareCheckState.REVISAR -> HardwareCheckState.PENDIENTE
+                    HardwareCheckState.REVISAR -> HardwareCheckState.NO_COMPATIBLE
+                    HardwareCheckState.NO_COMPATIBLE -> HardwareCheckState.PENDIENTE
                   }
                 val badgeColor =
                   when (state) {
                     HardwareCheckState.APROBADO -> Color(0xFF34D399)
                     HardwareCheckState.REVISAR -> Color(0xFFEF4444)
+                    HardwareCheckState.NO_COMPATIBLE -> MaterialTheme.colorScheme.outline
                     HardwareCheckState.PENDIENTE -> MaterialTheme.colorScheme.onSurfaceVariant
                   }
                 Row(

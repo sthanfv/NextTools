@@ -3,6 +3,7 @@ package com.nexttools.app.ui.components
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.os.Trace
 import android.util.Size
 import androidx.camera.core.Camera
@@ -13,7 +14,11 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -37,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.nexttools.app.core.resilience.HardwareAvailabilityStatus
+import com.nexttools.app.core.resilience.LivenessWatchdogPolicy
+import com.nexttools.app.core.resilience.QrWatchdogPhase
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.SwappyFramePacingController
@@ -45,21 +54,33 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Visor CameraX en vivo con control de fotogramas Swappy (120 FPS) y marco guía para códigos QR/barras.
+ * Visor CameraX en vivo con control de fotogramas Swappy (120 FPS), respaldo automático a cámara
+ * frontal si la trasera no está disponible, detección de baja luz y reporte limpio de fallos.
  */
 @Composable
 internal fun CameraLivePreviewBox(
   lifecycleOwner: LifecycleOwner,
   torchEnabled: Boolean,
+  retryNonce: Int = 0,
   onCameraBound: (Camera?) -> Unit,
   onToggleTorch: () -> Unit,
   onCodeDetected: (QrBarcodeAuditResult) -> Unit,
+  onLowLightChanged: (Boolean) -> Unit = {},
+  onCameraError: (String) -> Unit = {},
 ) {
   val context = LocalContext.current
-  val previewView = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE } }
+  val previewView = remember(retryNonce) {
+    PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE }
+  }
   val pacingController = remember(context) { SwappyFramePacingController(context) }
 
-  DisposableEffect(lifecycleOwner) {
+  DisposableEffect(lifecycleOwner, retryNonce) {
+    val hasAnyCamera = runCatching { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }.getOrDefault(true)
+    if (!hasAnyCamera) {
+      onCameraError("Este equipo no tiene cámara disponible. Puedes escanear códigos directamente desde una imagen.")
+      return@DisposableEffect onDispose {}
+    }
+
     val activityWindow = context.findHostActivity()?.window
     pacingController.acquireForViewfinder(activityWindow, previewView)
 
@@ -78,6 +99,17 @@ internal fun CameraLivePreviewBox(
           return@Runnable
         }
         resolvedProvider = provider
+        val selector =
+          when {
+            runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false) ->
+              CameraSelector.DEFAULT_BACK_CAMERA
+            runCatching { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false) ->
+              CameraSelector.DEFAULT_FRONT_CAMERA
+            else -> {
+              onCameraError("No se encontró ninguna cámara activa en el dispositivo. Usa la opción Desde imagen.")
+              return@Runnable
+            }
+          }
         val previewBuilder = Preview.Builder()
         pacingController.applyCamera2HighFpsConfig(previewBuilder)
         val preview = previewBuilder.build().also { it.surfaceProvider = previewView.surfaceProvider }
@@ -93,6 +125,7 @@ internal fun CameraLivePreviewBox(
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         var lastAnalyzedMs = 0L
+        var lastLowLightState: Boolean? = null
         var reusableYBuffer = ByteArray(0)
         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
           try {
@@ -109,6 +142,11 @@ internal fun CameraLivePreviewBox(
                     reusableYBuffer = ByteArray(requiredBytes)
                   }
                   buf.get(reusableYBuffer, 0, requiredBytes)
+                  val isDark = estimateAverageLuma(reusableYBuffer, requiredBytes) < LivenessWatchdogPolicy.QR_LOW_LIGHT_LUMA_THRESHOLD
+                  if (isDark != lastLowLightState && !disposed.get()) {
+                    lastLowLightState = isDark
+                    mainExecutor.execute { if (!disposed.get()) onLowLightChanged(isDark) }
+                  }
                   val result =
                     BarcodeSecurityAnalyzer.decodeYuvFrame(
                       yBytes = reusableYBuffer,
@@ -130,7 +168,14 @@ internal fun CameraLivePreviewBox(
           }
         }
         provider.unbindAll()
-        onCameraBound(provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis))
+        onCameraBound(provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis))
+      }.onFailure {
+        if (!disposed.get()) {
+          onCameraError(
+            "No se pudo iniciar la cámara (puede estar ocupada por otra app o presentar un fallo físico). " +
+              "Puedes reintentar o escanear desde una imagen.",
+          )
+        }
       }
     }
     providerFuture.addListener(runnable, mainExecutor)
@@ -189,6 +234,130 @@ internal fun CameraLivePreviewBox(
       }
     }
   }
+}
+
+/**
+ * Banda inteligente de ayuda/protección para el escáner QR ante cámara rota, poca luz o lectura difícil.
+ */
+@Composable
+internal fun QrResilientGuidanceBanner(
+  cameraError: String?,
+  watchdogPhase: QrWatchdogPhase,
+  isLowLight: Boolean,
+  torchEnabled: Boolean,
+  onToggleTorch: () -> Unit,
+  onRetryCamera: () -> Unit,
+  onPickGalleryImage: () -> Unit,
+) {
+  when {
+    cameraError != null -> {
+      ResilientStatusBanner(
+        status = HardwareAvailabilityStatus.FALLO_AISLADO,
+        title = "Cámara no disponible",
+        explanation = cameraError,
+        primaryActionLabel = "Reintentar cámara",
+        onPrimaryAction = onRetryCamera,
+        secondaryActionLabel = "Desde imagen",
+        onSecondaryAction = onPickGalleryImage,
+      )
+    }
+    watchdogPhase == QrWatchdogPhase.PAUSADO_POR_INACTIVIDAD -> {
+      ResilientStatusBanner(
+        status = HardwareAvailabilityStatus.BUSCANDO,
+        title = "Escáner pausado para cuidar tu batería",
+        explanation =
+          "Pasaron 45 segundos sin detectar ningún código. Apagamos la cámara para evitar calentamiento; " +
+            "si el código está borroso o dañado, prueba con una foto nítida desde tu galería.",
+        primaryActionLabel = "Reanudar cámara",
+        onPrimaryAction = onRetryCamera,
+        secondaryActionLabel = "Desde imagen",
+        onSecondaryAction = onPickGalleryImage,
+      )
+    }
+    watchdogPhase == QrWatchdogPhase.MOSTRAR_CONSEJOS || (isLowLight && !torchEnabled) -> {
+      val hintText =
+        if (isLowLight && !torchEnabled) {
+          "Detectamos poca luz en el ambiente. Enciende la linterna o acerca el código para leerlo más rápido."
+        } else {
+          "¿Cuesta leer el código? Acércalo o aléjalo unos centímetros, evita reflejos, prueba la linterna o ábrelo desde galería."
+        }
+      ResilientStatusBanner(
+        status = HardwareAvailabilityStatus.BUSCANDO,
+        title = if (isLowLight && !torchEnabled) "Poca luz detectada" else "Consejo para leer mejor el código",
+        explanation = hintText,
+        primaryActionLabel = if (!torchEnabled) "Encender linterna" else "Desde imagen",
+        onPrimaryAction = if (!torchEnabled) onToggleTorch else onPickGalleryImage,
+        secondaryActionLabel = if (!torchEnabled) "Desde imagen" else null,
+        onSecondaryAction = if (!torchEnabled) onPickGalleryImage else null,
+      )
+    }
+  }
+}
+
+/**
+ * Marcador estable de 250 dp cuando la cámara está pausada fuera de vista (evita saltos de altura).
+ */
+@Composable
+internal fun QrPausedOutOfViewPlaceholder() {
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.fillMaxWidth().height(250.dp),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Icon(NextToolsIcons.QrScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+      Spacer(modifier = Modifier.height(8.dp))
+      Text("Cámara en pausa fuera de vista", style = MaterialTheme.typography.bodySmall)
+    }
+  }
+}
+
+/**
+ * Tarjeta amigable cuando aún no se concedió el permiso de cámara, recordando la alternativa de galería.
+ */
+@Composable
+internal fun QrCameraPermissionPlaceholder(onRequestPermission: () -> Unit) {
+  val outlineColor = MaterialTheme.colorScheme.outline
+  val placeholderBorder = remember(outlineColor) { BorderStroke(1.dp, outlineColor.copy(alpha = 0.4f)) }
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    border = placeholderBorder,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+      Icon(NextToolsIcons.QrScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(
+        text = "Activa la cámara para escanear en vivo, o elige una foto de tu galería sin dar permiso de cámara.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      TactileButton(onClick = onRequestPermission, modifier = Modifier.fillMaxWidth()) {
+        Text("Activar cámara", maxLines = 1)
+      }
+    }
+  }
+}
+
+private fun estimateAverageLuma(yBytes: ByteArray, length: Int): Int {
+  if (length <= 0) return 128
+  var sum = 0L
+  var samples = 0
+  var idx = 0
+  while (idx < length) {
+    sum += (yBytes[idx].toInt() and 0xFF)
+    samples++
+    idx += 64
+  }
+  return if (samples > 0) (sum / samples).toInt() else 128
 }
 
 private tailrec fun Context.findHostActivity(): Activity? =

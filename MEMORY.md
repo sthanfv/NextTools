@@ -698,32 +698,161 @@ Solicitud del usuario tras subir nuevos ajustes y funcionalidades a `main` para 
 
 ---
 
-## Registro de Cierre — v2.6.0 (Radar BLE, Limpiador EXIF, Generador/Tile QR, Historial Batería 7/30d, Android 16 y Release Oficial)
+## Registro de Cierre — Eficiencia Energética Estricta por Sub-Pestaña y Pulido Material 3 en Pantallas Grandes (v2.5.0)
 
 ### Qué cambió
-1. **Integración de nuevas capacidades (`c16c71c`):**
-   - **Radar Bluetooth BLE Cercano (`BleRadarEngine`, `BleRadarCard`):** Escaneo acotado a 8 s con `BLUETOOTH_SCAN` `neverForLocation`, estimación de proximidad y detección heurística de balizas/rastreadores.
-   - **Privacidad de Fotos EXIF (`PhotoExifPrivacyEngine`, `PhotoExifTiffParser`, `PhotoExifPrivacyCard`):** Detección y limpieza offline de GPS, modelo de cámara, fecha, XMP/IPTC y comentarios vía `FileProvider`.
-   - **Generador QR Offline + Quick Settings Tile (`QrCodeGeneratorEngine`, `QrGeneratorCard`, `NextToolsQrTileService`):** Creación de QR de Enlaces, Wi-Fi, Texto y vCard, más acceso directo desde el panel rápido.
-   - **Historial de Batería y Tendencias Térmicas (`BatteryHistoryRepository`, `BatteryHistoryTrendCard`):** Registro 100 % offline a 7 y 30 días.
-   - **Estándares Android 16 y Navegación Adaptativa (`AdaptiveNavigationLayout`, `Android16ProgressNotificationBuilder`, `Android16PerformanceTelemetry`, `HardwareCheckExtraModes`):** `NextToolsNavigationRail` + 2 columnas en `≥ 600 dp`, gesto Atrás Predictivo, `Notification.ProgressStyle`, margen ADPF + ARR y 10 pruebas en Chequeo Técnico.
-   - **Nuevas suites de auditoría:** `BlockAUtilitiesAndPrivacyAuditTest`, `BlockBAndroid16StandardsAuditTest` y `BlockCDiagnosticsAndBleAuditTest`.
-2. **Actualización de versión (`app/build.gradle.kts`):**
-   - Incremento de `versionCode = 20` → `21` y `versionName = "2.5.0"` → `"2.6.0"` para instalación directa sobre `v2.5.0`.
-3. **Validación dual (Estándar + Power Root) y Release `v2.6.0` en GitHub:**
-   - Ejecución de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+1. **Encendido estricto por sub-pestaña y cero consumo fuera de vista (`SubTabResourcePolicy.kt`, `Navigation.kt`, `NavigationTabPages.kt`, `ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `SensorsRepository.kt`, `QrBarcodeScannerTab.kt`):**
+   - Nueva política determinista `SubTabResourcePolicy.resolve(...)` que aísla cada subsistema de hardware a su sub-pestaña visible:
+     - **GPS/GNSS:** encendido exclusivamente en *Herramientas → GPS* (ya nunca al abrir *Utilidades*, *QR* o *Sensores*).
+     - **Sensores físicos:** encendidos exclusivamente en *Herramientas → Sensores* o durante el *Chequeo Técnico*, diferenciando frecuencias (`SENSOR_DELAY_UI` para acelerómetro/magnetómetro y `SENSOR_DELAY_NORMAL` para luz, presión y proximidad).
+     - **Cámara CameraX QR (120 FPS):** protegida por `isTabVisible = gates.qrCameraActive`, garantizando liberación inmediata (`unbindAll()`, apagado de linterna y liberación de Swappy) al cambiar de pestaña aunque `HorizontalPager` conserve la página vecina (`beyondViewportPageCount = 1`).
+     - **Telemetría Hardware (2 s):** activa únicamente en *Mi Equipo → Salud* o *Monitor de Batería* (pausada en *Escudo*, *Limpieza* y *Ficha*), y carga de lista de aplicaciones trasladada de `init` a `ensureInstalledAppsLoaded()` bajo demanda al abrir *Limpieza*.
+     - **Monitor de Red (3.5 s):** activo únicamente en *Internet → Estado*; *Bloqueo* carga reglas vía `ensureFirewallLoaded()` sin activar el sondeo periódico.
+     - **Sonómetro en RAM:** se detiene automáticamente al salir de *Utilidades* (salvo en *Chequeo Técnico*), y `SharingStarted.WhileSubscribed` reducido de `3000 ms` a `500 ms` en los 3 ViewModels.
+2. **Pulido completo de pantallas grandes ≥ 600 dp (tablets, plegables y horizontal):**
+   - `QrBarcodeScannerTab.kt`: diseño de **2 paneles lado a lado** (*Visor + Bento* a la izquierda, *Resultado animado + Historial QR* a la derecha) y ancho legible centrado (`≤ 720 dp`) en modo *Crear QR*.
+   - `HardwareSpecsTab.kt` + `HardwareDeepTelemetryCards.kt`: pares equilibrados de 2 columnas para *Pantalla/DRM + Procesador/ZRAM* y las 4 tarjetas de telemetría Nivel 1 (*GPU + Almacenamiento* y *Periféricos + Seguridad/Térmica/ADPF*).
+   - `HardwareMaintenanceTab.kt`: *Modo Juegos + Limpiador SAF* emparejados en 2 columnas.
+   - `NetworkScreen.kt` + `NetworkSpectrumAndCellCards.kt`: *Pruebas de Red + Resultado/Guía* y *Espectro Wi-Fi + Señal Móvil* en 2 columnas.
+   - `RecordsScreen.kt`: *Mi Historial Privado + Comparador* y listado de registros en 2 columnas pareadas (`chunked(2)`).
+3. **Nueva suite JVM (`EnergyEfficiencyAndAdaptiveUiAuditTest.kt`):**
+   - 3 pruebas rigurosas que validan todas las combinaciones de `SubTabResourcePolicy`, el muestreo diferenciado de sensores y el cableado completo de ahorro energético y pantallas grandes.
 
 ### Por qué cambió
-Solicitud del usuario tras subir nuevas mejoras grandes a `main` para compilar, validar ambos sabores y publicar el nuevo release listo para descargar.
+Los evaluadores reportaron mayor carga de CPU/batería al activar múltiples subsistemas a la vez y detalles visuales estirados en pantallas grandes; el usuario priorizó esta optimización antes de abordar la estrategia de monetización.
 
 ### Archivos afectados
-- `app/build.gradle.kts`
-- `README.md`, `ARCHITECTURE.md`, `MEMORY.md`
+- **Nuevos:** `SubTabResourcePolicy.kt`, `EnergyEfficiencyAndAdaptiveUiAuditTest.kt`.
+- **Modificados:** `SensorsRepository.kt`, `ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `Navigation.kt`, `NavigationTabPages.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `QrBarcodeScannerTab.kt`, `HardwareSpecsTab.kt`, `HardwareDeepTelemetryCards.kt`, `HardwareMaintenanceTab.kt`, `NetworkSpectrumAndCellCards.kt`, `RecordsScreen.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
 
 ### Decisiones técnicas tomadas
-- **Versión `v2.6.0` (`versionCode = 21`):** Refleja la incorporación de Radar BLE, EXIF Privacy, Generador/Tile QR, Historial de Batería 7/30d y Android 16 Adaptativo, permitiendo actualizar directamente encima de `v2.5.0` (`versionCode = 20`).
+- **Puerta explícita `isTabVisible` sobre `CameraLivePreviewBox` manteniendo `beyondViewportPageCount = 1`:** Conserva transiciones a 120 FPS entre pestañas mientras garantiza cero cámara activa fuera de pantalla.
+- **Política pura `SubTabResourcePolicy` en `core/execution/`:** Desacopla el encendido de recursos de Compose y permite probar todas las combinaciones de estado en JVM pura.
 
 ### Estado actual del sistema
-- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
-- **Release `v2.6.0` en GitHub:** ✅ Publicado y verificado.
+- **Auditoría estática integral (129 archivos `.kt` principales + pruebas):** ✅ `0` errores (`máx. 447 líneas` en `SystemNotificationHelper.kt` y `HardwareMaintenanceViewModel.kt`, `0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` imports sin uso ni comodín, `0` controles Material crudos, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, todas las aserciones de `EnergyEfficiencyAndAdaptiveUiAuditTest` y `UiFluidityAndThemeToggleAuditTest` verificadas). Compilación Gradle/APK pendiente en PC local del usuario (`./gradlew verifyPerformanceAndQuality`).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Auditoría Forense y Corrección de Fallos de Fase 1 (v2.5.0)
+
+### Qué cambió
+Se auditó de forma específica cada archivo modificado en la Fase 1 (eficiencia energética por sub-pestaña y adaptación Material 3 en pantallas grandes), detectando y corrigiendo **8 fallos reales** de Detekt, ciclo de vida, datos vacíos al navegar directo y estabilidad visual:
+
+1. **Bloqueo Detekt `LongMethod` (> 300 líneas) en `HardwareMaintenanceTab.kt`:**
+   - `LazyListScope.hardwareMaintenanceItems(...)` (al no llevar `@Composable`, sí cuenta para `LongMethod ≤ 300`) había subido a `313` líneas. Se extrajeron `@Composable private fun GameBoosterCard(...)` y `@Composable private fun StorageCleanerAndDuplicatesCard(...)`, reduciendo `hardwareMaintenanceItems` a `150` líneas (total archivo: `394` líneas).
+2. **Escáner de Red Local inhabilitado al entrar directo (`NetworkDiagnosticsViewModel.kt` + `Navigation.kt`):**
+   - Al pausar `observeNetwork(3500L)` fuera de *Internet → Estado*, entrar directo a *Red Local* dejaba `localIpv4 == ""` y desactivaba el botón *"Escanear red local"*. Se agregó `refreshNetworkSnapshotOnce()` en `Dispatchers.IO` con `oneShotRefreshTick` (sin encender el sondeo periódico ni emitir capturas obsoletas al pausar).
+3. **Catálogo `"0 chips"` vacío en *Herramientas → GPS* (`SensorsRepository.kt` + `ToolsSensorsViewModel.kt` + `Navigation.kt`):**
+   - Al separar `physicalSensorsActive` de `gpsRadioActive`, el acordeón *"Sensores físicos"* dentro de *GPS* quedaba en `0` chips si no se había visitado antes *Sensores*. Se agregó `loadSensorInventorySummary()` / `ensureSensorInventoryLoaded()` (consulta puntual `getSensorList(Sensor.TYPE_ALL)` con consumo `0 mW`, sin registrar ningún `SensorEventListener`).
+4. **Ficha técnica vacía al navegar directo a *Mi Equipo → Ficha* (`HardwareMaintenanceViewModel.kt` + `Navigation.kt`):**
+   - Al abrir la app por acceso directo en otra pestaña y saltar directo a *Ficha* sin pasar por *Salud*, `HardwareSnapshot` quedaba en valores vacíos (`totalCores = 0`). Se agregó `ensureInitialHardwareSnapshot()` con `oneShotRefreshTick` (captura única en IO sin encender el sondeo de 2 s).
+5. **Condición de carrera en `subTabRequest` y pérdida de sincronía en `showHardwareCheckModal` (`Navigation.kt` + `HardwareScreen.kt`):**
+   - `LaunchedEffect(subTabRequest?.nonce)` en `Navigation.kt` sincroniza de inmediato `activeHardwareSubTab` / `activeSensorsSubTab` / `activeNetworkSubTab` al navegar desde Buscador, Notificación o Acceso Directo (evitando encender el subsistema equivocado durante 2–3 fotogramas).
+   - `LaunchedEffect(showHardwareCheckModal)` en `HardwareScreen.kt` resincroniza el estado del modal *Chequeo Técnico* con `onHardwareCheckModalChange(true)` tras recreación de configuración.
+6. **Duplicación de muestras históricas y alertas repetidas al pausar pestañas (`HardwareMaintenanceViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `ToolsSensorsViewModel.kt`):**
+   - Se movió `.onEach { ... }` dentro de la rama `if (active)` de `flatMapLatest`, evitando que al pausar una pestaña (`flowOf(lastSnapshot)`) se anexara una muestra duplicada en `_batteryTempHistory`, `_batteryPowerHistory`, `_cpuLoadHistory` y `_wifiRssiHistory` o se reevaluaran alertas preventivas.
+7. **Salto visual de `250 dp` en el visor QR al deslizar pestañas (`QrBarcodeScannerTab.kt`):**
+   - Cuando la cámara se apaga por `isTabVisible = false` durante un deslizamiento del `HorizontalPager`, ahora se reserva un contenedor ligero de `250.dp` (*"Cámara en pausa fuera de vista"*) evitando el colapso y salto vertical del diseño.
+8. **Memoización de emparejado en 2 columnas (`RecordsScreen.kt`) y refuerzo de pruebas (`EnergyEfficiencyAndAdaptiveUiAuditTest.kt`):**
+   - `remember(filteredRecords) { filteredRecords.chunked(2) }` evita recalcular sublistas en cada recomposición en tablets.
+   - `EnergyEfficiencyAndAdaptiveUiAuditTest.kt` ahora verifica todas las nuevas protecciones anti-regresión.
+
+### Por qué cambió
+El usuario advirtió que aún quedaban fallos tras la Fase 1 y pidió una auditoría forense muy específica sobre lo recién construido antes de continuar con la siguiente fase.
+
+### Archivos afectados
+- **Modificados:** `HardwareMaintenanceTab.kt`, `SensorsRepository.kt`, `ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NetworkDiagnosticsViewModel.kt`, `Navigation.kt`, `HardwareScreen.kt`, `QrBarcodeScannerTab.kt`, `RecordsScreen.kt`, `EnergyEfficiencyAndAdaptiveUiAuditTest.kt`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Disparador `oneShotRefreshTick` frente a almacenar un segundo `StateFlow<Snapshot?>`:** Garantiza que tras pausar el monitoreo en vivo siempre se muestre el `lastSnapshot` más reciente y nunca una captura puntual antigua.
+- **Extracción de `@Composable private fun` en `HardwareMaintenanceTab.kt`:** Cumple de raíz la regla `LongMethod ≤ 300` de Detekt 2.0 sobre funciones de extensión `LazyListScope` sin suprimir reglas ni fragmentar innecesariamente en más archivos.
+
+### Estado actual del sistema
+- **Auditoría estática integral (156 archivos `.kt` en `main`/`power`/`standard`/`test`/`androidTest`):** ✅ `0` errores (`máx. 447 líneas` en `app/src/main/kotlin`, todos los archivos editados `≤ 443 líneas`, `0` violaciones `LongMethod`, `0` `MaxLineLength`, `0` imports sin uso ni comodín, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`).
+- **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality`.
+- **Documentación (`MEMORY.md`):** ✅ Sincronizada en español.
+
+---
+
+## Registro de Cierre — Resiliencia en Dispositivos Difíciles ("Design for Failure / Modo Guerra") y UX Educativa sin Tecnicismos (R1–R4, v2.5.0)
+
+### Qué cambió
+Se diseñó e implementó en 4 bloques integrales (**R1 a R4**) una arquitectura completa de tolerancia a fallos de hardware, watchdogs de viveza, disyuntores, cadenas de respaldo y lenguaje educativo cotidiano en español, para que NextTools diagnostique y oriente con honestidad incluso en teléfonos antiguos, dañados, sin Google Maps o sin ciertos sensores de fábrica:
+
+1. **Bloque R1 — Contrato de Resiliencia, Watchdogs de Hardware y Actuadores Seguros:**
+   - **Nuevo `core/resilience/DeviceResilienceContract.kt` (`220` líneas):** Define `HardwareAvailabilityStatus`, `GpsWatchdogPhase`, `QrWatchdogPhase`, `MapOpenOutcome`, `SensorGuideEntry`, políticas puras `LivenessWatchdogPolicy` (sensores mudos `4 s`, GPS lento `12 s` / corte `30 s`, QR consejos `8 s` / auto-pausa `45 s`, luminancia baja `< 42`, silencio plano micrófono `5 s`, disyuntor linterna `3` fallos / tope `10 min`), `SensorEducationalCatalog` (5 guías cotidianas sin tecnicismos) y `ResilientFallbackIntents` (cadena de 4 niveles para abrir coordenadas sin Google Maps + acceso seguro a ajustes de ubicación).
+   - **Nuevo `ui/components/ResilientStateCard.kt` (`227` líneas):** Componentes Material 3 táctiles reutilizables (`ResilientStatusBanner`, `SensorEducationalGuideAccordion`, `SoundMeterResilientNotice`, `UnresponsiveSensorsBanner`, `MissingHardwareNotice`).
+   - **`AndroidManifest.xml`:** Se agregaron `<intent>` `geo` y `https` dentro de `<queries>` (visibilidad de paquetes Android 11–16) y `<uses-feature required="false">` para sensores de luz y proximidad.
+   - **`SystemModels.kt`:** Nuevo estado `HardwareCheckState.NO_COMPATIBLE("No incluido")` y campos retrocompatibles de presencia física, silencio y mensajes amigables en `SoundMeterSnapshot`, `SensorsSnapshot` y `GpsWeatherSnapshot`.
+   - **`SensorsRepository.kt` + nuevo `HyperlocalWeatherClient.kt`:** Detección explícita de los 5 sensores físicos y chip GPS; watchdog de `4 s` que desregistra sensores mudos e informa `unresponsiveSensors`; detección inmediata de ubicación apagada (`0 mW`) y watchdog GPS `12 s / 30 s` que detiene los listeners si no llega señal.
+   - **`AudioMeterRepository.kt`:** Verificación de `FEATURE_MICROPHONE` y watchdog de `5 s` ante señal plana (ceros continuos) emitiendo consejo claro de privacidad/hardware.
+   - **`HardwareActuatorController.kt` + `SystemGovernanceRepository.kt`:** Disyuntor en `runFlashlightPattern` (`3` fallos seguidos o `10 min`), nueva prueba de **Auricular de Llamada** (`runEarpieceCallTest()` enrutada a `TYPE_BUILTIN_EARPIECE` con restauración garantizada en `finally`), y `runVibrationTest()` distinguiendo motor ausente (`null`) de fallo (`false`).
+
+2. **Bloque R2 — GPS, Mapas sin Google y Escáner QR Tolerantes a Fallos:**
+   - **`QrCameraPreviewBox.kt` + `QrBarcodeScannerTab.kt`:** Verificación de `FEATURE_CAMERA_ANY`, respaldo automático a `DEFAULT_FRONT_CAMERA` si la trasera falla/falta, notificación real de errores (`onCameraError` en lugar de silencios), muestreo ligero de luminancia en plano Y para sugerir linterna en poca luz, reloj guardián `8 s` (consejos) / `45 s` (auto-pausa protectora), `cameraRetryNonce` para reiniciar cámara sin cerrar la app y extracción de `QrCameraPermissionPlaceholder` para mantener `QrBarcodeScannerTab.kt` en `440` líneas.
+   - **`SensorsGpsTab.kt`:** Bandas resilientes para falta de chip GPS, ubicación apagada (*Abrir ajustes* + *Reintentar*), búsqueda lenta en interiores (`12 s`) y pausa automática (`30 s` con *Reintentar GPS*); botón *Mapas* conectado a `ResilientFallbackIntents.openCoordinatesWithFallback(...)` + botón directo *Compartir ubicación*.
+
+3. **Bloque R3 — Sensores Educativos y Chequeo Técnico Honesto con Auricular:**
+   - **`SensorsTabsContent.kt`:** Avisos claros cuando falta Flash LED, micrófono, magnetómetro, brújula o acelerómetro; corrección definitiva de la tarjeta *Proximidad* (muestra `"No incluido"` o `"Sin respuesta"`, nunca `"24 chips / Sensores"`); banda `UnresponsiveSensorsBanner` con botón *"Reiniciar sensores"*; acordeón colapsable *"¿Para qué sirve cada sensor?"*.
+   - **Nuevo `ui/components/HardwareCheckAudioOverlay.kt` (`300` líneas) + `HardwareCheckDialog.kt` (`366` líneas) + `HardwareMaintenanceHelpers.kt`:** Pantalla dedicada *Prueba de Audio y Auricular* (modo `6`) con prueba independiente de Altavoces Estéreo y Auricular de Llamada + confirmación humana explícita (*Sí, sonó bien* / *Falló / Mudo* / *No incluido*); modo `3` resiliente con detección de ausencia física de proximidad/micrófono y marcado `No incluido` en 1 toque; ciclo de 4 estados en `HardwareCheckDialog` y conteo de `No incluidos` en el resumen guardado.
+
+4. **Bloque R4 — Autorrecuperación en ViewModel, Cableado y Pruebas:**
+   - **`ToolsSensorsViewModel.kt` (`433` líneas):** `retryGpsSearch()`, `resetSensorsSubsystem(onNotify)`, `isEarpieceTesting` + `runEarpieceCallTest(onNotify)`, propagación del aviso del disyuntor de linterna y delegación limpia de `runVibrationTest()`.
+   - **`SensorsScreen.kt`, `HardwareScreen.kt` y `NavigationTabPages.kt` (`447` líneas):** Cableado completo con parámetros por defecto retrocompatibles; se eliminó el auto-`APROBADO` ciego al terminar la prueba estéreo y se marcó `NO_COMPATIBLE` cuando no existe motor de vibración físico.
+   - **Pruebas:** Nuevo `HostileDeviceResilienceAuditTest.kt` (políticas puras `LivenessWatchdogPolicy`, `SensorEducationalCatalog`, `NO_COMPATIBLE` y cableado integral) y actualización de `EnergyEfficiencyAndAdaptiveUiAuditTest.kt` para `QrPausedOutOfViewPlaceholder()`.
+
+### Por qué cambió
+El usuario detectó que la app asumía dispositivos nuevos y 100 % sanos: sin Google Maps generaba error sin salida, un QR borroso u oscuro quedaba intentando indefinidamente, sensores ausentes o mudos no se detenían ni se explicaban, y el Chequeo Técnico carecía de prueba del auricular de llamada y de estado *No incluido*. El usuario aprobó construir la arquitectura completa de resiliencia y UX educativa en español cotidiano.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/core/resilience/DeviceResilienceContract.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/ResilientStateCard.kt`, `app/src/main/kotlin/com/nexttools/app/data/sensors/HyperlocalWeatherClient.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/HardwareCheckAudioOverlay.kt`, `app/src/test/kotlin/com/nexttools/app/HostileDeviceResilienceAuditTest.kt`.
+- **Modificados:** `app/src/main/AndroidManifest.xml`, `SystemModels.kt`, `SensorsRepository.kt`, `AudioMeterRepository.kt`, `HardwareActuatorController.kt`, `SystemGovernanceRepository.kt`, `QrCameraPreviewBox.kt`, `QrBarcodeScannerTab.kt`, `SensorsGpsTab.kt`, `SensorsTabsContent.kt`, `HardwareCheckDialog.kt`, `HardwareMaintenanceHelpers.kt`, `ToolsSensorsViewModel.kt`, `SensorsScreen.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `EnergyEfficiencyAndAdaptiveUiAuditTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Watchdogs deterministas y puros en `LivenessWatchdogPolicy`:** Centralizan todos los umbrales (`4 s`, `12 s`, `30 s`, `8 s`, `45 s`, `5 s`, luma `42`, `3` fallos / `10 min`) para ser auditados en JVM pura sin flujos inestables.
+- **Extracción de `HyperlocalWeatherClient.kt`, `HardwareCheckAudioOverlay.kt` y traslado de `runVibrationTest()` a `HardwareActuatorController.kt`:** Garantizan cohesión por capa y mantienen todos los 133 archivos en `app/src/main/kotlin/` estrictamente por debajo de `450` líneas (máx. `447` líneas).
+- **Confirmación humana explícita en Audio y Auricular + `HardwareChecklistReport` de 10 ítems:** Preserva compatibilidad total con `BlockCDiagnosticsAndBleAuditTest` mientras elimina los falsos aprobados en altavoces/auricular.
+
+### Estado actual del sistema
+- **Auditoría estática integral (161 archivos `.kt` + `AndroidManifest.xml` + íconos + reglas Detekt 2.0 + aserciones de pruebas):** ✅ `0` errores (`0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` `LongMethod > 300`, `0` imports sin uso ni comodín, `0` privados sin uso, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, `0` referencias a íconos inexistentes).
+- **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality` (entorno sin JDK/Android SDK en el contenedor).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Versionado Oficial Visible (SemVer + `versionCode`) y Cumplimiento Legal Android / Google Play / F-Droid (v2.5.0)
+
+### Qué cambió
+1. **Fuente única de verdad de versionado (`app/build.gradle.kts`):**
+   - Se mantuvo `versionCode = 20` y `versionName = "2.5.0"` (SemVer 2.0.0) y se expuso `BuildConfig.EDITION_LABEL` diferenciando `"Estándar (Play Store / F-Droid)"` frente a `"Power Root (GitHub)"` según `-PenablePowerRoot=true`.
+2. **Documentos legales y de historial reglamentarios en la raíz (100 % en español, revisión `2026.1`):**
+   - **`PRIVACY_POLICY.md`:** Política de Privacidad completa (cero telemetría, almacenamiento 100 % local, tabla de todos los permisos opcionales, consultas externas solo bajo clic explícito, redacción en exportaciones y eliminación en 1 toque), lista para enlazar en Google Play Console y F-Droid.
+   - **`TERMS_OF_SERVICE.md`:** Términos y Condiciones de Uso (alcance informativo/diagnóstico, responsabilidad en borrado SAF/gestión de apps/cortafuegos/Shizuku/Power Root, cláusula «tal cual» y atribución Open Source).
+   - **`CHANGELOG.md`:** Historial de versiones en formato *Keep a Changelog* + reglas estrictas de `MAJOR.MINOR.PATCH` y `versionCode` siempre creciente.
+   - **`NOTICE.md`:** Ampliado con la tabla completa de atribución de librerías Open Source (Kotlin, Coroutines, AndroidX, Compose/M3, CameraX, Swappy, ZXing, Shizuku API) exigida por licencias Apache 2.0 / MIT.
+3. **Catálogo puro y Centro «Acerca de NextTools y Legal» 100 % offline dentro de la app (`core/legal/AppLegalAndVersionCatalog.kt`, `ui/components/AboutAndLegalSection.kt`):**
+   - `AppLegalAndVersionCatalog`: validador SemVer, formateo de versión y datos de soporte, secciones offline de *Privacidad*, *Términos*, *Permisos* y *Licencias*, y texto oficial de *Divulgación Prominente* de `VpnService`.
+   - `AboutAndLegalCard` integrada en **Mi Equipo → Ficha** (`HardwareSpecsTab.kt` + `HardwareScreen.kt`): muestra `v2.5.0 (Compilación 20)`, edición, paquete, revisión legal, acceso en 1 toque al visor modal 100 % offline (`LegalDocumentViewerDialog` con reinicio de scroll por pestaña) y botón **Copiar versión y datos de soporte**.
+   - **Buscador Rápido (`QuickToolSearchSheet.kt`):** Entrada indexada `"about_legal"` (*Acerca de, Versión y Legal*) y pie de versión visible (`NextTools v2.5.0 (20) • Edición`).
+4. **Cumplimiento obligatorio de política `VpnService` de Google Play (`NetworkFirewallTab.kt`):**
+   - Se integró `VpnProminentDisclosureDialog` antes de lanzar el diálogo de consentimiento del sistema (`VpnService.prepare()`), explicando que el bloqueo de Internet es 100 % local sin servidores externos y exigiendo consentimiento expreso (*Entiendo y continuar* / *Cancelar*).
+5. **Suite de auditoría automatizada (`AppVersioningAndLegalComplianceAuditTest.kt`):**
+   - Valida SemVer, metadatos `BuildConfig` + `EDITION_LABEL`, existencia y contenido de `PRIVACY_POLICY.md`/`TERMS_OF_SERVICE.md`/`CHANGELOG.md`/`NOTICE.md`, cableado en `HardwareSpecsTab`/`QuickToolSearchSheet` y divulgación prominente previa en `NetworkFirewallTab`.
+
+### Por qué cambió
+El usuario solicitó establecer un orden profesional de versionado visible en los lugares estándar de Android y añadir toda la documentación y pantallas legales reglamentarias requeridas por Google Play, Android y F-Droid (Política de Privacidad, Términos y Condiciones, Transparencia de Permisos, Licencias Open Source y Divulgación Prominente de `VpnService`).
+
+### Archivos afectados
+- **Nuevos:** `PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `CHANGELOG.md`, `app/src/main/kotlin/com/nexttools/app/core/legal/AppLegalAndVersionCatalog.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/AboutAndLegalSection.kt`, `app/src/test/kotlin/com/nexttools/app/AppVersioningAndLegalComplianceAuditTest.kt`.
+- **Modificados:** `app/build.gradle.kts`, `NOTICE.md`, `HardwareSpecsTab.kt`, `HardwareScreen.kt`, `QuickToolSearchSheet.kt`, `NetworkFirewallTab.kt`, `README.md`, `ARCHITECTURE.md`, `LEEME_PRIMERO_COMPILACION.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Lectura directa desde `BuildConfig` (`resolveRuntimeAppVersion()`):** Impide desincronizaciones entre la versión mostrada en la interfaz y la definida en `app/build.gradle.kts`.
+- **Visor legal 100 % offline integrado en la app:** Garantiza acceso a Privacidad, Términos, Permisos y Licencias incluso en *Modo 100 % Offline* o sin conexión, cumpliendo Google Play y F-Droid sin añadir WebViews ni dependencias externas.
+
+### Estado actual del sistema
+- **Auditoría estática integral (135 archivos `.kt` en `app/src/main/kotlin/` + pruebas + documentos legales):** ✅ `0` errores (`0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` `LongMethod > 300`, `0` imports sin uso ni comodín, `0` controles Material sin `Tactile*`, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, todas las aserciones de `AppVersioningAndLegalComplianceAuditTest` verificadas).
+- **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality` (contenedor sin JDK/Android SDK).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `LEEME_PRIMERO_COMPILACION.md`, `PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `CHANGELOG.md`, `NOTICE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

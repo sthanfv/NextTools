@@ -72,6 +72,8 @@ fun HardwareScreen(
   securityAuditReport: SecurityAuditReport = SecurityAuditReport(),
   gameBoosterState: GameBoosterState = GameBoosterState(),
   proximityCm: Float? = null,
+  hasProximitySensor: Boolean = true,
+  isEarpieceTesting: Boolean = false,
   soundMeter: SoundMeterSnapshot = SoundMeterSnapshot(),
   hardwareChecklist: HardwareChecklistReport = HardwareChecklistReport(),
   externalHardwareCheckOpen: Boolean = false,
@@ -99,6 +101,7 @@ fun HardwareScreen(
   onCleanSafeJunkClick: () -> Unit = {},
   onSaveSnapshotClick: () -> Unit,
   onRunStereoTest: () -> Unit = {},
+  onRunEarpieceTest: () -> Unit = {},
   onTestVibration: () -> Unit = {},
   onToggleMicrophoneTest: () -> Unit = {},
   onHardwareCheckModalChange: (Boolean) -> Unit = {},
@@ -115,6 +118,7 @@ fun HardwareScreen(
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  onSubTabChanged: (Int) -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -131,6 +135,7 @@ fun HardwareScreen(
     }
   }
   LaunchedEffect(subTab) {
+    onSubTabChanged(subTab)
     if (subTab == 3) deepTelemetry.onEnsureExtendedSpecsLoaded()
     if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
       listState.scrollToItem(0)
@@ -145,6 +150,9 @@ fun HardwareScreen(
   var appFilterMode by rememberSaveable { mutableIntStateOf(0) }
   var securityOnlyFindings by rememberSaveable { mutableStateOf(false) }
   var showHardwareCheckModal by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(showHardwareCheckModal) {
+    if (showHardwareCheckModal && !externalHardwareCheckOpen) onHardwareCheckModalChange(true)
+  }
 
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner) {
@@ -192,10 +200,13 @@ fun HardwareScreen(
   if (showHardwareCheckModal || externalHardwareCheckOpen) {
     HardwareCheckDialog(
       isStereoTesting = governance.isStereoTesting,
+      isEarpieceTesting = isEarpieceTesting,
+      hasProximitySensor = hasProximitySensor,
       proximityCm = proximityCm,
       soundMeter = soundMeter,
       checklist = hardwareChecklist,
       onRunStereoTest = onRunStereoTest,
+      onRunEarpieceTest = onRunEarpieceTest,
       onTestVibration = onTestVibration,
       onToggleMicrophoneTest = onToggleMicrophoneTest,
       onUpdateCheckItem = onUpdateCheckItem,
@@ -278,6 +289,7 @@ fun HardwareScreen(
           val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
           val privilegedReady = shizukuReady || governance.hasRootAccess || powerRootStatus.rootGranted
           hardwareMaintenanceItems(
+            isTablet = isTablet,
             governance = governance,
             gameBoosterState = gameBoosterState,
             storageCleanReport = storageCleanReport,
@@ -317,6 +329,7 @@ fun HardwareScreen(
             governance = governance,
             deviceCapabilities = deviceCapabilities,
             deepTelemetry = deepTelemetry,
+            onNotifyMessage = onNotifyMessage,
           )
       }
     }

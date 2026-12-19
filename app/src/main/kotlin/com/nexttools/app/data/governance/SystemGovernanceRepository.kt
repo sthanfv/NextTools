@@ -291,12 +291,16 @@ class SystemGovernanceRepository(
 
   fun setFlashlightState(enabled: Boolean): Boolean = actuators.setFlashlightState(enabled)
 
-  suspend fun runFlashlightPattern(mode: FlashlightMode) = actuators.runFlashlightPattern(mode)
+  suspend fun runFlashlightPattern(mode: FlashlightMode): String? = actuators.runFlashlightPattern(mode)
 
   suspend fun runSpeakerWaterEjection(durationSeconds: Int = 6): String =
     actuators.runSpeakerWaterEjection(durationSeconds)
 
   suspend fun runStereoSpeakerTest(): String = actuators.runStereoSpeakerTest()
+
+  suspend fun runEarpieceCallTest(): String = actuators.runEarpieceCallTest()
+
+  fun runVibrationTest(): Pair<Boolean?, String> = actuators.runVibrationTest()
 
   fun stopSpeakerWaterEjection() = actuators.stopSpeakerAudio()
 

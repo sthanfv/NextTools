@@ -16,6 +16,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +33,7 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileSwitch
+import com.nexttools.app.ui.components.VpnProminentDisclosureDialog
 
 /**
  * Filtra y ordena las aplicaciones instaladas priorizando primero las bloqueadas en el cortafuegos local.
@@ -133,12 +138,28 @@ private fun NetworkFirewallControlCard(
   onStopFirewall: () -> Unit,
   onClearAllRules: () -> Unit,
 ) {
+  var pendingVpnConsent by remember { mutableStateOf<Intent?>(null) }
   val vpnConsentLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
       if (result.resultCode == Activity.RESULT_OK) {
         onStartFirewall()
       }
     }
+
+  pendingVpnConsent?.let { consentIntent ->
+    VpnProminentDisclosureDialog(
+      onAcceptAndContinue = {
+        pendingVpnConsent = null
+        vpnConsentLauncher.launch(consentIntent)
+      },
+      onDismiss = { pendingVpnConsent = null },
+    )
+  }
+
+  val requestActivateFirewall: () -> Unit = {
+    val consent = onPrepareVpnIntent()
+    if (consent != null) pendingVpnConsent = consent else onStartFirewall()
+  }
 
   GlassCard(
     title = if (firewallState.isActive) "Bloqueo de Internet · ACTIVO" else "Bloquear Internet por app",
@@ -151,10 +172,7 @@ private fun NetworkFirewallControlCard(
             firewallState = firewallState,
             modifier = mod,
             onStopFirewall = onStopFirewall,
-            onActivate = {
-              val consent = onPrepareVpnIntent()
-              if (consent != null) vpnConsentLauncher.launch(consent) else onStartFirewall()
-            },
+            onActivate = requestActivateFirewall,
           )
         },
         secondary = { mod ->
@@ -178,10 +196,7 @@ private fun NetworkFirewallControlCard(
         firewallState = firewallState,
         modifier = Modifier.fillMaxWidth(),
         onStopFirewall = onStopFirewall,
-        onActivate = {
-          val consent = onPrepareVpnIntent()
-          if (consent != null) vpnConsentLauncher.launch(consent) else onStartFirewall()
-        },
+        onActivate = requestActivateFirewall,
       )
     }
   }

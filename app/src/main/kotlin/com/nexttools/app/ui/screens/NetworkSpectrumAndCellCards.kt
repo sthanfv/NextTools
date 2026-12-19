@@ -35,6 +35,7 @@ import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.NetworkDataUsageReport
 import com.nexttools.app.domain.model.WifiAccessPointInfo
 import com.nexttools.app.domain.model.WifiSpectrumReport
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -75,21 +76,29 @@ data class NetworkAdvancedToolsBindings(
 /**
  * Monta en Internet → Estado las tarjetas colapsables de espectro Wi-Fi, señal móvil y consumo de datos por app.
  */
-internal fun LazyListScope.networkStateAdvancedCards(advancedTools: NetworkAdvancedToolsBindings) {
-  item(key = "wifi_spectrum_card", contentType = "collapsible_card") {
-    WifiSpectrumCard(
-      report = advancedTools.wifiSpectrumReport,
-      isScanning = advancedTools.isScanningSpectrum,
-      onRequestLocationPermission = advancedTools.onRequestLocationPermission,
-      onScanSpectrum = advancedTools.onScanWifiSpectrum,
-    )
-  }
-  item(key = "cellular_inspector_card", contentType = "collapsible_card") {
-    CellularInspectorCard(
-      report = advancedTools.cellularReport,
-      isInspecting = advancedTools.isInspectingCellular,
-      onRequestLocationPermission = advancedTools.onRequestLocationPermission,
-      onRefreshCellular = advancedTools.onRefreshCellular,
+internal fun LazyListScope.networkStateAdvancedCards(
+  advancedTools: NetworkAdvancedToolsBindings,
+  isTablet: Boolean = false,
+) {
+  item(key = "wifi_cell_advanced_pair", contentType = "collapsible_card") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = {
+        WifiSpectrumCard(
+          report = advancedTools.wifiSpectrumReport,
+          isScanning = advancedTools.isScanningSpectrum,
+          onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+          onScanSpectrum = advancedTools.onScanWifiSpectrum,
+        )
+      },
+      second = {
+        CellularInspectorCard(
+          report = advancedTools.cellularReport,
+          isInspecting = advancedTools.isInspectingCellular,
+          onRequestLocationPermission = advancedTools.onRequestLocationPermission,
+          onRefreshCellular = advancedTools.onRefreshCellular,
+        )
+      },
     )
   }
   item(key = "app_data_usage_card", contentType = "collapsible_card") {

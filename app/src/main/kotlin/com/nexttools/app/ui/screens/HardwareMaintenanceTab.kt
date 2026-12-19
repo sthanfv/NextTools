@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +29,7 @@ import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
 import com.nexttools.app.domain.model.StorageCleanReport
 import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
@@ -47,6 +49,7 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
  */
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.hardwareMaintenanceItems(
+  isTablet: Boolean = false,
   governance: GovernanceStatus,
   gameBoosterState: GameBoosterState,
   storageCleanReport: StorageCleanReport,
@@ -77,188 +80,28 @@ fun LazyListScope.hardwareMaintenanceItems(
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
 ) {
-  // 1. Modo Juegos
-  item(key = "mgr_game_mode", contentType = "game_mode") {
-    GlassCard(title = "Modo Juegos") {
-      AdaptiveActionRow(
-        primary = { mod ->
-          if (gameBoosterState.isWifiLowLatencyActive) {
-            TactileButton(
-              onClick = { onToggleWifiLowLatency(false) },
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-              hapticType = TactileFeedbackType.TOGGLE_OFF,
-            ) {
-              Text(
-                text = "Wi-Fi rápido activo",
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          } else {
-            TactileFilledTonalButton(
-              onClick = { onToggleWifiLowLatency(true) },
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-              hapticType = TactileFeedbackType.TOGGLE_ON,
-            ) {
-              Text(
-                text = "Acelerar Wi-Fi",
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-        },
-        secondary = { mod ->
-          TactileOutlinedButton(
-            onClick = onOpenDoNotDisturb,
-            modifier = mod,
-            contentPadding = CompactButtonPadding,
-          ) {
-            Text(
-              text = "No molestar",
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        },
-      )
-      gameBoosterState.lastBoostSummary?.let { msg ->
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-          text = msg,
-          style = MaterialTheme.typography.bodySmall,
-          color = Color(0xFF059669),
-          fontWeight = FontWeight.SemiBold,
+  // 1 y 2. Modo Juegos + Limpiador SAF y Duplicados Exactos SHA-256 (2 columnas en pantallas grandes)
+  item(key = "mgr_game_and_cleaner_pair", contentType = "storage_cleaner") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = {
+        GameBoosterCard(
+          gameBoosterState = gameBoosterState,
+          onToggleWifiLowLatency = onToggleWifiLowLatency,
+          onOpenDoNotDisturb = onOpenDoNotDisturb,
         )
-      }
-    }
-  }
-
-  // 2. Limpiador SAF y Duplicados Exactos SHA-256 con acordeones limpios
-  item(key = "mgr_storage_cleaner", contentType = "storage_cleaner") {
-    GlassCard(title = "Limpiador y Duplicados") {
-      if (storageCleanReport.isScanning || duplicateScanReport.isScanning) {
-        Text("Analizando archivos y duplicados...", style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.height(10.dp))
-        TactileOutlinedButton(onClick = onCancelStorageScan, modifier = Modifier.fillMaxWidth()) {
-          Text("Cancelar", style = MaterialTheme.typography.labelLarge)
-        }
-      } else {
-        val safeJunkCount =
-          storageCleanReport.candidates.count { it.category != StorageCleanCategory.ARCHIVO_GRANDE }
-        if (safeJunkCount > 0) {
-          AdaptiveActionRow(
-            primary = { mod ->
-              TactileButton(
-                onClick = onPickStorageFolderClick,
-                enabled = !storageCleanReport.isDeleting,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) {
-                Text(
-                  text = "Elegir carpeta",
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            },
-            secondary = { mod ->
-              TactileFilledTonalButton(
-                onClick = onCleanSafeJunkClick,
-                enabled = !storageCleanReport.isDeleting,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-                hapticType = TactileFeedbackType.CONFIRM,
-              ) {
-                Text(
-                  text = "Limpiar ($safeJunkCount)",
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            },
-          )
-        } else {
-          TactileButton(
-            onClick = onPickStorageFolderClick,
-            enabled = !storageCleanReport.isDeleting,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("Elegir carpeta", style = MaterialTheme.typography.labelLarge)
-          }
-        }
-      }
-
-      if (storageCleanReport.folderLabel.isNotBlank()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        MetricKeyValueRow(
-          "Carpeta",
-          "${storageCleanReport.folderLabel} (${storageCleanReport.scannedFilesCount})",
+      },
+      second = {
+        StorageCleanerAndDuplicatesCard(
+          storageCleanReport = storageCleanReport,
+          duplicateScanReport = duplicateScanReport,
+          onPickStorageFolderClick = onPickStorageFolderClick,
+          onCancelStorageScan = onCancelStorageScan,
+          onDeleteStorageCandidate = onDeleteStorageCandidate,
+          onCleanSafeJunkClick = onCleanSafeJunkClick,
         )
-        MetricKeyValueRow("Recuperable", formatBytesReadable(storageCleanReport.totalReclaimableBytes))
-        MetricKeyValueRow(
-          "Duplicados",
-          "${duplicateScanReport.duplicateGroups.size} grupos • ${formatBytesReadable(duplicateScanReport.totalWastedBytes)}",
-        )
-      }
-
-      storageCleanReport.lastDeletedSummary?.let { msg ->
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(msg, style = MaterialTheme.typography.bodySmall, color = Color(0xFF059669), fontWeight = FontWeight.SemiBold)
-      }
-
-      if (duplicateScanReport.topFolders.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        ExpandableTechnicalSection(toggleTitle = "Carpetas pesadas (${duplicateScanReport.topFolders.size})") {
-          duplicateScanReport.topFolders.take(5).forEach { folder ->
-            MetricKeyValueRow("${folder.folderName} (${folder.fileCount})", formatBytesReadable(folder.totalBytes))
-          }
-        }
-      }
-
-      if (duplicateScanReport.duplicateGroups.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        ExpandableTechnicalSection(toggleTitle = "Duplicados exactos (${duplicateScanReport.duplicateGroups.size})") {
-          duplicateScanReport.duplicateGroups.take(6).forEachIndexed { idx, group ->
-            val extraCopy = group.files.lastOrNull() ?: return@forEachIndexed
-            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            CleanableFileRow(
-              name = extraCopy.displayName,
-              meta = "${group.files.size} copias • ${formatBytesReadable(group.wastedBytes)}",
-              enabled = !storageCleanReport.isDeleting,
-              onDelete = { onDeleteStorageCandidate(extraCopy) },
-            )
-          }
-        }
-      }
-
-      if (storageCleanReport.candidates.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        ExpandableTechnicalSection(toggleTitle = "Archivos sugeridos (${storageCleanReport.candidates.size})") {
-          storageCleanReport.candidates.take(10).forEachIndexed { idx, item ->
-            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            CleanableFileRow(
-              name = item.displayName,
-              meta = "${item.category.label} • ${if (item.sizeBytes > 0L) formatBytesReadable(item.sizeBytes) else "Vacía"}",
-              enabled = !storageCleanReport.isDeleting,
-              onDelete = { onDeleteStorageCandidate(item) },
-            )
-          }
-        }
-      }
-    }
+      },
+    )
   }
 
   // 2.5 Desglose real de caché y almacenamiento por apps (Capa 1 · StorageStatsManager)
@@ -355,3 +198,197 @@ fun LazyListScope.hardwareMaintenanceItems(
     }
   }
 }
+
+@Composable
+private fun GameBoosterCard(
+  gameBoosterState: GameBoosterState,
+  onToggleWifiLowLatency: (Boolean) -> Unit,
+  onOpenDoNotDisturb: () -> Unit,
+) {
+  GlassCard(title = "Modo Juegos") {
+    Text(
+      text =
+        "Reduce la latencia Wi-Fi mientras juegas (se libera al minimizar) y abre No Molestar para evitar interrupciones.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+    AdaptiveActionRow(
+      primary = {
+        TactileFilledTonalButton(
+          onClick = { onToggleWifiLowLatency(!gameBoosterState.isWifiLowLatencyActive) },
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = if (gameBoosterState.isWifiLowLatencyActive) "Desactivar Wi-Fi Baja Latencia" else "Wi-Fi Baja Latencia",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      },
+      secondary = {
+        TactileOutlinedButton(
+          onClick = onOpenDoNotDisturb,
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
+        ) { Text("No Molestar", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      },
+    )
+    gameBoosterState.lastBoostSummary?.let { summary ->
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+  }
+}
+
+@Composable
+private fun StorageCleanerAndDuplicatesCard(
+  storageCleanReport: StorageCleanReport,
+  duplicateScanReport: DuplicateScanReport,
+  onPickStorageFolderClick: () -> Unit,
+  onCancelStorageScan: () -> Unit,
+  onDeleteStorageCandidate: (StorageCleanCandidate) -> Unit,
+  onCleanSafeJunkClick: () -> Unit,
+) {
+  GlassCard(title = "Limpiador y Duplicados") {
+    val scanningAny = storageCleanReport.isScanning || duplicateScanReport.isScanning
+    AdaptiveActionRow(
+      primary = {
+        TactileButton(
+          onClick = onPickStorageFolderClick,
+          enabled = !scanningAny && !storageCleanReport.isDeleting,
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = if (scanningAny) "Analizando..." else "Analizar carpeta",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      },
+      secondary = {
+        if (scanningAny) {
+          TactileOutlinedButton(
+            onClick = onCancelStorageScan,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+            feedbackType = TactileFeedbackType.DESTRUCTIVE,
+          ) { Text("Cancelar", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else if (storageCleanReport.candidates.isNotEmpty()) {
+          TactileFilledTonalButton(
+            onClick = onCleanSafeJunkClick,
+            enabled = !storageCleanReport.isDeleting,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+            feedbackType = TactileFeedbackType.DESTRUCTIVE,
+          ) { Text("Limpiar basura", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+      },
+    )
+
+    if (storageCleanReport.folderLabel.isNotBlank()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      MetricKeyValueRow("Carpeta analizada", storageCleanReport.folderLabel)
+      MetricKeyValueRow("Archivos revisados", "${storageCleanReport.scannedFilesCount}")
+      MetricKeyValueRow("Espacio recuperable", formatBytesReadable(storageCleanReport.totalReclaimableBytes))
+      if (duplicateScanReport.totalWastedBytes > 0L) {
+        MetricKeyValueRow("Duplicados exactos", formatBytesReadable(duplicateScanReport.totalWastedBytes))
+      }
+    }
+
+    storageCleanReport.lastDeletedSummary?.let { msg ->
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(msg, style = MaterialTheme.typography.bodySmall, color = Color(0xFF16A34A))
+    }
+
+    if (duplicateScanReport.topFolders.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      ExpandableTechnicalSection(
+        title = "Carpetas que más ocupan (${duplicateScanReport.topFolders.size})",
+        summary = "Top por tamaño",
+        initiallyExpanded = false,
+      ) {
+        duplicateScanReport.topFolders.take(6).forEach { folder ->
+          MetricKeyValueRow("${folder.folderName} (${folder.fileCount})", formatBytesReadable(folder.totalBytes))
+        }
+      }
+    }
+
+    if (duplicateScanReport.duplicateGroups.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      ExpandableTechnicalSection(
+        title = "Archivos duplicados (${duplicateScanReport.duplicateGroups.size} grupos)",
+        summary = formatBytesReadable(duplicateScanReport.totalWastedBytes),
+        initiallyExpanded = false,
+      ) {
+        duplicateScanReport.duplicateGroups.take(6).forEach { group ->
+          Text(
+            text =
+              "${group.files.size} copias exactas • ${formatBytesReadable(group.fileSizeBytes)} c/u (${group.sha256Short})",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+          group.files.drop(1).take(2).forEach { dup ->
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = dup.displayName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+              TactileTextButton(
+                onClick = { onDeleteStorageCandidate(dup) },
+                feedbackType = TactileFeedbackType.DESTRUCTIVE,
+              ) { Text("Borrar copia") }
+            }
+          }
+          HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        }
+      }
+    }
+
+    if (storageCleanReport.candidates.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      ExpandableTechnicalSection(
+        title = "Archivos sugeridos para limpiar (${storageCleanReport.candidates.size})",
+        summary = formatBytesReadable(storageCleanReport.totalReclaimableBytes),
+        initiallyExpanded = false,
+      ) {
+        storageCleanReport.candidates.take(10).forEach { item ->
+          val categoryColor =
+            if (item.category == StorageCleanCategory.APK_OBSOLETO || item.category == StorageCleanCategory.TEMPORAL) {
+              Color(0xFF16A34A)
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            }
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = "${item.displayName} • ${item.category.label} (${formatBytesReadable(item.sizeBytes)})",
+              style = MaterialTheme.typography.bodySmall,
+              color = categoryColor,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            TactileTextButton(
+              onClick = { onDeleteStorageCandidate(item) },
+              enabled = !storageCleanReport.isDeleting,
+              feedbackType = TactileFeedbackType.DESTRUCTIVE,
+            ) { Text("Borrar") }
+          }
+        }
+      }
+    }
+  }
+}
+

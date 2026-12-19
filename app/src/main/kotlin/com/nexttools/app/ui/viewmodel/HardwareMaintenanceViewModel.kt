@@ -45,10 +45,12 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   private val orchestrator = container.taskOrchestrator
 
   private val isTabActive = MutableStateFlow(true)
+  private val oneShotRefreshTick = MutableStateFlow(0)
   private var lastHardwareSnapshot = HardwareSnapshot()
   private var pendingAppRefreshAfterExternalAction = false
   @Volatile private var lastThermalReadElapsedMs = 0L
   @Volatile private var extendedTelemetryRequested = false
+  @Volatile private var installedAppsLoaded = false
   private var storageSpeedJob: Job? = null
 
   private val _batteryTempHistory = MutableStateFlow<List<Float>>(emptyList())
@@ -87,38 +89,34 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   val hardwareState: StateFlow<HardwareSnapshot> =
     isTabActive
       .flatMapLatest { active ->
-        if (active) container.hardwareRepository.observeHardware(2000L)
-        else flowOf(lastHardwareSnapshot)
-      }
-      .onEach { hw ->
-        lastHardwareSnapshot = hw
-        if (hw.batteryTempCelsius > 0f) {
-          _batteryTempHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryTempCelsius) }
+        if (active) {
+          container.hardwareRepository.observeHardware(2000L).onEach { hw ->
+            lastHardwareSnapshot = hw
+            if (hw.batteryTempCelsius > 0f) {
+              _batteryTempHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryTempCelsius) }
+            }
+            _batteryPowerHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryPowerWatts) }
+            _cpuLoadHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.estimatedCpuLoadPercent) }
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            if (lastThermalReadElapsedMs == 0L || nowElapsed - lastThermalReadElapsedMs >= 10_000L) {
+              lastThermalReadElapsedMs = nowElapsed
+              val thermal = withContext(Dispatchers.IO) { container.capabilitiesRepository.readThermalStatus() }
+              _deviceCapabilities.update { it.copy(thermalStatus = thermal) }
+            }
+            HardwareMaintenanceHelpers.dispatchHardwarePreventiveAlerts(
+              hw, container.alertPreferencesRepository.currentConfig, container.notificationHelper,
+            )
+            container.batteryHistoryRepository.recordFromSnapshot(hw)
+          }
+        } else {
+          oneShotRefreshTick.flatMapLatest { flowOf(lastHardwareSnapshot) }
         }
-        _batteryPowerHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.batteryPowerWatts) }
-        _cpuLoadHistory.update { HardwareMaintenanceHelpers.appendBoundedMetric(it, hw.estimatedCpuLoadPercent) }
-        val nowElapsed = android.os.SystemClock.elapsedRealtime()
-        if (lastThermalReadElapsedMs == 0L || nowElapsed - lastThermalReadElapsedMs >= 10_000L) {
-          lastThermalReadElapsedMs = nowElapsed
-          val thermal = withContext(Dispatchers.IO) { container.capabilitiesRepository.readThermalStatus() }
-          _deviceCapabilities.update { it.copy(thermalStatus = thermal) }
-        }
-        HardwareMaintenanceHelpers.dispatchHardwarePreventiveAlerts(
-          hw = hw,
-          cfg = container.alertPreferencesRepository.currentConfig,
-          notificationHelper = container.notificationHelper,
-        )
-        container.batteryHistoryRepository.recordFromSnapshot(hw)
       }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastHardwareSnapshot)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(500L), lastHardwareSnapshot)
 
   init {
     refreshCapabilitiesAndGovernance()
     observePrivilegeStatusChanges()
-    viewModelScope.launch {
-      kotlinx.coroutines.delay(900L)
-      refreshInstalledApps()
-    }
   }
 
   private fun observePrivilegeStatusChanges() {
@@ -131,6 +129,15 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun setTabActive(active: Boolean) { isTabActive.value = active }
+
+  /** Captura una lectura puntual de hardware si aún no existe ninguna (ej. al abrir Ficha directo, sin polleo). */
+  fun ensureInitialHardwareSnapshot() {
+    if (lastHardwareSnapshot.totalCores > 0) return
+    viewModelScope.launch {
+      runCatching { withContext(Dispatchers.IO) { container.hardwareRepository.captureSnapshot() } }
+        .onSuccess { snap -> lastHardwareSnapshot = snap; oneShotRefreshTick.value += 1 }
+    }
+  }
 
   private fun refreshCapabilitiesAndGovernance() {
     viewModelScope.launch { _deviceCapabilities.value = container.capabilitiesRepository.loadCapabilities() }
@@ -176,7 +183,15 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       }
   }
 
+  /** Carga la lista de aplicaciones y su caché real solo al entrar por primera vez a Limpieza. */
+  fun ensureInstalledAppsLoaded() {
+    if (installedAppsLoaded && _installedApps.value.isNotEmpty()) return
+    installedAppsLoaded = true
+    refreshInstalledApps()
+  }
+
   fun refreshInstalledApps() {
+    installedAppsLoaded = true
     orchestrator.launchTracked(
       scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 20_000L, maxRetries = 1,
       operationLabel = "Cargar apps y almacenamiento real", onTimeoutOrError = {},
@@ -192,29 +207,24 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     pendingAppRefreshAfterExternalAction = true
     val repo = container.appStorageStatsRepository
     HardwareMaintenanceHelpers.launchUsageSettingsWithFallback(
-      app = getApplication(),
-      primary = repo.createUsageAccessSettingsIntent(),
-      fallback = repo.createFallbackUsageAccessSettingsIntent(),
+      getApplication(), repo.createUsageAccessSettingsIntent(), repo.createFallbackUsageAccessSettingsIntent(),
     )
   }
 
   fun openAppDetailsSettings(packageName: String, onNotify: (String) -> Unit) {
     val launched =
       HardwareMaintenanceHelpers.launchExternalIntentOrNotify(
-        app = getApplication(),
-        intent = container.governanceRepository.createAppDetailsIntent(packageName),
+        app = getApplication(), intent = container.governanceRepository.createAppDetailsIntent(packageName),
         nullMessage = "No se pudo abrir los ajustes de $packageName.",
-        failMessage = "Android no permitió abrir la ficha de ajustes de $packageName.",
-        onNotify = onNotify,
+        failMessage = "Android no permitió abrir la ficha de ajustes de $packageName.", onNotify = onNotify,
       )
     if (launched) pendingAppRefreshAfterExternalAction = true
   }
 
   fun refreshInstalledAppsIfNeeded() {
-    if (pendingAppRefreshAfterExternalAction) {
-      pendingAppRefreshAfterExternalAction = false
-      refreshInstalledApps()
-    }
+    if (!pendingAppRefreshAfterExternalAction) return
+    pendingAppRefreshAfterExternalAction = false
+    refreshInstalledApps()
   }
 
   fun toggleWifiLowLatency(enable: Boolean, onHaptic: () -> Unit, onNotify: (String) -> Unit) {
@@ -265,11 +275,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun runSafeMemoryOptimization(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 15_000L,
-      maxRetries = 0,
+      scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 15_000L, maxRetries = 0,
       onTimeoutOrError = { err ->
         _governanceState.update { it.copy(isExecutingAction = false) }
         onNotify("Limpieza rápida interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
@@ -281,19 +287,13 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         val report = container.governanceRepository.runSafeSystemOptimization()
         _governanceState.update { it.copy(isExecutingAction = false, lastActionReport = report) }
         onNotify(report)
-      } finally {
-        _governanceState.update { it.copy(isExecutingAction = false) }
-      }
+      } finally { _governanceState.update { it.copy(isExecutingAction = false) } }
     }
   }
 
   fun applyCpuGovernorProfile(governor: String, onNotify: (String) -> Unit) {
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 0,
+      scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 10_000L, maxRetries = 0,
       operationLabel = "Cambiar gobernador CPU",
       onTimeoutOrError = { err ->
         _governanceState.update { it.copy(isExecutingAction = false) }
@@ -304,16 +304,10 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       try {
         val (ok, msg) = container.governanceRepository.applySafeCpuGovernor(governor)
         _governanceState.update {
-          it.copy(
-            isExecutingAction = false,
-            activeCpuGovernor = if (ok) governor else it.activeCpuGovernor,
-            lastActionReport = msg,
-          )
+          it.copy(isExecutingAction = false, activeCpuGovernor = if (ok) governor else it.activeCpuGovernor, lastActionReport = msg)
         }
         onNotify(msg)
-      } finally {
-        _governanceState.update { it.copy(isExecutingAction = false) }
-      }
+      } finally { _governanceState.update { it.copy(isExecutingAction = false) } }
     }
   }
 

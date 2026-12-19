@@ -37,6 +37,7 @@ enum class HardwareCheckState(val label: String) {
   PENDIENTE("Pendiente"),
   APROBADO("Aprobado"),
   REVISAR("Revisar"),
+  NO_COMPATIBLE("No incluido"),
 }
 
 /**
@@ -93,10 +94,13 @@ data class LocalAlertConfig(
 @Immutable
 data class SoundMeterSnapshot(
   val hasAudioPermission: Boolean = false,
+  val hasMicrophoneHardware: Boolean = true,
   val isRunning: Boolean = false,
   val currentDb: Float = 0f,
   val peakDb: Float = 0f,
   val environmentLabel: String = "En pausa",
+  val isSilentWarning: Boolean = false,
+  val statusAdvice: String? = null,
 )
 
 /**
@@ -248,6 +252,12 @@ data class HardwareSnapshot(
 @Immutable
 data class SensorsSnapshot(
   val hasCompass: Boolean = false,
+  val hasAccelerometer: Boolean = true,
+  val hasMagnetometer: Boolean = false,
+  val hasLightSensor: Boolean = false,
+  val hasPressureSensor: Boolean = false,
+  val hasProximitySensor: Boolean = false,
+  val unresponsiveSensors: List<String> = emptyList(),
   val azimuthDegrees: Float = 0f,
   val cardinalDirection: String = "N",
   val compassAccuracyLevel: Int = 3,
@@ -271,7 +281,11 @@ data class SensorsSnapshot(
 @Immutable
 data class GpsWeatherSnapshot(
   val hasLocationPermission: Boolean = false,
+  val hasGpsHardware: Boolean = true,
   val isGpsProviderEnabled: Boolean = false,
+  val isTakingLong: Boolean = false,
+  val isSearchTimedOut: Boolean = false,
+  val statusMessage: String? = null,
   val latitude: Double? = null,
   val longitude: Double? = null,
   val altitudeMeters: Double? = null,

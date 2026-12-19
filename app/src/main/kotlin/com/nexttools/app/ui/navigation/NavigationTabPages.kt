@@ -55,9 +55,9 @@ internal fun HardwareTabPage(
   hardwareCheckModalOpen: Boolean,
   subTabRequest: SubTabRequest?,
   onToggleAudioMeterOrRequestPermission: () -> Unit,
-  haptic: () -> Unit,
-  notify: (String) -> Unit,
+  haptic: () -> Unit, notify: (String) -> Unit,
   privilegeVm: PrivilegeAndPowerViewModel = viewModel(),
+  onSubTabChanged: (Int) -> Unit = {},
 ) {
   val alertConfig by viewModel.alertConfig.collectAsStateWithLifecycle()
   val hardware by hardwareVm.hardwareState.collectAsStateWithLifecycle()
@@ -87,13 +87,14 @@ internal fun HardwareTabPage(
   val duplicateScanReport by storageSecVm.duplicateScanReport.collectAsStateWithLifecycle()
 
   val isStereoTesting by toolsVm.isStereoTesting.collectAsStateWithLifecycle()
+  val isEarpieceTesting by toolsVm.isEarpieceTesting.collectAsStateWithLifecycle()
   val soundMeter by toolsVm.soundMeterState.collectAsStateWithLifecycle()
   val proximityFlow =
     remember(toolsVm, hardwareCheckModalOpen) {
-      if (hardwareCheckModalOpen) toolsVm.sensorsState.map { it.proximityCm }.distinctUntilChanged()
-      else flowOf(null)
+      if (hardwareCheckModalOpen) toolsVm.sensorsState.map { it.hasProximitySensor to it.proximityCm }.distinctUntilChanged()
+      else flowOf(true to null)
     }
-  val proximityCm by proximityFlow.collectAsStateWithLifecycle(initialValue = null)
+  val (hasProximitySensor, proximityCm) = proximityFlow.collectAsStateWithLifecycle(initialValue = true to null).value
 
   val effectiveGovernance = remember(governance, isStereoTesting) { governance.copy(isStereoTesting = isStereoTesting) }
   val storageTreeLauncher =
@@ -120,6 +121,8 @@ internal fun HardwareTabPage(
     securityAuditReport = securityAuditReport,
     gameBoosterState = gameBoosterState,
     proximityCm = proximityCm,
+    hasProximitySensor = hasProximitySensor,
+    isEarpieceTesting = isEarpieceTesting,
     soundMeter = soundMeter,
     hardwareChecklist = hardwareChecklist,
     externalHardwareCheckOpen = hardwareCheckModalOpen,
@@ -151,18 +154,20 @@ internal fun HardwareTabPage(
     onSaveSnapshotClick = {
       recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
     },
-    onRunStereoTest = {
-      toolsVm.runStereoSpeakerTest(notify) {
-        hardwareVm.updateHardwareCheckItem("Altavoces Estéreo", com.nexttools.app.domain.model.HardwareCheckState.APROBADO)
-      }
-    },
+    onRunStereoTest = { toolsVm.runStereoSpeakerTest(notify) },
+    onRunEarpieceTest = { toolsVm.runEarpieceCallTest(notify) },
     onTestVibration = {
-      toolsVm.runVibrationHardwareTest(notify) { ok ->
-        val st =
-          if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO
+      toolsVm.runVibrationHardwareTest(
+        onNotify = notify,
+        onVerified = { ok ->
+          val st = if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO
           else com.nexttools.app.domain.model.HardwareCheckState.REVISAR
-        hardwareVm.updateHardwareCheckItem("Motor de Vibración", st)
-      }
+          hardwareVm.updateHardwareCheckItem("Motor de Vibración", st)
+        },
+        onHardwareMissing = {
+          hardwareVm.updateHardwareCheckItem("Motor de Vibración", com.nexttools.app.domain.model.HardwareCheckState.NO_COMPATIBLE)
+        },
+      )
     },
     onToggleMicrophoneTest = onToggleAudioMeterOrRequestPermission,
     onHardwareCheckModalChange = viewModel::setHardwareCheckModalOpen,
@@ -190,7 +195,7 @@ internal fun HardwareTabPage(
           onRunRootDeepTelemetry = { privilegeVm.runRootDeepTelemetry(notify) },
         )
       },
-    onNotifyMessage = notify,
+    onSubTabChanged = onSubTabChanged, onNotifyMessage = notify,
   )
 }
 
@@ -254,11 +259,9 @@ internal fun SensorsTabPage(
   hardwareVm: HardwareMaintenanceViewModel,
   toolsVm: ToolsSensorsViewModel,
   recordsVm: RecordsHistoryViewModel,
-  offline: Boolean,
-  subTabRequest: SubTabRequest?,
-  onToggleAudioMeterOrRequestPermission: () -> Unit,
-  haptic: () -> Unit,
-  notify: (String) -> Unit,
+  offline: Boolean, subTabRequest: SubTabRequest?,
+  qrCameraAllowed: Boolean = true, onSubTabChanged: (Int) -> Unit = {},
+  onToggleAudioMeterOrRequestPermission: () -> Unit, haptic: () -> Unit, notify: (String) -> Unit,
 ) {
   val governance by hardwareVm.governanceState.collectAsStateWithLifecycle()
   val sensors by toolsVm.sensorsState.collectAsStateWithLifecycle()
@@ -299,10 +302,12 @@ internal fun SensorsTabPage(
     onRequestLocationPermission = {
       locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     },
+    onRetryGpsSearch = toolsVm::retryGpsSearch,
+    onResetSensorsSubsystem = { toolsVm.resetSensorsSubsystem(notify) },
     onFetchWeatherClick = { toolsVm.fetchWeatherForCurrentGps(offline, notify) },
     onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
     onSaveQrScanToHistory = { title, summary, json -> recordsVm.saveQrScanToDb(title, summary, json, notify) },
-    qrHistoryBindings = qrBindings,
+    qrHistoryBindings = qrBindings, qrCameraAllowed = qrCameraAllowed, onSubTabChanged = onSubTabChanged,
     onHaptic = haptic, onNotifyMessage = notify,
   )
 }
@@ -315,9 +320,8 @@ internal fun NetworkTabPage(
   viewModel: NextToolsViewModel,
   networkVm: NetworkDiagnosticsViewModel,
   recordsVm: RecordsHistoryViewModel,
-  offline: Boolean,
-  subTabRequest: SubTabRequest?,
-  notify: (String) -> Unit,
+  offline: Boolean, subTabRequest: SubTabRequest?,
+  onSubTabChanged: (Int) -> Unit = {}, notify: (String) -> Unit,
 ) {
   val network by networkVm.networkState.collectAsStateWithLifecycle()
   val wifiRssiHistory by networkVm.wifiRssiHistory.collectAsStateWithLifecycle()
@@ -396,7 +400,7 @@ internal fun NetworkTabPage(
     onRunLatency = { host -> networkVm.runLatencyTest(host, offline, notify) },
     onRunDns = { host -> networkVm.runDnsTest(host, offline, notify) },
     onRunHttps = { host -> networkVm.runHttpsTest(host, offline, notify) },
-    onNotifyMessage = notify,
+    onSubTabChanged = onSubTabChanged, onNotifyMessage = notify,
   )
 }
 

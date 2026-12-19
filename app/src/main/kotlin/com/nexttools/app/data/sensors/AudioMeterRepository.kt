@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.nexttools.app.core.resilience.LivenessWatchdogPolicy
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import kotlin.coroutines.coroutineContext
@@ -23,8 +24,8 @@ import kotlinx.coroutines.isActive
 /**
  * Repositorio de sonómetro (decibelímetro) 100% local en memoria RAM.
  *
- * Privacidad por diseño:
- * - Solo se activa bajo petición explícita del usuario tras otorgar RECORD_AUDIO.
+ * Privacidad y resiliencia por diseño:
+ * - Verifica presencia real de micrófono y detecta señal muda/bloqueada tras 5 s continuos.
  * - Procesa únicamente la amplitud RMS de bloques PCM cortos en RAM y los descarta de inmediato.
  * - Nunca graba archivos de audio ni envía muestras fuera del dispositivo.
  */
@@ -34,6 +35,9 @@ class AudioMeterRepository(private val context: Context) {
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
       PackageManager.PERMISSION_GRANTED
 
+  fun hasMicrophoneHardware(): Boolean =
+    runCatching { context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) }.getOrDefault(true)
+
   /**
    * Emite lecturas en vivo de decibelios estimados (dB SPL) mientras esté activo.
    * Garantiza la liberación determinista de AudioRecord en el bloque finally.
@@ -41,8 +45,21 @@ class AudioMeterRepository(private val context: Context) {
   @SuppressLint("MissingPermission")
   fun observeSoundLevel(): Flow<SoundMeterSnapshot> =
     flow {
+        val hasMicHw = hasMicrophoneHardware()
+        if (!hasMicHw) {
+          emit(
+            SoundMeterSnapshot(
+              hasAudioPermission = hasAudioPermission(),
+              hasMicrophoneHardware = false,
+              isRunning = false,
+              environmentLabel = "Sin micrófono",
+              statusAdvice = "Este equipo no reporta micrófono físico disponible para medir sonido.",
+            )
+          )
+          return@flow
+        }
         if (!hasAudioPermission()) {
-          emit(SoundMeterSnapshot(hasAudioPermission = false, isRunning = false))
+          emit(SoundMeterSnapshot(hasAudioPermission = false, hasMicrophoneHardware = true, isRunning = false))
           return@flow
         }
 
@@ -57,8 +74,10 @@ class AudioMeterRepository(private val context: Context) {
           emit(
             SoundMeterSnapshot(
               hasAudioPermission = true,
+              hasMicrophoneHardware = true,
               isRunning = false,
               environmentLabel = "Micrófono no disponible",
+              statusAdvice = "Android no pudo abrir el canal de micrófono. Cierra otras apps que graben audio y reintenta.",
             )
           )
           return@flow
@@ -81,8 +100,10 @@ class AudioMeterRepository(private val context: Context) {
           emit(
             SoundMeterSnapshot(
               hasAudioPermission = true,
+              hasMicrophoneHardware = true,
               isRunning = false,
-              environmentLabel = "Micrófono ocupado por otra app",
+              environmentLabel = "Micrófono ocupado",
+              statusAdvice = "Otra aplicación o llamada está usando el micrófono. Ciérrala e intenta de nuevo.",
             )
           )
           return@flow
@@ -92,6 +113,7 @@ class AudioMeterRepository(private val context: Context) {
         var peakDb = 0f
         var smoothedDb = 35f
         var lastEmitElapsedMs = 0L
+        var flatSilenceSinceMs = 0L
 
         try {
           recorder.startRecording()
@@ -101,28 +123,47 @@ class AudioMeterRepository(private val context: Context) {
               emit(
                 SoundMeterSnapshot(
                   hasAudioPermission = true,
+                  hasMicrophoneHardware = true,
                   isRunning = false,
                   currentDb = smoothedDb,
                   peakDb = peakDb,
                   environmentLabel = "Micrófono interrumpido",
+                  statusAdvice = "El sistema detuvo la lectura del micrófono. Toca de nuevo para reanudar.",
                 )
               )
               break
             }
             if (readCount > 0) {
+              val nowMs = SystemClock.elapsedRealtime()
+              val hasAudioSignal = pcmBuffer.take(readCount).any { it != 0.toShort() }
+              if (!hasAudioSignal) {
+                if (flatSilenceSinceMs == 0L) flatSilenceSinceMs = nowMs
+              } else {
+                flatSilenceSinceMs = 0L
+              }
+              val silentStalled =
+                flatSilenceSinceMs > 0L && LivenessWatchdogPolicy.isMicrophoneFlatStalled(nowMs - flatSilenceSinceMs)
+
               val instantDb = calculateDbSplFromPcm(pcmBuffer, readCount)
               smoothedDb = smoothedDb * 0.65f + instantDb * 0.35f
               if (smoothedDb > peakDb) peakDb = smoothedDb
-              val nowMs = SystemClock.elapsedRealtime()
               if (nowMs - lastEmitElapsedMs >= 120L) {
                 lastEmitElapsedMs = nowMs
                 emit(
                   SoundMeterSnapshot(
                     hasAudioPermission = true,
+                    hasMicrophoneHardware = true,
                     isRunning = true,
                     currentDb = smoothedDb,
                     peakDb = peakDb,
-                    environmentLabel = HumanInsightsEngine.describeSoundEnvironment(smoothedDb),
+                    environmentLabel =
+                      if (silentStalled) "Sin señal de audio"
+                      else HumanInsightsEngine.describeSoundEnvironment(smoothedDb),
+                    isSilentWarning = silentStalled,
+                    statusAdvice =
+                      if (silentStalled) {
+                        "No llega sonido al micrófono. Revisa si el micrófono está silenciado en Privacidad de Android, tapado o dañado."
+                      } else null,
                   )
                 )
               }

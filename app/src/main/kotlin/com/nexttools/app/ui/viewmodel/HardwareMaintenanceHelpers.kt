@@ -131,8 +131,10 @@ internal object HardwareMaintenanceHelpers {
   fun buildChecklistSummary(report: HardwareChecklistReport, hw: HardwareSnapshot): String {
     val approved = report.items.values.count { it == HardwareCheckState.APROBADO }
     val review = report.items.values.count { it == HardwareCheckState.REVISAR }
+    val notIncluded = report.items.values.count { it == HardwareCheckState.NO_COMPATIBLE }
     val modelLabel = hw.commercialName.ifBlank { hw.deviceModel }
-    return "Aprobadas: $approved/${report.items.size} • Revisar: $review • $modelLabel"
+    val extra = if (notIncluded > 0) " • No incluidos: $notIncluded" else ""
+    return "Aprobadas: $approved/${report.items.size} • Revisar: $review$extra • $modelLabel"
   }
 
   fun formatDebloatClipboardScript(cmds: AdbDebloatCommands): String =

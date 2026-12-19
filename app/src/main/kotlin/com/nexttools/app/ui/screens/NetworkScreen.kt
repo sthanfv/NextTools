@@ -34,6 +34,7 @@ import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
@@ -77,20 +78,20 @@ fun NetworkScreen(
   onRunLatency: (String) -> Unit,
   onRunDns: (String) -> Unit,
   onRunHttps: (String) -> Unit,
+  onSubTabChanged: (Int) -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var subTab by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(requestedSubTabNonce) {
-    if (requestedSubTab != null && requestedSubTabNonce > 0L) {
-      subTab = requestedSubTab.coerceIn(0, 3)
-    }
+    if (requestedSubTab != null && requestedSubTabNonce > 0L) subTab = requestedSubTab.coerceIn(0, 3)
   }
   var targetHost by rememberSaveable { mutableStateOf("cloudflare.com") }
   var firewallSearchQuery by rememberSaveable { mutableStateOf("") }
   val listState = rememberLazyListState()
   LaunchedEffect(subTab) {
+    onSubTabChanged(subTab)
     if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
       listState.scrollToItem(0)
     }
@@ -251,83 +252,10 @@ fun NetworkScreen(
             }
           }
 
-          networkStateAdvancedCards(advancedTools)
+          networkStateAdvancedCards(advancedTools, isTablet = isTablet)
         }
 
         1 -> {
-          item(key = "net_probes_controls", contentType = "probes_card") {
-            GlassCard(
-              title = "Pruebas de Red",
-              subtitle = "Ping = rapidez • DNS = nombres web • Seguridad = candado",
-            ) {
-              AdaptiveActionRow(
-                primary = { mod ->
-                  TactileButton(
-                    onClick = onRunQuickCheck,
-                    enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                    modifier = mod,
-                    contentPadding = CompactButtonPadding,
-                  ) {
-                    Text(
-                      text = if (isRunningDiagnostic) "Midiendo..." else "Probar calidad",
-                      style = MaterialTheme.typography.labelLarge,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                },
-                secondary = { mod ->
-                  TactileFilledTonalButton(
-                    onClick = onRunSpeedTest,
-                    enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                    modifier = mod,
-                    contentPadding = CompactButtonPadding,
-                  ) {
-                    Text(
-                      text = "Velocidad",
-                      style = MaterialTheme.typography.labelLarge,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                },
-              )
-
-              Spacer(modifier = Modifier.height(12.dp))
-              OutlinedTextField(
-                value = targetHost,
-                onValueChange = { targetHost = it },
-                label = { Text("Dominio o IP (ej. cloudflare.com)") },
-                singleLine = true,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-              )
-              Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
-                TactileFilledTonalButton(
-                  onClick = { onRunLatency(targetHost) },
-                  enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                  modifier = Modifier.weight(1f),
-                  contentPadding = CompactButtonPadding,
-                ) { Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                TactileFilledTonalButton(
-                  onClick = { onRunDns(targetHost) },
-                  enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                  modifier = Modifier.weight(1f),
-                  contentPadding = CompactButtonPadding,
-                ) { Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                TactileFilledTonalButton(
-                  onClick = { onRunHttps(targetHost) },
-                  enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                  modifier = Modifier.weight(1f),
-                  contentPadding = CompactButtonPadding,
-                ) { Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-              }
-            }
-          }
-
           val latMain = lastDiagnostic?.takeIf { it.averageLatencyMs > 0 }?.let { "${it.averageLatencyMs} ms" } ?: "—"
           val latNote = lastDiagnostic?.let { HumanFriendlyLabels.describeLatencyVerdict(it.averageLatencyMs) } ?: "Ideal: < 45 ms"
           val jitMain = lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
@@ -361,43 +289,92 @@ fun NetworkScreen(
             }
           }
 
-          // Bloque 3: Resultado de sonda o guía colapsable de referencia
-          if (lastDiagnostic != null) {
-            item(key = "net_probes_result", contentType = "diagnostic_result") {
-              GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
-                Surface(
-                  color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                  contentColor = MaterialTheme.colorScheme.onSurface,
-                  shape = MaterialTheme.shapes.small,
-                  modifier = Modifier.fillMaxWidth(),
+          item(key = "net_probes_workspace_pair", contentType = "probes_card") {
+            AdaptiveTwoColumnCardPair(
+              isTablet = isTablet,
+              first = {
+                GlassCard(
+                  title = "Pruebas de Red",
+                  subtitle = "Ping = rapidez • DNS = nombres web • Seguridad = candado",
                 ) {
-                  Text(
-                    text = lastDiagnostic.reportLog,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(NextToolsSpacing.consolePadding),
+                  AdaptiveActionRow(
+                    primary = { mod ->
+                      TactileButton(
+                        onClick = onRunQuickCheck, enabled = !isRunningDiagnostic && !offlineModeEnabled,
+                        modifier = mod, contentPadding = CompactButtonPadding,
+                      ) {
+                        Text(
+                          text = if (isRunningDiagnostic) "Midiendo..." else "Probar calidad",
+                          style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                    },
+                    secondary = { mod ->
+                      TactileFilledTonalButton(
+                        onClick = onRunSpeedTest, enabled = !isRunningDiagnostic && !offlineModeEnabled,
+                        modifier = mod, contentPadding = CompactButtonPadding,
+                      ) {
+                        Text("Velocidad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                      }
+                    },
                   )
+                  Spacer(modifier = Modifier.height(12.dp))
+                  OutlinedTextField(
+                    value = targetHost, onValueChange = { targetHost = it },
+                    label = { Text("Dominio o IP (ej. cloudflare.com)") }, singleLine = true,
+                    shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth(),
+                  )
+                  Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
+                    TactileFilledTonalButton(
+                      onClick = { onRunLatency(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
+                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
+                    ) { Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    TactileFilledTonalButton(
+                      onClick = { onRunDns(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
+                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
+                    ) { Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    TactileFilledTonalButton(
+                      onClick = { onRunHttps(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
+                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
+                    ) { Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                  }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                TactileOutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
-                  Text("Guardar en Historial", style = MaterialTheme.typography.labelLarge)
+              },
+              second = {
+                if (lastDiagnostic != null) {
+                  GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
+                    Surface(
+                      color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                      contentColor = MaterialTheme.colorScheme.onSurface,
+                      shape = MaterialTheme.shapes.small,
+                      modifier = Modifier.fillMaxWidth(),
+                    ) {
+                      Text(
+                        text = lastDiagnostic.reportLog, style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(NextToolsSpacing.consolePadding),
+                      )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    TactileOutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
+                      Text("Guardar en Historial", style = MaterialTheme.typography.labelLarge)
+                    }
+                  }
+                } else {
+                  CollapsibleGlassCard(
+                    title = "Guía rápida de calidad",
+                    subtitle = "Valores recomendados para juegos, llamadas y video",
+                    summaryBadge = "Guía",
+                    initialExpanded = isTablet,
+                  ) {
+                    MetricKeyValueRow("Menos de 45 ms", "Ideal para juegos y video en alta calidad")
+                    MetricKeyValueRow("46 a 110 ms", "Fluido para videollamadas y navegación")
+                    MetricKeyValueRow("25 Mbps o más", "Recomendado para películas 4K sin cortes")
+                  }
                 }
-              }
-            }
-          } else {
-            item(key = "net_probes_guide", contentType = "collapsible_card") {
-              CollapsibleGlassCard(
-                title = "Guía rápida de calidad",
-                subtitle = "Valores recomendados para juegos, llamadas y video",
-                summaryBadge = "Guía",
-                initialExpanded = false,
-              ) {
-                MetricKeyValueRow("Menos de 45 ms", "Ideal para juegos y video en alta calidad")
-                MetricKeyValueRow("46 a 110 ms", "Fluido para videollamadas y navegación")
-                MetricKeyValueRow("25 Mbps o más", "Recomendado para películas 4K sin cortes")
-              }
-            }
+              },
+            )
           }
         }
 

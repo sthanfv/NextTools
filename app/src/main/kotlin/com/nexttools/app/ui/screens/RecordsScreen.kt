@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
@@ -88,6 +90,7 @@ fun RecordsScreen(
       if (selectedCategory == "TODAS") records
       else records.filter { it.category.equals(selectedCategory, ignoreCase = true) }
     }
+  val recordPairs = remember(filteredRecords) { filteredRecords.chunked(2) }
 
   val comparisonPair =
     remember(records) {
@@ -128,94 +131,62 @@ fun RecordsScreen(
     )
   }
 
-  AdaptiveScreenContainer(modifier = modifier) { _ ->
+  AdaptiveScreenContainer(modifier = modifier) { isTablet ->
+    val headerCard: @Composable () -> Unit = {
+      GlassCard(
+        title = "Mi Historial Privado",
+        subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
+      ) {
+        TactileButton(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
+          Text("Guardar estado actual", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        ExpandableTechnicalSection(toggleTitle = "Exportar o vaciar historial") {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Ocultar GPS, Wi-Fi e IPs al exportar",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.weight(1f).padding(end = 10.dp),
+            )
+            TactileSwitch(checked = redactSensitiveOnExport, onCheckedChange = onToggleRedactSensitiveOnExport)
+          }
+          TactileFilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
+            Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+          }
+          Spacer(modifier = Modifier.height(10.dp))
+          AdaptiveActionRow(
+            primary = { mod ->
+              TactileOutlinedButton(onClick = onExportCsvFile, modifier = mod, contentPadding = CompactButtonPadding) {
+                Text("Excel (CSV)", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            },
+            secondary = { mod ->
+              TactileOutlinedButton(onClick = onExportJsonFile, modifier = mod, contentPadding = CompactButtonPadding) {
+                Text("JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            },
+          )
+          if (records.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            TactileOutlinedButton(onClick = { showClearConfirmDialog = true }, modifier = Modifier.fillMaxWidth()) {
+              Text("Vaciar todo el historial", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error, maxLines = 1)
+            }
+          }
+        }
+      }
+    }
+
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
-      // 1. Panel limpio con acción primaria y exportaciones colapsables
-      item(key = "records_header", contentType = "records_header") {
-        GlassCard(
-          title = "Mi Historial Privado",
-          subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
-        ) {
-          TactileButton(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
-            Text("Guardar estado actual", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-          }
-          Spacer(modifier = Modifier.height(10.dp))
-          ExpandableTechnicalSection(toggleTitle = "Exportar o vaciar historial") {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "Ocultar GPS, Wi-Fi e IPs al exportar",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).padding(end = 10.dp),
-              )
-              TactileSwitch(
-                checked = redactSensitiveOnExport,
-                onCheckedChange = onToggleRedactSensitiveOnExport,
-              )
-            }
-            TactileFilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
-              Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            AdaptiveActionRow(
-              primary = { mod ->
-                TactileOutlinedButton(
-                  onClick = onExportCsvFile,
-                  modifier = mod,
-                  contentPadding = CompactButtonPadding,
-                ) {
-                  Text(
-                    text = "Excel (CSV)",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              },
-              secondary = { mod ->
-                TactileOutlinedButton(
-                  onClick = onExportJsonFile,
-                  modifier = mod,
-                  contentPadding = CompactButtonPadding,
-                ) {
-                  Text(
-                    text = "JSON",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              },
-            )
-            if (records.isNotEmpty()) {
-              Spacer(modifier = Modifier.height(10.dp))
-              TactileOutlinedButton(
-                onClick = { showClearConfirmDialog = true },
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Text(
-                  text = "Vaciar todo el historial",
-                  style = MaterialTheme.typography.labelLarge,
-                  color = MaterialTheme.colorScheme.error,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-        }
-      }
-
-      // 2. Comparador Automático Antes vs. Después en acordeón Material 3
+      // 1 y 2. Panel principal + Comparador Antes vs. Después (en 2 columnas en pantallas grandes)
       if (comparisonPair != null) {
         val (latest, previous) = comparisonPair
         val batDelta = latest.batteryPercent - previous.batteryPercent
@@ -223,31 +194,27 @@ fun RecordsScreen(
         val ramDelta = latest.ramUsagePercent - previous.ramUsagePercent
         val storageDelta = latest.freeStorageGb - previous.freeStorageGb
 
-        item(key = "records_comparator", contentType = "collapsible_card") {
-          CollapsibleGlassCard(
-            title = "Comparador de revisiones",
-            subtitle = "Evolución entre tus dos últimas capturas",
-            summaryBadge = String.format(Locale.getDefault(), "%+d%% bat", batDelta),
-            initialExpanded = false,
-          ) {
-            MetricKeyValueRow(
-              "Batería",
-              String.format(Locale.getDefault(), "%d%% (%+d%%)", latest.batteryPercent, batDelta),
-            )
-            MetricKeyValueRow(
-              "Temperatura",
-              String.format(Locale.getDefault(), "%.1f °C (%+.1f °C)", latest.batteryTempCelsius, tempDelta),
-            )
-            MetricKeyValueRow(
-              "Uso de RAM",
-              String.format(Locale.getDefault(), "%.0f%% (%+.0f%%)", latest.ramUsagePercent, ramDelta),
-            )
-            MetricKeyValueRow(
-              "Espacio Libre",
-              String.format(Locale.getDefault(), "%.1f GB (%+.2f GB)", latest.freeStorageGb, storageDelta),
-            )
-          }
+        item(key = "records_header_comparator", contentType = "records_header") {
+          AdaptiveTwoColumnCardPair(
+            isTablet = isTablet,
+            first = headerCard,
+            second = {
+              CollapsibleGlassCard(
+                title = "Comparador de revisiones",
+                subtitle = "Evolución entre tus dos últimas capturas",
+                summaryBadge = String.format(Locale.getDefault(), "%+d%% bat", batDelta),
+                initialExpanded = isTablet,
+              ) {
+                MetricKeyValueRow("Batería", String.format(Locale.getDefault(), "%d%% (%+d%%)", latest.batteryPercent, batDelta))
+                MetricKeyValueRow("Temperatura", String.format(Locale.getDefault(), "%.1f °C (%+.1f °C)", latest.batteryTempCelsius, tempDelta))
+                MetricKeyValueRow("Uso de RAM", String.format(Locale.getDefault(), "%.0f%% (%+.0f%%)", latest.ramUsagePercent, ramDelta))
+                MetricKeyValueRow("Espacio Libre", String.format(Locale.getDefault(), "%.1f GB (%+.2f GB)", latest.freeStorageGb, storageDelta))
+              }
+            },
+          )
         }
+      } else {
+        item(key = "records_header", contentType = "records_header") { headerCard() }
       }
 
       // 3. Filtros por Categoría
@@ -287,54 +254,74 @@ fun RecordsScreen(
             )
           }
         }
+      } else if (isTablet) {
+        items(
+          items = recordPairs,
+          key = { pair -> "rec_pair_${pair.first().id}_${pair.getOrNull(1)?.id ?: 0L}" },
+          contentType = { "diagnostic_record_pair" },
+        ) { pair ->
+          AdaptiveTwoColumnCardPair(
+            isTablet = true,
+            first = { DiagnosticRecordCard(pair[0], dateFormat, onShareRecord, onDeleteRecord) },
+            second = {
+              val second = pair.getOrNull(1)
+              if (second != null) DiagnosticRecordCard(second, dateFormat, onShareRecord, onDeleteRecord)
+              else Box(modifier = Modifier.fillMaxWidth())
+            },
+          )
+        }
       } else {
         items(items = filteredRecords, key = { it.id }, contentType = { "diagnostic_record_card" }) { record ->
-          val formattedDate = remember(record.createdAtMs) { dateFormat.format(Date(record.createdAtMs)) }
-          GlassCard(
-            title = record.title,
-            subtitle = "${record.category} • $formattedDate",
-          ) {
-            Text(
-              text = record.summary,
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurface,
-              fontWeight = FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
-              Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Text(
-                  text = record.payloadJson,
-                  style = MaterialTheme.typography.bodySmall,
-                  fontFamily = FontFamily.Monospace,
-                  color = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.fillMaxWidth().padding(NextToolsSpacing.consolePadding),
-                )
-              }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.End,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              TactileTextButton(onClick = { onShareRecord(record) }) {
-                Text("Compartir", style = MaterialTheme.typography.labelLarge)
-              }
-              TactileTextButton(
-                onClick = { onDeleteRecord(record.id) },
-                hapticType = TactileFeedbackType.REJECT,
-              ) {
-                Text("Eliminar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-              }
-            }
-          }
+          DiagnosticRecordCard(record, dateFormat, onShareRecord, onDeleteRecord)
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DiagnosticRecordCard(
+  record: DiagnosticRecord,
+  dateFormat: SimpleDateFormat,
+  onShareRecord: (DiagnosticRecord) -> Unit,
+  onDeleteRecord: (Long) -> Unit,
+) {
+  val formattedDate = remember(record.createdAtMs) { dateFormat.format(Date(record.createdAtMs)) }
+  GlassCard(title = record.title, subtitle = "${record.category} • $formattedDate") {
+    Text(
+      text = record.summary,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurface,
+      fontWeight = FontWeight.Medium,
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    ExpandableTechnicalSection(toggleTitle = "Datos completos del registro") {
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text = record.payloadJson,
+          style = MaterialTheme.typography.bodySmall,
+          fontFamily = FontFamily.Monospace,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.fillMaxWidth().padding(NextToolsSpacing.consolePadding),
+        )
+      }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.End,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      TactileTextButton(onClick = { onShareRecord(record) }) {
+        Text("Compartir", style = MaterialTheme.typography.labelLarge)
+      }
+      TactileTextButton(onClick = { onDeleteRecord(record.id) }, hapticType = TactileFeedbackType.REJECT) {
+        Text("Eliminar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
       }
     }
   }

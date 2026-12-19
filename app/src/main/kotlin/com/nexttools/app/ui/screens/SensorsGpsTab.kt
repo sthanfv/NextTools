@@ -1,10 +1,6 @@
 package com.nexttools.app.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.core.resilience.HardwareAvailabilityStatus
+import com.nexttools.app.core.resilience.ResilientFallbackIntents
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
@@ -24,14 +22,16 @@ import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.ResilientStatusBanner
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import java.util.Locale
 
 /**
- * Sub-pestaña GPS GNSS, Telemetría Satelital en Bento 2×2 e inventario técnico de chips
- * colapsado en acordeón Material 3 para mantener la pantalla despejada.
+ * Sub-pestaña GPS GNSS resiliente:
+ * - Detecta ubicación apagada, ausencia de chip GPS y tiempo agotado (30 s) con botones de recuperación.
+ * - Cadena de respaldo para Mapas en teléfonos sin Google Maps (app mapas → OpenStreetMap → compartir → copiar).
  */
 internal fun LazyListScope.sensorsGpsTabItems(
   context: Context,
@@ -40,6 +40,7 @@ internal fun LazyListScope.sensorsGpsTabItems(
   gps: GpsWeatherSnapshot,
   offlineModeEnabled: Boolean,
   onRequestLocationPermission: () -> Unit,
+  onRetryGpsSearch: () -> Unit = {},
   onFetchWeatherClick: () -> Unit,
   onSaveWaypointClick: () -> Unit,
   onNotifyMessage: (String) -> Unit,
@@ -50,15 +51,71 @@ internal fun LazyListScope.sensorsGpsTabItems(
   item(key = "gps_main_card", contentType = "gps_card") {
     GlassCard(
       title = "GPS y Clima",
-      subtitle = if (offlineModeEnabled) "Modo Offline activo" else null,
+      subtitle = if (offlineModeEnabled) "Modo Offline activo • funciona sin internet" else "Ubicación satelital en tu equipo",
     ) {
       if (!gps.hasLocationPermission) {
+        Text(
+          text = "El GPS solo se enciende mientras estás en esta pantalla y nunca sube tu ubicación.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         TactileButton(onClick = onRequestLocationPermission, modifier = Modifier.fillMaxWidth()) {
           Text("Permitir ubicación GPS", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
       } else {
+        if (!gps.hasGpsHardware) {
+          ResilientStatusBanner(
+            status = HardwareAvailabilityStatus.NO_INCLUIDO,
+            title = "Sin antena GPS satelital",
+            explanation = "Este equipo no incluye receptor GPS físico. Intentaremos ubicar tu zona aproximada usando redes Wi-Fi.",
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (!gps.isGpsProviderEnabled) {
+          ResilientStatusBanner(
+            status = HardwareAvailabilityStatus.DESACTIVADO,
+            title = "Ubicación del teléfono apagada",
+            explanation = "Activa la ubicación en los ajustes de Android para recibir coordenadas exactas.",
+            primaryActionLabel = "Abrir ajustes",
+            onPrimaryAction = {
+              if (!ResilientFallbackIntents.openLocationSourceSettings(context)) {
+                onNotifyMessage("Abre Ajustes → Ubicación en tu teléfono y vuelve a tocar Reintentar.")
+              }
+            },
+            secondaryActionLabel = "Reintentar",
+            onSecondaryAction = onRetryGpsSearch,
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+        } else if (gps.isSearchTimedOut && lat == null) {
+          ResilientStatusBanner(
+            status = HardwareAvailabilityStatus.SIN_RESPUESTA,
+            title = "Búsqueda GPS pausada (sin señal)",
+            explanation =
+              gps.statusMessage
+                ?: "Pasaron 30 segundos sin recibir señal satelital. Detuvimos el GPS para cuidar tu batería; acércate a una ventana o sal al exterior.",
+            primaryActionLabel = "Reintentar GPS",
+            onPrimaryAction = onRetryGpsSearch,
+            secondaryActionLabel = "Ajustes",
+            onSecondaryAction = { ResilientFallbackIntents.openLocationSourceSettings(context) },
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+        } else if (gps.isTakingLong && lat == null) {
+          ResilientStatusBanner(
+            status = HardwareAvailabilityStatus.BUSCANDO,
+            title = "Tardando en captar satélites",
+            explanation =
+              gps.statusMessage
+                ?: "En interiores la señal satelital se debilita. Acércate a una ventana o sal al exterior.",
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+        }
+
         val fixSource =
           when {
+            !gps.isGpsProviderEnabled -> "Ubicación apagada"
+            gps.isSearchTimedOut && lat == null -> "Pausada (sin señal)"
             lat == null -> "Buscando satélites..."
             gps.fixedSatellites > 0 -> "Satélites GPS (${gps.fixedSatellites} conectados)"
             else -> "Red / Wi-Fi"
@@ -116,11 +173,10 @@ internal fun LazyListScope.sensorsGpsTabItems(
             primary = { mod ->
               TactileOutlinedButton(
                 onClick = {
-                  val coords = String.format(Locale.US, "%.6f, %.6f", lat, lon)
-                  runCatching {
-                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cb.setPrimaryClip(ClipData.newPlainText("Coordenadas GPS", coords))
-                    onNotifyMessage("Coordenadas copiadas: $coords")
+                  if (ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)) {
+                    onNotifyMessage("Coordenadas copiadas: ${ResilientFallbackIntents.formatCoordinates(lat, lon)}")
+                  } else {
+                    onNotifyMessage("No se pudo copiar al portapapeles.")
                   }
                 },
                 modifier = mod,
@@ -138,34 +194,20 @@ internal fun LazyListScope.sensorsGpsTabItems(
             secondary = { mod ->
               TactileOutlinedButton(
                 onClick = {
-                  if (offlineModeEnabled) {
-                    onNotifyMessage("Modo 100 % Offline activo: apertura de mapas externos bloqueada.")
-                    return@TactileOutlinedButton
-                  }
-                  if (!lat.isFinite() || !lon.isFinite()) {
-                    onNotifyMessage("Coordenadas aún no disponibles para abrir mapas.")
-                    return@TactileOutlinedButton
-                  }
-                  val geoUri =
-                    Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
-                  val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                  val targetIntent =
-                    if (geoIntent.resolveActivity(context.packageManager) != null) {
-                      geoIntent
-                    } else {
-                      val webUri = Uri.parse(String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lon))
-                      Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                  runCatching { context.startActivity(targetIntent) }.onFailure {
-                    onNotifyMessage("No se encontró una aplicación de mapas o navegador compatible.")
-                  }
+                  val outcome =
+                    ResilientFallbackIntents.openCoordinatesWithFallback(
+                      context = context,
+                      lat = lat,
+                      lon = lon,
+                      offlineModeEnabled = offlineModeEnabled,
+                    )
+                  onNotifyMessage(outcome.userMessage)
                 },
-                enabled = !offlineModeEnabled,
                 modifier = mod,
                 contentPadding = CompactButtonPadding,
               ) {
                 Text(
-                  text = if (offlineModeEnabled) "Offline" else "Mapas",
+                  text = if (offlineModeEnabled) "Copiar (Offline)" else "Mapas / Plan B",
                   style = MaterialTheme.typography.labelLarge,
                   maxLines = 1,
                   softWrap = false,
@@ -174,6 +216,19 @@ internal fun LazyListScope.sensorsGpsTabItems(
               }
             },
           )
+          Spacer(modifier = Modifier.height(8.dp))
+          TactileOutlinedButton(
+            onClick = {
+              if (!ResilientFallbackIntents.shareCoordinatesAsText(context, lat, lon)) {
+                ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)
+                onNotifyMessage("No hay app para compartir instalada; coordenadas copiadas al portapapeles.")
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text("Compartir ubicación por mensaje o notas", maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
         }
       }
     }
@@ -216,7 +271,6 @@ internal fun LazyListScope.sensorsGpsTabItems(
     }
   }
 
-  // Inventario crudo de sensores agrupado en acordeón limpio (cero ruido técnico en portada)
   item(key = "gps_sensor_inventory", contentType = "collapsible_card") {
     CollapsibleGlassCard(
       title = "Sensores físicos",
@@ -224,15 +278,23 @@ internal fun LazyListScope.sensorsGpsTabItems(
       summaryBadge = "${sensors.detectedSensorsCount} chips",
       initialExpanded = false,
     ) {
-      sensors.sensorNamesSummary.forEach { chip ->
+      if (sensors.sensorNamesSummary.isEmpty()) {
         Text(
-          text = "• $chip",
+          text = "No se reportaron sensores físicos en la consulta del sistema.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+      } else {
+        sensors.sensorNamesSummary.forEach { chip ->
+          Text(
+            text = "• $chip",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+        }
       }
     }
   }

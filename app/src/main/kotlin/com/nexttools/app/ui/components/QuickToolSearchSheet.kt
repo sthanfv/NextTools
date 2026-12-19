@@ -235,6 +235,14 @@ object QuickToolSearchCatalog {
         targetTab = NextToolsTab.ARCHIVOS,
         targetSubTab = 0,
       ),
+      QuickToolCatalogItem(
+        id = "about_legal",
+        title = "Acerca de, Versión y Legal",
+        subtitle = "Mi Equipo → Ficha • Versión, privacidad, términos y licencias",
+        keywords = "version compilacion acerca legal privacidad terminos condiciones licencias soporte",
+        targetTab = NextToolsTab.HARDWARE,
+        targetSubTab = 3,
+      ),
     )
 
   fun filter(query: String): List<QuickToolCatalogItem> {
@@ -250,7 +258,7 @@ object QuickToolSearchCatalog {
   fun iconFor(item: QuickToolCatalogItem): ImageVector =
     when (item.id) {
       "health", "hw_check", "power_monitor" -> NextToolsIcons.Battery
-      "apk_auditor" -> NextToolsIcons.Shield
+      "apk_auditor", "about_legal" -> NextToolsIcons.Shield
       "game_mode" -> NextToolsIcons.GameMode
       "saf_cleaner", "app_manager" -> NextToolsIcons.Cleaner
       "specs_drm", "deep_processes_root" -> NextToolsIcons.HardwareChip
@@ -383,6 +391,17 @@ fun QuickToolSearchSheet(
           HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
         }
       }
+
+      Spacer(modifier = Modifier.height(10.dp))
+      val version = remember { resolveRuntimeAppVersion() }
+      Text(
+        text = "${version.appName} ${version.formatCompact()} • ${version.editionLabel}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+      )
     }
   }
 }

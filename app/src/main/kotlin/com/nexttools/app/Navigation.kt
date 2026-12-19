@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nexttools.app.core.execution.SubTabResourcePolicy
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.ui.NextToolsTab
@@ -163,23 +165,60 @@ fun MainNavigation(
     }
   }
 
-  // Activa flujos de hardware/sensores/red solo cuando el Pager está asentado (0 recomposiciones en vuelo)
-  LaunchedEffect(pagerState, hardwareCheckModalOpen, powerMonitorOpen) {
+  var activeHardwareSubTab by rememberSaveable { mutableIntStateOf(SubTabResourcePolicy.HARDWARE_SUBTAB_HEALTH) }
+  var activeSensorsSubTab by rememberSaveable { mutableIntStateOf(SubTabResourcePolicy.SENSORS_SUBTAB_UTILITIES) }
+  var activeNetworkSubTab by rememberSaveable { mutableIntStateOf(SubTabResourcePolicy.NETWORK_SUBTAB_STATUS) }
+  var qrCameraAllowed by remember { mutableStateOf(false) }
+
+  // Sincroniza inmediatamente la sub-pestaña destino cuando se navega desde Buscador, Notificación o Acceso Directo
+  LaunchedEffect(subTabRequest?.nonce) {
+    val req = subTabRequest ?: return@LaunchedEffect
+    when (req.tab) {
+      NextToolsTab.HARDWARE -> activeHardwareSubTab = req.subTab.coerceIn(0, 3)
+      NextToolsTab.SENSORES -> activeSensorsSubTab = req.subTab.coerceIn(0, 3)
+      NextToolsTab.RED -> activeNetworkSubTab = req.subTab.coerceIn(0, 3)
+      NextToolsTab.ARCHIVOS -> Unit
+    }
+  }
+
+  // Activa flujos de hardware/sensores/GPS/cámara/red estrictamente por sub-pestaña asentada (0 consumo fuera de vista)
+  LaunchedEffect(
+    pagerState, hardwareCheckModalOpen, powerMonitorOpen,
+    activeHardwareSubTab, activeSensorsSubTab, activeNetworkSubTab,
+  ) {
     snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
       .distinctUntilChanged()
       .filter { (_, isScrolling) -> !isScrolling }
       .collect { (settledIndex, _) ->
         val activeTab = tabs[settledIndex]
         bottomDockVisibleState.value = true
-        if (activeTab != viewModel.selectedTab.value) {
-          viewModel.selectTab(activeTab)
+        if (activeTab != viewModel.selectedTab.value) viewModel.selectTab(activeTab)
+        val gates =
+          SubTabResourcePolicy.resolve(
+            activeTab = activeTab, powerMonitorOpen = powerMonitorOpen,
+            hardwareCheckModalOpen = hardwareCheckModalOpen, hardwareSubTab = activeHardwareSubTab,
+            sensorsSubTab = activeSensorsSubTab, networkSubTab = activeNetworkSubTab,
+          )
+        qrCameraAllowed = gates.qrCameraActive
+        hardwareVm.setTabActive(gates.hardwareTelemetryActive)
+        if (activeTab == NextToolsTab.HARDWARE && !gates.hardwareTelemetryActive) {
+          hardwareVm.ensureInitialHardwareSnapshot()
+          if (activeHardwareSubTab == SubTabResourcePolicy.HARDWARE_SUBTAB_CLEAN) {
+            hardwareVm.ensureInstalledAppsLoaded()
+          }
         }
-        hardwareVm.setTabActive(activeTab == NextToolsTab.HARDWARE || powerMonitorOpen)
-        toolsVm.setActiveContext(
-          toolsTabOpen = activeTab == NextToolsTab.SENSORES && !powerMonitorOpen,
-          checkModalOpen = hardwareCheckModalOpen,
+        toolsVm.setActiveSubTabResources(
+          sensorsActive = gates.physicalSensorsActive, gpsActive = gates.gpsRadioActive,
+          checkModalOpen = hardwareCheckModalOpen, soundMeterAllowed = gates.soundMeterAllowed,
         )
-        networkVm.setTabActive(activeTab == NextToolsTab.RED && !powerMonitorOpen)
+        if (activeTab == NextToolsTab.SENSORES && activeSensorsSubTab == SubTabResourcePolicy.SENSORS_SUBTAB_GPS) {
+          toolsVm.ensureSensorInventoryLoaded()
+        }
+        networkVm.setTabActive(gates.networkMonitorActive)
+        if (activeTab == NextToolsTab.RED && !gates.networkMonitorActive) {
+          if (activeNetworkSubTab == SubTabResourcePolicy.NETWORK_SUBTAB_FIREWALL) networkVm.ensureFirewallLoaded()
+          else networkVm.refreshNetworkSnapshotOnce()
+        }
       }
   }
 
@@ -331,6 +370,7 @@ fun MainNavigation(
                       haptic = haptic,
                       notify = notify,
                       privilegeVm = privilegeVm,
+                      onSubTabChanged = { activeHardwareSubTab = it },
                     )
 
                   NextToolsTab.SENSORES ->
@@ -340,6 +380,8 @@ fun MainNavigation(
                       recordsVm = recordsVm,
                       offline = offline,
                       subTabRequest = subTabRequest,
+                      qrCameraAllowed = qrCameraAllowed,
+                      onSubTabChanged = { activeSensorsSubTab = it },
                       onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
                       haptic = haptic,
                       notify = notify,
@@ -352,6 +394,7 @@ fun MainNavigation(
                       recordsVm = recordsVm,
                       offline = offline,
                       subTabRequest = subTabRequest,
+                      onSubTabChanged = { activeNetworkSubTab = it },
                       notify = notify,
                     )
 

@@ -50,10 +50,14 @@ fun SensorsScreen(
   onCalibrateMetalDetector: () -> Unit = {},
   onResetMetalCalibration: () -> Unit = {},
   onRequestLocationPermission: () -> Unit,
+  onRetryGpsSearch: () -> Unit = {},
+  onResetSensorsSubsystem: () -> Unit = {},
   onFetchWeatherClick: () -> Unit,
   onSaveWaypointClick: () -> Unit,
   onSaveQrScanToHistory: (String, String, String) -> Unit = { _, _, _ -> },
   qrHistoryBindings: QrHistoryBindings = QrHistoryBindings(),
+  qrCameraAllowed: Boolean = true,
+  onSubTabChanged: (Int) -> Unit = {},
   onHaptic: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -68,6 +72,7 @@ fun SensorsScreen(
     }
   }
   LaunchedEffect(subTab) {
+    onSubTabChanged(subTab)
     if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
       listState.scrollToItem(0)
     }
@@ -103,6 +108,8 @@ fun SensorsScreen(
         1 ->
           sensorsQrScannerTabItems(
             offlineModeEnabled = offlineModeEnabled,
+            isTablet = isTablet,
+            isTabVisible = qrCameraAllowed,
             onSaveScanToHistory = onSaveQrScanToHistory,
             onHaptic = onHaptic,
             onNotify = onNotifyMessage,
@@ -116,6 +123,7 @@ fun SensorsScreen(
             onCalibrateMetalDetector = onCalibrateMetalDetector,
             onResetMetalCalibration = onResetMetalCalibration,
             onResetVibrationPeak = onResetVibrationPeak,
+            onResetSensorsSubsystem = onResetSensorsSubsystem,
           )
         else ->
           sensorsGpsTabItems(
@@ -125,6 +133,7 @@ fun SensorsScreen(
             gps = gps,
             offlineModeEnabled = offlineModeEnabled,
             onRequestLocationPermission = onRequestLocationPermission,
+            onRetryGpsSearch = onRetryGpsSearch,
             onFetchWeatherClick = onFetchWeatherClick,
             onSaveWaypointClick = onSaveWaypointClick,
             onNotifyMessage = onNotifyMessage,

@@ -37,12 +37,16 @@ import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.MissingHardwareNotice
 import com.nexttools.app.ui.components.PhotoExifPrivacyCard
+import com.nexttools.app.ui.components.SensorEducationalGuideAccordion
+import com.nexttools.app.ui.components.SoundMeterResilientNotice
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileTextButton
+import com.nexttools.app.ui.components.UnresponsiveSensorsBanner
 import java.util.Locale
 import kotlin.math.abs
 
@@ -64,29 +68,33 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 ) {
   item(key = "util_flashlight_speaker", contentType = "flashlight_card") {
     GlassCard(title = "Linterna LED y Altavoz 165 Hz") {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FlashlightActionModes.forEach { mode ->
-          val active = governance.flashlightMode == mode
-          if (active) {
-            TactileButton(
-              onClick = { onSetFlashlightMode(mode) },
-              modifier = Modifier.weight(1f),
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-              hapticType = TactileFeedbackType.TOGGLE_OFF,
-            ) {
-              Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-          } else {
-            TactileFilledTonalButton(
-              onClick = { onSetFlashlightMode(mode) },
-              modifier = Modifier.weight(1f),
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-              hapticType = TactileFeedbackType.TOGGLE_ON,
-            ) {
-              Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      if (!governance.hasFlashlightHardware) {
+        MissingHardwareNotice(
+          title = "Flash LED no incluido",
+          explanation = "Este equipo no reporta flash trasero. La limpieza de altavoz y el resto de herramientas siguen disponibles.",
+        )
+      } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FlashlightActionModes.forEach { mode ->
+            val active = governance.flashlightMode == mode
+            if (active) {
+              TactileButton(
+                onClick = { onSetFlashlightMode(mode) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
+                hapticType = TactileFeedbackType.TOGGLE_OFF,
+              ) {
+                Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            } else {
+              TactileFilledTonalButton(
+                onClick = { onSetFlashlightMode(mode) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
+                hapticType = TactileFeedbackType.TOGGLE_ON,
+              ) {
+                Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
             }
           }
         }
@@ -182,7 +190,16 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
             )
           }
 
-          Spacer(modifier = Modifier.height(10.dp))
+          SoundMeterResilientNotice(
+            hasMicrophoneHardware = soundMeter.hasMicrophoneHardware,
+            isSilentWarning = soundMeter.isSilentWarning,
+            statusAdvice = soundMeter.statusAdvice,
+          )
+          if (!soundMeter.hasMicrophoneHardware || soundMeter.isSilentWarning || !soundMeter.statusAdvice.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+          }
+
+          Spacer(modifier = Modifier.height(6.dp))
           ExpandableTechnicalSection(toggleTitle = "Guía de niveles dB (OMS)") {
             MetricKeyValueRow("30–55 dB", "Hogar tranquilo")
             MetricKeyValueRow("60–75 dB", "Tráfico moderado")
@@ -230,7 +247,14 @@ internal fun LazyListScope.sensorsHardwareTabItems(
   onCalibrateMetalDetector: () -> Unit,
   onResetMetalCalibration: () -> Unit,
   onResetVibrationPeak: () -> Unit,
+  onResetSensorsSubsystem: () -> Unit = {},
 ) {
+  if (sensors.unresponsiveSensors.isNotEmpty()) {
+    item(key = "sensors_unresponsive_banner", contentType = "resilient_banner") {
+      UnresponsiveSensorsBanner(unresponsiveSensors = sensors.unresponsiveSensors, onResetSensors = onResetSensorsSubsystem)
+    }
+  }
+
   item(key = "sensors_metal_detector", contentType = "metal_detector_card") {
     val rawUt = sensors.magneticFieldMicroTesla
     val deltaUt =
@@ -243,73 +267,84 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       title = "Detector de Metales",
       subtitle = "Detecta metal o imanes en microteslas (µT). Tierra normal: 25–65 µT.",
     ) {
-      MetricKeyValueRow(
-        label = "Intensidad magnética",
-        value = String.format(Locale.getDefault(), "%.1f µT (cambio +%.1f)", rawUt, deltaUt),
-      )
-      MetricKeyValueRow("Veredicto", alertText)
-      Spacer(modifier = Modifier.height(6.dp))
-      LinearProgressIndicator(
-        progress = { progress },
-        modifier = Modifier.fillMaxWidth().height(8.dp),
-        strokeCap = StrokeCap.Round,
-        color = if (deltaUt >= 45f) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      if (magneticBaselineMicroTesla != null) {
-        AdaptiveActionRow(
-          primary = { mod ->
-            TactileButton(
-              onClick = onCalibrateMetalDetector,
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-            ) {
-              Text("Calibrar 0 µT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-          },
-          secondary = { mod ->
-            TactileOutlinedButton(
-              onClick = onResetMetalCalibration,
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-            ) {
-              Text("Reiniciar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-          },
+      if (!sensors.hasMagnetometer) {
+        MissingHardwareNotice(
+          title = "Sensor magnético no incluido",
+          explanation =
+            "Este modelo no trae magnetómetro de fábrica, por eso no puede detectar metales ni usar brújula magnética. " +
+              "Es normal y no es una falla.",
         )
       } else {
-        TactileButton(
-          onClick = onCalibrateMetalDetector,
-          modifier = Modifier.fillMaxWidth(),
-          contentPadding = CompactButtonPadding,
-        ) {
-          Text("Calibrar 0 µT", maxLines = 1)
+        MetricKeyValueRow(
+          label = "Intensidad magnética",
+          value = String.format(Locale.getDefault(), "%.1f µT (cambio +%.1f)", rawUt, deltaUt),
+        )
+        MetricKeyValueRow("Veredicto", alertText)
+        Spacer(modifier = Modifier.height(6.dp))
+        LinearProgressIndicator(
+          progress = { progress },
+          modifier = Modifier.fillMaxWidth().height(8.dp),
+          strokeCap = StrokeCap.Round,
+          color = if (deltaUt >= 45f) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (magneticBaselineMicroTesla != null) {
+          AdaptiveActionRow(
+            primary = { mod ->
+              TactileButton(onClick = onCalibrateMetalDetector, modifier = mod, contentPadding = CompactButtonPadding) {
+                Text("Calibrar 0 µT", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            },
+            secondary = { mod ->
+              TactileOutlinedButton(onClick = onResetMetalCalibration, modifier = mod, contentPadding = CompactButtonPadding) {
+                Text("Reiniciar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            },
+          )
+        } else {
+          TactileButton(
+            onClick = onCalibrateMetalDetector,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text("Calibrar 0 µT", maxLines = 1)
+          }
         }
       }
     }
   }
 
-  val accelValue = String.format(Locale.getDefault(), "%.2f m/s²", sensors.netVibrationMs2)
+  val accelValue =
+    if (!sensors.hasAccelerometer) "No incluido"
+    else String.format(Locale.getDefault(), "%.2f m/s²", sensors.netVibrationMs2)
   val accelNote =
-    if (sensors.netVibrationMs2 < 0.4f) {
-      "Quieto • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
-    } else {
-      "Movimiento • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
-    }
-  val lightValue = sensors.lightLux?.let { "${it.toInt()} lux" } ?: "No disp."
-  val lightNote = HumanFriendlyLabels.describeLightLevel(sensors.lightLux)
+    if (!sensors.hasAccelerometer) "Sin acelerómetro"
+    else if (sensors.netVibrationMs2 < 0.4f) "Quieto • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
+    else "Movimiento • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
+  val lightValue =
+    if (!sensors.hasLightSensor) "No incluido" else sensors.lightLux?.let { "${it.toInt()} lux" } ?: "Esperando"
+  val lightNote =
+    if (!sensors.hasLightSensor) "Sin sensor de luz" else HumanFriendlyLabels.describeLightLevel(sensors.lightLux)
   val baroValue =
-    sensors.pressureHpa?.let { String.format(Locale.getDefault(), "%.0f hPa", it) } ?: "No disp."
+    if (!sensors.hasPressureSensor) "No incluido"
+    else sensors.pressureHpa?.let { String.format(Locale.getDefault(), "%.0f hPa", it) } ?: "Esperando"
   val baroNote =
-    HumanFriendlyLabels.describeAtmosphericPressure(
-      sensors.pressureHpa,
-      sensors.estimatedBarometricAltitudeM,
-    )
+    if (!sensors.hasPressureSensor) "No incluido en gama"
+    else HumanFriendlyLabels.describeAtmosphericPressure(sensors.pressureHpa, sensors.estimatedBarometricAltitudeM)
   val proxValue =
-    sensors.proximityCm?.let { String.format(Locale.getDefault(), "%.1f cm", it) }
-      ?: "${sensors.detectedSensorsCount} chips"
+    when {
+      !sensors.hasProximitySensor -> "No incluido"
+      "Proximidad" in sensors.unresponsiveSensors -> "Sin respuesta"
+      sensors.proximityCm != null -> String.format(Locale.getDefault(), "%.1f cm", sensors.proximityCm)
+      else -> "Esperando"
+    }
   val proxNote =
-    sensors.proximityCm?.let { if (it < 2f) "Cubierto" else "Libre" } ?: "Sensores"
+    when {
+      !sensors.hasProximitySensor -> "No presente en este modelo"
+      "Proximidad" in sensors.unresponsiveSensors -> "Pausado por protección"
+      sensors.proximityCm != null -> if (sensors.proximityCm < 2f) "Cubierto" else "Libre"
+      else -> "Acerca tu mano arriba"
+    }
 
   if (isTablet) {
     item(key = "sensors_bento_tablet", contentType = "bento_row") {
@@ -351,25 +386,28 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       first = {
         GlassCard(
           title = "Brújula 3D",
-          subtitle = HumanInsightsEngine.describeCompassCalibration(sensors.compassAccuracyLevel),
+          subtitle = if (sensors.hasCompass) HumanInsightsEngine.describeCompassCalibration(sensors.compassAccuracyLevel) else null,
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround,
-          ) {
-            CompassDialCanvas(azimuthDegrees = sensors.azimuthDegrees)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Text(
-                text = sensors.cardinalDirection,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary,
-              )
-              Text(
-                text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
+          if (!sensors.hasCompass) {
+            MissingHardwareNotice(
+              title = "Brújula no incluida",
+              explanation = "Tu teléfono no incluye brújula magnética. El GPS exterior igual puede mostrar tu dirección al caminar.",
+            )
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceAround,
+            ) {
+              CompassDialCanvas(azimuthDegrees = sensors.azimuthDegrees)
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(sensors.cardinalDirection, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                  text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
+                  style = MaterialTheme.typography.titleLarge,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
             }
           }
         }
@@ -377,25 +415,29 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       second = {
         GlassCard(
           title = "Nivel de Burbuja",
-          subtitle = if (sensors.isSurfaceLevel) "Nivelado" else null,
+          subtitle = if (sensors.hasAccelerometer && sensors.isSurfaceLevel) "Nivelado" else null,
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            BubbleLevelCanvas(
-              pitchDegrees = sensors.pitchDegrees,
-              rollDegrees = sensors.rollDegrees,
-              isLevel = sensors.isSurfaceLevel,
+          if (!sensors.hasAccelerometer) {
+            MissingHardwareNotice(
+              title = "Nivel no disponible",
+              explanation = "Sin acelerómetro físico no es posible medir la inclinación de superficies.",
             )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              MetricKeyValueRow("Vertical", String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees))
-              MetricKeyValueRow("Lateral", String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees))
+          } else {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              BubbleLevelCanvas(sensors.pitchDegrees, sensors.rollDegrees, sensors.isSurfaceLevel)
+              Spacer(modifier = Modifier.width(16.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                MetricKeyValueRow("Vertical", String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees))
+                MetricKeyValueRow("Lateral", String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees))
+              }
             }
           }
         }
       },
     )
+  }
+
+  item(key = "sensors_educational_guide", contentType = "guide_card") {
+    SensorEducationalGuideAccordion()
   }
 }

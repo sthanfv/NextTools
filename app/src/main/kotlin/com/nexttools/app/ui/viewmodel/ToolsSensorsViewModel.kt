@@ -1,12 +1,6 @@
 package com.nexttools.app.ui.viewmodel
 
 import android.app.Application
-import android.media.AudioAttributes
-import android.os.Build
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
@@ -44,32 +38,34 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
   private val container: AppContainer =
     (application as? NextToolsApplication)?.container ?: AppContainer(application)
 
-  private val isToolsTabActive = MutableStateFlow(false)
+  private val isPhysicalSensorsActive = MutableStateFlow(false)
+  private val isGpsRadioActive = MutableStateFlow(false)
   private val isCheckModalActive = MutableStateFlow(false)
   private val locationPermissionRefresh = MutableStateFlow(0)
+  private val gpsRetryNonce = MutableStateFlow(0)
+  private val sensorsResetNonce = MutableStateFlow(0)
   private val vibrationPeakResetCounter = MutableStateFlow(0)
 
   private val _magneticBaselineMicroTesla = MutableStateFlow<Float?>(null)
   val magneticBaselineMicroTesla: StateFlow<Float?> = _magneticBaselineMicroTesla.asStateFlow()
-
   private val _flashlightMode = MutableStateFlow(FlashlightMode.APAGADA)
   val flashlightMode: StateFlow<FlashlightMode> = _flashlightMode.asStateFlow()
-
   private val _isSpeakerCleaning = MutableStateFlow(false)
   val isSpeakerCleaning: StateFlow<Boolean> = _isSpeakerCleaning.asStateFlow()
-
   private val _isStereoTesting = MutableStateFlow(false)
   val isStereoTesting: StateFlow<Boolean> = _isStereoTesting.asStateFlow()
-
+  private val _isEarpieceTesting = MutableStateFlow(false)
+  val isEarpieceTesting: StateFlow<Boolean> = _isEarpieceTesting.asStateFlow()
   private val _soundDbHistory = MutableStateFlow<List<Float>>(emptyList())
   val soundDbHistory: StateFlow<List<Float>> = _soundDbHistory.asStateFlow()
-
   private val _soundMeterState =
     MutableStateFlow(SoundMeterSnapshot(hasAudioPermission = container.audioMeterRepository.hasAudioPermission()))
   val soundMeterState: StateFlow<SoundMeterSnapshot> = _soundMeterState.asStateFlow()
 
   private val _weatherOverlay = MutableStateFlow<Triple<String?, Double?, Double?>>(Triple(null, null, null))
   private val _fetchingWeather = MutableStateFlow(false)
+  private val _sensorInventoryOverlay = MutableStateFlow<Pair<Int, List<String>>?>(null)
+  @Volatile private var sensorInventoryRequested = false
 
   private var lastSensorsSnapshot = SensorsSnapshot()
   private var lastGpsSnapshot =
@@ -77,43 +73,82 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   private var speakerCleanJob: Job? = null
   private var stereoTestJob: Job? = null
+  private var earpieceTestJob: Job? = null
   private var flashlightJob: Job? = null
   private var soundMeterJob: Job? = null
 
   val sensorsState: StateFlow<SensorsSnapshot> =
-    combine(isToolsTabActive, isCheckModalActive) { tab, modal -> tab || modal }
-      .flatMapLatest { active ->
-        if (active) container.sensorsRepository.observeSensors(peakResetCounter = vibrationPeakResetCounter)
-        else flowOf(lastSensorsSnapshot)
-      }
-      .onEach { lastSensorsSnapshot = it }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastSensorsSnapshot)
+    combine(isPhysicalSensorsActive, isCheckModalActive, sensorsResetNonce) { sensorsOn, modal, nonce ->
+      (sensorsOn || modal) to nonce
+    }.flatMapLatest { (active, _) ->
+      if (active) container.sensorsRepository.observeSensors(peakResetCounter = vibrationPeakResetCounter).onEach { lastSensorsSnapshot = it }
+      else flowOf(lastSensorsSnapshot)
+    }.combine(_sensorInventoryOverlay) { snap, inv ->
+      if (snap.detectedSensorsCount == 0 && inv != null) snap.copy(detectedSensorsCount = inv.first, sensorNamesSummary = inv.second)
+      else snap
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(500L), lastSensorsSnapshot)
 
   val gpsWeatherState: StateFlow<GpsWeatherSnapshot> =
-    combine(isToolsTabActive, locationPermissionRefresh) { active, _ -> active }
-      .flatMapLatest { active ->
-        if (active) container.sensorsRepository.observeGps()
+    combine(isGpsRadioActive, locationPermissionRefresh, gpsRetryNonce) { active, _, nonce -> active to nonce }
+      .flatMapLatest { (active, _) ->
+        if (active) container.sensorsRepository.observeGps().onEach { lastGpsSnapshot = it }
         else flowOf(lastGpsSnapshot.copy(hasLocationPermission = container.sensorsRepository.hasLocationPermission()))
       }
-      .onEach { lastGpsSnapshot = it }
       .combine(_weatherOverlay) { gps, w ->
         gps.copy(weatherSummary = w.first, weatherTempCelsius = w.second, weatherWindKmh = w.third)
       }
       .combine(_fetchingWeather) { gps, loading -> gps.copy(isFetchingWeather = loading) }
-      .stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(3000L),
-        lastGpsSnapshot,
-      )
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(500L), lastGpsSnapshot)
 
   fun setActiveContext(toolsTabOpen: Boolean, checkModalOpen: Boolean) {
-    isToolsTabActive.value = toolsTabOpen
+    setActiveSubTabResources(
+      sensorsActive = toolsTabOpen,
+      gpsActive = toolsTabOpen,
+      checkModalOpen = checkModalOpen,
+      soundMeterAllowed = toolsTabOpen || checkModalOpen,
+    )
+  }
+
+  /**
+   * Activa de forma independiente sensores físicos, radio GPS y sonómetro según la sub-pestaña visible,
+   * apagando de inmediato todo hardware que no esté en pantalla.
+   */
+  fun setActiveSubTabResources(
+    sensorsActive: Boolean,
+    gpsActive: Boolean,
+    checkModalOpen: Boolean,
+    soundMeterAllowed: Boolean,
+  ) {
+    isPhysicalSensorsActive.value = sensorsActive
+    isGpsRadioActive.value = gpsActive
     isCheckModalActive.value = checkModalOpen
-    if (!toolsTabOpen && !checkModalOpen) stopSoundMeter()
+    if (!soundMeterAllowed) stopSoundMeter()
+  }
+
+  /** Carga una sola vez el listado de chips sensores para la pestaña GPS sin activar ningún sensor físico. */
+  fun ensureSensorInventoryLoaded() {
+    if (sensorInventoryRequested || lastSensorsSnapshot.detectedSensorsCount > 0) return
+    sensorInventoryRequested = true
+    viewModelScope.launch {
+      runCatching { container.sensorsRepository.loadSensorInventorySummary() }
+        .onSuccess { inv -> _sensorInventoryOverlay.value = inv }
+        .onFailure { sensorInventoryRequested = false }
+    }
   }
 
   fun onLocationPermissionResult() {
     locationPermissionRefresh.value += 1
+  }
+
+  /** Reinicia únicamente el subsistema GPS tras agotar tiempo o encender la ubicación del sistema. */
+  fun retryGpsSearch() {
+    gpsRetryNonce.value += 1
+  }
+
+  /** Reinicia de forma segura los sensores físicos sin cerrar ni reiniciar la aplicación. */
+  fun resetSensorsSubsystem(onNotify: (String) -> Unit) {
+    sensorsResetNonce.value += 1
+    onNotify("Reiniciando lectura de sensores físicos...")
   }
 
   fun onAudioPermissionResult(granted: Boolean, onNotify: (String) -> Unit) {
@@ -173,9 +208,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
   }
 
   fun resetVibrationPeak(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
-    vibrationPeakResetCounter.value += 1
-    onHaptic()
-    onNotify("Pico máximo del acelerómetro reiniciado.")
+    vibrationPeakResetCounter.value += 1; onHaptic(); onNotify("Pico máximo del acelerómetro reiniciado.")
   }
 
   fun setFlashlightMode(targetMode: FlashlightMode, onHaptic: () -> Unit, onNotify: (String) -> Unit) {
@@ -207,7 +240,8 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     launchedJob =
       viewModelScope.launch {
         try {
-          container.governanceRepository.runFlashlightPattern(effective)
+          val stopNotice = container.governanceRepository.runFlashlightPattern(effective)
+          if (stopNotice != null) onNotify(stopNotice)
         } finally {
           if (flashlightJob === launchedJob) {
             flashlightJob = null
@@ -278,51 +312,47 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
     stereoTestJob = launchedJob
   }
 
-  fun runVibrationHardwareTest(onNotify: (String) -> Unit, onVerified: (Boolean) -> Unit = {}) {
-    runCatching {
-      val app = getApplication<Application>()
-      val vibrator =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          (app.getSystemService(Application.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-        } else {
-          @Suppress("DEPRECATION")
-          app.getSystemService(Application.VIBRATOR_SERVICE) as? Vibrator
+  /** Prueba el auricular superior de llamadas sin afectar el modo estéreo ni bloquear el hilo UI. */
+  fun runEarpieceCallTest(onNotify: (String) -> Unit) {
+    if (_isEarpieceTesting.value) return
+    stopActiveAudioJobs()
+    var launchedJob: Job? = null
+    launchedJob =
+      viewModelScope.launch {
+        _isEarpieceTesting.value = true
+        onNotify("Acerca el auricular superior a tu oído: emitiendo dos tonos suaves...")
+        try {
+          onNotify(container.governanceRepository.runEarpieceCallTest())
+        } finally {
+          if (earpieceTestJob === launchedJob) {
+            earpieceTestJob = null
+            _isEarpieceTesting.value = false
+          }
         }
-
-      if (vibrator == null || !vibrator.hasVibrator()) {
-        onVerified(false)
-        onNotify("Este dispositivo no reporta motor físico de vibración.")
-        return
       }
+    earpieceTestJob = launchedJob
+  }
 
-      val timings = longArrayOf(0L, 180L, 90L, 180L, 90L, 260L)
-      val effect =
-        if (vibrator.hasAmplitudeControl()) {
-          VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 255, 0, 255), -1)
-        } else {
-          VibrationEffect.createWaveform(timings, -1)
-        }
+  private fun stopActiveAudioJobs() {
+    speakerCleanJob?.cancel(); speakerCleanJob = null
+    stereoTestJob?.cancel(); stereoTestJob = null
+    earpieceTestJob?.cancel(); earpieceTestJob = null
+    container.governanceRepository.stopSpeakerWaterEjection()
+    _isSpeakerCleaning.value = false; _isStereoTesting.value = false; _isEarpieceTesting.value = false
+  }
 
-      // USAGE_ALARM evita que Android 13-17 / HyperOS bloquee la prueba cuando la vibración táctil está silenciada
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
-        vibrator.vibrate(effect, attrs)
-      } else {
-        @Suppress("DEPRECATION")
-        val audioAttrs =
-          AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        @Suppress("DEPRECATION")
-        vibrator.vibrate(effect, audioAttrs)
-      }
-      onVerified(true)
-      onNotify("Prueba de motor háptico enviada a máxima potencia (3 pulsos).")
-    }.onFailure {
-      onVerified(false)
-      onNotify("No fue posible activar el motor de vibración.")
+  fun runVibrationHardwareTest(
+    onNotify: (String) -> Unit,
+    onVerified: (Boolean) -> Unit = {},
+    onHardwareMissing: () -> Unit = {},
+  ) {
+    val (result, msg) = container.governanceRepository.runVibrationTest()
+    when (result) {
+      null -> onHardwareMissing()
+      true -> onVerified(true)
+      false -> onVerified(false)
     }
+    onNotify(msg)
   }
 
   fun fetchWeatherForCurrentGps(offlineMode: Boolean, onNotify: (String) -> Unit) {
@@ -387,14 +417,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   fun onAppBackgrounded() {
     stopSoundMeter()
-    speakerCleanJob?.cancel()
-    speakerCleanJob = null
-    stereoTestJob?.cancel()
-    stereoTestJob = null
-    container.governanceRepository.stopSpeakerWaterEjection()
-    _isSpeakerCleaning.value = false
-    _isStereoTesting.value = false
-
+    stopActiveAudioJobs()
     if (_flashlightMode.value != FlashlightMode.APAGADA) {
       flashlightJob?.cancel()
       flashlightJob = null
@@ -405,10 +428,6 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   override fun onCleared() {
     onAppBackgrounded()
-    if (_flashlightMode.value != FlashlightMode.APAGADA) {
-      container.governanceRepository.setFlashlightState(false)
-      _flashlightMode.value = FlashlightMode.APAGADA
-    }
     super.onCleared()
   }
 }

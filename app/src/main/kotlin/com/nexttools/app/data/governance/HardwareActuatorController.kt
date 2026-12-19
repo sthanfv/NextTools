@@ -4,9 +4,17 @@ import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
+import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import com.nexttools.app.core.resilience.LivenessWatchdogPolicy
 import com.nexttools.app.domain.model.FlashlightMode
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
@@ -66,13 +74,25 @@ class HardwareActuatorController(private val context: Context) {
     }
   }
 
-  suspend fun runFlashlightPattern(mode: FlashlightMode) =
+  /**
+   * Ejecuta patrones SOS / Estrobo con disyuntor de protección: si el LED falla 3 veces seguidas
+   * (ej. cámara ocupada o sobrecalentamiento) o supera 10 min, detiene el bucle y devuelve el motivo.
+   */
+  suspend fun runFlashlightPattern(mode: FlashlightMode): String? =
     withContext(Dispatchers.Default) {
-      if (mode != FlashlightMode.SOS && mode != FlashlightMode.ESTROBO) return@withContext
+      if (mode != FlashlightMode.SOS && mode != FlashlightMode.ESTROBO) return@withContext null
+      var consecutiveFailures = 0
+      val startedAtMs = SystemClock.elapsedRealtime()
       try {
         while (isActive) {
+          if (SystemClock.elapsedRealtime() - startedAtMs >= LivenessWatchdogPolicy.FLASH_MAX_PATTERN_MS) {
+            return@withContext "Linterna apagada automáticamente tras 10 minutos para evitar sobrecalentamiento."
+          }
           if (mode == FlashlightMode.ESTROBO) {
-            setFlashlightState(true)
+            if (!setFlashlightState(true)) consecutiveFailures++ else consecutiveFailures = 0
+            if (LivenessWatchdogPolicy.shouldTripFlashlightBreaker(consecutiveFailures)) {
+              return@withContext "La linterna se detuvo porque el flash dejó de responder o está ocupado por otra app."
+            }
             delay(110L)
             setFlashlightState(false)
             delay(110L)
@@ -80,7 +100,10 @@ class HardwareActuatorController(private val context: Context) {
             val pattern = listOf(180L, 180L, 180L, 520L, 520L, 520L, 180L, 180L, 180L)
             for (onDuration in pattern) {
               if (!isActive) break
-              setFlashlightState(true)
+              if (!setFlashlightState(true)) consecutiveFailures++ else consecutiveFailures = 0
+              if (LivenessWatchdogPolicy.shouldTripFlashlightBreaker(consecutiveFailures)) {
+                return@withContext "La linterna SOS se detuvo porque el flash dejó de responder o está protegido por temperatura."
+              }
               delay(onDuration)
               setFlashlightState(false)
               delay(180L)
@@ -88,6 +111,7 @@ class HardwareActuatorController(private val context: Context) {
             delay(750L)
           }
         }
+        null
       } finally {
         setFlashlightState(false)
       }
@@ -184,10 +208,92 @@ class HardwareActuatorController(private val context: Context) {
             delay(250L)
             playChannelTone(left = false, right = true, freqHz = 587.33, chunks = 16)
           }
-          "Prueba estéreo completada (Izquierdo → Derecho)."
+          "Prueba estéreo enviada (Izquierdo → Derecho). Confirma abajo si escuchaste ambos lados."
         } finally {
           releaseOwnedTrackSafely(track)
           if (adjusted) restoreVolume(originalVol)
+        }
+      }
+    }
+
+  /**
+   * Prueba real y suave del auricular superior de llamadas (earpiece), enrutando el tono
+   * al canal de voz para que puedas acercar el teléfono al oído y verificar si funciona.
+   */
+  suspend fun runEarpieceCallTest(): String =
+    withContext(Dispatchers.IO) {
+      stopSpeakerAudio()
+      audioPlaybackMutex.withLock {
+        val myGen = playbackGeneration.incrementAndGet()
+        val am = audioManager ?: return@withLock "No se pudo acceder al sistema de audio."
+        val hasEarpiece =
+          runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE } }
+            .getOrDefault(true)
+        if (!hasEarpiece) {
+          return@withLock "Este equipo no reporta auricular superior de llamadas independiente."
+        }
+        val prevMode = runCatching { am.mode }.getOrDefault(AudioManager.MODE_NORMAL)
+        @Suppress("DEPRECATION")
+        val prevSpeaker = runCatching { am.isSpeakerphoneOn }.getOrDefault(false)
+        val sampleRate = 16_000
+        val chunkSamples = sampleRate / 10
+        val minBufBytes =
+          AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            .coerceAtLeast(chunkSamples * 2)
+
+        val track =
+          AudioTrack.Builder()
+            .setAudioAttributes(
+              AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            )
+            .setAudioFormat(
+              AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            )
+            .setBufferSizeInBytes(minBufBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        synchronized(audioStateLock) { activeAudioTrack = track }
+        val chunk = ShortArray(chunkSamples)
+
+        try {
+          runCatching { am.mode = AudioManager.MODE_IN_COMMUNICATION }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+              val earpiece = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+              if (earpiece != null) am.setCommunicationDevice(earpiece)
+            }
+          } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.isSpeakerphoneOn = false }
+          }
+          track.play()
+          for ((freqHz, chunks) in listOf(523.25 to 12, 659.25 to 12)) {
+            var cursor = 0L
+            repeat(chunks) {
+              if (!isActive || playbackGeneration.get() != myGen) return@repeat
+              for (i in 0 until chunkSamples) {
+                val t = (cursor + i).toDouble() / sampleRate.toDouble()
+                chunk[i] = (sin(2.0 * PI * freqHz * t) * Short.MAX_VALUE * 0.42).toInt().toShort()
+              }
+              if (runCatching { track.write(chunk, 0, chunkSamples) }.getOrDefault(-1) < 0) return@repeat
+              cursor += chunkSamples
+            }
+            delay(140L)
+          }
+          "Prueba de auricular de llamada finalizada. Confirma abajo si escuchaste el tono al acercarlo al oído."
+        } finally {
+          releaseOwnedTrackSafely(track)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { am.clearCommunicationDevice() }
+          @Suppress("DEPRECATION")
+          runCatching { am.isSpeakerphoneOn = prevSpeaker }
+          runCatching { am.mode = prevMode }
         }
       }
     }
@@ -261,4 +367,36 @@ class HardwareActuatorController(private val context: Context) {
   private fun restoreVolume(originalVol: Int) {
     runCatching { audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, originalVol, 0) }
   }
+
+  /**
+   * Ejecuta 3 pulsos de prueba en el motor de vibración distinguiendo si el equipo carece de motor físico (`null`).
+   * Devuelve `Pair(resultado, mensajeUsuario)` donde resultado es `true` (enviado), `false` (error) o `null` (no incluido).
+   */
+  fun runVibrationTest(): Pair<Boolean?, String> =
+    runCatching {
+      val vibrator =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+          @Suppress("DEPRECATION")
+          context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+      if (vibrator == null || !vibrator.hasVibrator()) {
+        return@runCatching null to "Este dispositivo no incluye motor físico de vibración."
+      }
+      val timings = longArrayOf(0L, 180L, 90L, 180L, 90L, 260L)
+      val effect =
+        if (vibrator.hasAmplitudeControl()) VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 255, 0, 255), -1)
+        else VibrationEffect.createWaveform(timings, -1)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+      } else {
+        @Suppress("DEPRECATION")
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(effect, attrs)
+      }
+      true to "Prueba de motor háptico enviada a máxima potencia (3 pulsos)."
+    }.getOrElse { false to "No fue posible activar el motor de vibración." }
 }

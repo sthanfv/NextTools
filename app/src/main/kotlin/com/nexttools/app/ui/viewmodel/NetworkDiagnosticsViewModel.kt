@@ -50,6 +50,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   private val orchestrator = container.taskOrchestrator
 
   private val isTabActive = MutableStateFlow(false)
+  private val oneShotRefreshTick = MutableStateFlow(0)
   private var lastNetworkSnapshot = NetworkSnapshot()
 
   private val _publicIpOverlay = MutableStateFlow<String?>(null)
@@ -95,24 +96,40 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   val networkState: StateFlow<NetworkSnapshot> =
     isTabActive
       .flatMapLatest { active ->
-        if (active) container.networkRepository.observeNetwork(3500L)
-        else flowOf(lastNetworkSnapshot)
+        if (active) {
+          container.networkRepository.observeNetwork(3500L).onEach { net ->
+            lastNetworkSnapshot = net
+            if (net.wifiFrequencyMhz > 0 && net.wifiRssiDbm < 0) {
+              _wifiRssiHistory.update { list -> (list + net.wifiRssiDbm.toFloat()).takeLast(24) }
+            }
+          }
+        } else {
+          oneShotRefreshTick.flatMapLatest { flowOf(lastNetworkSnapshot) }
+        }
       }
       .combine(_publicIpOverlay) { net, pubIp -> net.copy(publicIp = pubIp) }
       .combine(_fetchingPublicIp) { net, loadingIp -> net.copy(isFetchingPublicIp = loadingIp) }
-      .onEach { net ->
-        lastNetworkSnapshot = net
-        if (net.wifiFrequencyMhz > 0 && net.wifiRssiDbm < 0) {
-          _wifiRssiHistory.update { list -> (list + net.wifiRssiDbm.toFloat()).takeLast(24) }
-        }
-      }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000L), lastNetworkSnapshot)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(500L), lastNetworkSnapshot)
 
   fun setTabActive(active: Boolean) {
     isTabActive.value = active
-    if (active) {
-      viewModelScope.launch { container.localFirewallRepository.ensureLoaded() }
+    if (active) ensureFirewallLoaded()
+  }
+
+  /** Captura puntual en IO para Pruebas/Red Local sin encender el sondeo periódico de 3.5 s. */
+  fun refreshNetworkSnapshotOnce() {
+    viewModelScope.launch {
+      runCatching { withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() } }
+        .onSuccess { snap ->
+          lastNetworkSnapshot = snap
+          oneShotRefreshTick.value += 1
+        }
     }
+  }
+
+  /** Carga las reglas locales del cortafuegos en IO bajo demanda sin activar el sondeo periódico de red. */
+  fun ensureFirewallLoaded() {
+    viewModelScope.launch { container.localFirewallRepository.ensureLoaded() }
   }
 
   private fun blockIfOffline(offlineMode: Boolean, onNotify: (String) -> Unit): Boolean {

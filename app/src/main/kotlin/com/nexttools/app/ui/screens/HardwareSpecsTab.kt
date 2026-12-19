@@ -11,6 +11,8 @@ import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.ui.components.AboutAndLegalCard
+import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
@@ -28,6 +30,7 @@ fun LazyListScope.hardwareSpecsItems(
   governance: GovernanceStatus,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  onNotifyMessage: (String) -> Unit = {},
 ) {
   val refreshHzInt = deviceCapabilities.currentRefreshRateHz.toInt()
   val refreshHz = "$refreshHzInt Hz"
@@ -63,38 +66,75 @@ fun LazyListScope.hardwareSpecsItems(
     }
   }
 
-  // 2. Acordeón: Pantalla, Códecs y DRM
-  item(key = "hw_specs_display_drm", contentType = "collapsible_card") {
-    CollapsibleGlassCard(
-      title = "Pantalla, Códecs y DRM",
-      subtitle = "Nitidez, fluidez visual y calidad de video (Netflix / YouTube)",
-      summaryBadge = HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt),
-      initialExpanded = false,
-    ) {
-      MetricKeyValueRow("Resolución física", deviceCapabilities.resolutionLabel.ifBlank { "Estándar" })
-      MetricKeyValueRow("Nitidez de pantalla", "${deviceCapabilities.densityDpi} ppp (más alto = más nítido)")
-      val hzList =
-        if (deviceCapabilities.supportedRefreshRatesHz.isNotEmpty()) {
-          " • Modos: ${deviceCapabilities.supportedRefreshRatesHz.joinToString("/")} Hz"
-        } else ""
-      MetricKeyValueRow(
-        "Fluidez de pantalla",
-        "${HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt)}$hzList",
-      )
-      MetricKeyValueRow("Alto rango (HDR)", deviceCapabilities.hdrCapabilities)
-      MetricKeyValueRow(
-        "Riqueza de colores",
-        if (deviceCapabilities.wideColorGamutSupported) "Colores ampliados (mejor)" else "Colores estándar",
-      )
-      MetricKeyValueRow(
-        "Video acelerado",
-        deviceCapabilities.hardwareVideoCodecs.ifEmpty { listOf("Estándar") }.joinToString(" • "),
-      )
-      MetricKeyValueRow("Calidad en streaming", drmShort)
-      deviceCapabilities.thermalStatus.headroomPercent?.let { headroom ->
-        MetricKeyValueRow("Margen antes de calentarse", "$headroom% usado (ideal < 75%)")
-      }
-    }
+  // 2. Acordeones principales: Pantalla/DRM y Procesador/ZRAM emparejados en 2 columnas en tablet
+  item(key = "hw_specs_display_cpu_pair", contentType = "collapsible_card") {
+    AdaptiveTwoColumnCardPair(
+      isTablet = isTablet,
+      first = {
+        CollapsibleGlassCard(
+          title = "Pantalla, Códecs y DRM",
+          subtitle = "Nitidez, fluidez visual y calidad de video (Netflix / YouTube)",
+          summaryBadge = HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt),
+          initialExpanded = false,
+        ) {
+          MetricKeyValueRow("Resolución física", deviceCapabilities.resolutionLabel.ifBlank { "Estándar" })
+          MetricKeyValueRow("Nitidez de pantalla", "${deviceCapabilities.densityDpi} ppp (más alto = más nítido)")
+          val hzList =
+            if (deviceCapabilities.supportedRefreshRatesHz.isNotEmpty()) {
+              " • Modos: ${deviceCapabilities.supportedRefreshRatesHz.joinToString("/")} Hz"
+            } else ""
+          MetricKeyValueRow(
+            "Fluidez de pantalla",
+            "${HumanFriendlyLabels.describeRefreshRateFriendly(refreshHzInt)}$hzList",
+          )
+          MetricKeyValueRow("Alto rango (HDR)", deviceCapabilities.hdrCapabilities)
+          MetricKeyValueRow(
+            "Riqueza de colores",
+            if (deviceCapabilities.wideColorGamutSupported) "Colores ampliados (mejor)" else "Colores estándar",
+          )
+          MetricKeyValueRow(
+            "Video acelerado",
+            deviceCapabilities.hardwareVideoCodecs.ifEmpty { listOf("Estándar") }.joinToString(" • "),
+          )
+          MetricKeyValueRow("Calidad en streaming", drmShort)
+          deviceCapabilities.thermalStatus.headroomPercent?.let { headroom ->
+            MetricKeyValueRow("Margen antes de calentarse", "$headroom% usado (ideal < 75%)")
+          }
+        }
+      },
+      second = {
+        CollapsibleGlassCard(
+          title = "Procesador y Memoria de Apoyo",
+          subtitle = snapshot.deviceModel.ifBlank { snapshot.socHardware },
+          summaryBadge = socShort,
+          initialExpanded = false,
+        ) {
+          MetricKeyValueRow("Modelo técnico", snapshot.deviceModel)
+          MetricKeyValueRow("Sistema Android", "${snapshot.androidVersion} (nivel ${snapshot.sdkInt})")
+          MetricKeyValueRow("Parche seguridad", snapshot.securityPatch)
+          MetricKeyValueRow("Tipo de chip", snapshot.supportedAbis.ifBlank { "64 bits (ARM64)" })
+          if (snapshot.swapTotalMb > 0L) {
+            MetricKeyValueRow(
+              "Memoria comprimida",
+              "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB (apoyo)",
+            )
+          }
+          MetricKeyValueRow("Modo de energía", HumanFriendlyLabels.describeCpuGovernor(snapshot.governor))
+
+          Spacer(modifier = Modifier.height(10.dp))
+          ExpandableTechnicalSection(toggleTitle = "Velocidad por núcleo (${snapshot.totalCores})") {
+            snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
+              val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
+              val pct = if (maxMhz > 0L) ((curMhz * 100L) / maxMhz).coerceIn(0L, 100L) else 0L
+              MetricKeyValueRow(
+                label = "Núcleo #${idx + 1}",
+                value = if (maxMhz > 0L) "$curMhz / $maxMhz MHz ($pct%)" else "$curMhz MHz",
+              )
+            }
+          }
+        }
+      },
+    )
   }
 
   // 3. Acordeón: Cámaras Reales (Camera2)
@@ -121,40 +161,11 @@ fun LazyListScope.hardwareSpecsItems(
     }
   }
 
-  // 4. Acordeón: Procesador, ZRAM y Frecuencias
-  item(key = "hw_specs_cpu_zram", contentType = "collapsible_card") {
-    CollapsibleGlassCard(
-      title = "Procesador y Memoria de Apoyo",
-      subtitle = snapshot.deviceModel.ifBlank { snapshot.socHardware },
-      summaryBadge = socShort,
-      initialExpanded = false,
-    ) {
-      MetricKeyValueRow("Modelo técnico", snapshot.deviceModel)
-      MetricKeyValueRow("Sistema Android", "${snapshot.androidVersion} (nivel ${snapshot.sdkInt})")
-      MetricKeyValueRow("Parche seguridad", snapshot.securityPatch)
-      MetricKeyValueRow("Tipo de chip", snapshot.supportedAbis.ifBlank { "64 bits (ARM64)" })
-      if (snapshot.swapTotalMb > 0L) {
-        MetricKeyValueRow(
-          "Memoria comprimida",
-          "${snapshot.swapTotalMb - snapshot.swapFreeMb} / ${snapshot.swapTotalMb} MB (apoyo)",
-        )
-      }
-      MetricKeyValueRow("Modo de energía", HumanFriendlyLabels.describeCpuGovernor(snapshot.governor))
+  // 4. Telemetría extendida Nivel 1 (GPU/Vulkan, almacenamiento y velocidad, periféricos y seguridad)
+  hardwareExtendedSpecsItems(deepTelemetry, isTablet = isTablet)
 
-      Spacer(modifier = Modifier.height(10.dp))
-      ExpandableTechnicalSection(toggleTitle = "Velocidad por núcleo (${snapshot.totalCores})") {
-        snapshot.coreFrequenciesMhz.forEachIndexed { idx, curMhz ->
-          val maxMhz = snapshot.coreMaxFrequenciesMhz.getOrElse(idx) { 0L }
-          val pct = if (maxMhz > 0L) ((curMhz * 100L) / maxMhz).coerceIn(0L, 100L) else 0L
-          MetricKeyValueRow(
-            label = "Núcleo #${idx + 1}",
-            value = if (maxMhz > 0L) "$curMhz / $maxMhz MHz ($pct%)" else "$curMhz MHz",
-          )
-        }
-      }
-    }
+  // 5. Acerca de NextTools, versión oficial (SemVer + Compilación) y documentos legales 100 % offline
+  item(key = "hw_specs_about_legal", contentType = "about_legal_card") {
+    AboutAndLegalCard(onNotify = onNotifyMessage)
   }
-
-  // 5. Telemetría extendida Nivel 1 (GPU/Vulkan, almacenamiento y velocidad, periféricos y seguridad)
-  hardwareExtendedSpecsItems(deepTelemetry)
 }

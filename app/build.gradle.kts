@@ -31,6 +31,11 @@ android {
     versionName = "2.6.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
+    buildConfigField(
+      "String",
+      "EDITION_LABEL",
+      if (enablePowerRoot) "\"Power Root (GitHub)\"" else "\"Estándar (Play Store / F-Droid)\"",
+    )
   }
 
   sourceSets {
