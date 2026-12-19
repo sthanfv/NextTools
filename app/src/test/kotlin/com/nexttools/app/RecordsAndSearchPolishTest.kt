@@ -141,6 +141,39 @@ class RecordsAndSearchPolishTest {
     assertTrue("Histéresis de reaparición debe ser +40f", nav.contains("accumulatedDy > 40f"))
   }
 
+  @Test
+  fun utilidadesYClavesAplicanOpcionBYSinPuntosEnSlider() {
+    val root = locateProjectRoot()
+    val pwdCard = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt").readText()
+    assertTrue("PasswordAndVaultCard debe usar CollapsibleGlassCard", pwdCard.contains("CollapsibleGlassCard("))
+    assertTrue("Debe incluir pestañas Crear clave / Proteger texto", pwdCard.contains("\"Crear clave\"") && pwdCard.contains("\"Proteger texto\""))
+    assertFalse("El Slider no debe mostrar 55 puntos en línea", pwdCard.contains("steps = 55"))
+
+    val engine = File(root, "app/src/main/kotlin/com/nexttools/app/data/security/PasswordAndVaultCryptoEngine.kt").readText()
+    assertTrue("Etiqueta corta Clave presente", engine.contains("\"Clave\""))
+    assertTrue("Etiqueta corta Frase presente", engine.contains("\"Frase\""))
+
+    val sensors = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/SensorsTabsContent.kt").readText()
+    assertTrue("Sonómetro debe usar CollapsibleGlassCard", sensors.contains("CollapsibleGlassCard("))
+    assertTrue("Fotos, PDF y Claves deben recibir initialExpanded = isTablet", sensors.contains("initialExpanded = isTablet"))
+  }
+
+  @Test
+  fun historialCargaIncrementalPorPaginasConSnapshotFlowYOffset() {
+    val root = locateProjectRoot()
+    val db = File(root, "app/src/main/kotlin/com/nexttools/app/data/storage/DiagnosticDatabase.kt").readText()
+    assertTrue("DiagnosticDatabase debe aceptar offset", db.contains("offset: Int = 0"))
+    assertTrue("Debe aplicar cláusula offset,limit en SQLite", db.contains("\"\$safeOffset,\$safeLimit\""))
+
+    val vm = File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/RecordsHistoryViewModel.kt").readText()
+    assertTrue("Página inicial debe ser de 25 registros", vm.contains("const val RECORDS_PAGE_SIZE = 25"))
+    assertTrue("ViewModel debe exponer loadMoreRecords()", vm.contains("fun loadMoreRecords()"))
+
+    val screen = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/RecordsScreen.kt").readText()
+    assertTrue("RecordsScreen debe observar scroll con snapshotFlow", screen.contains("snapshotFlow {"))
+    assertTrue("RecordsScreen debe invocar onLoadMoreRecords", screen.contains("onLoadMoreRecords()"))
+  }
+
   private fun locateProjectRoot(): File {
     var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
     repeat(4) {

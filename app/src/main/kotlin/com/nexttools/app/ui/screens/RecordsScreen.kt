@@ -11,15 +11,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +59,7 @@ import com.nexttools.app.ui.theme.NextToolsTheme
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val RecordFilterCategories =
   listOf(
@@ -83,9 +87,13 @@ fun RecordsScreen(
   onClearAllRecords: () -> Unit,
   redactSensitiveOnExport: Boolean = true,
   onToggleRedactSensitiveOnExport: (Boolean) -> Unit = {},
+  hasMoreRecords: Boolean = false,
+  isLoadingMoreRecords: Boolean = false,
+  onLoadMoreRecords: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • h:mm a", Locale.getDefault()) }
+  val listState = rememberLazyListState()
   val todayEpochDay = remember(records) { LocalDate.now().toEpochDay() }
   val validDateRange = remember(records, todayEpochDay) {
     RecordsHistoryFilter.computeValidDateRange(records, todayEpochDay)
@@ -99,6 +107,15 @@ fun RecordsScreen(
   var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
   var expandedDays by remember { mutableStateOf<Set<Long>?>(null) }
   var expandedLimitDays by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+  LaunchedEffect(listState, hasMoreRecords, isLoadingMoreRecords) {
+    if (!hasMoreRecords || isLoadingMoreRecords) return@LaunchedEffect
+    snapshotFlow {
+      val info = listState.layoutInfo
+      val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+      info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 3
+    }.distinctUntilChanged().collect { shouldLoad -> if (shouldLoad) onLoadMoreRecords() }
+  }
 
   val selectedDatePreset = remember(selectedDatePresetName) {
     RecordDatePreset.entries.firstOrNull { it.name == selectedDatePresetName } ?: RecordDatePreset.TODAS
@@ -157,26 +174,16 @@ fun RecordsScreen(
       title = { Text("¿Vaciar todo el Historial?", style = MaterialTheme.typography.titleLarge) },
       text = {
         Text(
-          text = "Se eliminarán permanentemente los ${records.size} registros guardados en este dispositivo.",
+          "Se eliminarán permanentemente los ${records.size} registros guardados en este dispositivo.",
           style = MaterialTheme.typography.bodyMedium,
         )
       },
       confirmButton = {
-        TactileButton(
-          onClick = {
-            showClearConfirmDialog = false
-            onClearAllRecords()
-          },
-          hapticType = TactileFeedbackType.REJECT,
-        ) {
+        TactileButton(onClick = { showClearConfirmDialog = false; onClearAllRecords() }, hapticType = TactileFeedbackType.REJECT) {
           Text("Sí, vaciar", style = MaterialTheme.typography.labelLarge)
         }
       },
-      dismissButton = {
-        TactileTextButton(onClick = { showClearConfirmDialog = false }) {
-          Text("Cancelar", style = MaterialTheme.typography.labelLarge)
-        }
-      },
+      dismissButton = { TactileTextButton(onClick = { showClearConfirmDialog = false }) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) } },
     )
   }
 
@@ -184,7 +191,11 @@ fun RecordsScreen(
     val headerCard: @Composable () -> Unit = {
       GlassCard(
         title = "Mi Historial Privado",
-        subtitle = if (records.isEmpty()) "Almacenamiento 100 % local" else "${records.size} registros guardados",
+        subtitle = when {
+          records.isEmpty() -> "Almacenamiento 100 % local"
+          hasMoreRecords -> "${records.size}+ registros cargados"
+          else -> "${records.size} registros guardados"
+        },
       ) {
         TactileButton(onClick = onCaptureNewSnapshot, modifier = Modifier.fillMaxWidth()) {
           Text("Guardar estado actual", style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -231,6 +242,7 @@ fun RecordsScreen(
     }
 
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize(),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
@@ -340,14 +352,10 @@ fun RecordsScreen(
               Spacer(modifier = Modifier.height(8.dp))
               TactileTextButton(
                 onClick = {
-                  selectedCategory = "TODAS"
-                  selectedDatePresetName = RecordDatePreset.TODAS.name
-                  exactEpochDay = null
-                  searchQuery = ""
+                  selectedCategory = "TODAS"; selectedDatePresetName = RecordDatePreset.TODAS.name
+                  exactEpochDay = null; searchQuery = ""
                 },
-              ) {
-                Text("Quitar filtros", style = MaterialTheme.typography.labelLarge)
-              }
+              ) { Text("Quitar filtros", style = MaterialTheme.typography.labelLarge) }
             }
           }
         }
@@ -397,14 +405,21 @@ fun RecordsScreen(
 
             if (remaining > 0) {
               item(key = "day_more_${group.epochDay}", contentType = "date_group_more") {
-                TactileOutlinedButton(
-                  onClick = { expandedLimitDays = expandedLimitDays + group.epochDay },
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
+                TactileOutlinedButton(onClick = { expandedLimitDays = expandedLimitDays + group.epochDay }, modifier = Modifier.fillMaxWidth()) {
                   Text("Mostrar $remaining más de ${group.label}", style = MaterialTheme.typography.labelLarge)
                 }
               }
             }
+          }
+        }
+      }
+      if (hasMoreRecords || isLoadingMoreRecords) {
+        item(key = "records_load_more_footer", contentType = "load_more_footer") {
+          TactileOutlinedButton(onClick = onLoadMoreRecords, enabled = !isLoadingMoreRecords, modifier = Modifier.fillMaxWidth()) {
+            Text(
+              text = if (isLoadingMoreRecords) "Cargando más registros..." else "Cargar registros anteriores",
+              style = MaterialTheme.typography.labelLarge,
+            )
           }
         }
       }
@@ -417,14 +432,7 @@ fun RecordsScreen(
 private fun RecordsScreenPreview() {
   NextToolsTheme(dynamicColor = false) {
     LiquidGlassBackground {
-      RecordsScreen(
-        records = emptyList(),
-        onCaptureNewSnapshot = {},
-        onExportJsonFile = {},
-        onExportCsvFile = {},
-        onDeleteRecord = {},
-        onClearAllRecords = {},
-      )
+      RecordsScreen(emptyList(), {}, onExportJsonFile = {}, onExportCsvFile = {}, onDeleteRecord = {}, onClearAllRecords = {})
     }
   }
 }

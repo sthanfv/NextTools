@@ -98,28 +98,31 @@ class DiagnosticDatabase(context: Context) :
       }
     }
 
-  /**
-   * Recupera los registros almacenados ordenados del más reciente al más antiguo con límite seguro.
-   */
-  suspend fun getAllRecords(limit: Int = DEFAULT_QUERY_LIMIT): List<DiagnosticRecord> =
-    queryRecords(selection = null, selectionArgs = null, limit = limit)
+  /** Recupera registros del más reciente al más antiguo con límite y desplazamiento seguros. */
+  suspend fun getAllRecords(
+    limit: Int = DEFAULT_QUERY_LIMIT,
+    offset: Int = 0,
+  ): List<DiagnosticRecord> =
+    queryRecords(selection = null, selectionArgs = null, limit = limit, offset = offset)
 
-  /**
-   * Consulta parametrizada por categoría aprovechando el índice compuesto y límite seguro.
-   */
+  /** Consulta parametrizada por categoría con índice compuesto, límite y desplazamiento. */
   suspend fun getRecordsByCategory(
     category: String,
     limit: Int = DEFAULT_QUERY_LIMIT,
+    offset: Int = 0,
   ): List<DiagnosticRecord> =
-    queryRecords(selection = "category = ?", selectionArgs = arrayOf(category), limit = limit)
+    queryRecords("category = ?", arrayOf(category), limit = limit, offset = offset)
 
   private suspend fun queryRecords(
     selection: String?,
     selectionArgs: Array<String>?,
     limit: Int,
+    offset: Int = 0,
   ): List<DiagnosticRecord> =
     withContext(Dispatchers.IO) {
-      val safeLimit = limit.coerceIn(1, MAX_RETAINED_RECORDS).toString()
+      val safeLimit = limit.coerceIn(1, MAX_RETAINED_RECORDS)
+      val safeOffset = offset.coerceIn(0, MAX_RETAINED_RECORDS)
+      val limitClause = if (safeOffset > 0) "$safeOffset,$safeLimit" else safeLimit.toString()
       val list = mutableListOf<DiagnosticRecord>()
       readableDatabase
         .query(
@@ -130,7 +133,7 @@ class DiagnosticDatabase(context: Context) :
           null,
           null,
           "created_at DESC",
-          safeLimit,
+          limitClause,
         )
         .use { cursor ->
           while (cursor.moveToNext()) {

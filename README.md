@@ -1,6 +1,6 @@
-# NextTools v2.8.3
+# NextTools v2.8.4
 
-![Versión](https://img.shields.io/badge/versión-v2.8.3-2563EB?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v2.8.4-2563EB?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
@@ -23,7 +23,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.8.3)
+## Módulos y Herramientas (v2.8.4)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud:** Tarjeta resumen con jerarquía en 3 niveles, anillo `spring`, estado oficial **Thermal Throttling**, mosaicos Bento 2×2, salud de batería con acceso directo en un toque al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`, ahora con **Historial de Batería y Tendencias Térmicas a 7 y 30 días 100 % offline** sin drenaje en segundo plano), **Limpieza Rápida**, **Centro de Privilegios (3 Niveles)**, **Auditoría BMS y despertadores en reposo (Capa 7)**, **Procesos reales RAM/CPU y pantalla encendida (Nivel 2 Shizuku)**, **Motor Root Aislado + Sensores internos, desgaste flash UFS/eMMC, BMS, GPU y kernel (Nivel 3, solo edición Power)**, selector dinámico de tema y **Chequeo Técnico Completo (10 pruebas honestas con estado `No incluido`, pantalla dedicada de Altavoces Estéreo + Auricular de Llamada con confirmación humana, rejilla táctil 4×6 de zonas muertas, vibración, micrófono con aviso de silencio, sensor de proximidad con detección de ausencia física, botones de volumen, linterna flash LED y sensores de luz/acelerómetro)**.

@@ -11,7 +11,24 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.8.3] — Compilación `27` (Actual)
+## [2.8.4] — Compilación `28` (Actual)
+
+### Pantallas Más Aireadas (Opción B), Claves sin Recortes e Historial Lazy Incremental
+- **Utilidades despejada (`SensorsTabsContent`, `PhotoExifPrivacyCard`, `PdfPrivacyToolboxCard`, `PasswordAndVaultCard`):**
+  - *Sonómetro (dB)*, *Privacidad de Fotos*, *Caja PDF local* y *Claves y Mensajes* ahora se muestran como tarjetas `CollapsibleGlassCard` compactas cerradas por defecto en teléfono (abiertas en tablet o si el sonómetro está midiendo), evitando pantallas saturadas sin dejar zonas vacías abajo.
+  - Aviso de clave Morse y fotosensibilidad oculto salvo cuando `SOS` o `Estrobo` están activos; notas Bento concisas (`Activa`, `165 Hz`, `Sin grabar`, `Solo en RAM`).
+- **Claves y Mensajes Privados corregida (`PasswordAndVaultCryptoEngine`, `PasswordAndVaultCard`):**
+  - Selector de 2 pestañas (`Crear clave` | `Proteger texto`), etiquetas cortas sin truncamiento (`Clave`, `Frase`, `PIN`), fila de fortaleza con separación limpia (`Máxima` / `Práct. imposible`), botones `Nueva clave` y `Copiar` lado a lado, `Slider` limpio sin 55 puntos en línea y chips plegados en *Personalizar caracteres / frase*.
+- **Equipo → Salud más limpia (`HardwareHealthTab`):**
+  - Se conserva el anillo `HealthScoreRing` con el nombre del equipo, *Guardar* pasa a botón discreto de icono arriba a la derecha, *Limpieza Rápida* y *Chequeo (10)* permanecen lado a lado, y los títulos Bento se acortan (`Batería`, `Temperatura`, `RAM`, `Espacio`).
+- **Historial incremental verdadero en SQLite (`DiagnosticDatabase`, `RecordsHistoryViewModel`, `RecordsScreen`, `NavigationTabPages`):**
+  - Carga inicial y por lotes de `25` registros usando cláusula `LIMIT offset,limit` en SQLite (`+1` fila para detectar páginas restantes sin `COUNT(*)` extra).
+  - Paginación automática al hacer scroll (`rememberLazyListState` + `snapshotFlow`) y botón de respaldo *Cargar registros anteriores*.
+- **Pruebas y metadatos:** Nuevas regresiones en `RecordsAndSearchPolishTest` y changelog `fastlane/metadata/android/es-ES/changelogs/28.txt`.
+
+---
+
+## [2.8.3] — Compilación `27`
 
 ### Historial en Cajones por Fecha, Búsqueda Optimizada y Barra Inferior Suave
 - **Historial ordenado y acotado (`RecordsHistoryFilter`, `RecordsHistoryControls`, `RecordsScreen`):**

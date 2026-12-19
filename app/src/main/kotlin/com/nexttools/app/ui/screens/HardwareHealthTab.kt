@@ -1,8 +1,6 @@
 package com.nexttools.app.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,14 +8,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,9 +38,11 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileButton
+import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
-import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.components.TactileIconButton
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import java.util.Locale
@@ -120,16 +119,29 @@ fun LazyListScope.hardwareHealthItems(
     GlassCard {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HealthScoreRing(score = summary.score, mood = summary.mood)
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = friendlyDeviceName,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Spacer(modifier = Modifier.height(4.dp))
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              text = friendlyDeviceName,
+              style = MaterialTheme.typography.headlineSmall,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            TactileIconButton(
+              onClick = onSaveSnapshotClick,
+              hapticType = TactileFeedbackType.CONFIRM,
+            ) {
+              Icon(
+                imageVector = NextToolsIcons.SaveRecord,
+                contentDescription = "Guardar revisión",
+                tint = MaterialTheme.colorScheme.primary,
+              )
+            }
+          }
+          Spacer(modifier = Modifier.height(2.dp))
           Text(
             text = statusPhrase,
             style = MaterialTheme.typography.bodyMedium,
@@ -137,7 +149,7 @@ fun LazyListScope.hardwareHealthItems(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
           Surface(
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -158,62 +170,14 @@ fun LazyListScope.hardwareHealthItems(
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-      val useStackedActions =
-        LocalDensity.current.fontScale >= 1.12f || LocalConfiguration.current.screenWidthDp < 420
-      if (useStackedActions) {
-        TactileButton(
-          onClick = onOptimizeMemoryClick,
-          enabled = !governance.isExecutingAction,
-          modifier = Modifier.fillMaxWidth(),
-          contentPadding = CompactButtonPadding,
-        ) {
-          Text(
-            text = if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida",
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-          )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        AdaptiveActionRow(
-          primary = { mod ->
-            TactileFilledTonalButton(
-              onClick = onOpenHardwareCheck,
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-            ) {
-              Text(
-                text = "Chequeo (10)",
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          },
-          secondary = { mod ->
-            TactileOutlinedButton(
-              onClick = onSaveSnapshotClick,
-              modifier = mod,
-              contentPadding = CompactButtonPadding,
-            ) {
-              Text(
-                text = "Guardar",
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          },
-        )
-      } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Spacer(modifier = Modifier.height(14.dp))
+      AdaptiveActionRow(
+        primary = { mod ->
           TactileButton(
             onClick = onOptimizeMemoryClick,
             enabled = !governance.isExecutingAction,
-            modifier = Modifier.weight(1.22f),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+            modifier = mod,
+            contentPadding = CompactButtonPadding,
           ) {
             Text(
               text = if (governance.isExecutingAction) "Limpiando..." else "Limpieza Rápida",
@@ -223,10 +187,12 @@ fun LazyListScope.hardwareHealthItems(
               overflow = TextOverflow.Ellipsis,
             )
           }
+        },
+        secondary = { mod ->
           TactileFilledTonalButton(
             onClick = onOpenHardwareCheck,
-            modifier = Modifier.weight(1.02f),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+            modifier = mod,
+            contentPadding = CompactButtonPadding,
           ) {
             Text(
               text = "Chequeo (10)",
@@ -236,25 +202,12 @@ fun LazyListScope.hardwareHealthItems(
               overflow = TextOverflow.Ellipsis,
             )
           }
-          TactileOutlinedButton(
-            onClick = onSaveSnapshotClick,
-            modifier = Modifier.weight(0.84f),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
-          ) {
-            Text(
-              text = "Guardar",
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
+        },
+      )
     }
   }
 
-  // 2. Cuadrícula Bento 2x2 limpia (cero cifras repetidas)
+  // 2. Cuadrícula Bento 2x2 limpia con títulos cortos y cero truncamientos
   val batteryMain = "${snapshot.batteryPercent}%"
   val wattsPart =
     if (snapshot.batteryPowerWatts >= 0.4f) {
@@ -262,7 +215,7 @@ fun LazyListScope.hardwareHealthItems(
     } else snapshot.batteryChargeSource
   val batteryNote =
     if (snapshot.batteryEtaLabel.isNotBlank()) "${snapshot.batteryEtaLabel} • $wattsPart"
-    else "${snapshot.batteryChargeSource} • $wattsPart"
+    else wattsPart
 
   val tempMain = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius)
   val cpuAndTempNote =
@@ -272,14 +225,13 @@ fun LazyListScope.hardwareHealthItems(
     if (snapshot.totalRamMb > 0L) {
       String.format(Locale.getDefault(), "%.1f / %.1f GB", snapshot.usedRamMb / 1024f, snapshot.totalRamMb / 1024f)
     } else String.format(Locale.getDefault(), "%.0f%%", snapshot.ramUsagePercent)
-  val ramNote =
-    "${HumanFriendlyLabels.describeRamUsageVerdict(snapshot.ramUsagePercent)} • ${snapshot.availableRamMb} MB libres"
+  val ramNote = "${snapshot.availableRamMb} MB libres"
 
   val storageMain = formatBytesReadable(snapshot.internalFreeBytes)
   val storageNote =
     String.format(
       Locale.getDefault(),
-      "%.0f%% ocupado de %s",
+      "%.0f%% usado de %s",
       snapshot.internalUsagePercent,
       formatBytesReadable(snapshot.internalTotalBytes),
     )
@@ -288,22 +240,22 @@ fun LazyListScope.hardwareHealthItems(
     item(key = "health_bento_tablet", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
-        BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
-        BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
-        BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
+        BentoGlassTile("Temperatura", tempMain, cpuAndTempNote, Modifier.weight(1f))
+        BentoGlassTile("RAM", ramMain, ramNote, Modifier.weight(1f))
+        BentoGlassTile("Espacio", storageMain, storageNote, Modifier.weight(1f))
       }
     }
   } else {
     item(key = "health_bento_row_1", contentType = "bento_row") {
       EqualHeightBentoRow {
         BentoGlassTile("Batería", batteryMain, batteryNote, Modifier.weight(1f))
-        BentoGlassTile("Temperatura y procesador", tempMain, cpuAndTempNote, Modifier.weight(1f))
+        BentoGlassTile("Temperatura", tempMain, cpuAndTempNote, Modifier.weight(1f))
       }
     }
     item(key = "health_bento_row_2", contentType = "bento_row") {
       EqualHeightBentoRow {
-        BentoGlassTile("Memoria RAM", ramMain, ramNote, Modifier.weight(1f))
-        BentoGlassTile("Espacio Libre", storageMain, storageNote, Modifier.weight(1f))
+        BentoGlassTile("RAM", ramMain, ramNote, Modifier.weight(1f))
+        BentoGlassTile("Espacio", storageMain, storageNote, Modifier.weight(1f))
       }
     }
   }

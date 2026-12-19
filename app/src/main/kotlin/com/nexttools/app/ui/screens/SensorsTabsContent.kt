@@ -30,6 +30,7 @@ import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.AudioSpectrumCanvas
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.BubbleLevelCanvas
+import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.CompassDialCanvas
 import com.nexttools.app.ui.components.EqualHeightBentoRow
@@ -100,12 +101,15 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
             }
           }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-          text = "SOS emite auxilio en clave Morse; Estrobo parpadea rápido para señalización nocturna (evita mirarlo si hay fotosensibilidad).",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (governance.flashlightMode == FlashlightMode.SOS || governance.flashlightMode == FlashlightMode.ESTROBO) {
+          Spacer(modifier = Modifier.height(6.dp))
+          val modeTip = if (governance.flashlightMode == FlashlightMode.SOS) {
+            "SOS emite auxilio en clave Morse con el flash trasero."
+          } else {
+            "Estrobo parpadea rápido (evita mirarlo si hay fotosensibilidad)."
+          }
+          Text(modeTip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
       if (governance.isSpeakerCleaning) {
         Spacer(modifier = Modifier.height(10.dp))
@@ -113,19 +117,11 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
       }
       Spacer(modifier = Modifier.height(10.dp))
       if (governance.isSpeakerCleaning) {
-        TactileButton(
-          onClick = onToggleSpeakerCleaner,
-          modifier = Modifier.fillMaxWidth(),
-          hapticType = TactileFeedbackType.TOGGLE_OFF,
-        ) {
+        TactileButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_OFF) {
           Text("Detener expulsión", maxLines = 1)
         }
       } else {
-        TactileOutlinedButton(
-          onClick = onToggleSpeakerCleaner,
-          modifier = Modifier.fillMaxWidth(),
-          hapticType = TactileFeedbackType.TOGGLE_ON,
-        ) {
+        TactileOutlinedButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_ON) {
           Text("Expulsar agua / polvo (165 Hz)", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
@@ -135,20 +131,22 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   val torchMain =
     if (governance.flashlightMode != FlashlightMode.APAGADA) governance.flashlightMode.label
     else if (governance.hasFlashlightHardware) "Lista" else "No disp."
-  val torchNote = if (governance.isTorchOn) "LED activo" else "Apagada"
+  val torchNote = if (governance.isTorchOn) "Activa" else "Apagada"
 
   val speakerMain = if (governance.isSpeakerCleaning) "165 Hz ON" else "En reposo"
-  val speakerNote = "165 / 330 / 495 Hz"
+  val speakerNote = "165 Hz"
 
   val dbMain =
     if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.1f dB", soundMeter.currentDb)
     else "En pausa"
-  val dbNote = HumanFriendlyLabels.describeSoundLevelStatus(soundMeter.currentDb, soundMeter.isRunning)
+  val dbNote =
+    if (soundMeter.isRunning) HumanFriendlyLabels.describeSoundLevelStatus(soundMeter.currentDb, true)
+    else "Sin grabar"
 
   val peakMain =
     if (soundMeter.peakDb > 0f) String.format(Locale.getDefault(), "%.1f dB", soundMeter.peakDb)
     else "0 dB"
-  val peakNote = "Solo en memoria (sin grabar)"
+  val peakNote = "Solo en RAM"
 
   if (isTablet) {
     item(key = "util_bento_tablet", contentType = "bento_row") {
@@ -175,43 +173,35 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   }
 
   item(key = "util_sound_and_exif_pair", contentType = "adaptive_pair") {
+    val soundBadge =
+      if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.0f dB", soundMeter.currentDb)
+      else "En pausa"
     AdaptiveTwoColumnCardPair(
       isTablet = isTablet,
       first = {
-        GlassCard(
+        CollapsibleGlassCard(
           title = "Sonómetro (dB)",
-          subtitle = "Mide el ruido ambiental (ideal < 55 dB; riesgo desde 85 dB)",
+          subtitle = "Ruido ambiental sin grabar audio",
+          summaryBadge = soundBadge,
+          initialExpanded = soundMeter.isRunning || isTablet,
         ) {
           AudioSpectrumCanvas(currentDb = soundMeter.currentDb, isRunning = soundMeter.isRunning)
 
           if (soundDbHistory.size >= 2) {
             Spacer(modifier = Modifier.height(8.dp))
-            LiveSparklineCanvas(
-              label = "Curva Acústica",
-              samples = soundDbHistory,
-              unit = "dB",
-              lineColor = Color(0xFF818CF8),
-              minBound = 25f,
-              maxBound = 105f,
-            )
+            LiveSparklineCanvas("Curva Acústica", soundDbHistory, "dB", Color(0xFF818CF8), minBound = 25f, maxBound = 105f)
           }
 
-          SoundMeterResilientNotice(
-            hasMicrophoneHardware = soundMeter.hasMicrophoneHardware,
-            isSilentWarning = soundMeter.isSilentWarning,
-            statusAdvice = soundMeter.statusAdvice,
-          )
+          SoundMeterResilientNotice(soundMeter.hasMicrophoneHardware, soundMeter.isSilentWarning, soundMeter.statusAdvice)
           if (!soundMeter.hasMicrophoneHardware || soundMeter.isSilentWarning || !soundMeter.statusAdvice.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
           }
-
           Spacer(modifier = Modifier.height(6.dp))
           ExpandableTechnicalSection(toggleTitle = "Guía de niveles dB (OMS)") {
             MetricKeyValueRow("30–55 dB", "Hogar tranquilo")
             MetricKeyValueRow("60–75 dB", "Tráfico moderado")
             MetricKeyValueRow("85+ dB", "Riesgo auditivo (OMS)")
           }
-
           Spacer(modifier = Modifier.height(12.dp))
           if (soundMeter.isRunning) {
             TactileButton(onClick = onToggleSoundMeter, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_OFF) {
@@ -224,15 +214,15 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
           }
         }
       },
-      second = { PhotoExifPrivacyCard(onNotify = onNotifyMessage) },
+      second = { PhotoExifPrivacyCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
     )
   }
 
   item(key = "util_pdf_and_password_pair", contentType = "adaptive_pair") {
     AdaptiveTwoColumnCardPair(
       isTablet = isTablet,
-      first = { PdfPrivacyToolboxCard(onNotify = onNotifyMessage) },
-      second = { PasswordAndVaultCard(onNotify = onNotifyMessage) },
+      first = { PdfPrivacyToolboxCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
+      second = { PasswordAndVaultCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
     )
   }
 }

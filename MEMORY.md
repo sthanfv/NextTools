@@ -1224,21 +1224,37 @@ El usuario solicitó evitar que el Historial se haga infinito usando cajones des
 
 ---
 
-## Validación dual y Release oficial v2.8.3 (Compilación 27) — 2026-12-19
+## Registro de Cierre — v2.8.4 (Compilación `28` — Opción B Aireada, Claves sin Recortes e Historial Incremental)
 
-- **Qué cambió:**
-  - Se integró desde `origin/main` el commit `ad17d90ea68568c064295e654746f8ac5133be6e` (*release: bump version to v2.8.3 (compilation 27)*) con el historial agrupado en cajones por fecha (`RecordsHistoryFilter`, `RecordsHistoryControls`, `RecordsScreen`), buscador rápido optimizado (`QuickToolSearchSheet`), transición suave de barra inferior (`NavigationBars`, `Navigation`), suite `RecordsAndSearchPolishTest` y changelog Fastlane `27.txt`.
-  - Se ejecutó la validación dual completa (Estándar + Power Root), se firmaron y verificaron ambos APKs y se publicó el release `v2.8.3` en GitHub.
-- **Por qué cambió:**
-  - Verificar compilación, pruebas, Detekt, Lint y Baseline Profile + R8 tras los cambios de la versión `2.8.3 (27)` y dejar el release listo para descarga remota.
-- **Archivos afectados:**
-  - `MEMORY.md` (registro de cierre de validación y release `v2.8.3`).
-  - Artefactos publicados en GitHub Release `v2.8.3`:
-    - `NextTools-v2.8.3-R8-instalable.apk` (`2523706` bytes / `2.41 MB`, SHA-256: `2BD7ED27F6C138FEE9AA4D9E05111062D1D6DF7CB693DF7CD5D9306D0BEA9A0E`).
-    - `NextTools-v2.8.3-debug.apk` (`15697083` bytes / `14.97 MB`, SHA-256: `B947A4719BAB81A550679EBFB9BF4C2A9DB4813BC0A76B67F2EDB652B36B1ED2`).
-- **Decisiones técnicas tomadas:**
-  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL in 21m 39s` (121 tareas: 56 ejecutadas, 65 up-to-date).
-  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL in 5m 7s` (28 tareas: 7 ejecutadas, 21 up-to-date).
-  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
-- **Estado actual del sistema:**
-  - Rama `main` sincronizada y Release `v2.8.3` (`versionCode = 27`) publicado como `latest` en GitHub.
+### Qué cambió
+1. **Utilidades aireada sin dejar huecos abajo (`SensorsTabsContent.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `PasswordAndVaultCard.kt`):**
+   - *Sonómetro (dB)*, *Privacidad de Fotos*, *Caja PDF local* y *Claves y Mensajes* convertidas en `CollapsibleGlassCard` cerradas por defecto en teléfono (abiertas en tablet o cuando el sonómetro está activo).
+   - Aviso de Morse/fotosensibilidad visible únicamente en modos `SOS` y `Estrobo`; notas Bento cortas sin elipsis.
+2. **Corrección visual completa de `Claves y Mensajes` (`PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`):**
+   - Etiquetas cortas (`Clave`, `Frase`, `PIN`), separación limpia en fuerza/tiempo (`Máxima` / `Práct. imposible`), pestañas `Crear clave` | `Proteger texto`, `Slider` limpio sin puntos (`steps`), botones `Nueva clave` y `Copiar` lado a lado y chips agrupados en acordeón.
+3. **Alivio visual de `Equipo → Salud` (`HardwareHealthTab.kt`):**
+   - Anillo `HealthScoreRing` + nombre del equipo intactos, acción *Guardar* movida a icono discreto superior derecho, `Limpieza Rápida` y `Chequeo (10)` en una sola fila adaptativa, mosaicos Bento cortos (`Batería`, `Temperatura`, `RAM`, `Espacio`) y limpieza de importaciones sin uso (`Arrangement`, `PaddingValues`).
+4. **Paginación incremental perezosa en SQLite para `Historial` (`DiagnosticDatabase.kt`, `RecordsHistoryViewModel.kt`, `RecordsScreen.kt`, `NavigationTabPages.kt`):**
+   - Nuevo parámetro `offset: Int = 0` con cláusula `LIMIT offset,limit` segura en SQLite.
+   - Ventana de carga inicial e incremental de `25` registros (`RECORDS_PAGE_SIZE = 25`), solicitando `+1` fila para determinar `hasMoreRecords` sin consultas `COUNT(*)` extra.
+   - Carga automática con `rememberLazyListState` + `snapshotFlow` al acercarse a 3 elementos del final y botón de respaldo *Cargar registros anteriores*.
+5. **Pruebas, versión y metadatos:**
+   - `app/build.gradle.kts` actualizado a `versionCode = 28` y `versionName = "2.8.4"`.
+   - Nuevo `fastlane/metadata/android/es-ES/changelogs/28.txt` (`< 500` caracteres).
+   - Dos pruebas nuevas de regresión en `RecordsAndSearchPolishTest.kt`.
+
+### Por qué cambió
+El usuario eligió la **Opción B** tras revisar la captura real de un Redmi Note 15 Pro para despejar *Utilidades* y *Equipo → Salud* sin dejar espacio muerto abajo, corregir la saturación y recortes de *Claves y Mensajes*, y evitar cargar todo el historial de golpe mediante carga perezosa al hacer scroll.
+
+### Archivos afectados
+- **Modificados:** `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `SensorsTabsContent.kt`, `HardwareHealthTab.kt`, `DiagnosticDatabase.kt`, `RecordsHistoryViewModel.kt`, `RecordsScreen.kt`, `NavigationTabPages.kt`, `RecordsAndSearchPolishTest.kt`, `app/build.gradle.kts`, `CHANGELOG.md`, `README.md`, `MEMORY.md`.
+- **Nuevos:** `fastlane/metadata/android/es-ES/changelogs/28.txt`.
+
+### Decisiones técnicas tomadas
+- **Cláusula SQLite `offset,limit` + lectura `+1` fila:** Permite paginar desde disco con costo mínimo y conocer si hay más registros sin una segunda consulta de conteo.
+- **Parámetros opcionales con valores por defecto en `RecordsScreen`:** Conserva intacta la compatibilidad con `NextToolsScreensTest.kt`.
+- **Cumplimiento estricto `≤ 450` líneas y `≤ 160` columnas:** Ajustados `PasswordAndVaultCard.kt`, `SensorsTabsContent.kt` y `RecordsScreen.kt` tras auditoría automatizada en Python.
+
+### Estado actual del sistema
+- **Arquitectura, sintaxis, importaciones y contratos de pruebas:** Validados por auditoría estática Python (sin JDK/Gradle en este entorno Linux; compilación real Gradle pendiente en PC).
+- **Versión:** `2.8.4` (`versionCode = 28`).

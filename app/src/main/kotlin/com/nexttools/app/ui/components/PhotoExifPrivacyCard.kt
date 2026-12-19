@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PhotoExifPrivacyCard(
   onNotify: (String) -> Unit,
+  initialExpanded: Boolean = false,
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -128,9 +129,11 @@ fun PhotoExifPrivacyCard(
       }
     }
 
-  GlassCard(
-    title = "Metadatos y Privacidad de Fotos",
-    subtitle = "Extrae y borra de forma local GPS, cámara, fecha y datos ocultos antes de compartir",
+  CollapsibleGlassCard(
+    title = "Privacidad de Fotos",
+    subtitle = "Borra GPS y datos ocultos",
+    summaryBadge = if (auditReport != null) "Lista" else "EXIF / GPS",
+    initialExpanded = initialExpanded,
   ) {
     TactileFilledTonalButton(
       enabled = !isProcessing,

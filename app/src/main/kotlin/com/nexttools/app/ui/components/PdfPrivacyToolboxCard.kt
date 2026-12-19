@@ -66,6 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun PdfPrivacyToolboxCard(
   onNotify: (String) -> Unit,
   modifier: Modifier = Modifier,
+  initialExpanded: Boolean = false,
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -135,9 +136,11 @@ fun PdfPrivacyToolboxCard(
       }
     }
 
-  GlassCard(
-    title = "Caja PDF local (Visor y metadatos)",
-    subtitle = "Abre PDFs sin publicidad ni Internet y borra autor, software y fechas ocultas antes de compartir.",
+  CollapsibleGlassCard(
+    title = "Caja PDF local",
+    subtitle = "Visor y limpieza sin anuncios",
+    summaryBadge = report?.let { if (it.isValidPdf) "${it.pageCount} pág." else "PDF" } ?: "Visor",
+    initialExpanded = initialExpanded,
     modifier = modifier,
   ) {
     TactileFilledTonalButton(

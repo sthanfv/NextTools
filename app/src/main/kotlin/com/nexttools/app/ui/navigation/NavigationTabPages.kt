@@ -415,25 +415,18 @@ internal fun RecordsTabPage(
   notify: (String) -> Unit,
 ) {
   val records by recordsVm.savedRecords.collectAsStateWithLifecycle()
+  val hasMore by recordsVm.hasMoreRecords.collectAsStateWithLifecycle()
+  val isLoadingMore by recordsVm.isLoadingMoreRecords.collectAsStateWithLifecycle()
   val redactOnExport by recordsVm.redactSensitiveOnExport.collectAsStateWithLifecycle()
-
-  val exportJsonLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-      if (uri != null) {
-        recordsVm.exportRecordsToStorageUri(uri, false, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
-      }
-    }
-  val exportCsvLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-      if (uri != null) {
-        recordsVm.exportRecordsToStorageUri(uri, true, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
-      }
-    }
-  val exportPdfLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-      if (uri != null) recordsVm.exportPdfReportToStorageUri(uri, networkVm.lastNetworkDiagnostic.value, notify)
-    }
-
+  val exportJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    if (uri != null) recordsVm.exportRecordsToStorageUri(uri, false, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+  }
+  val exportCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+    if (uri != null) recordsVm.exportRecordsToStorageUri(uri, true, toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
+  }
+  val exportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+    if (uri != null) recordsVm.exportPdfReportToStorageUri(uri, networkVm.lastNetworkDiagnostic.value, notify)
+  }
   RecordsScreen(
     records = records,
     onCaptureNewSnapshot = { recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify) },
@@ -443,5 +436,6 @@ internal fun RecordsTabPage(
     onShareRecord = recordsVm::shareRecord, onDeleteRecord = recordsVm::deleteRecord,
     onClearAllRecords = { recordsVm.clearAllRecords(notify) },
     redactSensitiveOnExport = redactOnExport, onToggleRedactSensitiveOnExport = recordsVm::setRedactSensitiveOnExport,
+    hasMoreRecords = hasMore, isLoadingMoreRecords = isLoadingMore, onLoadMoreRecords = recordsVm::loadMoreRecords,
   )
 }

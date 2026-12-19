@@ -39,6 +39,12 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
   private val _savedRecords = MutableStateFlow<List<DiagnosticRecord>>(emptyList())
   val savedRecords: StateFlow<List<DiagnosticRecord>> = _savedRecords.asStateFlow()
 
+  private val _hasMoreRecords = MutableStateFlow(false)
+  val hasMoreRecords: StateFlow<Boolean> = _hasMoreRecords.asStateFlow()
+
+  private val _isLoadingMoreRecords = MutableStateFlow(false)
+  val isLoadingMoreRecords: StateFlow<Boolean> = _isLoadingMoreRecords.asStateFlow()
+
   private val _qrHistory = MutableStateFlow<List<QrHistoryEntry>>(emptyList())
   val qrHistory: StateFlow<List<QrHistoryEntry>> = _qrHistory.asStateFlow()
 
@@ -53,11 +59,53 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
     refreshRecords()
   }
 
+  /**
+   * Recarga únicamente la ventana visible (mínimo [RECORDS_PAGE_SIZE]) solicitando +1 fila
+   * para saber si existen registros más antiguos sin ejecutar una consulta COUNT(*) adicional.
+   */
   fun refreshRecords() {
     viewModelScope.launch {
-      _savedRecords.value = container.diagnosticDatabase.getAllRecords()
+      val windowSize = maxOf(_savedRecords.value.size, RECORDS_PAGE_SIZE)
+      val fetchLimit = (windowSize + 1).coerceAtMost(DiagnosticDatabase.MAX_RETAINED_RECORDS)
+      val rows = container.diagnosticDatabase.getAllRecords(limit = fetchLimit, offset = 0)
+      val hasMore = rows.size > windowSize
+      _savedRecords.value = if (hasMore) rows.take(windowSize) else rows
+      _hasMoreRecords.value = hasMore
+      _isLoadingMoreRecords.value = false
       _qrHistory.value = container.qrScanHistoryRepository.loadHistory()
     }
+  }
+
+  /** Carga de forma perezosa la siguiente página desde SQLite al acercarse al final del scroll. */
+  fun loadMoreRecords() {
+    if (_isLoadingMoreRecords.value || !_hasMoreRecords.value) return
+    val current = _savedRecords.value
+    if (current.size >= DiagnosticDatabase.MAX_RETAINED_RECORDS) {
+      _hasMoreRecords.value = false
+      return
+    }
+    _isLoadingMoreRecords.value = true
+    viewModelScope.launch {
+      try {
+        val pageLimit = (RECORDS_PAGE_SIZE + 1).coerceAtMost(DiagnosticDatabase.MAX_RETAINED_RECORDS)
+        val rows = container.diagnosticDatabase.getAllRecords(limit = pageLimit, offset = current.size)
+        val hasMore = rows.size > RECORDS_PAGE_SIZE
+        val nextPage = if (hasMore) rows.take(RECORDS_PAGE_SIZE) else rows
+        val existingIds = _savedRecords.value.asSequence().map { it.id }.toHashSet()
+        val uniqueNew = nextPage.filter { it.id !in existingIds }
+        if (uniqueNew.isNotEmpty()) {
+          _savedRecords.value = _savedRecords.value + uniqueNew
+        }
+        _hasMoreRecords.value = hasMore && nextPage.isNotEmpty()
+      } finally {
+        _isLoadingMoreRecords.value = false
+      }
+    }
+  }
+
+  companion object {
+    /** Cantidad inicial e incremental de registros que se solicitan a SQLite por página. */
+    const val RECORDS_PAGE_SIZE = 25
   }
 
   fun saveFullSystemSnapshotToDb(
