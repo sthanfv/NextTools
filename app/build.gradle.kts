@@ -27,8 +27,8 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 22
-    versionName = "2.7.0"
+    versionCode = 23
+    versionName = "2.7.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField(

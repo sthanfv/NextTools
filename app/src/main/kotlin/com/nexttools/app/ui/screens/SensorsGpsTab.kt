@@ -179,67 +179,13 @@ internal fun LazyListScope.sensorsGpsTabItems(
         )
 
         if (lat != null && lon != null) {
-          Spacer(modifier = Modifier.height(10.dp))
-          AdaptiveActionRow(
-            primary = { mod ->
-              TactileOutlinedButton(
-                onClick = {
-                  if (ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)) {
-                    onNotifyMessage("Coordenadas copiadas: ${ResilientFallbackIntents.formatCoordinates(lat, lon)}")
-                  } else {
-                    onNotifyMessage("No se pudo copiar al portapapeles.")
-                  }
-                },
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) {
-                Text(
-                  text = "Copiar",
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            },
-            secondary = { mod ->
-              TactileOutlinedButton(
-                onClick = {
-                  val outcome =
-                    ResilientFallbackIntents.openCoordinatesWithFallback(
-                      context = context,
-                      lat = lat,
-                      lon = lon,
-                      offlineModeEnabled = offlineModeEnabled,
-                    )
-                  onNotifyMessage(outcome.userMessage)
-                },
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) {
-                Text(
-                  text = if (offlineModeEnabled) "Copiar (Offline)" else "Mapas / Plan B",
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            },
+          GpsCoordinateActionsBlock(
+            context = context,
+            lat = lat,
+            lon = lon,
+            offlineModeEnabled = offlineModeEnabled,
+            onNotifyMessage = onNotifyMessage,
           )
-          Spacer(modifier = Modifier.height(8.dp))
-          TactileOutlinedButton(
-            onClick = {
-              if (!ResilientFallbackIntents.shareCoordinatesAsText(context, lat, lon)) {
-                ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)
-                onNotifyMessage("No hay app para compartir instalada; coordenadas copiadas al portapapeles.")
-              }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = CompactButtonPadding,
-          ) {
-            Text("Compartir ubicación por mensaje o notas", maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
         }
       }
     }
@@ -367,5 +313,76 @@ private fun GpsPhysicalSensorsInventoryCard(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun GpsCoordinateActionsBlock(
+  context: Context,
+  lat: Double,
+  lon: Double,
+  offlineModeEnabled: Boolean,
+  onNotifyMessage: (String) -> Unit,
+) {
+  Spacer(modifier = Modifier.height(10.dp))
+  AdaptiveActionRow(
+    primary = { mod ->
+      TactileOutlinedButton(
+        onClick = {
+          if (ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)) {
+            onNotifyMessage("Coordenadas copiadas: ${ResilientFallbackIntents.formatCoordinates(lat, lon)}")
+          } else {
+            onNotifyMessage("No se pudo copiar al portapapeles.")
+          }
+        },
+        modifier = mod,
+        contentPadding = CompactButtonPadding,
+      ) {
+        Text(
+          text = "Copiar",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    },
+    secondary = { mod ->
+      TactileOutlinedButton(
+        onClick = {
+          val outcome =
+            ResilientFallbackIntents.openCoordinatesWithFallback(
+              context = context,
+              lat = lat,
+              lon = lon,
+              offlineModeEnabled = offlineModeEnabled,
+            )
+          onNotifyMessage(outcome.userMessage)
+        },
+        modifier = mod,
+        contentPadding = CompactButtonPadding,
+      ) {
+        Text(
+          text = if (offlineModeEnabled) "Copiar (Offline)" else "Mapas / Plan B",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    },
+  )
+  Spacer(modifier = Modifier.height(8.dp))
+  TactileOutlinedButton(
+    onClick = {
+      if (!ResilientFallbackIntents.shareCoordinatesAsText(context, lat, lon)) {
+        ResilientFallbackIntents.copyCoordinatesToClipboard(context, lat, lon)
+        onNotifyMessage("No hay app para compartir instalada; coordenadas copiadas al portapapeles.")
+      }
+    },
+    modifier = Modifier.fillMaxWidth(),
+    contentPadding = CompactButtonPadding,
+  ) {
+    Text("Compartir ubicación por mensaje o notas", maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

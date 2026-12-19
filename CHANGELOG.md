@@ -11,7 +11,14 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.7.0] — Compilación `22` (Actual)
+## [2.7.1] — Compilación `23` (Actual)
+
+### Mejorado y Validado (Pruebas de campo en dispositivos reales)
+- Consolidación y validación completa en ambos sabores (Estándar + Power Root) de las mejoras de campo de `bf68b83`: inventario completo de sensores (`SensorInventoryCatalog`), QR HD `1024×1024 px`, sanitizador selectivo EXIF/XMP (`PhotoExifSelectiveSanitizer`), guía visual de Acceso de Uso (`UsageAccessRestrictedGuideCard`), Radar BLE mejorado, 5 servidores de prueba de red, `NextToolsFloatingSnackbarHost`, Material You extendido y `FieldPolishV270AuditTest`.
+
+---
+
+## [2.7.0] — Compilación `22`
 
 ### Añadido y Mejorado (Pruebas de campo en dispositivos reales)
 - **Inventario completo y explicado de sensores físicos (`SensorInventoryCatalog`):**

@@ -276,7 +276,7 @@ private fun QrBarcodeScannerWorkspace(
               scannerPaused = false
               cameraRetryNonce += 1
             }
-            val toggleTorchSafely = {
+            val toggleTorchSafely: () -> Unit = {
               val next = !torchEnabled
               torchEnabled = next
               runCatching { boundCamera?.cameraControl?.enableTorch(next) }

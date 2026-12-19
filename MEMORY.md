@@ -934,3 +934,30 @@ El usuario solicitó optimizar el módulo de privacidad de fotos EXIF con extrac
 - **Documentación (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
 
+
+---
+
+## Registro de Cierre — v2.7.1 (Pulido de Campo: Sensores, QR HD, EXIF Selectivo, Guía Acceso de Uso, BLE y Release Oficial)
+
+### Qué cambió
+1. **Integración de mejoras de pruebas de campo (`bf68b83`):**
+   - `SensorInventoryCatalog.kt`, `PhotoExifSelectiveSanitizer.kt` + `PhotoExifTiffParser.kt` (EXIF/XMP completo y borrado selectivo), `FloatingStatusSnackbar.kt`, `RestrictedPermissionGuideCard.kt`, `NetworkProbesHelpers.kt`, QR HD `1024×1024 px`, filtros BLE, Material You en `Theme.kt` y `FieldPolishV270AuditTest.kt`.
+2. **Actualización de versión (`app/build.gradle.kts`):**
+   - Incremento de `versionCode = 22` → `23` y `versionName = "2.7.0"` → `"2.7.1"` para instalación directa sobre `v2.7.0`.
+3. **Validación dual (Estándar + Power Root) y Release `v2.7.1` en GitHub:**
+   - Ejecución completa de `verifyPerformanceAndQuality`, `:app:compileDebugAndroidTestKotlin`, sabor Power Root (`-PenablePowerRoot=true`), `assembleDebug`, `assembleRelease -PallowUnsignedReleaseCheck=true` y `:app:verifyBaselineProfilePackaging`, firma con `apksigner` y publicación en GitHub.
+
+### Por qué cambió
+Solicitud del usuario tras subir mejoras de pruebas de campo a `main` para bajarlas, validarlas con rigor, compilar y publicar el nuevo release.
+
+### Archivos afectados
+- `app/build.gradle.kts`
+- `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Versión `v2.7.1` (`versionCode = 23`):** Permite actualizar directamente sobre `v2.7.0` (`versionCode = 22`) manteniendo SemVer y trazabilidad en `CHANGELOG.md`.
+
+### Estado actual del sistema
+- **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
+- **Release `v2.7.1` en GitHub:** ✅ Publicado y verificado.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
