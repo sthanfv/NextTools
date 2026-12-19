@@ -1258,3 +1258,26 @@ El usuario eligió la **Opción B** tras revisar la captura real de un Redmi Not
 ### Estado actual del sistema
 - **Arquitectura, sintaxis, importaciones y contratos de pruebas:** Validados por auditoría estática Python (sin JDK/Gradle en este entorno Linux; compilación real Gradle pendiente en PC).
 - **Versión:** `2.8.4` (`versionCode = 28`).
+
+---
+
+## Validación dual, corrección de test de auditoría y Release oficial v2.8.4 (Compilación 28) — 2026-12-19
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `f603cf8ad33f07292a362b424a80e6970481a0c4` (*release: bump version to v2.8.4 (compilation 28)*) con pantallas más aireadas (`SensorsTabsContent`, `PhotoExifPrivacyCard`, `PdfPrivacyToolboxCard`, `PasswordAndVaultCard`, `HardwareHealthTab`) e historial paginado incrementalmente en SQLite (`LIMIT offset,limit` de 25 registros en `DiagnosticDatabase`, `RecordsHistoryViewModel`, `RecordsScreen`, `NavigationTabPages`).
+  - Se corrigió `UiFluidityAndThemeToggleAuditTest.kt` (líneas 175-182) para validar el componente adaptativo actual `AdaptiveActionRow(` en `HardwareHealthTab.kt` y su regla `screenWidthDp < 360` en `MetricControls.kt`, ya que la aserción anterior buscaba la comprobación literal retirada `"screenWidthDp < 420"`.
+  - Se ejecutó la validación dual completa (Estándar + Power Root), se firmaron y verificaron ambos APKs y se publicó el release `v2.8.4` en GitHub.
+- **Por qué cambió:**
+  - Garantizar que las mejoras visuales e historial incremental de la v2.8.4 superaran el 100 % de las pruebas, Detekt, Lint y Baseline Profile + R8 antes de publicar los instalables.
+- **Archivos afectados:**
+  - `app/src/test/kotlin/com/nexttools/app/UiFluidityAndThemeToggleAuditTest.kt` (actualización de aserción a `AdaptiveActionRow` + `MetricControls.kt`).
+  - `MEMORY.md` (registro de cierre de validación y release `v2.8.4`).
+  - Artefactos publicados en GitHub Release `v2.8.4`:
+    - `NextTools-v2.8.4-R8-instalable.apk` (`2523706` bytes / `2.41 MB`, SHA-256: `CD741B46C9B8B3576B040645931AD42DDB6C67DD047713C4B7260487918E75B9`).
+    - `NextTools-v2.8.4-debug.apk` (`15697083` bytes / `14.97 MB`, SHA-256: `ADC83B3FB35439CBB13540DEAE1DC1DAFCB35397FBAEC38656DC37DE5495CB89`).
+- **Decisiones técnicas tomadas:**
+  - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`): `BUILD SUCCESSFUL in 7m 34s` (121 tareas: 24 ejecutadas, 97 up-to-date).
+  - Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`): `BUILD SUCCESSFUL in 2m 3s` (28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.8.4` (`versionCode = 28`) publicado como `latest` en GitHub.

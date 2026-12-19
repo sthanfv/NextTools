@@ -173,9 +173,12 @@ class UiFluidityAndThemeToggleAuditTest {
     )
 
     val healthTabText = File(root, "ui/screens/HardwareHealthTab.kt").readText()
+    val metricControlsText = File(root, "ui/components/MetricControls.kt").readText()
     assertTrue(
-      "HardwareHealthTab debe apilar acciones principales en pantallas angostas (< 420dp) para evitar truncamiento.",
-      healthTabText.contains("screenWidthDp < 420"),
+      "HardwareHealthTab debe usar AdaptiveActionRow y MetricControls debe apilar en pantallas angostas o fuente grande.",
+      healthTabText.contains("AdaptiveActionRow(") &&
+        metricControlsText.contains("fun AdaptiveActionRow(") &&
+        metricControlsText.contains("screenWidthDp < 360"),
     )
 
     listOf(
