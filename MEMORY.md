@@ -1670,3 +1670,21 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - `NextTools-v2.9.7-debug.apk` (`15910634` bytes / `15.17 MB`, SHA-256: `78F2B75E6B087A94E3F787EDE469B1F9D83570FB5FB57624E630DF2573877EAD`).
 - **Estado actual del sistema:**
   - `v2.9.7` (`versionCode = 36`) validado en ambos sabores, sin falsos positivos en Escudo APK, firmado oficialmente con `nexttools-release.jks` y publicado en GitHub Releases con enlace fijo actualizado.
+
+---
+
+## Release v2.9.8 (Compilación 37) — Auditoría Wi-Fi en App, Redes Confiables e Indicador de Privilegios — 2026-12-20
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `fc8bce6` (*avisos internos de auditoría de seguridad Wi-Fi `WifiSecurityAuditDialog`, gestión de redes confiables `TrustedWifiNetworksSection`, indicador de privilegios `PrivilegeStatusIndicator`, cromado de navegación `MainNavigationChrome`, formateadores `NetworkDiagnosticsFormatters`, flujos de estado proactivos y delegación al instalador del sistema*).
+  - Se corrigió la incidencia de Detekt `MatchingDeclarationName` en `ExternalApkInstallerControls.kt` extrayendo `ExternalApkSystemHandoffPolicy` a su archivo propio `ExternalApkSystemHandoffPolicy.kt` dentro de `com.nexttools.app.ui.components`.
+- **Por qué cambió:**
+  - Traer los últimos cambios del usuario desde GitHub, auditar el cumplimiento de estándares (`≤ 450` líneas por `.kt` y reglas Detekt 2.0) y compilar la versión actualizada.
+- **Archivos afectados:**
+  - **Nuevos:** `app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkSystemHandoffPolicy.kt`.
+  - **Modificados:** `app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkInstallerControls.kt`, `MEMORY.md` (más los 26 archivos sincronizados desde `fc8bce6`).
+- **Decisiones técnicas tomadas:**
+  - Extraer `ExternalApkSystemHandoffPolicy` a un archivo homónimo preserva intactas todas las firmas públicas y pruebas en `PackageInstallerV296Test.kt` mientras satisface `MatchingDeclarationName` en Detekt y reduce `ExternalApkInstallerControls.kt` por debajo de 340 líneas.
+- **Estado actual del sistema:**
+  - `verifyPerformanceAndQuality assembleDebug` (`:app:detekt`, `:baselineprofile:detekt`, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:lintVitalRelease`, `:app:compileDebugAndroidTestKotlin`, `:app:verifyBaselineProfilePackaging` y `assembleDebug`): ✅ `BUILD SUCCESSFUL in 7m 7s`.
+  - Compilación `assembleRelease`: ✅ `BUILD SUCCESSFUL in 4m 13s` (52 tareas, R8 Full Mode + Baseline Profile).

@@ -11,7 +11,19 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.7] — Compilación `36` (Actual)
+## [2.9.8] — Compilación `37` (Actual)
+
+### Auditoría Wi-Fi en App, Redes Confiables e Indicador de Privilegios
+- **Auditoría de seguridad Wi-Fi en vivo (`WifiSecurityAuditDialog` + `ProactiveWifiRuntimeMonitor` + `ProactiveCheckRunner`):**
+  - Muestra un diálogo interactivo dentro de la app cuando detecta conexión a una red nueva, abierta o con señal débil, permitiendo analizar la red o marcarla como confiable al instante.
+- **Redes confiables con privacidad por diseño (`TrustedWifiNetworksSection`):**
+  - Permite consultar y olvidar huellas `SHA-256` locales de redes confiables desde Ajustes de Salud sin almacenar SSID ni direcciones IP en claro.
+- **Indicador de privilegios y delegación al instalador del sistema (`PrivilegeStatusIndicator` + `ExternalApkSystemHandoffPolicy`):**
+  - Añade indicador visual del nivel de privilegios activo, transiciones `NextToolsMotion` refinadas y opción directa para abrir archivos `.apk`/`.apkm`/`.xapk` con el instalador del sistema.
+
+---
+
+## [2.9.7] — Compilación `36`
 
 ### Corrección de Falsos Positivos en Escudo APK y Feedback Visual en Segundo Plano
 - **Escudo APK sin auto-detección (`ApkTrackerSignatureScanner`):**

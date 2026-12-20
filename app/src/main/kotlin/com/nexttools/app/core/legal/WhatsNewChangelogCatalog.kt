@@ -32,6 +32,35 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 37,
+        versionName = "2.9.8",
+        headline = "Auditoría Wi-Fi en la app, redes confiables y mejoras de privilegios",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Wi-Fi",
+              title = "Diálogo de auditoría Wi-Fi en tiempo real",
+              detail =
+                "Al conectarte a una red nueva, abierta o débil dentro de NextTools, aparece un " +
+                  "aviso interactivo para analizarla o marcarla como confiable.",
+            ),
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Gestión de redes confiables por huella",
+              detail =
+                "Consulta y olvida redes guardadas mediante huella SHA-256 local sin almacenar " +
+                  "nombres ni direcciones IP en claro.",
+            ),
+            WhatsNewHighlight(
+              badge = "Sistema",
+              title = "Indicador de privilegios y delegación de APK",
+              detail =
+                "Nuevo indicador visual de estado Shizuku/Root y opción directa para abrir APKs " +
+                  "externos con el instalador del sistema.",
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 36,
         versionName = "2.9.7",
         headline = "Cero falsos positivos en Escudo APK y estado Optimizada",
