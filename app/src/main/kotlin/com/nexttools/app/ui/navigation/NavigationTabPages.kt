@@ -256,6 +256,7 @@ internal fun BatteryPowerMonitorPage(
  */
 @Composable
 internal fun SensorsTabPage(
+  viewModel: NextToolsViewModel,
   hardwareVm: HardwareMaintenanceViewModel,
   toolsVm: ToolsSensorsViewModel,
   recordsVm: RecordsHistoryViewModel,
@@ -264,6 +265,7 @@ internal fun SensorsTabPage(
   onToggleAudioMeterOrRequestPermission: () -> Unit, haptic: () -> Unit, notify: (String) -> Unit,
 ) {
   val governance by hardwareVm.governanceState.collectAsStateWithLifecycle()
+  val pendingSharePayload by viewModel.pendingSharePayload.collectAsStateWithLifecycle()
   val sensors by toolsVm.sensorsState.collectAsStateWithLifecycle()
   val gps by toolsVm.gpsWeatherState.collectAsStateWithLifecycle()
   val magneticBaseline by toolsVm.magneticBaselineMicroTesla.collectAsStateWithLifecycle()
@@ -308,6 +310,7 @@ internal fun SensorsTabPage(
     onSaveWaypointClick = { toolsVm.saveCurrentWaypointToDb(recordsVm::refreshRecords, notify) },
     onSaveQrScanToHistory = { title, summary, json -> recordsVm.saveQrScanToDb(title, summary, json, notify) },
     qrHistoryBindings = qrBindings, qrCameraAllowed = qrCameraAllowed, onSubTabChanged = onSubTabChanged,
+    pendingSharePayload = pendingSharePayload, onConsumeSharePayload = viewModel::consumePendingShare,
     onHaptic = haptic, onNotifyMessage = notify,
   )
 }

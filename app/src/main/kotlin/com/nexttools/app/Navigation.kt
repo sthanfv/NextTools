@@ -376,6 +376,7 @@ fun MainNavigation(
 
                   NextToolsTab.SENSORES ->
                     SensorsTabPage(
+                      viewModel = viewModel,
                       hardwareVm = hardwareVm,
                       toolsVm = toolsVm,
                       recordsVm = recordsVm,

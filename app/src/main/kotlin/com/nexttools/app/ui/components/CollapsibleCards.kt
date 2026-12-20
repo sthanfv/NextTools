@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ fun CollapsibleGlassCard(
   summaryBadge: String? = null,
   subtitle: String? = null,
   initialExpanded: Boolean = false,
+  externalExpandNonce: Long = 0L,
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -66,6 +68,10 @@ fun CollapsibleGlassCard(
   val animatorsOn = LocalSystemAnimatorsEnabled.current
   val headerInteraction = remember { MutableInteractionSource() }
   var expanded by rememberSaveable(title) { mutableStateOf(initialExpanded) }
+
+  LaunchedEffect(externalExpandNonce) {
+    if (externalExpandNonce > 0L) expanded = true
+  }
 
   val chevronRotationState =
     animateFloatAsState(

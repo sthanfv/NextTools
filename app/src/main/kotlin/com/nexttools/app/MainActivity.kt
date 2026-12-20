@@ -5,6 +5,8 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.animation.PathInterpolator
@@ -28,7 +30,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.core.share.IncomingShareIntentResolver
-import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.WhatsNewChangelogDialog
 import com.nexttools.app.ui.theme.NextToolsTheme
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
 
     configureSplashTransition(splashScreen)
-    pendingShortcutAction.value = extractSafeShortcutAction(intent)
+    handleIncomingIntent(intent)
 
     val initialConfig = rootViewModel.container.alertPreferencesRepository.currentConfig
     enableEdgeToEdge()
@@ -142,37 +144,46 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    pendingShortcutAction.value = extractSafeShortcutAction(intent)
+    handleIncomingIntent(intent)
   }
 
   /**
-   * Extrae de forma segura accesos directos o intenciones de compartir protegiendo la Activity exportada
-   * frente a Intents malformados (`BadParcelableException`) y filtrando por la lista blanca del ViewModel.
+   * Extrae de forma segura accesos directos o cargas útiles de la hoja de compartir (`PendingSharePayload`)
+   * protegiendo la Activity exportada frente a Intents malformados (`BadParcelableException`).
    */
-  private fun extractSafeShortcutAction(incomingIntent: Intent?): String? {
+  private fun handleIncomingIntent(incomingIntent: Intent?) {
     val explicitShortcut =
       runCatching {
         incomingIntent?.getStringExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION)
       }.getOrNull()?.let(NextToolsViewModel::sanitizeLaunchShortcut)
-    if (explicitShortcut != null) return explicitShortcut
-
-    val shareRequest =
-      runCatching {
-        val sharedText = incomingIntent?.getStringExtra(Intent.EXTRA_TEXT)
-        IncomingShareIntentResolver.resolve(
-          action = incomingIntent?.action,
-          mimeType = incomingIntent?.type,
-          sharedText = sharedText,
-        )
-      }.getOrNull() ?: return null
-
-    return when (shareRequest.target) {
-      IncomingShareTarget.PHOTO_EXIF -> NextToolsViewModel.ROUTE_SHARE_PHOTO
-      IncomingShareTarget.PDF_TOOLBOX -> NextToolsViewModel.ROUTE_SHARE_PDF
-      IncomingShareTarget.VAULT_OPEN_MESSAGE -> NextToolsViewModel.ROUTE_SHARE_VAULT
-      IncomingShareTarget.QR_TEXT_REVIEW -> NextToolsViewModel.ROUTE_SHARE_QR
+    if (explicitShortcut != null) {
+      pendingShortcutAction.value = explicitShortcut
+      return
     }
+
+    val payload = extractSafeSharePayload(incomingIntent) ?: return
+    rootViewModel.submitIncomingShare(payload)
   }
+
+  private fun extractSafeSharePayload(incomingIntent: Intent?): PendingSharePayload? =
+    runCatching {
+      val intentRef = incomingIntent ?: return@runCatching null
+      val sharedText = intentRef.getStringExtra(Intent.EXTRA_TEXT)
+      val streamUri =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          intentRef.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          @Suppress("DEPRECATION")
+          intentRef.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+      val resolvedUri = streamUri ?: intentRef.data
+      IncomingShareIntentResolver.resolvePayload(
+        action = intentRef.action,
+        mimeType = intentRef.type,
+        sharedText = sharedText,
+        sharedUriString = resolvedUri?.toString(),
+      )
+    }.getOrNull()
 
   /**
    * Mantiene el Splash Screen visible brevemente hasta hidratar las preferencias de tema en Dispatchers.IO

@@ -89,6 +89,7 @@ class SystemNotificationHelper(private val context: Context) {
     body: String,
     isCritical: Boolean = true,
     cooldownMs: Long = NotificationPolicy.DEFAULT_ALERT_COOLDOWN_MS,
+    destination: NotificationDestination = NotificationDestination.SALUD,
   ): Boolean {
     if (!hasNotificationPermission()) return false
     val now = SystemClock.elapsedRealtime()
@@ -99,7 +100,7 @@ class SystemNotificationHelper(private val context: Context) {
 
     return runCatching {
         ensureChannelsCreated()
-        val openPending = buildDeepLinkPendingIntent(notificationId, NotificationDestination.SALUD)
+        val openPending = buildDeepLinkPendingIntent(notificationId, destination)
         val snoozePending =
           buildReceiverPendingIntent(
             notificationId + 10_000, NotificationActionReceiver.ACTION_SNOOZE_ALERT,
@@ -107,7 +108,7 @@ class SystemNotificationHelper(private val context: Context) {
           )
         val notification =
           baseBuilder(
-              CHANNEL_HEALTH_ALERTS, title, body, NotificationDestination.SALUD.subTextEs,
+              CHANNEL_HEALTH_ALERTS, title, body, destination.subTextEs,
               if (isCritical) COLOR_CRITICAL_RED else COLOR_WARNING_AMBER,
               NotificationCompat.CATEGORY_STATUS, openPending, "Alerta preventiva disponible en NextTools",
             )
@@ -116,7 +117,7 @@ class SystemNotificationHelper(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setSilent(appInForeground.get())
             .setAutoCancel(true)
-            .addAction(0, NotificationDestination.SALUD.actionLabelEs, openPending)
+            .addAction(0, destination.actionLabelEs, openPending)
             .addAction(0, "Silenciar 1 h", snoozePending)
             .build()
         NotificationManagerCompat.from(context).notify(notificationId, notification)

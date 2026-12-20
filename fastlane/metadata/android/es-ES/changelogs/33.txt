@@ -1,0 +1,4 @@
+v2.9.4 — NextTools proactiva y Share Sheet completo
+
+- Hoja de compartir con precarga automática: abre PDF directamente en el visor local (detecta PDFs con contraseña de forma limpia), analiza fotos en Privacidad de Fotos, precarga mensajes NX2/NT1 en Claves y Mensajes, y revisa enlaces en QR.
+- Cuidado proactivo opcional (JobScheduler nativo): avisos discretos al conectarte a una Wi-Fi nueva (abierta o señal débil) y chequeo periódico cada ~12 h sin drenar batería.

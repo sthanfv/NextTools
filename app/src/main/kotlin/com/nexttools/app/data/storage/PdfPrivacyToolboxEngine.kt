@@ -86,52 +86,43 @@ object PdfPrivacyToolboxEngine {
     if (!base.isValidPdf) return base
 
     var pages = 0
-    var locked = false
+    var locked = base.isPasswordProtected
     runCatching {
       context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
         PdfRenderer(pfd).use { renderer -> pages = renderer.pageCount }
       }
-    }.onFailure { err -> if (err is SecurityException) locked = true }
-    return base.copy(pageCount = pages, isPasswordProtected = locked)
+    }.onFailure { err ->
+      val msg = err.message.orEmpty()
+      if (err is SecurityException || msg.contains("password", true) || msg.contains("encrypt", true)) locked = true
+    }
+    val finalSummary = if (locked) "Este PDF está protegido con contraseña. Por privacidad, NextTools no almacena ni prueba claves." else base.summaryLabel
+    return base.copy(pageCount = pages, isPasswordProtected = locked, summaryLabel = finalSummary)
   }
 
   /** Audita en memoria los metadatos `/Info` y XMP de un PDF sin requerir APIs de Android (testeable en JVM). */
   fun inspectBytes(bytes: ByteArray, fileName: String = "documento.pdf"): PdfMetadataAuditReport {
     val safeName = sanitizeDisplayFileName(fileName)
     if (!isPdfHeader(bytes)) {
-      return PdfMetadataAuditReport(false, safeName, bytes.size.toLong(), summaryLabel = "El archivo seleccionado no es un documento PDF válido.")
+      return PdfMetadataAuditReport(false, safeName, bytes.size.toLong(), summaryLabel = "El archivo no es un PDF válido.")
     }
     val latin = String(bytes, StandardCharsets.ISO_8859_1)
-    val version = extractPdfVersion(latin)
     val values = HashMap<String, String?>()
-    INFO_KEYS.forEach { key ->
-      values[key] = extractInfoKeyValue(latin, key)
-    }
+    INFO_KEYS.forEach { key -> values[key] = extractInfoKeyValue(latin, key) }
     val xmpRange = findXmpPayloadRange(latin)
     val hasXmp = xmpRange != null && latin.substring(xmpRange.first, xmpRange.second).any { it > ' ' }
-
-    val report =
-      PdfMetadataAuditReport(
-        isValidPdf = true,
-        fileName = safeName,
-        fileSizeBytes = bytes.size.toLong(),
-        pdfVersion = version,
-        title = values["/Title"],
-        author = values["/Author"],
-        subject = values["/Subject"],
-        keywords = values["/Keywords"],
-        creator = values["/Creator"],
-        producer = values["/Producer"],
-        creationDate = values["/CreationDate"]?.let(::formatPdfDateReadable),
-        modDate = values["/ModDate"]?.let(::formatPdfDateReadable),
-        hasXmpMetadata = hasXmp,
-      )
-    val summary =
-      if (report.hasAnyMetadata) {
-        "Detectamos ${report.detectedFieldsCount} metadato(s) oculto(s) de autoría, software o fechas."
-      } else {
-        "Sin metadatos de autoría ni XMP detectados en texto claro."
-      }
+    val report = PdfMetadataAuditReport(
+      isValidPdf = true, fileName = safeName, fileSizeBytes = bytes.size.toLong(),
+      isPasswordProtected = latin.contains("/Encrypt"), pdfVersion = extractPdfVersion(latin),
+      title = values["/Title"], author = values["/Author"], subject = values["/Subject"],
+      keywords = values["/Keywords"], creator = values["/Creator"], producer = values["/Producer"],
+      creationDate = values["/CreationDate"]?.let(::formatPdfDateReadable),
+      modDate = values["/ModDate"]?.let(::formatPdfDateReadable), hasXmpMetadata = hasXmp,
+    )
+    val summary = when {
+      report.isPasswordProtected -> "PDF protegido con contraseña. Por privacidad, NextTools no almacena ni prueba claves."
+      report.hasAnyMetadata -> "Detectamos ${report.detectedFieldsCount} metadato(s) oculto(s) de autoría, software o fechas."
+      else -> "Sin metadatos de autoría ni XMP detectados en texto claro."
+    }
     return report.copy(summaryLabel = summary)
   }
 

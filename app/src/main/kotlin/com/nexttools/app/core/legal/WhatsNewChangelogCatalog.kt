@@ -32,6 +32,33 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 33,
+        versionName = "2.9.4",
+        headline = "NextTools proactiva y Share Sheet completo",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Sistema",
+              title = "Share Sheet con precarga automática",
+              detail =
+                "Al compartir un PDF se abre en el visor local (y detecta archivos con contraseña), " +
+                  "las fotos se analizan en EXIF, NX2/NT1 van a Claves y los enlaces a QR.",
+            ),
+            WhatsNewHighlight(
+              badge = "Proactiva",
+              title = "Cuidado ligero con JobScheduler",
+              detail =
+                "Activa avisos opcionales al conectarte a una Wi-Fi nueva (abierta o débil) y un " +
+                  "chequeo periódico silencioso cada ~12 h sin drenar batería.",
+            ),
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Cero datos sensibles guardados",
+              detail = "Las redes Wi-Fi se comparan con huellas SHA-256 locales y las URIs de compartir aceptan únicamente content://.",
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 32,
         versionName = "2.9.3",
         headline = "Novedades integradas en la app",

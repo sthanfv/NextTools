@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
@@ -57,6 +58,8 @@ fun SensorsScreen(
   onSaveQrScanToHistory: (String, String, String) -> Unit = { _, _, _ -> },
   qrHistoryBindings: QrHistoryBindings = QrHistoryBindings(),
   qrCameraAllowed: Boolean = true,
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
   onSubTabChanged: (Int) -> Unit = {},
   onHaptic: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
@@ -104,6 +107,8 @@ fun SensorsScreen(
             onToggleSpeakerCleaner = onToggleSpeakerCleaner,
             onToggleSoundMeter = onToggleSoundMeter,
             onNotifyMessage = onNotifyMessage,
+            pendingSharePayload = pendingSharePayload,
+            onConsumeSharePayload = onConsumeSharePayload,
           )
         1 ->
           sensorsQrScannerTabItems(
@@ -114,6 +119,8 @@ fun SensorsScreen(
             onHaptic = onHaptic,
             onNotify = onNotifyMessage,
             qrHistoryBindings = qrHistoryBindings,
+            pendingSharePayload = pendingSharePayload,
+            onConsumeSharePayload = onConsumeSharePayload,
           )
         2 ->
           sensorsHardwareTabItems(

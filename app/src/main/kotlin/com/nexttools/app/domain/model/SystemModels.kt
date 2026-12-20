@@ -86,6 +86,8 @@ data class LocalAlertConfig(
   val offlineModeEnabled: Boolean = false,
   val dynamicColorEnabled: Boolean = true,
   val themePreference: ThemePreference = ThemePreference.SISTEMA,
+  val proactiveWifiCheckEnabled: Boolean = false,
+  val proactiveHealthCheckEnabled: Boolean = false,
 )
 
 /**

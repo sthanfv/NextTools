@@ -1545,3 +1545,34 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - Certificado SHA-256: `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`.
 - **Estado actual del sistema:**
   - Primer APK oficial firmado con llave definitiva publicado en GitHub y enlace fijo actualizado.
+
+---
+
+## Share Sheet con precarga automática y NextTools proactiva (`JobScheduler` nativo) — Release v2.9.4 (Compilación 33) — 2026-12-20
+
+- **Qué cambió:**
+  - **Share Sheet nativo completo (`PendingSharePayload`):**
+    - Se amplió `IncomingShareIntentResolver.kt` con `PendingSharePayload`, `resolvePayload(...)`, `isSafeShareUri(...)` (solo permite `content://`, bloquea `file://`) y `extractSafeSharedText(...)` (tope `32 768` caracteres).
+    - `MainActivity.kt` y `NextToolsViewModel.kt` ahora envían la carga útil (`Uri` o texto) al destino exacto (`submitIncomingShare` / `consumePendingShare`).
+    - `PdfPrivacyToolboxCard.kt` (extrayendo `PdfPageViewerDialog.kt`) abre automáticamente `NativePdfPageViewerDialog` para PDFs compartidos válidos y `PdfPrivacyToolboxEngine.kt` detecta limpiamente PDFs protegidos con contraseña (`/Encrypt`) sin intentar ni almacenar claves.
+    - `PhotoExifPrivacyCard.kt` se expande y analiza automáticamente la imagen recibida; `PasswordAndVaultCard.kt` (extrayendo `VaultClipboardSupport.kt`) precarga mensajes `NX2:`/`NT1:` en la pestaña *Proteger texto*; y `QrBarcodeScannerTab.kt` (extrayendo `QrScannerShareSupport.kt`) audita automáticamente enlaces/textos compartidos.
+    - `CollapsibleGlassCard` (`CollapsibleCards.kt`) añade `externalExpandNonce` para expansión programática segura, y se creó `UtilitiesPdfAndVaultCardPair.kt` para mantener todos los archivos `≤ 450` líneas.
+  - **Proactividad real, ligera y opt-in (`JobScheduler` nativo):**
+    - Nuevos `ProactiveMonitorPolicy.kt` (lógica pura JVM con huellas SHA-256 truncadas sin almacenar SSID/BSSID en disco), `ProactiveScheduler.kt` (con degradación segura `NETWORK_TYPE_UNMETERED` en API 26–27 y `setRequiredNetwork` en API 28+) y `NextToolsProactiveJobService.kt` (*"despertar, revisar, avisar y apagarse"*, timeout de `8 s` y `jobFinished` en `finally`).
+    - Nuevos campos opt-in (`proactiveWifiCheckEnabled` y `proactiveHealthCheckEnabled`, ambos `false` por defecto) en `LocalAlertConfig` / `AlertPreferencesRepository.kt` y controles táctiles en `HardwareHealthSettingsCard.kt`.
+    - `SystemNotificationHelper.kt` acepta `destination: NotificationDestination` opcional en `notifyPreventiveAlert(...)` para abrir directamente `RED_LOCAL`, `ESCUDO`, `LIMPIEZA` o `SALUD`.
+  - **Pruebas, documentación y versionado:**
+    - Nueva suite `ProactiveAndSharePreloadV294Test.kt`, ajuste de contrato en `PrivacyToolboxAndV280AuditTest.kt` (`PdfPageViewerDialog.kt`), `WhatsNewChangelogCatalog.kt` (`v2.9.4` / `33`), `app/build.gradle.kts`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md` y `fastlane/metadata/android/es-ES/changelogs/33.txt`.
+- **Por qué cambió:**
+  - Completar la integración nativa del Share Sheet precargando archivos/textos directamente en cada herramienta y ofrecer monitoreo proactivo opcional sin drenar batería ni violar el principio de privacidad 100 % local.
+- **Archivos afectados:**
+  - Nuevos: `PdfPageViewerDialog.kt`, `VaultClipboardSupport.kt`, `QrScannerShareSupport.kt`, `UtilitiesPdfAndVaultCardPair.kt`, `ProactiveMonitorPolicy.kt`, `ProactiveScheduler.kt`, `NextToolsProactiveJobService.kt`, `ProactiveAndSharePreloadV294Test.kt`, `fastlane/metadata/android/es-ES/changelogs/33.txt`.
+  - Modificados: `IncomingShareIntentResolver.kt`, `CollapsibleCards.kt`, `PdfPrivacyToolboxEngine.kt`, `PdfPrivacyToolboxCard.kt`, `PhotoExifPrivacyCard.kt`, `PasswordAndVaultCard.kt`, `QrBarcodeScannerTab.kt`, `NextToolsViewModel.kt`, `MainActivity.kt`, `Navigation.kt`, `NavigationTabPages.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `SystemNotificationHelper.kt`, `AndroidManifest.xml`, `HardwareHealthSettingsCard.kt`, `WhatsNewChangelogCatalog.kt`, `PrivacyToolboxAndV280AuditTest.kt`, `app/build.gradle.kts`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Validación dual 100 % verde: Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging --no-daemon`: `BUILD SUCCESSFUL in 8m 29s`, 122 tareas, 173/173 tests, 0 incidencias Detekt, Lint verde) y Power Root (`:app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`: `BUILD SUCCESSFUL in 1m 41s`, 28 tareas).
+  - Auto-correcciones aplicadas durante la validación: recorte de 6 líneas largas reportadas por Detekt, actualización de referencia a `PdfPageViewerDialog.kt` en `PrivacyToolboxAndV280AuditTest.kt` y compatibilidad API 26–27 en `ProactiveScheduler.kt` reportada por Android Lint.
+  - Artefactos firmados con llave oficial definitiva (`CN=sthanfv`, RSA 4096 bits, huella SHA-256: `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):
+    - `NextTools-R8-instalable.apk` / `NextTools-v2.9.4-R8-instalable.apk` (`2546455` bytes / `2.43 MB`, SHA-256: `C4BEEB79D666A8DD79783D35E128417A96D4128A7A99B7AF84B43DF1B98000E5`).
+    - `NextTools-v2.9.4-debug.apk` (`15925358` bytes / `15.19 MB`, SHA-256: `15E281CEFA8E934B04F5EB32E0CDEBC6E31B9C76CC32E0DEA291CFEA04472720`).
+- **Estado actual del sistema:**
+  - `v2.9.4` (`versionCode = 33`) validado en ambos sabores, firmado oficialmente con `nexttools-release.jks` y listo para publicación en GitHub Releases con enlace fijo actualizado.

@@ -23,7 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.storage.PhotoCleanVerificationResult
 import com.nexttools.app.data.storage.PhotoExifAuditReport
 import com.nexttools.app.data.storage.PhotoExifPrivacyEngine
@@ -58,6 +62,8 @@ import kotlinx.coroutines.withContext
 fun PhotoExifPrivacyCard(
   onNotify: (String) -> Unit,
   initialExpanded: Boolean = false,
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -67,33 +73,50 @@ fun PhotoExifPrivacyCard(
   var cleanOptions by remember { mutableStateOf(PhotoMetadataCleanOptions()) }
   var lastVerificationSummary by remember { mutableStateOf<String?>(null) }
   var isProcessing by remember { mutableStateOf(false) }
+  var externalExpandNonce by remember { mutableLongStateOf(0L) }
+
+  fun inspectPhotoUri(uri: Uri) {
+    if (isProcessing) return
+    isProcessing = true
+    coroutineScope.launch {
+      try {
+        val report =
+          withContext(Dispatchers.IO) {
+            val bytes = PhotoExifPrivacyEngine.readBoundedBytes(context, uri) ?: return@withContext null
+            PhotoExifPrivacyEngine.inspectBytes(bytes)
+          }
+        if (report != null) {
+          selectedPhotoUri = uri
+          auditReport = report
+          lastVerificationSummary = null
+          onNotify(report.privacyVerdict)
+        } else {
+          onNotify("No se pudo leer la imagen (supera el límite de 16 MB o no es accesible).")
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Exception) {
+        onNotify("Error al analizar los metadatos de la foto seleccionada.")
+      } finally {
+        isProcessing = false
+      }
+    }
+  }
+
+  LaunchedEffect(pendingSharePayload?.nonce) {
+    val payload = pendingSharePayload ?: return@LaunchedEffect
+    if (payload.target != IncomingShareTarget.PHOTO_EXIF) return@LaunchedEffect
+    val uriStr = payload.uriString
+    onConsumeSharePayload(payload.nonce)
+    externalExpandNonce = payload.nonce
+    if (!uriStr.isNullOrBlank()) {
+      runCatching { Uri.parse(uriStr) }.getOrNull()?.let(::inspectPhotoUri)
+    }
+  }
 
   val pickPhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri == null || isProcessing) return@rememberLauncherForActivityResult
-      isProcessing = true
-      coroutineScope.launch {
-        try {
-          val report =
-            withContext(Dispatchers.IO) {
-              val bytes = PhotoExifPrivacyEngine.readBoundedBytes(context, uri) ?: return@withContext null
-              PhotoExifPrivacyEngine.inspectBytes(bytes)
-            }
-          if (report != null) {
-            selectedPhotoUri = uri
-            auditReport = report
-            lastVerificationSummary = null
-          } else {
-            onNotify("No se pudo leer la imagen (supera el límite de 16 MB o no es accesible).")
-          }
-        } catch (ce: CancellationException) {
-          throw ce
-        } catch (_: Exception) {
-          onNotify("Error al analizar los metadatos de la foto seleccionada.")
-        } finally {
-          isProcessing = false
-        }
-      }
+      if (uri != null) inspectPhotoUri(uri)
     }
 
   val saveCleanLauncher =
@@ -134,6 +157,7 @@ fun PhotoExifPrivacyCard(
     subtitle = "Borra GPS y datos ocultos",
     summaryBadge = if (auditReport != null) "Lista" else "EXIF / GPS",
     initialExpanded = initialExpanded,
+    externalExpandNonce = externalExpandNonce,
   ) {
     TactileFilledTonalButton(
       enabled = !isProcessing,

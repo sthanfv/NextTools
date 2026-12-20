@@ -217,8 +217,8 @@ class PrivacyToolboxAndV280AuditTest {
 
     val pdfCard =
       listOf(
-        File("src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt"),
-        File("app/src/main/kotlin/com/nexttools/app/ui/components/PdfPrivacyToolboxCard.kt"),
+        File("src/main/kotlin/com/nexttools/app/ui/components/PdfPageViewerDialog.kt"),
+        File("app/src/main/kotlin/com/nexttools/app/ui/components/PdfPageViewerDialog.kt"),
       ).first { it.exists() }.readText()
     assertTrue("El visor debe usar sesión persistente con caché LRU", pdfCard.contains("PdfPageViewerSession"))
     assertFalse("El visor no debe usar fondo claro fijo 0xFFF3F4F6 en modo oscuro", pdfCard.contains("0xFFF3F4F6"))

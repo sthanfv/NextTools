@@ -1,5 +1,7 @@
 package com.nexttools.app.core.share
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Destinos seguros soportados por la hoja de compartir nativa de Android (`ACTION_SEND` / `ACTION_VIEW`).
  */
@@ -16,6 +18,18 @@ enum class IncomingShareTarget {
   /** Abre Herramientas → QR / Barras para revisar un enlace o texto compartido. */
   QR_TEXT_REVIEW,
 }
+
+/**
+ * Carga útil inmutable y segura proveniente de la hoja de compartir nativa (`ACTION_SEND` / `ACTION_VIEW`)
+ * para precargar directamente la herramienta destino sin depender de almacenamiento temporal externo.
+ */
+@Immutable
+data class PendingSharePayload(
+  val target: IncomingShareTarget,
+  val uriString: String? = null,
+  val text: String? = null,
+  val nonce: Long = System.nanoTime(),
+)
 
 /**
  * Resultado inmutable de resolver un `Intent` externo de compartición o visualización.
@@ -35,6 +49,7 @@ object IncomingShareIntentResolver {
 
   const val ACTION_SEND = "android.intent.action.SEND"
   const val ACTION_VIEW = "android.intent.action.VIEW"
+  const val MAX_SHARED_TEXT_CHARS = 32_768
 
   /**
    * Clasifica una acción, tipo MIME y vista previa opcional de texto en un destino interno seguro.
@@ -53,13 +68,13 @@ object IncomingShareIntentResolver {
       normalizedMime.startsWith("image/") ->
         IncomingShareRequest(
           target = IncomingShareTarget.PHOTO_EXIF,
-          userMessage = "Imagen recibida: abre «Privacidad de Fotos» para limpiar su ubicación y metadatos.",
+          userMessage = "Imagen recibida: analizando metadatos en «Privacidad de Fotos».",
         )
 
       normalizedMime == "application/pdf" ->
         IncomingShareRequest(
           target = IncomingShareTarget.PDF_TOOLBOX,
-          userMessage = "PDF recibido: abre «Caja PDF local» para verlo sin anuncios o limpiar sus metadatos.",
+          userMessage = "PDF recibido: abriendo visor local y auditoría de metadatos.",
         )
 
       cleanAction == ACTION_SEND && normalizedMime.startsWith("text/") -> resolveTextShare(sharedText)
@@ -68,17 +83,61 @@ object IncomingShareIntentResolver {
     }
   }
 
+  /**
+   * Construye una carga útil segura lista para precargar la herramienta destino, validando esquema
+   * `content://` para URIs y acotando la longitud de texto compartido para evitar saturación en RAM.
+   */
+  fun resolvePayload(
+    action: String?,
+    mimeType: String?,
+    sharedText: String? = null,
+    sharedUriString: String? = null,
+    nonce: Long = System.nanoTime(),
+  ): PendingSharePayload? {
+    val request = resolve(action = action, mimeType = mimeType, sharedText = sharedText) ?: return null
+    val safeUri = sharedUriString?.takeIf(::isSafeShareUri)
+    val safeText = extractSafeSharedText(sharedText)
+    return PendingSharePayload(
+      target = request.target,
+      uriString =
+        if (request.target == IncomingShareTarget.PHOTO_EXIF || request.target == IncomingShareTarget.PDF_TOOLBOX) {
+          safeUri
+        } else {
+          null
+        },
+      text =
+        if (request.target == IncomingShareTarget.VAULT_OPEN_MESSAGE || request.target == IncomingShareTarget.QR_TEXT_REVIEW) {
+          safeText
+        } else {
+          null
+        },
+      nonce = nonce,
+    )
+  }
+
+  /** Permite únicamente URIs de proveedor (`content://`) para bloquear lecturas directas `file://`. */
+  fun isSafeShareUri(uriString: String?): Boolean {
+    val trimmed = uriString?.trim().orEmpty()
+    return trimmed.startsWith("content://", ignoreCase = true) && trimmed.length <= 2_048
+  }
+
+  /** Limpia y limita la longitud del texto recibido desde otras aplicaciones. */
+  fun extractSafeSharedText(rawText: String?): String? {
+    val clean = rawText?.trim()?.take(MAX_SHARED_TEXT_CHARS).orEmpty()
+    return clean.ifBlank { null }
+  }
+
   private fun resolveTextShare(sharedText: String?): IncomingShareRequest {
     val trimmed = sharedText?.trim().orEmpty()
     return if (trimmed.startsWith("NX2:") || trimmed.startsWith("NT1:")) {
       IncomingShareRequest(
         target = IncomingShareTarget.VAULT_OPEN_MESSAGE,
-        userMessage = "Mensaje cifrado detectado: abre «Claves y Mensajes» para desbloquearlo de forma local.",
+        userMessage = "Mensaje cifrado detectado: precargado en «Claves y Mensajes».",
       )
     } else {
       IncomingShareRequest(
         target = IncomingShareTarget.QR_TEXT_REVIEW,
-        userMessage = "Texto o enlace recibido: revisa su seguridad o genera un código QR sin conexión.",
+        userMessage = "Texto o enlace recibido: revisando su seguridad en el escáner QR.",
       )
     }
   }

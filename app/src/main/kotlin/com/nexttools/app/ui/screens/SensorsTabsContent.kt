@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.FlashlightMode
@@ -39,8 +40,6 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.MissingHardwareNotice
-import com.nexttools.app.ui.components.PasswordAndVaultCard
-import com.nexttools.app.ui.components.PdfPrivacyToolboxCard
 import com.nexttools.app.ui.components.PhotoExifPrivacyCard
 import com.nexttools.app.ui.components.SensorEducationalGuideAccordion
 import com.nexttools.app.ui.components.SoundMeterResilientNotice
@@ -50,6 +49,7 @@ import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.UnresponsiveSensorsBanner
+import com.nexttools.app.ui.components.UtilitiesPdfAndVaultCardPair
 import java.util.Locale
 import kotlin.math.abs
 
@@ -68,6 +68,8 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   onToggleSpeakerCleaner: () -> Unit,
   onToggleSoundMeter: () -> Unit,
   onNotifyMessage: (String) -> Unit = {},
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   item(key = "util_flashlight_speaker", contentType = "flashlight_card") {
     GlassCard(title = "Linterna LED y Altavoz 165 Hz") {
@@ -214,15 +216,23 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
           }
         }
       },
-      second = { PhotoExifPrivacyCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
+      second = {
+        PhotoExifPrivacyCard(
+          onNotify = onNotifyMessage,
+          initialExpanded = isTablet,
+          pendingSharePayload = pendingSharePayload,
+          onConsumeSharePayload = onConsumeSharePayload,
+        )
+      },
     )
   }
 
   item(key = "util_pdf_and_password_pair", contentType = "adaptive_pair") {
-    AdaptiveTwoColumnCardPair(
+    UtilitiesPdfAndVaultCardPair(
       isTablet = isTablet,
-      first = { PdfPrivacyToolboxCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
-      second = { PasswordAndVaultCard(onNotify = onNotifyMessage, initialExpanded = isTablet) },
+      onNotifyMessage = onNotifyMessage,
+      pendingSharePayload = pendingSharePayload,
+      onConsumeSharePayload = onConsumeSharePayload,
     )
   }
 }

@@ -43,17 +43,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.resilience.LivenessWatchdogPolicy
 import com.nexttools.app.core.resilience.QrWatchdogPhase
+import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.QrImageDecodeSupport
 import com.nexttools.app.data.scanner.QrScanHistoryRepository
-import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
-import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CameraLivePreviewBox
 import com.nexttools.app.ui.components.CompactButtonPadding
-import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.NextToolsIcons
@@ -64,6 +63,7 @@ import com.nexttools.app.ui.components.QrHistoryBindings
 import com.nexttools.app.ui.components.QrPausedOutOfViewPlaceholder
 import com.nexttools.app.ui.components.QrPersistentHistoryCard
 import com.nexttools.app.ui.components.QrResilientGuidanceBanner
+import com.nexttools.app.ui.components.QrScannerBentoSummaryRow
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
@@ -87,6 +87,8 @@ fun LazyListScope.sensorsQrScannerTabItems(
   onHaptic: () -> Unit,
   onNotify: (String) -> Unit,
   qrHistoryBindings: QrHistoryBindings = QrHistoryBindings(),
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   item(key = "qr_scanner_workspace", contentType = "qr_workspace") {
     QrBarcodeScannerWorkspace(
@@ -97,6 +99,8 @@ fun LazyListScope.sensorsQrScannerTabItems(
       onHaptic = onHaptic,
       onNotify = onNotify,
       qrHistoryBindings = qrHistoryBindings,
+      pendingSharePayload = pendingSharePayload,
+      onConsumeSharePayload = onConsumeSharePayload,
     )
   }
 }
@@ -110,6 +114,8 @@ private fun QrBarcodeScannerWorkspace(
   onHaptic: () -> Unit,
   onNotify: (String) -> Unit,
   qrHistoryBindings: QrHistoryBindings,
+  pendingSharePayload: PendingSharePayload?,
+  onConsumeSharePayload: (Long) -> Unit,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -189,6 +195,20 @@ private fun QrBarcodeScannerWorkspace(
       runCatching { boundCamera?.cameraControl?.enableTorch(false) }
       qrHistoryBindings.onAutoRecordScan(detected, sourceLabel, thumbFileName)
     }
+
+  LaunchedEffect(pendingSharePayload?.nonce) {
+    val payload = pendingSharePayload ?: return@LaunchedEffect
+    if (payload.target != IncomingShareTarget.QR_TEXT_REVIEW) return@LaunchedEffect
+    val shared = payload.text
+    onConsumeSharePayload(payload.nonce)
+    qrWorkspaceMode = 0
+    if (!shared.isNullOrBlank()) {
+      val audited = withContext(Dispatchers.Default) {
+        BarcodeSecurityAnalyzer.inspectAndClassify(shared, "Enlace/Texto compartido")
+      }
+      recordDetection(audited, "Compartido", null, null)
+    }
+  }
 
   val cameraPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -351,28 +371,7 @@ private fun QrBarcodeScannerWorkspace(
             }
           }
 
-          EqualHeightBentoRow {
-            BentoGlassTile(
-              label = "Formato",
-              mainValue = current?.formatLabel ?: "Listo",
-              humanNote = current?.semanticCategory ?: "QR y barras de productos",
-              modifier = Modifier.weight(1f),
-            )
-            BentoGlassTile(
-              label = "Auditoría Local",
-              mainValue =
-                when (current?.securityRisk) {
-                  SecurityRiskLevel.SEGURO -> "Seguro"
-                  SecurityRiskLevel.REVISION -> "Precaución"
-                  SecurityRiskLevel.ALTO -> "Riesgo Alto"
-                  null -> "Anti-Phishing"
-                },
-              humanNote =
-                if (current == null) "Enlaces falsos y VirusTotal"
-                else "${current.securityWarnings.size} advertencias",
-              modifier = Modifier.weight(1f),
-            )
-          }
+          QrScannerBentoSummaryRow(current = current)
         }
       },
       second = {

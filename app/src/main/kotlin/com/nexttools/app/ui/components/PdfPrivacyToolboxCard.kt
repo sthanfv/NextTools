@@ -2,36 +2,25 @@ package com.nexttools.app.ui.components
 
 import android.content.ClipData
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,16 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.storage.PdfMetadataAuditReport
-import com.nexttools.app.data.storage.PdfPageViewerSession
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import kotlinx.coroutines.CancellationException
@@ -61,12 +46,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Caja de herramientas PDF 100 % local (sin librerías externas ni conexión a Internet):
  * - Visor nativo ligero con [android.graphics.pdf.PdfRenderer] sin publicidad.
  * - Auditor y limpiador seguro de metadatos ocultos (Autor, Programa, Fechas, XMP) con verificación local.
+ * - Soporta precarga automática desde la hoja de compartir nativa (`PendingSharePayload`).
  */
 @Composable
 fun PdfPrivacyToolboxCard(
   onNotify: (String) -> Unit,
   modifier: Modifier = Modifier,
   initialExpanded: Boolean = false,
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -76,30 +64,55 @@ fun PdfPrivacyToolboxCard(
   var isBusy by remember { mutableStateOf(false) }
   var lastVerification by remember { mutableStateOf<String?>(null) }
   var showViewerDialog by remember { mutableStateOf(false) }
+  var externalExpandNonce by remember { mutableLongStateOf(0L) }
+
+  fun inspectSelectedPdf(uri: Uri, autoOpenViewer: Boolean) {
+    if (!opLock.compareAndSet(false, true)) return
+    selectedUri = uri
+    report = null
+    lastVerification = null
+    showViewerDialog = false
+    isBusy = true
+    coroutineScope.launch {
+      try {
+        val inspected = withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.inspectUri(context, uri) }
+        if (selectedUri == uri) {
+          report = inspected
+          when {
+            inspected.isPasswordProtected ->
+              onNotify("Este PDF está protegido con contraseña. NextTools no almacena ni prueba claves.")
+            autoOpenViewer && inspected.isValidPdf && inspected.pageCount > 0 -> {
+              showViewerDialog = true
+              onNotify(inspected.summaryLabel)
+            }
+            else -> onNotify(inspected.summaryLabel)
+          }
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Exception) {
+        onNotify("No se pudo abrir ni analizar el PDF seleccionado.")
+      } finally {
+        opLock.set(false)
+        isBusy = false
+      }
+    }
+  }
+
+  LaunchedEffect(pendingSharePayload?.nonce) {
+    val payload = pendingSharePayload ?: return@LaunchedEffect
+    if (payload.target != IncomingShareTarget.PDF_TOOLBOX) return@LaunchedEffect
+    val uriStr = payload.uriString
+    onConsumeSharePayload(payload.nonce)
+    externalExpandNonce = payload.nonce
+    if (!uriStr.isNullOrBlank()) {
+      runCatching { Uri.parse(uriStr) }.getOrNull()?.let { inspectSelectedPdf(it, autoOpenViewer = true) }
+    }
+  }
 
   val pickPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri == null || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
-      selectedUri = uri
-      report = null
-      lastVerification = null
-      isBusy = true
-      coroutineScope.launch {
-        try {
-          val inspected = withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.inspectUri(context, uri) }
-          if (selectedUri == uri) {
-            report = inspected
-            onNotify(inspected.summaryLabel)
-          }
-        } catch (ce: CancellationException) {
-          throw ce
-        } catch (_: Exception) {
-          onNotify("No se pudo abrir ni analizar el PDF seleccionado.")
-        } finally {
-          opLock.set(false)
-          isBusy = false
-        }
-      }
+      if (uri != null) inspectSelectedPdf(uri, autoOpenViewer = false)
     }
 
   val saveCleanLauncher =
@@ -141,6 +154,7 @@ fun PdfPrivacyToolboxCard(
     subtitle = "Visor y limpieza sin anuncios",
     summaryBadge = report?.let { if (it.isValidPdf) "${it.pageCount} pág." else "PDF" } ?: "Visor",
     initialExpanded = initialExpanded,
+    externalExpandNonce = externalExpandNonce,
     modifier = modifier,
   ) {
     TactileFilledTonalButton(
@@ -302,138 +316,4 @@ private fun PdfAuditMetricsBlock(report: PdfMetadataAuditReport) {
   report.creationDate?.let { MetricKeyValueRow("Fecha creación", it) }
   report.modDate?.let { MetricKeyValueRow("Última edición", it) }
   if (report.hasXmpMetadata) MetricKeyValueRow("Paquete XMP", "Presente (se borrará al limpiar)")
-}
-
-@Composable
-private fun NativePdfPageViewerDialog(
-  uri: Uri,
-  fileName: String,
-  pageCount: Int,
-  onDismiss: () -> Unit,
-) {
-  val context = LocalContext.current
-  val scrollState = rememberScrollState()
-  val session = remember(uri) { PdfPageViewerSession(context, uri) }
-  var currentPage by remember(uri) { mutableIntStateOf(0) }
-  var pageBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
-  var isLoadingPage by remember(uri) { mutableStateOf(true) }
-  var renderFailed by remember(uri) { mutableStateOf(false) }
-  var renderErrorDetail by remember(uri) { mutableStateOf<String?>(null) }
-
-  DisposableEffect(session) { onDispose { session.close() } }
-
-  LaunchedEffect(session, currentPage) {
-    val cached = session.getCachedPage(currentPage)
-    if (cached != null) {
-      pageBitmap = cached; renderFailed = false; renderErrorDetail = null; isLoadingPage = false
-      scrollState.scrollTo(0)
-      withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
-      return@LaunchedEffect
-    }
-    // Mantiene visible la página previa mientras se renderiza la nueva para evitar parpadeos
-    isLoadingPage = true
-    val result = withContext(Dispatchers.IO) { session.renderPageWithDiagnostics(currentPage) }
-    val rendered = result.bitmap
-    if (rendered != null) {
-      pageBitmap = rendered; renderFailed = false; renderErrorDetail = null
-      scrollState.scrollTo(0)
-    } else if (pageBitmap == null) {
-      renderFailed = true; renderErrorDetail = result.errorDetail
-    }
-    isLoadingPage = false
-    withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
-  }
-
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-  ) {
-    Surface(
-      shape = MaterialTheme.shapes.large,
-      color = MaterialTheme.colorScheme.surface,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      modifier = Modifier.fillMaxWidth(0.95f).padding(vertical = 16.dp),
-    ) {
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = fileName,
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = "Página ${currentPage + 1} de $pageCount • Visor local",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          TactileTextButton(onClick = onDismiss) { Text("Cerrar") }
-        }
-
-        Surface(
-          shape = MaterialTheme.shapes.medium,
-          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          modifier = Modifier.fillMaxWidth().height(430.dp),
-        ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val bmp = pageBitmap
-            when {
-              bmp != null -> {
-                Box(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(8.dp)) {
-                  Surface(color = Color.White, shape = MaterialTheme.shapes.small, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                      bitmap = bmp.asImageBitmap(),
-                      contentDescription = "Página ${currentPage + 1} de $fileName",
-                      contentScale = ContentScale.FillWidth,
-                      modifier = Modifier.fillMaxWidth(),
-                    )
-                  }
-                }
-              }
-              renderFailed -> Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("No se pudo renderizar esta página.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                renderErrorDetail?.let { detail ->
-                  Spacer(modifier = Modifier.height(6.dp))
-                  Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-              }
-              else -> CircularProgressIndicator(modifier = Modifier.padding(32.dp))
-            }
-            if (isLoadingPage && bmp != null) {
-              LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter))
-            }
-          }
-        }
-
-        if (pageCount > 1) {
-          AdaptiveActionRow(
-            primary = { mod ->
-              TactileOutlinedButton(
-                onClick = { if (currentPage > 0) currentPage -= 1 },
-                enabled = currentPage > 0,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Anterior", maxLines = 1) }
-            },
-            secondary = { mod ->
-              TactileFilledTonalButton(
-                onClick = { if (currentPage < pageCount - 1) currentPage += 1 },
-                enabled = currentPage < pageCount - 1,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Siguiente", maxLines = 1) }
-            },
-          )
-        }
-      }
-    }
-  }
 }

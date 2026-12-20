@@ -10,8 +10,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
+import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ThemePreference
+import com.nexttools.app.service.ProactiveScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +61,9 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   private val _powerMonitorOpen = MutableStateFlow(false)
   val powerMonitorOpen: StateFlow<Boolean> = _powerMonitorOpen.asStateFlow()
 
+  private val _pendingSharePayload = MutableStateFlow<PendingSharePayload?>(null)
+  val pendingSharePayload: StateFlow<PendingSharePayload?> = _pendingSharePayload.asStateFlow()
+
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
@@ -74,7 +80,8 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   init {
     viewModelScope.launch {
       try {
-        container.alertPreferencesRepository.ensureLoaded()
+        val loaded = container.alertPreferencesRepository.ensureLoaded()
+        ProactiveScheduler.syncSchedules(getApplication(), loaded)
       } finally {
         _isStartupReady.value = true
       }
@@ -107,6 +114,26 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     _powerMonitorOpen.value = open
   }
 
+  /** Registra una carga útil entrante de la hoja de compartir y navega a la herramienta exacta. */
+  fun submitIncomingShare(payload: PendingSharePayload) {
+    _pendingSharePayload.value = payload
+    val route =
+      when (payload.target) {
+        IncomingShareTarget.PHOTO_EXIF -> ROUTE_SHARE_PHOTO
+        IncomingShareTarget.PDF_TOOLBOX -> ROUTE_SHARE_PDF
+        IncomingShareTarget.VAULT_OPEN_MESSAGE -> ROUTE_SHARE_VAULT
+        IncomingShareTarget.QR_TEXT_REVIEW -> ROUTE_SHARE_QR
+      }
+    applyLaunchShortcut(route)
+  }
+
+  /** Libera la carga útil únicamente si coincide su identificador (`nonce`), evitando descartar una más nueva. */
+  fun consumePendingShare(nonce: Long) {
+    if (_pendingSharePayload.value?.nonce == nonce) {
+      _pendingSharePayload.value = null
+    }
+  }
+
   fun showBannerMessage(message: String) {
     _statusBanner.value = message
   }
@@ -118,6 +145,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   fun updateAlertConfig(newConfig: LocalAlertConfig) {
     if (container.alertPreferencesRepository.currentConfig == newConfig) return
     val sanitized = container.alertPreferencesRepository.updateInMemory { newConfig }
+    ProactiveScheduler.syncSchedules(getApplication(), sanitized)
     viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(sanitized) }
   }
 
@@ -198,19 +226,19 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       ROUTE_NOTIF_RECORDS -> navigateToTool(NextToolsTab.ARCHIVOS, subTab = 0)
       ROUTE_SHARE_PHOTO -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)
-        showBannerMessage("Imagen recibida: abre «Privacidad de Fotos» para limpiar su ubicación y metadatos.")
+        showBannerMessage("Imagen recibida: analizando metadatos en «Privacidad de Fotos».")
       }
       ROUTE_SHARE_PDF -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)
-        showBannerMessage("PDF recibido: abre «Caja PDF local» para verlo sin anuncios o limpiar sus metadatos.")
+        showBannerMessage("PDF recibido: abriendo visor local y auditoría de metadatos.")
       }
       ROUTE_SHARE_VAULT -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)
-        showBannerMessage("Mensaje cifrado detectado: abre «Claves y Mensajes» para desbloquearlo de forma local.")
+        showBannerMessage("Mensaje cifrado detectado: precargado en «Claves y Mensajes».")
       }
       ROUTE_SHARE_QR -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 1)
-        showBannerMessage("Texto o enlace recibido: revisa su seguridad o genera un código QR sin conexión.")
+        showBannerMessage("Texto o enlace recibido: revisando su seguridad en el escáner QR.")
       }
     }
   }

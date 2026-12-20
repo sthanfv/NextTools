@@ -11,7 +11,24 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.3] — Compilación `32` (Actual)
+## [2.9.4] — Compilación `33` (Actual)
+
+### NextTools Proactiva (`JobScheduler` Nativo) y Share Sheet Completo
+- **Share Sheet con precarga automática (`PendingSharePayload`):**
+  - Al compartir un PDF desde otra app se abre directamente en `NativePdfPageViewerDialog` y se detectan PDFs protegidos con contraseña (`/Encrypt`) de forma limpia sin bloquear ni exponer claves.
+  - Al compartir una imagen se expande y analiza automáticamente en **Privacidad de Fotos**.
+  - Al compartir un mensaje cifrado `NX2:` o `NT1:` se precarga automáticamente en **Claves y Mensajes**.
+  - Al compartir un enlace o texto se audita automáticamente en **QR / Barras**.
+  - Seguridad reforzada: solo se aceptan URIs `content://` (bloqueando `file://`) y el texto compartido se acota a `32 768` caracteres.
+- **Cuidado proactivo ligero y opt-in (`ProactiveMonitorPolicy`, `ProactiveScheduler`, `NextToolsProactiveJobService`):**
+  - Basado en `JobScheduler` nativo (*"despertar, revisar, avisar y apagarse"*), desactivado por defecto y con 2 interruptores independientes en *Equipo → Salud*.
+  - Aviso discreto al conectarse a una red Wi-Fi nueva abierta (sin cifrado) o con señal débil (`<= -75 dBm`), comparando solo huellas SHA-256 truncadas sin almacenar SSID/BSSID.
+  - Chequeo periódico silencioso cada `~12 h` (`setRequiresBatteryNotLow(true)`) para espacio libre bajo, batería caliente o apps nuevas con permisos riesgosos.
+- **Pruebas y metadatos:** Nueva suite `ProactiveAndSharePreloadV294Test` y changelog `fastlane/metadata/android/es-ES/changelogs/33.txt`.
+
+---
+
+## [2.9.3] — Compilación `32`
 
 ### Ventana de Novedades Integrada («¿Qué hay de nuevo?») con Botón de Cerrar Flotante
 - **Catálogo de novedades por versión (`WhatsNewChangelogCatalog`):**

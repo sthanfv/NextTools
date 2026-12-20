@@ -160,6 +160,12 @@
             </intent-filter>
         </service>
 
+        <!-- Tarea proactiva ligera (JobScheduler opt-in: despertar, revisar, avisar y apagarse) -->
+        <service
+            android:name=".service.NextToolsProactiveJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Cortafuegos local por aplicación (VpnService sin servidores externos ni tráfico saliente) -->
         <service
             android:name=".service.LocalFirewallVpnService"

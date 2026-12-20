@@ -225,6 +225,73 @@ internal fun HealthAlertsAndAppearanceSection(
     )
   }
   Spacer(modifier = Modifier.height(10.dp))
+  Text(
+    "Cuidado proactivo (opcional, batería mínima)",
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.onSurface,
+  )
+  Text(
+    "Usa JobScheduler nativo: despierta solo un instante para revisar, avisarte y volver a apagarse.",
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+  Spacer(modifier = Modifier.height(6.dp))
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+      Text(
+        "Revisar Wi-Fi al conectarse",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        "Aviso discreto si una red nueva es abierta o tiene señal débil",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    TactileSwitch(
+      checked = alertConfig.proactiveWifiCheckEnabled,
+      onCheckedChange = { enabled ->
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
+          notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        onUpdateAlertConfig(alertConfig.copy(proactiveWifiCheckEnabled = enabled))
+      },
+    )
+  }
+  Spacer(modifier = Modifier.height(8.dp))
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+      Text(
+        "Chequeo periódico silencioso",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        "Cada ~12 h revisa espacio libre, calor y apps nuevas riesgosas",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    TactileSwitch(
+      checked = alertConfig.proactiveHealthCheckEnabled,
+      onCheckedChange = { enabled ->
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
+          notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        onUpdateAlertConfig(alertConfig.copy(proactiveHealthCheckEnabled = enabled))
+      },
+    )
+  }
+  Spacer(modifier = Modifier.height(10.dp))
   TactileOutlinedButton(
     onClick = {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {

@@ -1,14 +1,5 @@
 package com.nexttools.app.ui.components
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,8 +20,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexttools.app.core.share.IncomingShareTarget
+import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.security.PasswordAndVaultCryptoEngine
 import com.nexttools.app.data.security.PasswordGeneratorConfig
 import com.nexttools.app.data.security.PasswordGeneratorMode
@@ -62,7 +57,6 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-private const val CLIPBOARD_CLEAR_DELAY_MS = 45_000L
 private const val MAX_VAULT_TEXT_CHARS = 32_768
 private const val MAX_MASTER_KEY_CHARS = 256
 private const val MAX_EXTRA_KEY_CHARS = 128
@@ -77,12 +71,31 @@ fun PasswordAndVaultCard(
   onNotify: (String) -> Unit,
   modifier: Modifier = Modifier,
   initialExpanded: Boolean = false,
+  pendingSharePayload: PendingSharePayload? = null,
+  onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   val context = LocalContext.current
   var activeSection by rememberSaveable { mutableIntStateOf(0) }
   var config by remember { mutableStateOf(PasswordGeneratorConfig()) }
   var generatedSecret by remember { mutableStateOf(PasswordAndVaultCryptoEngine.generate(config)) }
+  var externalExpandNonce by remember { mutableLongStateOf(0L) }
+  var preloadedMessage by remember { mutableStateOf<String?>(null) }
+  var preloadNonce by remember { mutableLongStateOf(0L) }
   val strength = remember(generatedSecret, config) { PasswordAndVaultCryptoEngine.evaluateStrength(generatedSecret, config) }
+
+  LaunchedEffect(pendingSharePayload?.nonce) {
+    val payload = pendingSharePayload ?: return@LaunchedEffect
+    if (payload.target != IncomingShareTarget.VAULT_OPEN_MESSAGE) return@LaunchedEffect
+    val shared = payload.text?.take(MAX_VAULT_TEXT_CHARS)
+    onConsumeSharePayload(payload.nonce)
+    externalExpandNonce = payload.nonce
+    activeSection = 1
+    if (!shared.isNullOrBlank()) {
+      preloadedMessage = shared
+      preloadNonce = payload.nonce
+      onNotify("Mensaje cifrado precargado: escribe tu clave y toca «Abrir mensaje».")
+    }
+  }
 
   fun updateConfigAndRegenerate(next: PasswordGeneratorConfig) {
     config = next
@@ -94,6 +107,7 @@ fun PasswordAndVaultCard(
     subtitle = "Generador y cifrado local",
     summaryBadge = "Doble candado",
     initialExpanded = initialExpanded,
+    externalExpandNonce = externalExpandNonce,
     modifier = modifier,
   ) {
     // Selector limpio de 2 pestañas para no mezclar generador y bóveda en una sola torre vertical
@@ -141,7 +155,7 @@ fun PasswordAndVaultCard(
         }
         TactileFilledTonalButton(
           onClick = {
-            copySecretWithAutoClear(context, generatedSecret, "Clave NextTools")
+            copyVaultSecretWithAutoClear(context, generatedSecret, "Clave NextTools")
             onNotify("Copiada. Se borrará sola del portapapeles en 45 s.")
           },
           modifier = Modifier.weight(0.9f),
@@ -157,8 +171,10 @@ fun PasswordAndVaultCard(
     } else {
       PrivateMessageVaultSection(
         onNotify = onNotify,
-        onCopySensitive = { text, label -> copySecretWithAutoClear(context, text, label) },
-        onShareText = { text -> shareProtectedText(context, text, onNotify) },
+        onCopySensitive = { text, label -> copyVaultSecretWithAutoClear(context, text, label) },
+        onShareText = { text -> shareProtectedVaultText(context, text, onNotify) },
+        preloadedText = preloadedMessage,
+        preloadNonce = preloadNonce,
       )
     }
   }
@@ -251,6 +267,8 @@ private fun PrivateMessageVaultSection(
   onNotify: (String) -> Unit,
   onCopySensitive: (String, String) -> Unit,
   onShareText: (String) -> Unit,
+  preloadedText: String? = null,
+  preloadNonce: Long = 0L,
 ) {
   val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -264,6 +282,14 @@ private fun PrivateMessageVaultSection(
   var statusNote by remember { mutableStateOf<String?>(null) }
   var isWorking by remember { mutableStateOf(false) }
   val looksProtected = remember(inputText) { PasswordAndVaultCryptoEngine.isProtectedMessage(inputText) }
+
+  LaunchedEffect(preloadNonce) {
+    if (preloadNonce > 0L && !preloadedText.isNullOrBlank()) {
+      inputText = preloadedText.take(MAX_VAULT_TEXT_CHARS)
+      resultText = ""
+      statusNote = "Mensaje cifrado precargado. Escribe tu clave y toca «Abrir mensaje»."
+    }
+  }
 
   fun wipeSensitiveState() {
     inputText = ""; masterKey = ""; extraKey = ""; useExtraKey = false
@@ -405,36 +431,4 @@ private fun PrivateMessageVaultSection(
       }
     }
   }
-}
-
-private fun shareProtectedText(context: Context, text: String, onNotify: (String) -> Unit) {
-  val sendIntent = Intent(Intent.ACTION_SEND).apply {
-    type = "text/plain"
-    putExtra(Intent.EXTRA_TEXT, text)
-  }
-  val chooser = Intent.createChooser(sendIntent, "Enviar mensaje protegido").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-  runCatching { context.startActivity(chooser) }
-    .onFailure { onNotify("No hay apps disponibles para compartir el mensaje.") }
-}
-
-private fun copySecretWithAutoClear(context: Context, secret: String, label: String) {
-  val appCtx = context.applicationContext
-  val clipboard = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-  val clip = ClipData.newPlainText(label, secret)
-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-  }
-  runCatching { clipboard.setPrimaryClip(clip) }
-  Handler(Looper.getMainLooper()).postDelayed(
-    {
-      runCatching {
-        val current = clipboard.primaryClip?.getItemAt(0)?.coerceToText(appCtx)?.toString()
-        if (current == secret) {
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
-          else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
-        }
-      }
-    },
-    CLIPBOARD_CLEAR_DELAY_MS,
-  )
 }
