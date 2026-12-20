@@ -32,7 +32,7 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 37
+    versionCode = 38
     versionName = "2.9.8"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())

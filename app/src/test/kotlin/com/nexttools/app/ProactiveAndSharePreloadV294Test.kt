@@ -371,7 +371,7 @@ class ProactiveAndSharePreloadV294Test {
     val navBars = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationBars.kt").readText()
     val privCards = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegeCards.kt").readText()
     val indicator = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/components/PrivilegeStatusIndicator.kt").readText()
-    val motion = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/theme/NextToolsMotion.kt").readText()
+    val motion = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/theme/NextToolsPrivilegeMotion.kt").readText()
     assertTrue(navBars.contains("PrivilegeTopStatusStrip("))
     assertTrue(privCards.contains("PrivilegeStatusBanner("))
     assertTrue("Debe animar contenido e icono al conectar/desconectar", indicator.contains("AnimatedContent("))

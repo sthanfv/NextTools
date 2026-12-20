@@ -125,6 +125,7 @@ fun HardwareScreen(
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  onNavigateToTool: ((com.nexttools.app.ui.components.QuickToolCatalogItem) -> Unit)? = null,
   onSubTabChanged: (Int) -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -386,6 +387,7 @@ fun HardwareScreen(
             governance = governance,
             deviceCapabilities = deviceCapabilities,
             deepTelemetry = deepTelemetry,
+            onNavigateToTool = onNavigateToTool,
             onNotifyMessage = onNotifyMessage,
           )
       }

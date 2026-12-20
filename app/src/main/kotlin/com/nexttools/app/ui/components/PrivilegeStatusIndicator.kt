@@ -43,6 +43,7 @@ import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
+import com.nexttools.app.ui.theme.NextToolsPrivilegeMotion
 
 /**
  * Estado visual semántico para los privilegios avanzados (Shizuku Nivel 2 y Root Nivel 3).
@@ -187,13 +188,13 @@ fun PrivilegeTopStatusStrip(
   val accentColor by
     animateColorAsState(
       targetValue = targetAccent,
-      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      animationSpec = NextToolsPrivilegeMotion.privilegeColorSpec(animatorsOn),
       label = "ColorFranjaPrivilegio",
     )
   val borderColor by
     animateColorAsState(
       targetValue = targetAccent.copy(alpha = 0.44f),
-      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      animationSpec = NextToolsPrivilegeMotion.privilegeColorSpec(animatorsOn),
       label = "BordeFranjaPrivilegio",
     )
 
@@ -210,8 +211,8 @@ fun PrivilegeTopStatusStrip(
       previousStatus = spec.status
       if (animatorsOn && spec.showInTopBar) {
         val peak = if (wasDisconnected && isNowElevated) 1.032f else 0.978f
-        pulseScale.animateTo(peak, animationSpec = NextToolsMotion.privilegePulseScaleSpec(true))
-        pulseScale.animateTo(1f, animationSpec = NextToolsMotion.privilegePulseScaleSpec(true))
+        pulseScale.animateTo(peak, animationSpec = NextToolsPrivilegeMotion.privilegePulseScaleSpec(true))
+        pulseScale.animateTo(1f, animationSpec = NextToolsPrivilegeMotion.privilegePulseScaleSpec(true))
       } else {
         pulseScale.snapTo(1f)
       }
@@ -220,8 +221,8 @@ fun PrivilegeTopStatusStrip(
 
   AnimatedVisibility(
     visible = spec.showInTopBar,
-    enter = NextToolsMotion.privilegeStripEnter(animatorsOn),
-    exit = NextToolsMotion.privilegeStripExit(animatorsOn),
+    enter = NextToolsPrivilegeMotion.privilegeStripEnter(animatorsOn),
+    exit = NextToolsPrivilegeMotion.privilegeStripExit(animatorsOn),
     modifier = modifier,
   ) {
     Surface(
@@ -255,7 +256,7 @@ fun PrivilegeTopStatusStrip(
         ) {
           AnimatedContent(
             targetState = spec.status,
-            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeIconSwapSpec(animatorsOn) },
             contentAlignment = Alignment.Center,
             label = "IconoFranjaPrivilegio",
           ) { animatedStatus ->
@@ -269,7 +270,7 @@ fun PrivilegeTopStatusStrip(
           Spacer(modifier = Modifier.width(8.dp))
           AnimatedContent(
             targetState = spec,
-            transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeContentSwapSpec(animatorsOn) },
             contentKey = { it.status },
             modifier = Modifier.weight(1f),
             label = "TextoFranjaPrivilegio",
@@ -300,7 +301,7 @@ fun PrivilegeTopStatusStrip(
         ) {
           AnimatedContent(
             targetState = spec.actionLabel ?: spec.badgeTag,
-            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeIconSwapSpec(animatorsOn) },
             contentAlignment = Alignment.Center,
             label = "InsigniaFranjaPrivilegio",
           ) { badgeText ->
@@ -334,7 +335,7 @@ fun PrivilegeStatusBanner(
   val accentColor by
     animateColorAsState(
       targetValue = targetAccent,
-      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      animationSpec = NextToolsPrivilegeMotion.privilegeColorSpec(animatorsOn),
       label = "ColorBannerPrivilegio",
     )
 
@@ -356,7 +357,7 @@ fun PrivilegeStatusBanner(
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
           AnimatedContent(
             targetState = spec.status,
-            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeIconSwapSpec(animatorsOn) },
             contentAlignment = Alignment.Center,
             label = "IconoBannerPrivilegio",
           ) { animatedStatus ->
@@ -370,7 +371,7 @@ fun PrivilegeStatusBanner(
           Spacer(modifier = Modifier.width(8.dp))
           AnimatedContent(
             targetState = spec.bannerTitle,
-            transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeContentSwapSpec(animatorsOn) },
             modifier = Modifier.weight(1f),
             label = "TituloBannerPrivilegio",
           ) { animatedTitle ->
@@ -391,7 +392,7 @@ fun PrivilegeStatusBanner(
         ) {
           AnimatedContent(
             targetState = spec.badgeTag,
-            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            transitionSpec = { NextToolsPrivilegeMotion.privilegeIconSwapSpec(animatorsOn) },
             contentAlignment = Alignment.Center,
             label = "InsigniaBannerPrivilegio",
           ) { badgeText ->
@@ -408,7 +409,7 @@ fun PrivilegeStatusBanner(
       Spacer(modifier = Modifier.height(6.dp))
       AnimatedContent(
         targetState = spec.bannerDetail,
-        transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+        transitionSpec = { NextToolsPrivilegeMotion.privilegeContentSwapSpec(animatorsOn) },
         label = "DetalleBannerPrivilegio",
       ) { animatedDetail ->
         Text(

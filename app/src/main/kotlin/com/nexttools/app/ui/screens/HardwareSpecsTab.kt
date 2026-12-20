@@ -18,6 +18,7 @@ import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.QuickToolCatalogItem
 import java.util.Locale
 
 /**
@@ -30,6 +31,7 @@ fun LazyListScope.hardwareSpecsItems(
   governance: GovernanceStatus,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  onNavigateToTool: ((QuickToolCatalogItem) -> Unit)? = null,
   onNotifyMessage: (String) -> Unit = {},
 ) {
   val refreshHzInt = deviceCapabilities.currentRefreshRateHz.toInt()
@@ -166,6 +168,6 @@ fun LazyListScope.hardwareSpecsItems(
 
   // 5. Acerca de NextTools, versión oficial (SemVer + Compilación) y documentos legales 100 % offline
   item(key = "hw_specs_about_legal", contentType = "about_legal_card") {
-    AboutAndLegalCard(onNotify = onNotifyMessage)
+    AboutAndLegalCard(onNotify = onNotifyMessage, onOpenTool = onNavigateToTool)
   }
 }

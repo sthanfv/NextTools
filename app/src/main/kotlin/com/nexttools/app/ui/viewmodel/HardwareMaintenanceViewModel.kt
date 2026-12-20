@@ -317,18 +317,27 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     }
   }
 
-  fun requestStopApp(packageName: String, onNotify: (String) -> Unit) {
+  private fun launchGovernanceAction(
+    timeoutMs: Long,
+    operationLabel: String,
+    errorPrefix: String,
+    onNotify: (String) -> Unit,
+    block: suspend () -> Unit,
+  ) {
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.GOVERNANCE,
       replaceExisting = false,
-      timeoutMs = 8_000L,
+      timeoutMs = timeoutMs,
       maxRetries = 0,
-      operationLabel = "Detener $packageName",
-      onTimeoutOrError = { err ->
-        onNotify("No se pudo detener $packageName: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
+      operationLabel = operationLabel,
+      onTimeoutOrError = { err -> onNotify("$errorPrefix: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.") },
+      block = block,
+    )
+  }
+
+  fun requestStopApp(packageName: String, onNotify: (String) -> Unit) {
+    launchGovernanceAction(8_000L, "Detener $packageName", "No se pudo detener $packageName", onNotify) {
       val (stoppedDirectly, intent) = container.governanceRepository.stopAppAction(packageName)
       when {
         stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente.")
@@ -342,17 +351,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun requestFreezeOrCopyAdb(packageName: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 0,
-      operationLabel = "Congelar $packageName",
-      onTimeoutOrError = { err ->
-        onNotify("No se pudo congelar $packageName: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
+    launchGovernanceAction(10_000L, "Congelar $packageName", "No se pudo congelar $packageName", onNotify) {
       if (_governanceState.value.hasRootAccess || container.shizukuPrivilegeBridge.isShizukuReady()) {
         val (ok, msg) = container.governanceRepository.freezeAppWithRoot(packageName)
         onNotify(msg)
@@ -369,38 +368,14 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
       openAppDetailsSettings(packageName, onNotify)
       return
     }
-    orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 0,
-      operationLabel = "Limitar segundo plano",
-      onTimeoutOrError = { err ->
-        onNotify("Restricción interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
-      val (_, msg) =
-        container.governanceRepository.setAppBackgroundRestriction(
-          packageName = packageName,
-          restrict = true,
-        )
+    launchGovernanceAction(10_000L, "Limitar segundo plano", "Restricción interrumpida", onNotify) {
+      val (_, msg) = container.governanceRepository.setAppBackgroundRestriction(packageName = packageName, restrict = true)
       onNotify(msg)
     }
   }
 
   fun requestRestoreApp(packageName: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 0,
-      operationLabel = "Restaurar $packageName",
-      onTimeoutOrError = { err ->
-        onNotify("Restauración interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
+    launchGovernanceAction(10_000L, "Restaurar $packageName", "Restauración interrumpida", onNotify) {
       val (ok, msg) = container.governanceRepository.restorePackageWithShizuku(packageName)
       onNotify(msg)
       if (ok) refreshInstalledApps()

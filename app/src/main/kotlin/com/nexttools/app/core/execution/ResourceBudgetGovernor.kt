@@ -106,15 +106,17 @@ class ResourceProtectionException(
  *   cierre de la aplicación, congelamiento del teléfono o expulsión de otras apps abiertas.
  */
 class ResourceBudgetGovernor(
-  private val context: Context? = null,
+  context: Context? = null,
   private val nowMsProvider: () -> Long = System::currentTimeMillis,
 ) {
 
+  private val appContext: Context? = context?.applicationContext
+
   private val activityManager by lazy {
-    context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    appContext?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
   }
   private val powerManager by lazy {
-    context?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
   }
 
   @Volatile private var lastTrimLevel: Int = 0

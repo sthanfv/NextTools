@@ -11,15 +11,18 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.8] — Compilación `37` (Actual)
+## [2.9.8] — Compilación `38` (Actual)
 
-### Auditoría Wi-Fi en App, Redes Confiables e Indicador de Privilegios
-- **Auditoría de seguridad Wi-Fi en vivo (`WifiSecurityAuditDialog` + `ProactiveWifiRuntimeMonitor` + `ProactiveCheckRunner`):**
-  - Muestra un diálogo interactivo dentro de la app cuando detecta conexión a una red nueva, abierta o con señal débil, permitiendo analizar la red o marcarla como confiable al instante.
-- **Redes confiables con privacidad por diseño (`TrustedWifiNetworksSection`):**
-  - Permite consultar y olvidar huellas `SHA-256` locales de redes confiables desde Ajustes de Salud sin almacenar SSID ni direcciones IP en claro.
-- **Indicador de privilegios y delegación al instalador del sistema (`PrivilegeStatusIndicator` + `ExternalApkSystemHandoffPolicy`):**
-  - Añade indicador visual del nivel de privilegios activo, transiciones `NextToolsMotion` refinadas y opción directa para abrir archivos `.apk`/`.apkm`/`.xapk` con el instalador del sistema.
+### Índice Completo de Funciones, Auditoría Wi-Fi en App y Limpieza Interna
+- **Cartelera de novedades ampliada (`WhatsNewChangelogCatalog`, `WhatsNewChangelogDialog`, `WhatsNewTabsContent`, `AboutAndLegalSection`):**
+  - 3 pestañas Material 3 (`Actual`, `Funciones`, `Historial`) con altura adaptable, etiquetas *Keep a Changelog* (`Nuevo`, `Mejora`, `Corrección`, `Seguridad`) y botón `✕` flotante sin fondo.
+  - Función `entriesSince(lastSeenVersionCode, currentVersionCode)` para mostrar novedades acumuladas cuando el usuario salta varias versiones.
+  - Pestaña **Funciones** alimentada directamente desde `QuickToolSearchCatalog` (fuente única de verdad) con salto directo en un toque a cada herramienta y botón permanente **«Novedades e índice de funciones»** en *Mi Equipo → Ficha → Acerca de NextTools y Legal*.
+  - Salto directo desde `36` a `38` en este repositorio para actualizar limpiamente sobre la compilación local `37` (`v2.9.8`).
+- **Auditoría Wi-Fi proactiva en la app (`WifiSecurityAuditDialog`, `TrustedWifiNetworksSection`, `ProactiveCheckRunner`):**
+  - Diálogo claro con nivel de riesgo (`LOW`/`MEDIUM`/`HIGH`), recomendación práctica, señal en dBm, opción de escanear la red local y gestión desplegable de redes confiables (huellas SHA-256 truncadas).
+- **Indicador dinámico Shizuku/Root, pulido del instalador APK y refactorización:**
+  - Barra dinámica con transiciones fluidas (`NextToolsPrivilegeMotion`), cancelación cooperativa (`ensureActive()` + `CancellationException`) en `ExtendedDeviceTelemetryRepository`, blindaje `applicationContext` en `ResourceBudgetGovernor` y división modular para mantener margen holgado bajo `450` líneas y `25` funciones.
 
 ---
 

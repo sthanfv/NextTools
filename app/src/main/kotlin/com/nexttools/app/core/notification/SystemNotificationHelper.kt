@@ -6,7 +6,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,10 +15,8 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.nexttools.app.MainActivity
 import com.nexttools.app.R
 import com.nexttools.app.core.execution.TaskLane
-import com.nexttools.app.ui.NextToolsViewModel
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -100,9 +97,9 @@ class SystemNotificationHelper(private val context: Context) {
 
     return runCatching {
         ensureChannelsCreated()
-        val openPending = buildDeepLinkPendingIntent(notificationId, destination)
+        val openPending = NotificationPendingIntentFactory.buildDeepLinkPendingIntent(context, notificationId, destination)
         val snoozePending =
-          buildReceiverPendingIntent(
+          NotificationPendingIntentFactory.buildReceiverPendingIntent(context, 
             notificationId + 10_000, NotificationActionReceiver.ACTION_SNOOZE_ALERT,
             notificationId, NotificationActionReceiver.EXTRA_ALERT_KEY, alertKey,
           )
@@ -141,9 +138,9 @@ class SystemNotificationHelper(private val context: Context) {
     if (!hasNotificationPermission()) return false
     return runCatching {
         ensureChannelsCreated()
-        val openPending = buildDeepLinkPendingIntent(notificationId, destination)
+        val openPending = NotificationPendingIntentFactory.buildDeepLinkPendingIntent(context, notificationId, destination)
         val cancelPending =
-          buildReceiverPendingIntent(
+          NotificationPendingIntentFactory.buildReceiverPendingIntent(context, 
             notificationId + 20_000, NotificationActionReceiver.ACTION_CANCEL_LANE,
             notificationId, NotificationActionReceiver.EXTRA_TASK_LANE, cancelLane.name,
           )
@@ -194,7 +191,7 @@ class SystemNotificationHelper(private val context: Context) {
 
     return runCatching {
         ensureChannelsCreated()
-        val openPending = buildDeepLinkPendingIntent(notificationId, destination)
+        val openPending = NotificationPendingIntentFactory.buildDeepLinkPendingIntent(context, notificationId, destination)
         val channelId = if (hasHighRiskAlerts) CHANNEL_HEALTH_ALERTS else CHANNEL_SCAN_REPORTS
         val accent =
           when {
@@ -242,7 +239,7 @@ class SystemNotificationHelper(private val context: Context) {
     if (!hasNotificationPermission()) return false
     return runCatching {
         ensureChannelsCreated()
-        val openAppPending = buildDeepLinkPendingIntent(ID_REPORT_EXPORT, NotificationDestination.HISTORIAL)
+        val openAppPending = NotificationPendingIntentFactory.buildDeepLinkPendingIntent(context, ID_REPORT_EXPORT, NotificationDestination.HISTORIAL)
         val viewIntent =
           Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(fileUri, mimeType)
@@ -270,8 +267,20 @@ class SystemNotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setTimeoutAfter(RESULT_TIMEOUT_MS)
             .setGroup(GROUP_KEY_RESULTS)
-            .addAction(0, "Abrir", buildChooserPendingIntent(ID_REPORT_EXPORT + 30_000, viewIntent, "Abrir reporte", fileUri))
-            .addAction(0, "Compartir", buildChooserPendingIntent(ID_REPORT_EXPORT + 40_000, shareIntent, "Compartir", fileUri))
+            .addAction(
+              0,
+              "Abrir",
+              NotificationPendingIntentFactory.buildChooserPendingIntent(
+                context, ID_REPORT_EXPORT + 30_000, viewIntent, "Abrir reporte", fileUri,
+              ),
+            )
+            .addAction(
+              0,
+              "Compartir",
+              NotificationPendingIntentFactory.buildChooserPendingIntent(
+                context, ID_REPORT_EXPORT + 40_000, shareIntent, "Compartir", fileUri,
+              ),
+            )
             .build()
         NotificationManagerCompat.from(context).notify(ID_REPORT_EXPORT, notification)
         postGroupSummaryIfNeeded()
@@ -286,7 +295,7 @@ class SystemNotificationHelper(private val context: Context) {
     if (!hasNotificationPermission()) return false
     return runCatching {
         ensureChannelsCreated()
-        val openPending = buildDeepLinkPendingIntent(ID_TEST_ALERT, NotificationDestination.SALUD)
+        val openPending = NotificationPendingIntentFactory.buildDeepLinkPendingIntent(context, ID_TEST_ALERT, NotificationDestination.SALUD)
         val body =
           if (batteryTempCelsius > 0f) {
             val temp = String.format(Locale.getDefault(), "%.1f", batteryTempCelsius)
@@ -345,45 +354,6 @@ class SystemNotificationHelper(private val context: Context) {
       .setContentIntent(contentIntent)
   }
 
-  private fun buildDeepLinkPendingIntent(requestCode: Int, destination: NotificationDestination): PendingIntent {
-    val intent =
-      Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        putExtra(NextToolsViewModel.EXTRA_SHORTCUT_ACTION, destination.routeExtra)
-      }
-    return PendingIntent.getActivity(context, requestCode, intent, PENDING_FLAGS)
-  }
-
-  private fun buildChooserPendingIntent(
-    requestCode: Int,
-    target: Intent,
-    chooserTitle: String,
-    fileUri: Uri? = null,
-  ): PendingIntent {
-    val chooser =
-      Intent.createChooser(target, chooserTitle).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (fileUri != null) clipData = ClipData.newRawUri("", fileUri)
-      }
-    return PendingIntent.getActivity(context, requestCode, chooser, PENDING_FLAGS)
-  }
-
-  private fun buildReceiverPendingIntent(
-    requestCode: Int,
-    action: String,
-    notificationId: Int,
-    extraKey: String,
-    extraValue: String,
-  ): PendingIntent {
-    val intent =
-      Intent(context, NotificationActionReceiver::class.java).apply {
-        this.action = action
-        putExtra(extraKey, extraValue)
-        putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-      }
-    return PendingIntent.getBroadcast(context, requestCode, intent, PENDING_FLAGS)
-  }
-
   @SuppressLint("MissingPermission")
   private fun postGroupSummaryIfNeeded() {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -400,7 +370,11 @@ class SystemNotificationHelper(private val context: Context) {
         .setGroupSummary(true)
         .setAutoCancel(true)
         .setSilent(true)
-        .setContentIntent(buildDeepLinkPendingIntent(ID_RESULTS_GROUP_SUMMARY, NotificationDestination.HISTORIAL))
+        .setContentIntent(
+          NotificationPendingIntentFactory.buildDeepLinkPendingIntent(
+            context, ID_RESULTS_GROUP_SUMMARY, NotificationDestination.HISTORIAL,
+          ),
+        )
         .build()
     NotificationManagerCompat.from(context).notify(ID_RESULTS_GROUP_SUMMARY, summary)
   }
@@ -412,7 +386,6 @@ class SystemNotificationHelper(private val context: Context) {
 
     private const val GROUP_KEY_RESULTS = "com.nexttools.app.GROUP_RESULTS"
     private const val ID_RESULTS_GROUP_SUMMARY = 1199
-    private const val PENDING_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
     const val ID_SECURITY_SCAN = 1101
     const val ID_LAN_SCAN = 1102

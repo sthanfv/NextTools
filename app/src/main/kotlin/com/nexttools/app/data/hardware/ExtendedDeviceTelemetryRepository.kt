@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.usb.UsbManager
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -28,7 +27,10 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -94,7 +96,10 @@ class ExtendedDeviceTelemetryRepository(
         val block = ByteArray(BLOCK_SIZE_BYTES) { idx -> ((idx * 31) and 0xFF).toByte() }
         val writeStartNs = System.nanoTime()
         FileOutputStream(probeFile).use { fos ->
-          repeat(BENCHMARK_BLOCKS) { fos.write(block) }
+          repeat(BENCHMARK_BLOCKS) {
+            currentCoroutineContext().ensureActive()
+            fos.write(block)
+          }
           fos.flush()
           runCatching { fos.fd.sync() }
         }
@@ -105,6 +110,7 @@ class ExtendedDeviceTelemetryRepository(
         val readStartNs = System.nanoTime()
         FileInputStream(probeFile).use { fis ->
           while (true) {
+            currentCoroutineContext().ensureActive()
             val count = fis.read(readBuffer)
             if (count <= 0) break
             totalRead += count
@@ -130,6 +136,8 @@ class ExtendedDeviceTelemetryRepository(
               verdict,
             ),
         )
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (_: Exception) {
         StorageSpeedResult(
           tested = false,
@@ -280,13 +288,13 @@ class ExtendedDeviceTelemetryRepository(
     val outputs =
       runCatching { audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty() }
         .getOrDefault(emptyArray())
-        .map { describeAudioDevice(it) }
+        .map { DeviceAudioFormatter.describeAudioDevice(it) }
         .distinct()
         .take(6)
     val inputs =
       runCatching { audio?.getDevices(AudioManager.GET_DEVICES_INPUTS).orEmpty() }
         .getOrDefault(emptyArray())
-        .map { describeAudioDevice(it) }
+        .map { DeviceAudioFormatter.describeAudioDevice(it) }
         .distinct()
         .take(4)
 
@@ -368,33 +376,6 @@ class ExtendedDeviceTelemetryRepository(
     val raw = runCatching { pm.getThermalHeadroom(forecastSeconds) }.getOrNull() ?: return null
     if (raw.isNaN() || raw < 0f) return null
     return (raw * 100f).roundToInt().coerceIn(0, 150)
-  }
-
-  private fun describeAudioDevice(device: AudioDeviceInfo): String {
-    val isBleAudio =
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        (device.type == AudioDeviceInfo.TYPE_BLE_HEADSET || device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
-    val base =
-      if (isBleAudio) {
-        "Audio Bluetooth LE"
-      } else {
-        when (device.type) {
-          AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Altavoz integrado"
-          AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Auricular de llamadas"
-          AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Micrófono integrado"
-          AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Audífonos por cable"
-          AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Audio Bluetooth"
-          AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "Audio USB-C"
-          AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC -> "Salida HDMI"
-          else -> "Dispositivo de audio"
-        }
-      }
-    val product = device.productName?.toString().orEmpty().trim()
-    return if (product.isNotBlank() && !product.equals(Build.MODEL, ignoreCase = true) && base.contains("Bluetooth")) {
-      "$base ($product)"
-    } else {
-      base
-    }
   }
 
   companion object {

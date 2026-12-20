@@ -60,8 +60,8 @@ data class QuickToolCatalogItem(
 )
 
 /**
- * Índice maestro de todas las utilidades y herramientas de NextTools (~19 herramientas)
- * para navegación instantánea desde la barra superior.
+ * Índice maestro de todas las utilidades y herramientas de NextTools
+ * para navegación instantánea desde la barra superior y el catálogo «Funciones».
  */
 object QuickToolSearchCatalog {
   val items: List<QuickToolCatalogItem> =

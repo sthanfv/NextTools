@@ -15,9 +15,7 @@ import com.nexttools.app.data.security.ApkSessionInstallerEngine
 import com.nexttools.app.data.security.ExternalApkArchiveInspector
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityAuditReport
-import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.StorageCleanCandidate
-import com.nexttools.app.domain.model.StorageCleanCategory
 import com.nexttools.app.domain.model.StorageCleanReport
 import com.nexttools.app.ui.components.formatBytesReadable
 import kotlinx.coroutines.Job
@@ -104,52 +102,31 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
               )
             }
           }
-        val highItems = audited.filter { it.riskLevel == SecurityRiskLevel.ALTO }
-        val reviewItems = audited.filter { it.riskLevel == SecurityRiskLevel.REVISION }
-        val high = highItems.size
-        val review = reviewItems.size
-        val trackers = audited.sumOf { it.detectedTrackers.size }
-        val summary =
-          if (high == 0 && review == 0) {
-            "Todo limpio: ${audited.size} apps revisadas sin riesgos graves ($trackers rastreadores)."
-          } else {
-            "${audited.size} apps revisadas: $high con riesgo alto y $review para revisar."
-          }
+        val auditSummary = StorageAndSecurityFormatters.buildSecurityAuditSummary(audited)
         _securityAuditReport.update { prev ->
           prev.copy(
             isScanning = false,
             scannedCount = audited.size,
             totalToScan = audited.size,
-            highRiskCount = high,
-            reviewCount = review,
-            totalTrackersDetected = trackers,
+            highRiskCount = auditSummary.highRiskCount,
+            reviewCount = auditSummary.reviewCount,
+            totalTrackersDetected = auditSummary.totalTrackersDetected,
             items = audited,
-            lastScanSummary = summary,
+            lastScanSummary = auditSummary.summaryText,
           )
         }
-        val notifTitle =
-          when {
-            high > 0 -> "$high app(s) con riesgo alto detectadas"
-            review > 0 -> "$review app(s) requieren tu revisión"
-            else -> "Auditoría finalizada sin riesgos"
-          }
-        val inboxLines =
-          (highItems + reviewItems).take(4).map { item ->
-            val tag = if (item.riskLevel == SecurityRiskLevel.ALTO) "Riesgo alto" else "Revisar"
-            "${item.appName} — $tag"
-          }
         container.notificationHelper.notifyLongTaskResult(
           notificationId = SystemNotificationHelper.ID_SECURITY_SCAN,
-          title = notifTitle,
-          body = summary,
+          title = auditSummary.notificationTitle,
+          body = auditSummary.summaryText,
           destination = NotificationDestination.ESCUDO,
-          hasHighRiskAlerts = high > 0,
-          hasWarnings = review > 0,
+          hasHighRiskAlerts = auditSummary.highRiskCount > 0,
+          hasWarnings = auditSummary.reviewCount > 0,
           durationMs = SystemClock.elapsedRealtime() - startedAtMs,
-          inboxLines = inboxLines,
+          inboxLines = auditSummary.inboxLines,
         )
         finalNotificationPosted = true
-        onNotify(summary)
+        onNotify(auditSummary.summaryText)
       } finally {
         _securityAuditReport.update { it.copy(isScanning = false) }
         if (!finalNotificationPosted) {
@@ -238,9 +215,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       onNotify("Espera a que finalice la eliminación en curso antes de volver a escanear.")
       return
     }
-    val folderName =
-      runCatching { treeUri.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Carpeta elegida" } }
-        .getOrNull() ?: "Carpeta elegida"
+    val folderName = StorageAndSecurityFormatters.extractFolderLabel(treeUri)
     val startedAtMs = SystemClock.elapsedRealtime()
     var finalNotificationPosted = false
 
@@ -353,12 +328,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
 
   fun cleanSafeJunkCategories(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
     if (_storageCleanReport.value.isDeleting || _storageCleanReport.value.isScanning) return
-    val safeTargets =
-      _storageCleanReport.value.candidates.filter {
-        it.category == StorageCleanCategory.APK_OBSOLETO ||
-          it.category == StorageCleanCategory.TEMPORAL ||
-          it.category == StorageCleanCategory.CARPETA_VACIA
-      }
+    val safeTargets = StorageAndSecurityFormatters.filterSafeCleanupTargets(_storageCleanReport.value.candidates)
     if (safeTargets.isEmpty()) {
       onNotify("No hay APKs sobrantes, temporales ni carpetas vacías pendientes.")
       return
@@ -377,13 +347,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     ) {
       try {
         val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(safeTargets)
-        val deletedCount = deletedUris.size
         val msg =
-          if (deletedCount == safeTargets.size) {
-            "Limpieza completada: $deletedCount elementos eliminados (${formatBytesReadable(freedBytes)} liberados)."
-          } else {
-            "Limpieza parcial: $deletedCount/${safeTargets.size} eliminados (${formatBytesReadable(freedBytes)} liberados)."
-          }
+          StorageAndSecurityFormatters.formatBatchCleanupSummary(deletedUris.size, safeTargets.size, freedBytes)
         _storageCleanReport.update { s ->
           s.copy(candidates = filterRemainingCandidates(s.candidates, deletedUris), isDeleting = false, lastDeletedSummary = msg)
         }
@@ -400,16 +365,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
 
   private fun pruneDuplicateGroupsByDeletedUris(deletedUris: Set<String>) {
     if (deletedUris.isEmpty()) return
-    _duplicateScanReport.update { dup ->
-      val updatedGroups =
-        dup.duplicateGroups
-          .map { g -> g.copy(files = g.files.filterNot { it.uriString in deletedUris }) }
-          .filter { it.files.size > 1 }
-      dup.copy(
-        duplicateGroups = updatedGroups,
-        totalWastedBytes = updatedGroups.sumOf { it.wastedBytes },
-      )
-    }
+    _duplicateScanReport.update { dup -> StorageAndSecurityFormatters.pruneDuplicateGroups(dup, deletedUris) }
   }
 
   companion object {

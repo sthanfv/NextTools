@@ -21,9 +21,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
@@ -105,8 +106,18 @@ class MainActivity : ComponentActivity() {
       ReportDrawnWhen { isStartupReady }
 
       NextToolsTheme(stateHolder = themeStateHolder) {
-        var showWhatsNewDialog by remember { mutableStateOf(false) }
+        var showWhatsNewDialog by rememberSaveable { mutableStateOf(false) }
+        var lastSeenVersionCode by rememberSaveable { mutableIntStateOf(0) }
         val uiScope = rememberCoroutineScope()
+        val markWhatsNewSeen: () -> Unit = {
+          showWhatsNewDialog = false
+          uiScope.launch(Dispatchers.IO) {
+            getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE)
+              .edit()
+              .putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE)
+              .apply()
+          }
+        }
 
         LaunchedEffect(isStartupReady) {
           if (isStartupReady) {
@@ -115,6 +126,7 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE).getInt(KEY_LAST_SEEN_VERSION, 0)
               }
             if (WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeen, BuildConfig.VERSION_CODE)) {
+              lastSeenVersionCode = lastSeen
               showWhatsNewDialog = true
             }
           }
@@ -129,15 +141,16 @@ class MainActivity : ComponentActivity() {
         if (showWhatsNewDialog) {
           WhatsNewChangelogDialog(
             entry = WhatsNewChangelogCatalog.resolveForVersion(BuildConfig.VERSION_CODE),
-            onDismiss = {
-              showWhatsNewDialog = false
-              uiScope.launch(Dispatchers.IO) {
-                getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE)
-                  .edit()
-                  .putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE)
-                  .apply()
-              }
+            pendingEntries = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode, BuildConfig.VERSION_CODE),
+            onSelectTool = { tool ->
+              rootViewModel.navigateToTool(
+                tab = tool.targetTab,
+                subTab = tool.targetSubTab,
+                opensHardwareCheck = tool.opensHardwareCheck,
+                opensPowerMonitor = tool.opensPowerMonitor,
+              )
             },
+            onDismiss = markWhatsNewSeen,
           )
         }
       }

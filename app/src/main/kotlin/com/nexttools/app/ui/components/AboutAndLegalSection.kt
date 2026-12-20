@@ -41,6 +41,7 @@ import com.nexttools.app.core.legal.AppLegalAndVersionCatalog
 import com.nexttools.app.core.legal.AppVersionMetadata
 import com.nexttools.app.core.legal.LegalDocumentTab
 import com.nexttools.app.core.legal.LegalSectionEntry
+import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.ui.theme.NextToolsSpacing
 
 private val LegalTabLabels = LegalDocumentTab.entries.map { it.label }
@@ -65,17 +66,27 @@ fun resolveRuntimeAppVersion(): AppVersionMetadata =
 @Composable
 fun AboutAndLegalCard(
   onNotify: (String) -> Unit = {},
+  onOpenTool: ((QuickToolCatalogItem) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val version = remember { resolveRuntimeAppVersion() }
   var openLegalTab by rememberSaveable { mutableStateOf<Int?>(null) }
+  var showWhatsNewCatalog by rememberSaveable { mutableStateOf(false) }
 
   openLegalTab?.let { selectedIdx ->
     LegalDocumentViewerDialog(
       initialTabIndex = selectedIdx,
       version = version,
       onDismiss = { openLegalTab = null },
+    )
+  }
+
+  if (showWhatsNewCatalog) {
+    WhatsNewChangelogDialog(
+      entry = WhatsNewChangelogCatalog.resolveForVersion(version.versionCode),
+      onSelectTool = onOpenTool,
+      onDismiss = { showWhatsNewCatalog = false },
     )
   }
 
@@ -92,6 +103,15 @@ fun AboutAndLegalCard(
     MetricKeyValueRow("Documentos legales", "Rev. ${version.legalRevision} (${AppLegalAndVersionCatalog.LEGAL_UPDATED_DATE})")
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+    TactileFilledTonalButton(
+      onClick = { showWhatsNewCatalog = true },
+      modifier = Modifier.fillMaxWidth(),
+      contentPadding = CompactButtonPadding,
+    ) {
+      Text("Novedades e índice de funciones", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+
+    Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
     AdaptiveActionRow(
       primary = { mod ->
         TactileFilledTonalButton(

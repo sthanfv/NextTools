@@ -1,10 +1,12 @@
-# Lista de Pasos Pendientes en PC — NextTools (`v2.9.3` / `versionCode = 32`)
+# Lista de Pasos Pendientes en PC — NextTools (`v2.9.8` / `versionCode = 38`)
+
+> **Nota de sincronización (v2.9.8 Comp. 38):** En este repositorio se configuró directamente **`versionName = "2.9.8"`** y **`versionCode = 38`** para que se instale limpiamente encima de tu compilación local **`v2.9.8 (37)`** sin saltar a `3.0.0`. Incluye el nuevo diálogo de novedades de 3 pestañas (*Actual / Funciones / Historial*), el acceso permanente desde *Acerca de NextTools*, el changelog `fastlane/metadata/android/es-ES/changelogs/38.txt` y las optimizaciones recientes de limpieza y orden.
 
 Esta guía reúne **únicamente** las tareas que no pueden ejecutarse dentro de este entorno sin JDK/Android SDK, ni desde un repositorio privado.
 
 ---
 
-## 1. Compilar y Validar el APK `v2.9.3 (32)` en tu Computador
+## 1. Compilar y Validar el APK `v2.9.8 (38)` en tu Computador
 
 ```bash
 git pull origin main
