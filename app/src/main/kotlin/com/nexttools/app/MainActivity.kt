@@ -19,17 +19,25 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.ui.NextToolsViewModel
+import com.nexttools.app.ui.components.WhatsNewChangelogDialog
 import com.nexttools.app.ui.theme.NextToolsTheme
 import com.nexttools.app.ui.theme.rememberThemeStateHolder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Actividad principal de NextTools (v2.3.2) con AndroidX Core SplashScreen API,
@@ -92,11 +100,41 @@ class MainActivity : ComponentActivity() {
       ReportDrawnWhen { isStartupReady }
 
       NextToolsTheme(stateHolder = themeStateHolder) {
+        var showWhatsNewDialog by remember { mutableStateOf(false) }
+        val uiScope = rememberCoroutineScope()
+
+        LaunchedEffect(isStartupReady) {
+          if (isStartupReady) {
+            val lastSeen =
+              withContext(Dispatchers.IO) {
+                getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE).getInt(KEY_LAST_SEEN_VERSION, 0)
+              }
+            if (WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeen, BuildConfig.VERSION_CODE)) {
+              showWhatsNewDialog = true
+            }
+          }
+        }
+
         MainNavigation(
           launchShortcutAction = pendingShortcutAction.value,
           onShortcutConsumed = { pendingShortcutAction.value = null },
           viewModel = rootViewModel,
         )
+
+        if (showWhatsNewDialog) {
+          WhatsNewChangelogDialog(
+            entry = WhatsNewChangelogCatalog.resolveForVersion(BuildConfig.VERSION_CODE),
+            onDismiss = {
+              showWhatsNewDialog = false
+              uiScope.launch(Dispatchers.IO) {
+                getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE)
+                  .edit()
+                  .putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE)
+                  .apply()
+              }
+            },
+          )
+        }
       }
     }
   }
@@ -189,6 +227,8 @@ class MainActivity : ComponentActivity() {
   }
 
   private companion object {
+    const val WHATS_NEW_PREFS = "nexttools_whats_new_prefs"
+    const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
     const val SPLASH_EXIT_DURATION_MS = 240L
     const val SPLASH_ICON_FADE_MS = 180L
     const val SPLASH_ICON_EXIT_SCALE = 1.08f

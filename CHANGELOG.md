@@ -11,7 +11,21 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.2] — Compilación `31` (Actual)
+## [2.9.3] — Compilación `32` (Actual)
+
+### Ventana de Novedades Integrada («¿Qué hay de nuevo?») con Botón de Cerrar Flotante
+- **Catálogo de novedades por versión (`WhatsNewChangelogCatalog`):**
+  - Lógica pura y testable (`shouldShowWhatsNew` y `resolveForVersion`) que detecta automáticamente cuando el usuario actualiza a un nuevo `versionCode` y muestra las mejoras de esa versión una sola vez.
+- **Diseño Material 3 / Liquid Glass (`WhatsNewChangelogDialog`):**
+  - Cabecera degradada con insignia de versión, lista desplazable con etiquetas y botón principal *«¡Entendido!»*.
+  - Botón de cerrar (`✕`) **flotante, ubicado fuera del contenedor y completamente sin fondo ni borde**, con área táctil accesible de `48.dp`.
+- **Integración limpia (`MainActivity`):**
+  - Lectura y guardado de `last_seen_version_code` en `Dispatchers.IO` (`SharedPreferences`), cumpliendo `StrictMode` y sin tocar el límite de `Navigation.kt`.
+- **Pruebas y metadatos:** Nueva suite `WhatsNewChangelogTest` y changelog `fastlane/metadata/android/es-ES/changelogs/32.txt`.
+
+---
+
+## [2.9.2] — Compilación `31`
 
 ### Configuración Avanzada de Permisos Shizuku y Root (`su`) con Verificación de UID en Vivo
 - **Comprobación de UID en tiempo de ejecución (`PrivilegeBridgeState`, `ShizukuPrivilegeBridge`):**

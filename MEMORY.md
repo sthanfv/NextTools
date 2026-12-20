@@ -1479,3 +1479,28 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.2` (`versionCode = 31`) publicado como `latest` en GitHub con enlace fijo actualizado.
+
+---
+
+## Changelog visual integrado («¿Qué hay de nuevo?») con botón X flotante sin fondo — Release v2.9.3 (Compilación 32) — 2026-12-19
+
+- **Qué cambió:**
+  - **Catálogo puro por versión (`WhatsNewChangelogCatalog.kt`):** Contiene las entradas estructuradas desde `v2.9.0` hasta `v2.9.3` y las funciones `shouldShowWhatsNew(lastSeenVersionCode, currentVersionCode)` y `resolveForVersion(versionCode)`.
+  - **Diálogo visual (`WhatsNewChangelogDialog.kt`):** Tarjeta Material 3 / Liquid Glass usando estrictamente los tokens de forma del tema (`MaterialTheme.shapes.extraLarge`, `CircleShape`, `MaterialTheme.shapes.small`), cabecera degradada, insignia de versión, lista desplazable, botón *«¡Entendido!»* y botón de cerrar **`✕` flotante ubicado fuera del contenedor y completamente sin fondo ni borde** (`48.dp` táctil).
+  - **Integración limpia en `MainActivity.kt`:** Comprueba y persiste `last_seen_version_code` en `Dispatchers.IO` (`SharedPreferences("nexttools_whats_new_prefs")`) cuando `isStartupReady` es `true`, cumpliendo `StrictMode` y sin tocar `Navigation.kt`.
+  - **Pruebas y documentación:** Nueva suite `WhatsNewChangelogTest.kt`, `app/build.gradle.kts` (`2.9.3` / `32`), `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md` y `fastlane/metadata/android/es-ES/changelogs/32.txt`.
+- **Por qué cambió:**
+  - Mostrar automáticamente al usuario las novedades de cada actualización apenas abra NextTools, con una estética limpia y cierre flotante sin fondo.
+- **Archivos afectados:**
+  - Nuevos: `app/src/main/kotlin/com/nexttools/app/core/legal/WhatsNewChangelogCatalog.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewChangelogDialog.kt`, `app/src/test/kotlin/com/nexttools/app/WhatsNewChangelogTest.kt`, `fastlane/metadata/android/es-ES/changelogs/32.txt`.
+  - Modificados: `app/src/main/kotlin/com/nexttools/app/MainActivity.kt`, `app/build.gradle.kts`, `README.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+  - Artefactos publicados en GitHub Release `v2.9.3`:
+    - `NextTools-R8-instalable.apk` (`2556474` bytes / `2.44 MB`, SHA-256: `5DFDDDDCA227D3E3F19ED28E3C0712B1F63E164948DD70CA16FA9E5E7F37E98F`).
+    - `NextTools-v2.9.3-R8-instalable.apk` (`2556474` bytes / `2.44 MB`, SHA-256: `5DFDDDDCA227D3E3F19ED28E3C0712B1F63E164948DD70CA16FA9E5E7F37E98F`).
+    - `NextTools-v2.9.3-debug.apk` (`15779290` bytes / `15.05 MB`, SHA-256: `47CE2763CFDC95E73ED02C11C422EB5E808A1C5B56EA18FB90EB9822E330FFDA`).
+- **Decisiones técnicas tomadas:**
+  - Auto-corrección tras fallo de `ArchitectureStandardsTest.auditoriaDeLayoutAseguraFormasRedondeadasYEspaciadoUniforme`: se reemplazó `RoundedCornerShape(...)` directo por `MaterialTheme.shapes.extraLarge`, `CircleShape` y `MaterialTheme.shapes.small`.
+  - Validación dual: Estándar (`BUILD SUCCESSFUL in 10m 56s`, 121 tareas: 35 ejecutadas, 86 up-to-date) y Power Root (`BUILD SUCCESSFUL in 2m 30s`, 28 tareas: 7 ejecutadas, 21 up-to-date).
+  - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
+- **Estado actual del sistema:**
+  - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.3` (`versionCode = 32`) publicado como `latest` en GitHub con enlace fijo actualizado.
