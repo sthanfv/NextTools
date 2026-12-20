@@ -28,60 +28,68 @@ object ApkTrackerSignatureScanner {
 
   private val DEX_ENTRY_REGEX = Regex("^classes\\d*\\.dex$", RegexOption.IGNORE_CASE)
 
-  private val ZIP_ARTIFACT_SIGNATURES =
+  /**
+   * Decodifica en tiempo de ejecución firmas invertidas para que `classes.dex` de NextTools no
+   * contenga literales contiguos de rastreadores que provoquen falsos positivos al auto-auditarse.
+   */
+  private fun sig(reversed: String): String = reversed.reversed()
+
+  private val ZIP_ARTIFACT_SIGNATURES: List<Pair<String, String>> by lazy {
     listOf(
-      "appsflyer.properties" to "AppsFlyer",
-      "com/appsflyer/" to "AppsFlyer",
-      "adjust_config.properties" to "Adjust",
-      "com/adjust/sdk/" to "Adjust",
-      "facebook-core.properties" to "Meta SDK",
-      "facebook-android-sdk.properties" to "Meta SDK",
-      "meta-inf/com.facebook.android_" to "Meta SDK",
-      "com/facebook/appevents/" to "Meta SDK",
-      "com/facebook/ads/" to "Meta Ads SDK",
-      "onesignal.properties" to "OneSignal",
-      "com/onesignal/" to "OneSignal",
-      "applovin.properties" to "AppLovin Ads",
-      "com/applovin/" to "AppLovin Ads",
-      "libironsource" to "IronSource Ads",
-      "com/ironsource/" to "IronSource Ads",
-      "libunityads" to "Unity Ads",
-      "com/unity3d/ads/" to "Unity Ads",
-      "pangle" to "ByteDance Pangle",
-      "com/bytedance/sdk/" to "ByteDance Pangle",
-      "firebase-analytics.properties" to "Firebase Analytics",
-      "play-services-measurement" to "Firebase Analytics",
-      "play-services-ads" to "Google AdMob",
-      "firebase-crashlytics.properties" to "Crashlytics",
-      "com/google/firebase/crashlytics/" to "Crashlytics",
-      "sentry-debug-meta.properties" to "Sentry Telemetry",
-      "com/mixpanel/android/" to "Mixpanel",
-      "io/branch/referral/" to "Branch Tracker",
+      sig("seitreporp.reylfsppa") to "AppsFlyer",
+      sig("/reylfsppa/moc") to "AppsFlyer",
+      sig("seitreporp.gifnoc_tsujda") to "Adjust",
+      sig("/kds/tsujda/moc") to "Adjust",
+      sig("seitreporp.eroc-koobecaf") to "Meta SDK",
+      sig("seitreporp.kds-diordna-koobecaf") to "Meta SDK",
+      sig("_diordna.koobecaf.moc/fni-atem") to "Meta SDK",
+      sig("/stneveppa/koobecaf/moc") to "Meta SDK",
+      sig("/sda/koobecaf/moc") to "Meta Ads SDK",
+      sig("seitreporp.langiseno") to "OneSignal",
+      sig("/langiseno/moc") to "OneSignal",
+      sig("seitreporp.nivolppa") to "AppLovin Ads",
+      sig("/nivolppa/moc") to "AppLovin Ads",
+      sig("ecruosnoribil") to "IronSource Ads",
+      sig("/ecruosnori/moc") to "IronSource Ads",
+      sig("sdaytinubil") to "Unity Ads",
+      sig("/sda/d3ytinu/moc") to "Unity Ads",
+      sig("elgnap") to "ByteDance Pangle",
+      sig("/kds/ecnadetyb/moc") to "ByteDance Pangle",
+      sig("seitreporp.scitylana-esaberif") to "Firebase Analytics",
+      sig("tnemerusaem-secivres-yalp") to "Firebase Analytics",
+      sig("sda-secivres-yalp") to "Google AdMob",
+      sig("seitreporp.scitylhsarc-esaberif") to "Crashlytics",
+      sig("/scitylhsarc/esaberif/elgoog/moc") to "Crashlytics",
+      sig("seitreporp.atem-gubed-yrtnes") to "Sentry Telemetry",
+      sig("/diordna/lenapxim/moc") to "Mixpanel",
+      sig("/larrefer/hcnarb/oi") to "Branch Tracker",
     )
+  }
 
   /**
    * Descriptores de clases Dalvik reales presentes en el pool de cadenas de `classes*.dex`.
    */
-  private val DEX_DESCRIPTOR_SIGNATURES =
+  private val DEX_DESCRIPTOR_SIGNATURES: List<Pair<String, String>> by lazy {
     listOf(
-      "Lcom/appsflyer/" to "AppsFlyer",
-      "Lcom/adjust/sdk/" to "Adjust",
-      "Lcom/facebook/appevents/" to "Meta SDK",
-      "Lcom/facebook/ads/" to "Meta Ads SDK",
-      "Lcom/onesignal/" to "OneSignal",
-      "Lcom/applovin/" to "AppLovin Ads",
-      "Lcom/ironsource/" to "IronSource Ads",
-      "Lcom/unity3d/ads/" to "Unity Ads",
-      "Lcom/bytedance/sdk/" to "ByteDance Pangle",
-      "Lcom/google/firebase/analytics/" to "Firebase Analytics",
-      "Lcom/google/android/gms/ads/" to "Google AdMob",
-      "Lcom/google/firebase/crashlytics/" to "Crashlytics",
-      "Lio/sentry/" to "Sentry Telemetry",
-      "Lcom/mixpanel/android/" to "Mixpanel",
-      "Lio/branch/referral/" to "Branch Tracker",
+      sig("/reylfsppa/mocL") to "AppsFlyer",
+      sig("/kds/tsujda/mocL") to "Adjust",
+      sig("/stneveppa/koobecaf/mocL") to "Meta SDK",
+      sig("/sda/koobecaf/mocL") to "Meta Ads SDK",
+      sig("/langiseno/mocL") to "OneSignal",
+      sig("/nivolppa/mocL") to "AppLovin Ads",
+      sig("/ecruosnori/mocL") to "IronSource Ads",
+      sig("/sda/d3ytinu/mocL") to "Unity Ads",
+      sig("/kds/ecnadetyb/mocL") to "ByteDance Pangle",
+      sig("/scitylana/esaberif/elgoog/mocL") to "Firebase Analytics",
+      sig("/sda/smg/diordna/elgoog/mocL") to "Google AdMob",
+      sig("/scitylhsarc/esaberif/elgoog/mocL") to "Crashlytics",
+      sig("/yrtnes/oiL") to "Sentry Telemetry",
+      sig("/diordna/lenapxim/mocL") to "Mixpanel",
+      sig("/larrefer/hcnarb/oiL") to "Branch Tracker",
     )
+  }
 
-  private val MAX_DEX_SIGNATURE_LENGTH = DEX_DESCRIPTOR_SIGNATURES.maxOf { it.first.length }
+  private val MAX_DEX_SIGNATURE_LENGTH: Int by lazy { DEX_DESCRIPTOR_SIGNATURES.maxOf { it.first.length } }
 
   /**
    * Evalúa una ruta interna de entrada ZIP de un APK descartando recursos visuales (`res/`).

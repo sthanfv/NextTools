@@ -11,7 +11,19 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.6] — Compilación `35` (Actual)
+## [2.9.7] — Compilación `36` (Actual)
+
+### Corrección de Falsos Positivos en Escudo APK y Feedback Visual en Segundo Plano
+- **Escudo APK sin auto-detección (`ApkTrackerSignatureScanner`):**
+  - Las firmas ZIP y descriptores Dalvik se almacenan invertidos y se decodifican en ejecución para impedir que `classes.dex` de NextTools genere 15 falsos rastreadores al auto-auditarse (manteniendo intacta la detección real en APKs externos).
+- **Monitor de Batería → Segundo plano (`BatteryPowerMonitorScreen`, `BatteryPowerMonitorDetailTabs`):**
+  - Al tocar **Detener** o **Limitar 2º plano**, la tarjeta se atenúa suavemente (`alpha = 0.58f`), cambia la insignia a verde (**Detenida / Limitada / Optimizada**) y deshabilita el botón ya trabajado hasta pulsar **Volver a auditar**.
+- **Instalador verificado (`ExternalApkInstallerControls`):**
+  - Emite un mensaje flotante (`Snackbar`) inmediato confirmando si el paquete se instaló correctamente o explicando el motivo si se canceló o falló.
+
+---
+
+## [2.9.6] — Compilación `35`
 
 ### Instalador de Paquetes Verificado (`PackageInstaller.Session` + Split APKs + Aislamiento Play Store)
 - **Verificador pre-instalación determinista (`ApkPreInstallVerifier`):**

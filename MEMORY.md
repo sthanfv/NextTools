@@ -1637,3 +1637,36 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - `NextTools-v2.9.6-debug.apk` (`15894254` bytes / `15.16 MB`, SHA-256: `1401AD1F0C38C87E1AAC355054973F526981C6622ECF9BB1CD3A460D1771E676`).
 - **Estado actual del sistema:**
   - `v2.9.6` (`versionCode = 35`) validado en ambos sabores, firmado oficialmente con `nexttools-release.jks` y listo en GitHub Releases con enlace fijo actualizado.
+
+---
+
+## Corrección de falsos positivos en Escudo APK, aviso flotante de instalación y estado «Optimizada» en Segundo plano — Release v2.9.7 (Compilación 36) — 2026-12-20
+
+- **Qué cambió:**
+  - **Eliminación total de falsos positivos de rastreadores (`ApkTrackerSignatureScanner.kt`):**
+    - Se invirtieron las 42 firmas de rastreadores ZIP/DEX y se decodifican en tiempo de ejecución mediante `private fun sig(reversed: String): String = reversed.reversed()`. De este modo `classes.dex` ya no contiene literales contiguos que coincidan consigo mismos cuando NextTools audita su propio APK (antes reportaba 15 falsos positivos: `AppsFlyer`, `Adjust`, `Meta SDK`, `Meta Ads SDK`).
+    - Nueva prueba unitaria `escanerRastreadoresNoSeAutoDetectaEnSuPropioDex` en `PackageInstallerV296Test.kt`.
+  - **Aviso flotante tras instalar/cancelar/fallar (`ExternalApkInstallerControls.kt`):**
+    - Se añadió un `LaunchedEffect` que dispara `onNotify(msg)` (Snackbar flotante) cuando la sesión `PackageInstaller.Session` termina en éxito (`isSuccess`) o error (`isError`), complementando la tarjeta de resultado.
+  - **Feedback visual persistente en *Monitor de Batería → Segundo plano* (`BatteryPowerMonitorScreen.kt` + `BatteryPowerMonitorDetailTabs.kt`):**
+    - Nuevos estados `stoppedPackages` y `restrictedPackages` (`rememberSaveable`, se reinician al ejecutar una nueva auditoría).
+    - Las apps ya trabajadas se atenúan (`alpha = 0.58f`), muestran insignia verde (**«Detenida»**, **«Limitada»** u **«Optimizada»**) y deshabilitan el botón ya aplicado para evitar repetir acciones innecesarias.
+  - **Versionado y documentación sincronizada:**
+    - `app/build.gradle.kts` (`versionCode = 36`, `versionName = "2.9.7"`), `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/36.txt`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md` y `MEMORY.md`.
+- **Por qué cambió:**
+  - Hallazgos reales reportados por el usuario con capturas en teléfono físico: (1) NextTools se auto-detectaba 15 rastreadores inexistentes al auditar su propio APK, (2) requería mensaje flotante visible al finalizar la instalación verificada y (3) las apps recién detenidas/limitadas en *Segundo plano* no reflejaban visualmente que ya habían sido optimizadas. Además, la captura confirmó que el teléfono seguía ejecutando `v2.9.5` (sin botón *Instalar*), por lo que instalar `v2.9.7` directamente encima incorpora tanto el instalador de `v2.9.6` como estas mejoras.
+- **Archivos afectados:**
+  - Nuevo: `fastlane/metadata/android/es-ES/changelogs/36.txt`.
+  - Modificados: `ApkTrackerSignatureScanner.kt`, `ExternalApkInstallerControls.kt`, `BatteryPowerMonitorScreen.kt`, `BatteryPowerMonitorDetailTabs.kt`, `PackageInstallerV296Test.kt`, `WhatsNewChangelogCatalog.kt`, `app/build.gradle.kts`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Validación dual 100 % verde:
+    - Estándar (`verifyPerformanceAndQuality :app:compileDebugAndroidTestKotlin assembleDebug assembleRelease :app:verifyBaselineProfilePackaging --no-daemon`): `BUILD SUCCESSFUL in 9m 17s` (122 tareas, `180/180` pruebas unitarias JVM, Detekt `0` incidencias, `lintDebug` + `lintVitalRelease` limpios, `verifyBaselineProfilePackaging` `2.46 MB`).
+    - Power Root (`-PenablePowerRoot=true`): `BUILD SUCCESSFUL in 1m 42s` (28 tareas).
+  - Auditoría binaria de `app-release.apk`:
+    - `SELF_TRACKER_HITS_IN_DEX: 0` (eliminados los 15 falsos positivos).
+    - Firma v2 oficial (`CN=sthanfv`, RSA 4096 bits, huella SHA-256 `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`), `zipalign -c 4` código `0`, `assets/dexopt/baseline.prof` y `baseline.profm` verificados.
+  - Artefactos oficiales `v2.9.7`:
+    - `NextTools-R8-instalable.apk` / `NextTools-v2.9.7-R8-instalable.apk` (`2579447` bytes / `2.46 MB`, SHA-256: `B07EB278CB9E743A04B3B04362D52494F21C6F06D11DE13F3B3ED28AA61E9275`).
+    - `NextTools-v2.9.7-debug.apk` (`15910634` bytes / `15.17 MB`, SHA-256: `78F2B75E6B087A94E3F787EDE469B1F9D83570FB5FB57624E630DF2573877EAD`).
+- **Estado actual del sistema:**
+  - `v2.9.7` (`versionCode = 36`) validado en ambos sabores, sin falsos positivos en Escudo APK, firmado oficialmente con `nexttools-release.jks` y publicado en GitHub Releases con enlace fijo actualizado.

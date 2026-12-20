@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,8 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
   filteredItems: List<BackgroundWakeupItem>,
   selectedFilter: Int,
   shizukuReady: Boolean,
+  stoppedPackages: Set<String> = emptySet(),
+  restrictedPackages: Set<String> = emptySet(),
   onSelectFilter: (Int) -> Unit,
   onRunAudit: () -> Unit,
   onOpenUsageAccessSettings: () -> Unit,
@@ -180,6 +183,8 @@ internal fun LazyListScope.powerMonitorBackgroundItems(
     ) { item ->
       WakeupItemCard(
         item = item,
+        isStopped = item.packageName in stoppedPackages,
+        isRestricted = item.packageName in restrictedPackages,
         onStopAppClick = { onStopAppClick(item.packageName) },
         onRestrictBackgroundClick = { onRestrictBackgroundClick(item.packageName) },
       )
@@ -268,11 +273,21 @@ internal fun LazyListScope.powerMonitorCpuItems(
 @Composable
 private fun WakeupItemCard(
   item: BackgroundWakeupItem,
+  isStopped: Boolean = false,
+  isRestricted: Boolean = false,
   onStopAppClick: () -> Unit,
   onRestrictBackgroundClick: () -> Unit,
 ) {
-  val accent = powerSeverityColor(item.severity)
-  GlassCard {
+  val isHandled = isStopped || isRestricted
+  val accent = if (isHandled) Color(0xFF059669) else powerSeverityColor(item.severity)
+  val badgeText =
+    when {
+      isStopped && isRestricted -> "Optimizada"
+      isStopped -> "Detenida"
+      isRestricted -> "Limitada"
+      else -> item.sourceKind.badgeLabel
+    }
+  GlassCard(modifier = Modifier.graphicsLayer { alpha = if (isHandled) 0.58f else 1f }) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -302,7 +317,7 @@ private fun WakeupItemCard(
         contentColor = accent,
       ) {
         Text(
-          text = item.sourceKind.badgeLabel,
+          text = badgeText,
           style = MaterialTheme.typography.labelSmall,
           color = accent,
           fontWeight = FontWeight.SemiBold,
@@ -312,7 +327,12 @@ private fun WakeupItemCard(
     }
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-      text = item.impactSummary,
+      text =
+        if (isHandled) {
+          "Ya optimizaste esta app en esta revisión. Vuelve a auditar cuando quieras comprobarla de nuevo."
+        } else {
+          item.impactSummary
+        },
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -322,19 +342,21 @@ private fun WakeupItemCard(
         primary = { mod ->
           TactileFilledTonalButton(
             onClick = onStopAppClick,
+            enabled = !isStopped,
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {
-            Text("Detener", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (isStopped) "Detenida" else "Detener", maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         },
         secondary = { mod ->
           TactileOutlinedButton(
             onClick = onRestrictBackgroundClick,
+            enabled = !isRestricted,
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {
-            Text("Limitar 2º plano", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (isRestricted) "Limitada" else "Limitar 2º plano", maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         },
       )

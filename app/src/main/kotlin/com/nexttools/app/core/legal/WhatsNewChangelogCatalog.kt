@@ -32,6 +32,34 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 36,
+        versionName = "2.9.7",
+        headline = "Cero falsos positivos en Escudo APK y estado Optimizada",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Escudo",
+              title = "Sin falsos rastreadores al auto-auditarse",
+              detail =
+                "Las firmas de rastreadores se decodifican en ejecución para que NextTools no " +
+                  "reporte sus propias definiciones como SDKs de publicidad.",
+            ),
+            WhatsNewHighlight(
+              badge = "Energía",
+              title = "Indicador visual «Detenida / Limitada»",
+              detail =
+                "En Monitor de Batería → Segundo plano, cada app optimizada se atenúa con " +
+                  "insignia verde y botón deshabilitado hasta volver a auditar.",
+            ),
+            WhatsNewHighlight(
+              badge = "Instalador",
+              title = "Aviso flotante del resultado",
+              detail =
+                "Muestra un mensaje flotante inmediato confirmando si el paquete se instaló o por qué se detuvo.",
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 35,
         versionName = "2.9.6",
         headline = "Instalador de paquetes verificado con PackageInstaller",

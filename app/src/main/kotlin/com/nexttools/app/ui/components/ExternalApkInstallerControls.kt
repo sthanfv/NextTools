@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,13 @@ internal fun ExternalApkInstallerActionBlock(
   }
 
   val matchesCurrentPkg = sessionState.targetPackageName == summary.auditItem.packageName
+  // Emite un mensaje flotante claro (Snackbar) cuando finaliza la instalación o se produce un error
+  LaunchedEffect(matchesCurrentPkg, sessionState.sessionId, sessionState.isSuccess, sessionState.isError) {
+    val msg = sessionState.statusMessage
+    if (matchesCurrentPkg && (sessionState.isSuccess || sessionState.isError) && !msg.isNullOrBlank()) {
+      onNotify(msg)
+    }
+  }
   if (matchesCurrentPkg && !sessionState.statusMessage.isNullOrBlank()) {
     val bannerColor =
       when {

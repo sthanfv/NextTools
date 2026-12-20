@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,6 +80,13 @@ fun BatteryPowerMonitorScreen(
 ) {
   var selectedSection by rememberSaveable { mutableIntStateOf(0) }
   var backgroundFilter by rememberSaveable { mutableIntStateOf(0) }
+  var stoppedPackages by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  var restrictedPackages by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  val runFreshAudit = {
+    stoppedPackages = emptyList()
+    restrictedPackages = emptyList()
+    onRunAudit()
+  }
   val listState = rememberLazyListState()
   LaunchedEffect(selectedSection) {
     if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
@@ -159,7 +167,7 @@ fun BatteryPowerMonitorScreen(
         },
         actions = {
           TactileIconButton(
-            onClick = onRunAudit,
+            onClick = runFreshAudit,
             enabled = !report.isAuditing,
             hapticType = TactileFeedbackType.CONFIRM,
           ) {
@@ -216,13 +224,21 @@ fun BatteryPowerMonitorScreen(
               filteredItems = filteredWakeups,
               selectedFilter = backgroundFilter,
               shizukuReady = shizukuReady,
+              stoppedPackages = stoppedPackages.toSet(),
+              restrictedPackages = restrictedPackages.toSet(),
               onSelectFilter = { backgroundFilter = it },
-              onRunAudit = onRunAudit,
+              onRunAudit = runFreshAudit,
               onOpenUsageAccessSettings = onOpenUsageAccessSettings,
               onRequestShizukuPermission = onRequestShizukuPermission,
               onOpenBatteryOptimizationSettings = onOpenBatteryOptimizationSettings,
-              onStopAppClick = onStopAppClick,
-              onRestrictBackgroundClick = onRestrictBackgroundClick,
+              onStopAppClick = { pkg ->
+                if (pkg !in stoppedPackages) stoppedPackages = stoppedPackages + pkg
+                onStopAppClick(pkg)
+              },
+              onRestrictBackgroundClick = { pkg ->
+                if (pkg !in restrictedPackages) restrictedPackages = restrictedPackages + pkg
+                onRestrictBackgroundClick(pkg)
+              },
             )
 
           else ->

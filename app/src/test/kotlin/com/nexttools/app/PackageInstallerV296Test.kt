@@ -174,4 +174,32 @@ class PackageInstallerV296Test {
     assertTrue(QuickToolSearchCatalog.filter("xapk").any { it.id == "apk_auditor" })
     assertTrue(QuickToolSearchCatalog.filter("instalar apk").any { it.id == "apk_auditor" })
   }
+
+  @Test
+  fun escanerRastreadoresNoSeAutoDetectaEnSuPropioDex() {
+    val root = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+    val scannerSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/data/security/ApkTrackerSignatureScanner.kt").readText()
+    assertFalse(
+      "No debe incluir literales contiguos Lcom/appsflyer/ en classes.dex",
+      scannerSource.contains("\"Lcom/appsflyer/\""),
+    )
+    assertFalse(
+      "No debe incluir literales contiguos com/facebook/appevents/ en classes.dex",
+      scannerSource.contains("\"com/facebook/appevents/\""),
+    )
+    assertEquals(
+      "Meta SDK",
+      com.nexttools.app.data.security.ApkTrackerSignatureScanner.matchTrackerInApkEntry(
+        "com/facebook/appevents/AppEventsLogger.class",
+      ),
+    )
+    assertEquals(
+      "AppsFlyer",
+      com.nexttools.app.data.security.ApkTrackerSignatureScanner.matchTrackerInApkEntry(
+        "appsflyer.properties",
+      ),
+    )
+  }
 }
