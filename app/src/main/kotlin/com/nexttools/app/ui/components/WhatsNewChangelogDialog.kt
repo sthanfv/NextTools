@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
+import com.nexttools.app.core.legal.WhatsNewDialogTab
 import com.nexttools.app.core.legal.WhatsNewEntry
 
 /**

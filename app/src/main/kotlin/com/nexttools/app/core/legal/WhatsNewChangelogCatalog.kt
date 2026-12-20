@@ -3,6 +3,15 @@ package com.nexttools.app.core.legal
 import androidx.compose.runtime.Immutable
 
 /**
+ * Pestañas disponibles dentro del diálogo de novedades e índice de funciones.
+ */
+enum class WhatsNewDialogTab(val label: String) {
+  ESTA_VERSION("Actual"),
+  FUNCIONES("Funciones"),
+  HISTORIAL("Historial"),
+}
+
+/**
  * Categoría semántica según la convención Keep a Changelog para etiquetas visuales claras.
  */
 enum class WhatsNewCategory(val label: String) {

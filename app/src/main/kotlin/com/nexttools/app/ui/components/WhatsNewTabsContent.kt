@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.legal.WhatsNewCategory
+import com.nexttools.app.core.legal.WhatsNewDialogTab
 import com.nexttools.app.core.legal.WhatsNewEntry
 import com.nexttools.app.core.legal.WhatsNewHighlight
 import com.nexttools.app.ui.NextToolsTab
