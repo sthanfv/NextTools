@@ -196,6 +196,9 @@
 -keep public class com.nexttools.app.service.NextToolsProactiveJobService {
     public <init>();
 }
+-keep public class com.nexttools.app.service.ApkInstallStatusReceiver {
+    public <init>();
+}
 
 # ------------------------------------------------------------------------------
 # 9. ZXing Core 100 % offline (solo values() para EnumMap, ofuscación segura y sin J2SE)

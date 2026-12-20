@@ -62,6 +62,7 @@ fun LazyListScope.hardwareSecurityItems(
   onOpenAppDetailsClick: (String) -> Unit,
   onUninstallAppClick: (String) -> Unit,
   onPickExternalApkClick: () -> Unit = {},
+  onInstallExternalApkClick: () -> Unit = {},
   onClearExternalApkAudit: () -> Unit = {},
   onNotify: (String) -> Unit,
 ) {
@@ -72,6 +73,8 @@ fun LazyListScope.hardwareSecurityItems(
         isInspecting = report.isInspectingExternalApk,
         summary = report.externalApkAudit,
         offlineModeEnabled = offlineModeEnabled,
+        onInstallClick = onInstallExternalApkClick,
+        onUninstallExistingClick = onUninstallAppClick,
         onClear = onClearExternalApkAudit,
         onNotify = onNotify,
       )
@@ -144,7 +147,9 @@ fun LazyListScope.hardwareSecurityItems(
           contentPadding = CompactButtonPadding,
         ) {
           Text(
-            text = if (report.isInspectingExternalApk) "Revisando instalador APK..." else "Analizar archivo .apk sin instalar",
+            text =
+              if (report.isInspectingExternalApk) "Verificando paquete..."
+              else "Analizar e instalar .apk / .apks / .xapk",
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

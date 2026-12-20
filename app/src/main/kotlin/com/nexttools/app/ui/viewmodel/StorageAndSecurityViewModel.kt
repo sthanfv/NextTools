@@ -11,6 +11,7 @@ import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.security.ApkSessionInstallerEngine
 import com.nexttools.app.data.security.ExternalApkArchiveInspector
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityAuditReport
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel dedicado a Seguridad Offline (Auditor de Privacidad APK) y Almacenamiento Profundo
@@ -166,6 +168,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
    * sin necesidad de instalarlo y borrando la copia temporal de trabajo al terminar.
    */
   fun inspectExternalApkUri(uri: Uri, onNotify: (String) -> Unit) {
+    ApkSessionInstallerEngine.resetSessionState()
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.SECURITY,
@@ -173,7 +176,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       onTimeoutOrError = { err ->
         _securityAuditReport.update { it.copy(isInspectingExternalApk = false) }
         val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
-        onNotify("No se pudo revisar el archivo APK: $reason.")
+        onNotify("No se pudo revisar el paquete APK: $reason.")
       },
     ) {
       _securityAuditReport.update { it.copy(isInspectingExternalApk = true) }
@@ -187,9 +190,9 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
         val summary = result.getOrNull()
         if (summary != null) {
           _securityAuditReport.update { it.copy(externalApkAudit = summary, isInspectingExternalApk = false) }
-          onNotify("APK revisado (${summary.auditItem.riskLevel.label}): ${summary.auditItem.appName}")
+          onNotify("Paquete verificado (${summary.auditItem.riskLevel.label}): ${summary.auditItem.appName}")
         } else {
-          val msg = result.exceptionOrNull()?.message ?: "El archivo seleccionado no es un APK válido."
+          val msg = result.exceptionOrNull()?.message ?: "El archivo seleccionado no es un APK o Split válido."
           onNotify(msg)
         }
       } finally {
@@ -198,7 +201,24 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     }
   }
 
+  /** Inicia la sesión oficial `PackageInstaller.Session` para el paquete previamente auditado. */
+  fun installAuditedExternalApk(onNotify: (String) -> Unit) {
+    val summary = _securityAuditReport.value.externalApkAudit
+    if (summary == null) {
+      onNotify("Selecciona primero un archivo APK o Split para verificarlo.")
+      return
+    }
+    viewModelScope.launch {
+      val result = ApkSessionInstallerEngine.startVerifiedInstallSession(getApplication(), summary)
+      result.onFailure { err ->
+        onNotify(err.message ?: "No se pudo iniciar la sesión de instalación.")
+      }
+    }
+  }
+
   fun clearExternalApkAudit() {
+    ExternalApkArchiveInspector.purgeStagedApks(getApplication())
+    ApkSessionInstallerEngine.resetSessionState()
     _securityAuditReport.update { it.copy(externalApkAudit = null, isInspectingExternalApk = false) }
   }
 

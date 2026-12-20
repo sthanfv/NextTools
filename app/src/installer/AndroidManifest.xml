@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Permiso oficial de Android para sesiones transaccionales PackageInstaller.Session.
+      Se fusiona por defecto en las ediciones GitHub / F-Droid / Power y se excluye
+      automáticamente al compilar con -PplayStoreStrict=true para Google Play Console.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+</manifest>

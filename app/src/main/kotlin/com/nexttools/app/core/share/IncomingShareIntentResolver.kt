@@ -52,7 +52,11 @@ object IncomingShareIntentResolver {
   const val ACTION_SEND = "android.intent.action.SEND"
   const val ACTION_VIEW = "android.intent.action.VIEW"
   const val MIME_ANDROID_APK = "application/vnd.android.package-archive"
+  const val MIME_APKM_BUNDLE = "application/vnd.apkm"
+  const val MIME_XAPK_BUNDLE = "application/xapk-package-archive"
   const val MAX_SHARED_TEXT_CHARS = 32_768
+
+  private val APK_BUNDLE_MIMES = setOf(MIME_ANDROID_APK, MIME_APKM_BUNDLE, MIME_XAPK_BUNDLE)
 
   /**
    * Clasifica una acción, tipo MIME y vista previa opcional de texto en un destino interno seguro.
@@ -80,10 +84,10 @@ object IncomingShareIntentResolver {
           userMessage = "PDF recibido: abriendo visor local y auditoría de metadatos.",
         )
 
-      normalizedMime == MIME_ANDROID_APK ->
+      normalizedMime in APK_BUNDLE_MIMES ->
         IncomingShareRequest(
           target = IncomingShareTarget.APK_ARCHIVE,
-          userMessage = "Instalador APK recibido: analizando permisos, firmas y rastreadores sin instalarlo.",
+          userMessage = "Paquete APK recibido: auditando firma X.509, compatibilidad, permisos y rastreadores.",
         )
 
       normalizedMime.startsWith("text/") -> resolveTextShare(sharedText)

@@ -105,6 +105,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -138,6 +140,11 @@
         <!-- Receptor interno no exportado para acciones rápidas desde notificaciones (Silenciar 1 h / Cancelar escaneo) -->
         <receiver
             android:name=".core.notification.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Receptor interno no exportado para resultados transaccionales de PackageInstaller.Session -->
+        <receiver
+            android:name=".service.ApkInstallStatusReceiver"
             android:exported="false" />
 
         <!-- Receptor interno para restaurar el bloqueo de Internet tras actualizar la app o desbloquear tras reinicio -->

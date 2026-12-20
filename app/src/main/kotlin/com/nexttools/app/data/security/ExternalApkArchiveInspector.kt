@@ -6,34 +6,33 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.OpenableColumns
 import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Inspector 100 % local y sin conexión para analizar archivos instaladores `.apk` recibidos por
- * *"Abrir con..."*, *Hoja de compartir* o selector SAF **antes** de que el usuario los instale.
- *
- * Seguridad y privacidad:
- * - Valida cabecera mágica ZIP (`PK\x03\x04`) y limita la copia temporal a `250 MB` anti-DoS.
- * - Calcula el hash `SHA-256` en streaming durante la misma lectura y borra siempre el archivo temporal en `finally`.
+ * Inspector y preparador transaccional 100 % offline para archivos `.apk` individuales y contenedores
+ * Split APK (`.apks`, `.apkm`, `.xapk`) antes de abrir una sesión oficial `PackageInstaller.Session`:
+ * - Verifica cabecera mágica ZIP (`PK\x03\x04`), límites anti-ZipBomb (`350 MB` / máx. `32` splits) y rutas canónicas.
+ * - Calcula huella `SHA-256` del contenedor en una sola lectura streaming de 64 KB.
+ * - Audita firma X.509 contra la app instalada, protección anti-downgrade, `minSdk`, ABI nativo (`lib/<abi>`),
+ *   permisos nuevos agregados por una actualización y SDKs rastreadores DEX/ZIP.
  */
 object ExternalApkArchiveInspector {
 
-  const val MAX_EXTERNAL_APK_BYTES = 250L * 1024L * 1024L
+  const val MAX_EXTERNAL_APK_BYTES = 350L * 1024L * 1024L
+  const val MAX_SPLIT_ENTRIES = 32
+  private const val STAGE_DIR_NAME = "apk_stage"
   private const val MAX_FILE_NAME_LEN = 80
   private val SAFE_FILE_NAME_REGEX = Regex("[^A-Za-z0-9._ -]")
+  private val ALLOWED_EXTENSIONS = listOf(".apk", ".apks", ".apkm", ".xapk")
 
   /** Verifica si los primeros bytes corresponden a un contenedor ZIP/APK válido (`PK\x03\x04`). */
   fun hasValidApkZipMagic(headerBytes: ByteArray, length: Int = headerBytes.size): Boolean =
@@ -43,18 +42,29 @@ object ExternalApkArchiveInspector {
       headerBytes[2] == 0x03.toByte() &&
       headerBytes[3] == 0x04.toByte()
 
-  /** Sanitiza el nombre visible del archivo `.apk` contra saltos de ruta y caracteres de control. */
+  /** Sanitiza el nombre visible del paquete conservando extensiones `.apk`, `.apks`, `.apkm` o `.xapk`. */
   fun sanitizeApkDisplayName(rawName: String?): String {
     if (rawName.isNullOrBlank()) return "instalador.apk"
     val base = rawName.substringAfterLast('/').substringAfterLast('\\')
     val clean = base.replace("..", "").replace(SAFE_FILE_NAME_REGEX, "_").trim().trim('.').take(MAX_FILE_NAME_LEN)
     if (clean.isBlank()) return "instalador.apk"
-    return if (clean.endsWith(".apk", ignoreCase = true)) clean else "$clean.apk"
+    val hasValidExt = ALLOWED_EXTENSIONS.any { clean.endsWith(it, ignoreCase = true) }
+    return if (hasValidExt) clean else "$clean.apk"
+  }
+
+  /** Elimina cualquier archivo temporal preparado para instalación en `cacheDir/apk_stage/`. */
+  fun purgeStagedApks(context: Context) {
+    runCatching {
+      val dir = File(context.applicationContext.cacheDir, STAGE_DIR_NAME)
+      if (dir.exists()) {
+        dir.listFiles()?.forEach { f -> runCatching { f.deleteRecursively() } }
+      }
+    }
   }
 
   /**
-   * Analiza un archivo `.apk` externo desde un [Uri] `content://` devolviendo permisos delicados,
-   * certificado de depuración, SDKs rastreadores, nivel de riesgo y hash SHA-256 sin instalarlo.
+   * Analiza y prepara un archivo `.apk` o paquete Split desde un [Uri] `content://` devolviendo
+   * la radiografía completa de seguridad, firma X.509 y compatibilidad lista para `PackageInstaller`.
    */
   suspend fun inspectApkUri(
     context: Context,
@@ -63,176 +73,301 @@ object ExternalApkArchiveInspector {
   ): Result<ExternalApkAuditSummary> =
     withContext(Dispatchers.IO) {
       val appCtx = context.applicationContext
-      val fileName = sanitizeApkDisplayName(resolveDisplayName(appCtx, uri))
-      val workDir = File(appCtx.cacheDir, "apk_inspect").apply { mkdirs() }
-      val tempFile = File(workDir, "inspect_${System.nanoTime()}.apk")
+      purgeStagedApks(appCtx)
+
+      val fileName = sanitizeApkDisplayName(ApkBundleStageHelper.resolveDisplayName(appCtx, uri))
+      val stageDir = File(appCtx.cacheDir, STAGE_DIR_NAME).apply { mkdirs() }
+      val rawSourceFile = File(stageDir, "source_${System.nanoTime()}.pkg")
+      var keepStagedForInstall = false
 
       try {
-        val canonicalDir = workDir.canonicalPath
-        val canonicalTemp = tempFile.canonicalPath
-        if (!canonicalTemp.startsWith("$canonicalDir${File.separator}")) {
+        val canonicalDir = stageDir.canonicalPath
+        if (!rawSourceFile.canonicalPath.startsWith("$canonicalDir${File.separator}")) {
           return@withContext Result.failure(SecurityException("Ruta temporal inválida"))
         }
 
-        val (totalBytes, sha256) = copyAndHashBoundedApk(appCtx, uri, tempFile)
+        val (_, containerSha256) = ApkBundleStageHelper.copyAndHashBoundedStream(appCtx, uri, rawSourceFile, MAX_EXTERNAL_APK_BYTES)
           ?: return@withContext Result.failure(
-            IllegalArgumentException("El archivo no es un APK válido o supera el límite de 250 MB."),
+            IllegalArgumentException("El archivo no es un paquete APK/Split válido o supera 350 MB."),
+          )
+
+        val unpacked = unpackOrAdoptStagedApks(rawSourceFile, stageDir, canonicalDir)
+          ?: return@withContext Result.failure(
+            IllegalArgumentException("El contenedor no incluye módulos APK válidos o excede los límites de seguridad."),
           )
 
         val pm = appCtx.packageManager
-        val pkgInfo = readArchivePackageInfo(pm, tempFile.absolutePath)
-          ?: return@withContext Result.failure(
-            IllegalArgumentException("Android no pudo leer la estructura interna de este archivo APK."),
-          )
-
-        val appInfo = pkgInfo.applicationInfo
-        appInfo?.apply {
-          sourceDir = tempFile.absolutePath
-          publicSourceDir = tempFile.absolutePath
+        val parsedSplits = unpacked.apkFiles.mapNotNull { file ->
+          ApkBundleStageHelper.readArchivePackageInfo(pm, file.absolutePath)?.let { file to it }
         }
-        val label =
-          appInfo?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrNull() }
-            ?.takeIf { it.isNotBlank() }
-            ?: pkgInfo.packageName
-        val versionName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: "Sin versión"
-        val targetSdk = appInfo?.targetSdkVersion ?: 0
-        val isDebugFlag = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        val isDebugCert = isSignedWithDebugCert(pkgInfo)
-        val requestedPerms = pkgInfo.requestedPermissions?.toList().orEmpty()
-        val dangerousPerms = AppSecurityScannerRepository.extractSensitivePermissions(requestedPerms)
-        val trackers =
-          runCatching {
-            ApkTrackerSignatureScanner.scanApkFilesForTrackers(listOf(tempFile.absolutePath), budgetProvider)
-          }.getOrDefault(emptyList())
-
-        val evaluation =
-          AppSecurityScannerRepository.evaluateRiskProfile(
-            isSystemApp = false,
-            isSideloaded = true,
-            isDebugSigned = isDebugCert || isDebugFlag,
-            dangerousPerms = dangerousPerms,
-            trackers = trackers,
-            sha256 = sha256,
-            targetSdk = targetSdk,
+        if (parsedSplits.isEmpty()) {
+          return@withContext Result.failure(
+            IllegalArgumentException("Android no pudo leer el manifiesto de este paquete APK."),
           )
-        val isAlreadyInstalled =
-          runCatching {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo(pkgInfo.packageName, 0) != null
-          }.getOrDefault(false)
+        }
 
-        val auditItem =
-          AppSecurityAuditItem(
-            appName = label,
-            packageName = pkgInfo.packageName,
-            isSystemApp = false,
-            installerLabel = "Archivo APK sin instalar ($versionName)",
-            isSideloaded = true,
-            isDebugSigned = isDebugCert || isDebugFlag,
-            apkSha256 = sha256,
-            targetSdk = targetSdk,
-            totalApkSizeMb = totalBytes.toFloat() / (1024f * 1024f),
-            dangerousPermissions = dangerousPerms,
-            detectedTrackers = trackers,
-            riskReasons = evaluation.reasons,
-            riskLevel = evaluation.level,
-            riskScore = evaluation.score,
-          )
+        // El APK base es el que contiene applicationInfo válido (o el de mayor tamaño si varios lo exponen)
+        val (baseFile, basePkgInfo) =
+          parsedSplits.sortedByDescending { (f, _) -> f.length() }
+            .firstOrNull { (_, info) -> info.applicationInfo != null }
+            ?: parsedSplits.first()
 
-        Result.success(
-          ExternalApkAuditSummary(
+        val summary =
+          buildPreInstallSummary(
+            pm = pm,
             fileName = fileName,
-            versionName = versionName,
-            alreadyInstalledOnDevice = isAlreadyInstalled,
-            auditItem = auditItem,
-          ),
-        )
+            containerSha256 = containerSha256,
+            baseFile = baseFile,
+            basePkgInfo = basePkgInfo,
+            allApkFiles = unpacked.apkFiles,
+            isSplitBundle = unpacked.isSplitBundle,
+            nativeAbis = unpacked.detectedAbis,
+            hasObbFiles = unpacked.hasObbEntries,
+            budgetProvider = budgetProvider,
+          )
+        keepStagedForInstall = true
+        Result.success(summary)
       } catch (err: Exception) {
         Result.failure(err)
       } finally {
-        runCatching { if (tempFile.exists()) tempFile.delete() }
+        if (rawSourceFile.exists() && rawSourceFile.name.endsWith(".pkg")) {
+          runCatching { rawSourceFile.delete() }
+        }
+        if (!keepStagedForInstall) {
+          purgeStagedApks(appCtx)
+        }
       }
     }
 
-  private suspend fun copyAndHashBoundedApk(
-    context: Context,
-    uri: Uri,
-    destFile: File,
-  ): Pair<Long, String>? {
-    val input = context.contentResolver.openInputStream(uri) ?: return null
-    input.use { stream ->
-      FileOutputStream(destFile).use { out ->
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        var total = 0L
-        var checkedMagic = false
-        while (true) {
-          currentCoroutineContext().ensureActive()
-          val read = stream.read(buffer)
-          if (read <= 0) break
-          if (!checkedMagic) {
-            if (!hasValidApkZipMagic(buffer, read)) return null
-            checkedMagic = true
+  private data class UnpackedStageResult(
+    val apkFiles: List<File>,
+    val isSplitBundle: Boolean,
+    val detectedAbis: Set<String>,
+    val hasObbEntries: Boolean,
+  )
+
+  private suspend fun unpackOrAdoptStagedApks(
+    rawSource: File,
+    stageDir: File,
+    canonicalStageDir: String,
+  ): UnpackedStageResult? {
+    var standaloneAbis: Set<String>? = null
+    val splitResult: UnpackedStageResult? =
+      ZipFile(rawSource).use { zip ->
+        val entries = zip.entries().asSequence().toList()
+        val hasRootManifest = entries.any { it.name == "AndroidManifest.xml" }
+        val innerApkEntries =
+          entries.filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
+
+        if (hasRootManifest || innerApkEntries.isEmpty()) {
+          if (!hasRootManifest) return null
+          standaloneAbis = ApkPreInstallVerifier.extractNativeAbisFromZipEntries(entries.asSequence().map { it.name })
+          null
+        } else {
+          if (innerApkEntries.size > MAX_SPLIT_ENTRIES) return null
+          val hasObb = entries.any { !it.isDirectory && it.name.endsWith(".obb", ignoreCase = true) }
+          val extracted = mutableListOf<File>()
+          val allAbis = linkedSetOf<String>()
+          var cumulativeBytes = 0L
+          val buf = ByteArray(64 * 1024)
+
+          innerApkEntries.forEachIndexed { idx, entry ->
+            currentCoroutineContext().ensureActive()
+            val out = File(stageDir, "split_${idx}.apk")
+            if (!out.canonicalPath.startsWith("$canonicalStageDir${File.separator}")) return null
+            zip.getInputStream(entry).use { input ->
+              FileOutputStream(out).use { output ->
+                var checkedHeader = false
+                while (true) {
+                  currentCoroutineContext().ensureActive()
+                  val read = input.read(buf)
+                  if (read <= 0) break
+                  if (!checkedHeader) {
+                    if (!hasValidApkZipMagic(buf, read)) return null
+                    checkedHeader = true
+                  }
+                  cumulativeBytes += read
+                  if (cumulativeBytes > MAX_EXTERNAL_APK_BYTES) return null
+                  output.write(buf, 0, read)
+                }
+                if (!checkedHeader) return null
+                output.flush()
+              }
+            }
+            ZipFile(out).use { splitZip ->
+              val splitNames = splitZip.entries().asSequence().map { it.name }
+              allAbis += ApkPreInstallVerifier.extractNativeAbisFromZipEntries(splitNames)
+            }
+            extracted += out
           }
-          total += read
-          if (total > MAX_EXTERNAL_APK_BYTES) return null
-          out.write(buffer, 0, read)
-          digest.update(buffer, 0, read)
+          UnpackedStageResult(
+            apkFiles = extracted,
+            isSplitBundle = extracted.size > 1,
+            detectedAbis = allAbis,
+            hasObbEntries = hasObb,
+          )
         }
-        if (!checkedMagic || total < 32L) return null
-        out.flush()
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        return total to sha256
       }
+
+    val singleAbis = standaloneAbis
+    if (singleAbis != null) {
+      val adopted = File(stageDir, "base.apk")
+      if (!rawSource.renameTo(adopted)) {
+        rawSource.copyTo(adopted, overwrite = true)
+        runCatching { rawSource.delete() }
+      }
+      return UnpackedStageResult(listOf(adopted), isSplitBundle = false, detectedAbis = singleAbis, hasObbEntries = false)
     }
+    return splitResult
   }
 
-  private fun readArchivePackageInfo(pm: PackageManager, archivePath: String): PackageInfo? =
-    runCatching {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val flags =
-          (PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES).toLong()
-        pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(flags))
-      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        @Suppress("DEPRECATION")
-        pm.getPackageArchiveInfo(
-          archivePath,
-          PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES,
-        )
-      } else {
-        @Suppress("DEPRECATION")
-        pm.getPackageArchiveInfo(
-          archivePath,
-          PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES,
-        )
-      }
-    }.getOrNull()
+  private suspend fun buildPreInstallSummary(
+    pm: PackageManager,
+    fileName: String,
+    containerSha256: String,
+    baseFile: File,
+    basePkgInfo: PackageInfo,
+    allApkFiles: List<File>,
+    isSplitBundle: Boolean,
+    nativeAbis: Set<String>,
+    hasObbFiles: Boolean,
+    budgetProvider: () -> ResourceBudget,
+  ): ExternalApkAuditSummary {
+    val appInfo = basePkgInfo.applicationInfo
+    appInfo?.apply {
+      sourceDir = baseFile.absolutePath
+      publicSourceDir = baseFile.absolutePath
+    }
+    val label =
+      appInfo?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrNull() }
+        ?.takeIf { it.isNotBlank() }
+        ?: basePkgInfo.packageName
+    val versionName = basePkgInfo.versionName?.takeIf { it.isNotBlank() } ?: "Sin versión"
+    val versionCode = ApkBundleStageHelper.extractLongVersionCode(basePkgInfo)
+    val minSdk = appInfo?.minSdkVersion ?: 0
+    val targetSdk = appInfo?.targetSdkVersion ?: 0
+    val isDebugFlag = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-  private fun isSignedWithDebugCert(pkgInfo: PackageInfo): Boolean =
-    runCatching {
-      val certBytesList =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-          val info = pkgInfo.signingInfo ?: return false
-          buildList {
-            info.apkContentsSigners?.forEach { add(it.toByteArray()) }
-            info.signingCertificateHistory?.forEach { add(it.toByteArray()) }
-          }
-        } else {
-          @Suppress("DEPRECATION")
-          pkgInfo.signatures?.map { it.toByteArray() }.orEmpty()
-        }
-      if (certBytesList.isEmpty()) return false
-      val factory = CertificateFactory.getInstance("X.509")
-      certBytesList.any { raw ->
-        val cert = factory.generateCertificate(ByteArrayInputStream(raw)) as? X509Certificate
-        cert?.subjectX500Principal?.name.orEmpty().contains("CN=Android Debug", ignoreCase = true)
-      }
-    }.getOrDefault(false)
+    val candidateRawCerts = ApkBundleStageHelper.extractRawCertificates(basePkgInfo)
+    val candidateFingerprints = candidateRawCerts.map(ApkPreInstallVerifier::computeCertSha256Fingerprint).filter { it.isNotBlank() }.toSet()
+    val primaryCertFp = candidateFingerprints.firstOrNull().orEmpty()
+    val certSubject = candidateRawCerts.firstOrNull()?.let(ApkPreInstallVerifier::extractCertificateSubject).orEmpty()
+    val isDebugCert = certSubject.contains("CN=Android Debug", ignoreCase = true)
 
-  private fun resolveDisplayName(context: Context, uri: Uri): String? =
-    runCatching {
-      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) cursor.getString(0) else null
+    val installedPkgInfo = ApkBundleStageHelper.readInstalledPackageInfo(pm, basePkgInfo.packageName)
+    val isAlreadyInstalled = installedPkgInfo != null
+    val installedVerCode = installedPkgInfo?.let(ApkBundleStageHelper::extractLongVersionCode)
+    val installedVerName = installedPkgInfo?.versionName
+    val installedFingerprints =
+      installedPkgInfo?.let(ApkBundleStageHelper::extractRawCertificates).orEmpty()
+        .map(ApkPreInstallVerifier::computeCertSha256Fingerprint)
+        .filter { it.isNotBlank() }
+        .toSet()
+
+    val requestedPerms = basePkgInfo.requestedPermissions?.toList().orEmpty()
+    val dangerousPerms = AppSecurityScannerRepository.extractSensitivePermissions(requestedPerms)
+    val installedDangerousPerms =
+      installedPkgInfo?.requestedPermissions?.toList().orEmpty()
+        .let(AppSecurityScannerRepository::extractSensitivePermissions)
+    val newlyAddedPerms =
+      if (isAlreadyInstalled) ApkPreInstallVerifier.computeNewlyAddedPermissions(dangerousPerms, installedDangerousPerms)
+      else emptyList()
+
+    val apkPaths = allApkFiles.map { it.absolutePath }
+    val totalBytes = allApkFiles.sumOf { it.length() }
+    val trackers =
+      runCatching { ApkTrackerSignatureScanner.scanApkFilesForTrackers(apkPaths, budgetProvider) }
+        .getOrDefault(emptyList())
+
+    val sigTrust =
+      ApkPreInstallVerifier.evaluateSignatureTrust(
+        candidateCertFingerprints = candidateFingerprints,
+        installedCertFingerprints = installedFingerprints,
+        isDebugSigned = isDebugCert || isDebugFlag,
+        isAlreadyInstalled = isAlreadyInstalled,
+      )
+    val verTransition = ApkPreInstallVerifier.evaluateVersionTransition(versionCode, installedVerCode)
+    val hwCompat =
+      ApkPreInstallVerifier.evaluateHardwareCompatibility(
+        minSdk = minSdk,
+        targetSdk = targetSdk,
+        deviceSdk = Build.VERSION.SDK_INT,
+        apkNativeAbis = nativeAbis,
+        deviceSupportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
+        hasUnsupportedObbFiles = hasObbFiles,
+      )
+
+    val baseEvaluation =
+      AppSecurityScannerRepository.evaluateRiskProfile(
+        isSystemApp = false,
+        isSideloaded = true,
+        isDebugSigned = isDebugCert || isDebugFlag,
+        dangerousPerms = dangerousPerms,
+        trackers = trackers,
+        sha256 = containerSha256,
+        targetSdk = targetSdk,
+      )
+    val extraReasons = buildList {
+      if (sigTrust == SignatureTrustStatus.FIRMA_DIFERENTE_PELIGRO) {
+        add("PELIGRO: el certificado X.509 NO coincide con la app instalada (posible modificación maliciosa).")
       }
-    }.getOrNull()
+      if (verTransition == VersionTransitionStatus.DOWNGRADE_RIESGOSO) {
+        add("Intento de degradación de versión ($installedVerName → $versionName): Android bloqueará bajar de versión.")
+      }
+      if (newlyAddedPerms.isNotEmpty()) {
+        add("Esta actualización agrega ${newlyAddedPerms.size} permiso(s) sensible(s) nuevo(s): ${newlyAddedPerms.joinToString(", ")}.")
+      }
+    }
+    val finalScore =
+      (baseEvaluation.score +
+          (if (sigTrust == SignatureTrustStatus.FIRMA_DIFERENTE_PELIGRO) 65 else 0) +
+          (if (newlyAddedPerms.isNotEmpty()) 20 else 0))
+        .coerceAtMost(100)
+    val finalLevel =
+      when {
+        finalScore >= 55 -> com.nexttools.app.domain.model.SecurityRiskLevel.ALTO
+        finalScore >= 25 -> com.nexttools.app.domain.model.SecurityRiskLevel.REVISION
+        else -> baseEvaluation.level
+      }
+
+    val formatKind = if (isSplitBundle) "Paquete Split (${allApkFiles.size} módulos)" else "APK individual"
+    val auditItem =
+      AppSecurityAuditItem(
+        appName = label,
+        packageName = basePkgInfo.packageName,
+        isSystemApp = false,
+        installerLabel = "$formatKind • v$versionName ($versionCode)",
+        isSideloaded = true,
+        isDebugSigned = isDebugCert || isDebugFlag,
+        apkSha256 = containerSha256,
+        targetSdk = targetSdk,
+        totalApkSizeMb = totalBytes.toFloat() / (1024f * 1024f),
+        dangerousPermissions = dangerousPerms,
+        detectedTrackers = trackers,
+        riskReasons = extraReasons + baseEvaluation.reasons,
+        riskLevel = finalLevel,
+        riskScore = finalScore,
+      )
+
+    return ExternalApkAuditSummary(
+      fileName = fileName,
+      versionName = versionName,
+      versionCode = versionCode,
+      installedVersionName = installedVerName,
+      installedVersionCode = installedVerCode,
+      alreadyInstalledOnDevice = isAlreadyInstalled,
+      isSplitBundle = isSplitBundle,
+      splitCount = allApkFiles.size,
+      stagedApkPaths = apkPaths,
+      totalStagedBytes = totalBytes,
+      minSdk = minSdk,
+      certificateSha256 = primaryCertFp,
+      certificateSubject = certSubject,
+      signatureTrust = sigTrust,
+      versionTransition = verTransition,
+      compatibility = hwCompat,
+      newlyAddedPermissions = newlyAddedPerms,
+      auditItem = auditItem,
+    )
+  }
 }

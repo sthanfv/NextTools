@@ -8,6 +8,7 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.View
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
@@ -186,9 +187,10 @@ class MainActivity : ComponentActivity() {
           intentRef.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         }
       val resolvedUri = streamUri ?: intentRef.data
-      val effectiveMime =
+      val rawMime =
         intentRef.type?.takeIf { it.isNotBlank() }
           ?: resolvedUri?.let { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() }
+      val effectiveMime = inferBundleMimeFromDisplayName(resolvedUri, rawMime)
 
       val inlineText = intentRef.getStringExtra(Intent.EXTRA_TEXT)
       val effectiveText =
@@ -225,6 +227,26 @@ class MainActivity : ComponentActivity() {
         out.toString(Charsets.UTF_8.name())
       }
     }.getOrNull()
+  }
+
+  private fun inferBundleMimeFromDisplayName(uri: Uri?, rawMime: String?): String? {
+    if (uri == null) return rawMime
+    val lowerMime = rawMime?.lowercase().orEmpty()
+    val shouldInspectName = lowerMime.isEmpty() || lowerMime == "application/octet-stream" || lowerMime == "application/zip"
+    if (!shouldInspectName) return rawMime
+    val name =
+      runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+          if (c.moveToFirst()) c.getString(0) else null
+        }
+      }.getOrNull()?.lowercase().orEmpty()
+    return when {
+      name.endsWith(".apk") || name.endsWith(".apks") -> IncomingShareIntentResolver.MIME_ANDROID_APK
+      name.endsWith(".apkm") -> IncomingShareIntentResolver.MIME_APKM_BUNDLE
+      name.endsWith(".xapk") -> IncomingShareIntentResolver.MIME_XAPK_BUNDLE
+      name.endsWith(".pdf") -> "application/pdf"
+      else -> rawMime
+    }
   }
 
   /**

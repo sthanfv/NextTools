@@ -11,7 +11,22 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.5] — Compilación `34` (Actual)
+## [2.9.6] — Compilación `35` (Actual)
+
+### Instalador de Paquetes Verificado (`PackageInstaller.Session` + Split APKs + Aislamiento Play Store)
+- **Verificador pre-instalación determinista (`ApkPreInstallVerifier`):**
+  - Compara huellas `SHA-256` del certificado X.509 contra la app instalada (`FIRMA_COINCIDE`, `FIRMA_DIFERENTE_PELIGRO`, `CERTIFICADO_DEBUG`, `NUEVA_SIN_REFERENCIA`).
+  - Detecta transiciones de versión (`INSTALACION_LIMPIA`, `ACTUALIZACION`, `REINSTALACION_IGUAL`, `DOWNGRADE_RIESGOSO`), `minSdkVersion`, librerías nativas `lib/<abi>/*.so` frente a `Build.SUPPORTED_ABIS`, archivos `.obb` no soportados y permisos sensibles añadidos en actualizaciones.
+- **Instalador transaccional oficial (`ApkSessionInstallerEngine` + `ApkInstallStatusReceiver`):**
+  - Soporta `.apk` individuales y contenedores divididos (`.apks`, `.apkm`, `.xapk`) en una sola sesión `PackageInstaller.Session` atómica con `fsync`, `USER_ACTION_REQUIRED` y `PACKAGE_SOURCE_LOCAL_FILE`.
+  - Receptor explícito no exportado con `PendingIntent.FLAG_MUTABLE` (estándar Android 14–16), validación OWASP de que `Intent.EXTRA_INTENT` pertenezca al sistema y limpieza automática de `cacheDir/apk_stage/`.
+- **Aislamiento para Google Play Store (`src/installer/AndroidManifest.xml`):**
+  - `REQUEST_INSTALL_PACKAGES` vive únicamente en `src/installer/AndroidManifest.xml` y se excluye por completo al compilar con `-PplayStoreStrict=true`.
+- **Pruebas y metadatos:** Nueva suite `PackageInstallerV296Test` y changelog `fastlane/metadata/android/es-ES/changelogs/35.txt`.
+
+---
+
+## [2.9.5] — Compilación `34`
 
 ### Apertura Universal de Archivos, Auditoría de `.apk` Externos y Estabilización del Asistente Proactivo
 - **Integración completa con *"Abrir con..."* (`ACTION_VIEW`) y *Compartir* (`ACTION_SEND`):**

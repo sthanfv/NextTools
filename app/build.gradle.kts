@@ -23,15 +23,20 @@ android {
 
   val enablePowerRoot =
     providers.gradleProperty("enablePowerRoot").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
+  val playStoreStrict =
+    providers.gradleProperty("playStoreStrict").map { it.equals("true", ignoreCase = true) }.getOrElse(false) &&
+      !enablePowerRoot
+  val enableDirectInstaller = !playStoreStrict
 
   defaultConfig {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 34
-    versionName = "2.9.5"
+    versionCode = 35
+    versionName = "2.9.6"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
+    buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())
     buildConfigField(
       "String",
       "EDITION_LABEL",
@@ -43,6 +48,10 @@ android {
     getByName("main") {
       // Aislamiento estricto en tiempo de compilación: el APK estándar de Google Play jamás compila invocaciones 'su' ni escrituras sysfs
       kotlin.directories.add(if (enablePowerRoot) "src/power/kotlin" else "src/standard/kotlin")
+    }
+    if (enableDirectInstaller) {
+      getByName("debug").manifest.srcFile("src/installer/AndroidManifest.xml")
+      getByName("release").manifest.srcFile("src/installer/AndroidManifest.xml")
     }
   }
 

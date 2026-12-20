@@ -108,6 +108,28 @@ object ProactiveNotificationPublisher {
     }.getOrDefault(false)
   }
 
+  /** Respaldo seguro cuando Android 12–16 impide lanzar la ventana de confirmación en segundo plano. */
+  @SuppressLint("MissingPermission")
+  fun notifyInstallPromptFallback(context: Context, title: String, body: String) {
+    val appCtx = context.applicationContext
+    if (!canPostNotifications(appCtx)) return
+    runCatching {
+      ensureChannels(appCtx)
+      val openPending = buildDeepLinkPendingIntent(appCtx, 4899, NotificationDestination.ESCUDO)
+      val notif =
+        NotificationCompat.Builder(appCtx, CHANNEL_PROACTIVE_SUGGESTIONS)
+          .setSmallIcon(R.drawable.ic_stat_nexttools)
+          .setContentTitle(title)
+          .setContentText(body)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+          .setColor(COLOR_BRAND_CYAN)
+          .setContentIntent(openPending)
+          .setAutoCancel(true)
+          .build()
+      NotificationManagerCompat.from(appCtx).notify(4899, notif)
+    }
+  }
+
   private fun ensureChannels(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return

@@ -1606,4 +1606,34 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - `NextTools-R8-instalable.apk` / `NextTools-v2.9.5-R8-instalable.apk` (`2562959` bytes / `2.44 MB`, SHA-256: `FA41E1194ABD4F5CFA54B07B15A3BE32945729275DBB1A8051C2EAC167E3283F`).
     - `NextTools-v2.9.5-debug.apk` (`15845006` bytes / `15.11 MB`, SHA-256: `0FDC43035409CF28954FB7955DC8B668AA9D4B747B7698BB8587E4B27EFCCA62`).
 - **Estado actual del sistema:**
-  - `v2.9.5` (`versionCode = 34`) auditado en código y binario, validado en ambos sabores, firmado con la llave oficial definitiva y publicado en GitHub Releases con el enlace fijo actualizado.
+  - `v2.9.5` (`versionCode = 34`) auditado en código y binario, validado en ambos sabores, firmado con la llave oficial definitiva y publicado en GitHub Releases.
+
+---
+
+## Instalador de Paquetes Verificado (`PackageInstaller.Session`, Split APKs y aislamiento Play Store) — Release v2.9.6 (Compilación 35) — 2026-12-20
+
+- **Qué cambió:**
+  - **Verificador pre-instalación puro (`ApkPreInstallVerifier.kt`):**
+    - Comparación criptográfica X.509 (`computeCertSha256Fingerprint`, `evaluateSignatureTrust`: `FIRMA_COINCIDE`, `FIRMA_DIFERENTE_PELIGRO`, `CERTIFICADO_DEBUG`, `NUEVA_SIN_REFERENCIA`, `SIN_CERTIFICADO`).
+    - Protección anti-downgrade y transiciones (`INSTALACION_LIMPIA`, `ACTUALIZACION`, `REINSTALACION_IGUAL`, `DOWNGRADE_RIESGOSO`), compatibilidad real de `minSdk` + `lib/<abi>` frente a `Build.SUPPORTED_ABIS`, bloqueo de `.obb` antiguos, diferencial de permisos sensibles nuevos en actualizaciones y traducción en español de todos los códigos `PackageInstaller.STATUS_*`.
+  - **Inspector transaccional y módulos Split (`ExternalApkArchiveInspector.kt` + `ApkBundleStageHelper.kt`):**
+    - Soporta `.apk`, `.apks`, `.apkm` y `.xapk` (tope `350 MB` y `32` splits), extrayendo los módulos de forma segura a `cacheDir/apk_stage/` con verificación ZIP y rutas canónicas, y limpieza automática en `AppContainer.purgeSharedMediaCache(...)` / `onTrimMemory()`.
+  - **Sesión oficial `PackageInstaller.Session` y receptor explícito (`ApkSessionInstallerEngine.kt` + `ApkInstallStatusReceiver.kt`):**
+    - Sesión atómica con `fsync`, `USER_ACTION_REQUIRED` y `PACKAGE_SOURCE_LOCAL_FILE`; receptor explícito no exportado compatible con `PendingIntent.FLAG_MUTABLE` (Android 14–16 / `targetSdk = 36`) y validación OWASP de que `Intent.EXTRA_INTENT` pertenezca al sistema (`FLAG_SYSTEM` / `FLAG_UPDATED_SYSTEM_APP`).
+  - **Aislamiento de permiso para Google Play (`app/src/installer/AndroidManifest.xml` + `app/build.gradle.kts`):**
+    - `REQUEST_INSTALL_PACKAGES` reside únicamente en `src/installer/AndroidManifest.xml` (excluido automáticamente al compilar con `-PplayStoreStrict=true` mediante `BuildConfig.DIRECT_INSTALLER_ENABLED`).
+  - **Interfaz, buscador y pruebas:**
+    - Nuevos controles `ExternalApkInstallerControls.kt` + `ExternalApkAuditCard.kt` ampliada, integración en `StorageAndSecurityViewModel.kt`, `HardwareSecurityTab.kt`, `HardwareScreen.kt` y `NavigationTabPages.kt`, preservación R8 en `proguard-rules.pro`, inferencia MIME en `MainActivity.kt`, buscador ampliado (`xapk`, `instalar apk`), `WhatsNewChangelogCatalog.kt` (`v2.9.6` / `35`), `PackageInstallerV296Test.kt` y `fastlane/metadata/android/es-ES/changelogs/35.txt`.
+- **Por qué cambió:**
+  - Dotar a NextTools de un verdadero instalador de paquetes conforme al estándar oficial de Android con verificación previa de firma, compatibilidad física y seguridad antes de instalar.
+- **Archivos afectados:**
+  - Nuevos: `app/src/installer/AndroidManifest.xml`, `ApkPreInstallVerifier.kt`, `ApkBundleStageHelper.kt`, `ApkSessionInstallerEngine.kt`, `ApkInstallStatusReceiver.kt`, `ExternalApkInstallerControls.kt`, `PackageInstallerV296Test.kt`, `fastlane/metadata/android/es-ES/changelogs/35.txt`.
+  - Modificados: `ExternalApkArchiveInspector.kt`, `ExternalApkAuditCard.kt`, `SecurityStorageModels.kt`, `IncomingShareIntentResolver.kt`, `AndroidManifest.xml`, `proguard-rules.pro`, `build.gradle.kts`, `AppContainer.kt`, `ProactiveNotificationPublisher.kt`, `StorageAndSecurityViewModel.kt`, `HardwareSecurityTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `QuickToolSearchSheet.kt`, `MainActivity.kt`, `WhatsNewChangelogCatalog.kt`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Validación dual 100 % verde: Estándar (`BUILD SUCCESSFUL in 12m 39s`, 122 tareas, Detekt 0 incidencias, LintDebug + LintVitalRelease limpios, `verifyBaselineProfilePackaging` `2.46 MB`) y Power Root (`BUILD SUCCESSFUL in 1m 39s`, 28 tareas).
+  - Auditoría binaria de `app-release.apk`: firma v2 oficial (`CN=sthanfv`, RSA 4096 bits, huella SHA-256 `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`), `zipalign -c 4` código `0`, `aapt2` confirmando `REQUEST_INSTALL_PACKAGES`, filtros `.apk`/`.apkm`/`.xapk` y `ApkInstallStatusReceiver`, más `baseline.prof`/`baseline.profm` y `classes.dex` verificados.
+  - Artefactos oficiales `v2.9.6`:
+    - `NextTools-R8-instalable.apk` / `NextTools-v2.9.6-R8-instalable.apk` (`2579447` bytes / `2.46 MB`, SHA-256: `3E5D785DA79316BB25C53F71170E102902DCE8BC069AEAB157899FE23C09447F`).
+    - `NextTools-v2.9.6-debug.apk` (`15894254` bytes / `15.16 MB`, SHA-256: `1401AD1F0C38C87E1AAC355054973F526981C6622ECF9BB1CD3A460D1771E676`).
+- **Estado actual del sistema:**
+  - `v2.9.6` (`versionCode = 35`) validado en ambos sabores, firmado oficialmente con `nexttools-release.jks` y listo en GitHub Releases con enlace fijo actualizado.

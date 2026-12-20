@@ -1,6 +1,9 @@
 package com.nexttools.app.domain.model
 
 import androidx.compose.runtime.Immutable
+import com.nexttools.app.data.security.ApkHardwareCompatibility
+import com.nexttools.app.data.security.SignatureTrustStatus
+import com.nexttools.app.data.security.VersionTransitionStatus
 
 /**
  * Nivel de riesgo determinado por el auditor de seguridad local (Antivirus / Escudo de APKs).
@@ -43,13 +46,40 @@ data class AppSecurityAuditItem(
 )
 
 /**
- * Resumen de la auditoría local de un archivo instalador `.apk` externo antes de instalarlo.
+ * Estado en vivo de una sesión transaccional `PackageInstaller.Session`.
+ */
+@Immutable
+data class ApkInstallSessionState(
+  val isInstalling: Boolean = false,
+  val sessionId: Int = -1,
+  val targetPackageName: String? = null,
+  val statusMessage: String? = null,
+  val isSuccess: Boolean = false,
+  val isError: Boolean = false,
+)
+
+/**
+ * Radiografía completa previa a la instalación de un `.apk` o paquete Split (`.apks` / `.apkm` / `.xapk`).
  */
 @Immutable
 data class ExternalApkAuditSummary(
   val fileName: String,
   val versionName: String,
+  val versionCode: Long = 0L,
+  val installedVersionName: String? = null,
+  val installedVersionCode: Long? = null,
   val alreadyInstalledOnDevice: Boolean,
+  val isSplitBundle: Boolean = false,
+  val splitCount: Int = 1,
+  val stagedApkPaths: List<String> = emptyList(),
+  val totalStagedBytes: Long = 0L,
+  val minSdk: Int = 0,
+  val certificateSha256: String = "",
+  val certificateSubject: String = "",
+  val signatureTrust: SignatureTrustStatus = SignatureTrustStatus.NUEVA_SIN_REFERENCIA,
+  val versionTransition: VersionTransitionStatus = VersionTransitionStatus.INSTALACION_LIMPIA,
+  val compatibility: ApkHardwareCompatibility = ApkHardwareCompatibility(),
+  val newlyAddedPermissions: List<String> = emptyList(),
   val auditItem: AppSecurityAuditItem,
 )
 

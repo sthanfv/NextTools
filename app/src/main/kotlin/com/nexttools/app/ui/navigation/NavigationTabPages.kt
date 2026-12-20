@@ -105,18 +105,16 @@ internal fun HardwareTabPage(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
       if (uri != null) storageSecVm.scanAuthorizedStorageTree(uri, notify)
     }
-  val externalApkLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) storageSecVm.inspectExternalApkUri(uri, notify)
-    }
+  val externalApkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) storageSecVm.inspectExternalApkUri(uri, notify)
+  }
 
   LaunchedEffect(pendingSharePayload?.nonce) {
     val payload = pendingSharePayload ?: return@LaunchedEffect
     if (payload.target != IncomingShareTarget.APK_ARCHIVE) return@LaunchedEffect
-    val uriStr = payload.uriString
     viewModel.consumePendingShare(payload.nonce)
-    if (!uriStr.isNullOrBlank()) {
-      runCatching { Uri.parse(uriStr) }.getOrNull()?.let { storageSecVm.inspectExternalApkUri(it, notify) }
+    payload.uriString?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }?.let {
+      storageSecVm.inspectExternalApkUri(it, notify)
     }
   }
 
@@ -147,7 +145,15 @@ internal fun HardwareTabPage(
     onOpenUsageAccessSettings = hardwareVm::openUsageAccessSettings,
     onStartSecurityAudit = { includeSys -> storageSecVm.runSecurityAudit(includeSys, notify) },
     onCancelSecurityAudit = { storageSecVm.cancelSecurityAudit(notify) },
-    onPickExternalApkClick = { externalApkLauncher.launch(arrayOf(IncomingShareIntentResolver.MIME_ANDROID_APK)) },
+    onPickExternalApkClick = {
+      externalApkLauncher.launch(
+        arrayOf(
+          IncomingShareIntentResolver.MIME_ANDROID_APK, IncomingShareIntentResolver.MIME_APKM_BUNDLE,
+          IncomingShareIntentResolver.MIME_XAPK_BUNDLE, "application/zip", "application/octet-stream",
+        ),
+      )
+    },
+    onInstallExternalApkClick = { storageSecVm.installAuditedExternalApk(notify) },
     onClearExternalApkAudit = storageSecVm::clearExternalApkAudit,
     onToggleWifiLowLatency = { enable -> hardwareVm.toggleWifiLowLatency(enable, haptic, notify) },
     onOpenDoNotDisturb = hardwareVm::openDoNotDisturbSettings,
@@ -156,17 +162,14 @@ internal fun HardwareTabPage(
     onCancelStorageScan = { storageSecVm.cancelStorageScan(notify) },
     onDeleteStorageCandidate = { cand -> storageSecVm.deleteStorageCandidate(cand, haptic, notify) },
     onCleanSafeJunkClick = { storageSecVm.cleanSafeJunkCategories(haptic, notify) },
-    onSaveSnapshotClick = {
-      recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify)
-    },
+    onSaveSnapshotClick = { recordsVm.saveFullSystemSnapshotToDb(toolsVm.sensorsState.value, toolsVm.gpsWeatherState.value, notify) },
     onRunStereoTest = { toolsVm.runStereoSpeakerTest(notify) },
     onRunEarpieceTest = { toolsVm.runEarpieceCallTest(notify) },
     onTestVibration = {
       toolsVm.runVibrationHardwareTest(
         onNotify = notify,
         onVerified = { ok ->
-          val st = if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO
-          else com.nexttools.app.domain.model.HardwareCheckState.REVISAR
+          val st = if (ok) com.nexttools.app.domain.model.HardwareCheckState.APROBADO else com.nexttools.app.domain.model.HardwareCheckState.REVISAR
           hardwareVm.updateHardwareCheckItem("Motor de Vibración", st)
         },
         onHardwareMissing = {
@@ -349,11 +352,8 @@ internal fun NetworkTabPage(
 
   val networkLocationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-      if (permissions.values.any { it }) {
-        networkVm.onNetworkLocationPermissionGranted(notify)
-      } else {
-        notify("Permiso de ubicación denegado: necesario para espectro Wi-Fi y celdas.")
-      }
+      if (permissions.values.any { it }) networkVm.onNetworkLocationPermissionGranted(notify)
+      else notify("Permiso de ubicación denegado: necesario para espectro Wi-Fi y celdas.")
     }
 
   val advancedTools =
@@ -375,9 +375,7 @@ internal fun NetworkTabPage(
         onRefreshCellular = { networkVm.inspectCellularCells(notify) },
         onRefreshAppDataUsage = { networkVm.refreshAppDataUsage(notify) },
         onOpenUsageAccessSettings = {
-          runCatching {
-            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-          }
+          runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         },
         onLoadFirewallApps = networkVm::loadFirewallApps,
         onToggleFirewallPackage = networkVm::toggleFirewallPackage,

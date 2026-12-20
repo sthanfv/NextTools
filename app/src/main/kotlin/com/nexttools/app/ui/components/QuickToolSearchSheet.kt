@@ -89,9 +89,9 @@ object QuickToolSearchCatalog {
       ),
       QuickToolCatalogItem(
         id = "apk_auditor",
-        title = "Escudo APK y Analizar Archivo .apk sin Instalar",
-        subtitle = "Mi Equipo → Escudo • Audita apps instaladas o archivos .apk externos sin Internet",
-        keywords = "escudo auditor privacidad apk abrir archivo instalador permisos sha256 rastreadores sideload",
+        title = "Escudo e Instalador Verificado (.apk / .apks / .xapk)",
+        subtitle = "Mi Equipo → Escudo • Verifica firma X.509, ABI, permisos nuevos e instala paquetes Split",
+        keywords = "escudo auditor instalador instalar privacidad apk apks apkm xapk split firma x509 abrir archivo permisos sha256 rastreadores sideload",
         targetTab = NextToolsTab.HARDWARE, targetSubTab = 1,
       ),
       QuickToolCatalogItem(

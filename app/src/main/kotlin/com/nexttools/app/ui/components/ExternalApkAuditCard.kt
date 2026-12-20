@@ -26,14 +26,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.security.AppSecurityScannerRepository
+import com.nexttools.app.data.security.SignatureTrustStatus
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
 
 /**
- * Tarjeta dedicada dentro de *Mi Equipo → Escudo* para mostrar el diagnóstico 100 % offline
- * de un archivo `.apk` externo antes de que el usuario decida instalarlo.
+ * Tarjeta dedicada del Instalador y Auditor Pre-Vuelo en *Mi Equipo → Escudo*:
+ * exhibe autenticidad X.509 frente a la versión instalada, compatibilidad ABI/SDK, permisos nuevos
+ * en actualizaciones, módulos Split APK (`.apks` / `.apkm` / `.xapk`), rastreadores y sesión `PackageInstaller`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -42,18 +44,20 @@ fun ExternalApkAuditResultCard(
   isInspecting: Boolean,
   summary: ExternalApkAuditSummary?,
   offlineModeEnabled: Boolean,
+  onInstallClick: () -> Unit,
+  onUninstallExistingClick: (String) -> Unit,
   onClear: () -> Unit,
   onNotify: (String) -> Unit,
 ) {
   if (!isInspecting && summary == null) return
 
   GlassCard(
-    title = "Revisión de instalador APK externo",
-    subtitle = "Análisis preventivo 100 % local antes de instalar en tu teléfono",
+    title = "Instalador y Auditor APK Verificado",
+    subtitle = "Comprobación criptográfica X.509, compatibilidad física y sesión oficial Android",
   ) {
     if (isInspecting) {
       Text(
-        text = "Inspeccionando permisos, certificado, rastreadores y huella SHA-256...",
+        text = "Verificando firma X.509, procesador ABI, módulos Split, permisos y huella SHA-256...",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
@@ -101,11 +105,30 @@ fun ExternalApkAuditResultCard(
     }
 
     Spacer(modifier = Modifier.height(6.dp))
-    val installStatus = if (current.alreadyInstalledOnDevice) "Ya existe en el teléfono" else "No instalada"
-    MetricKeyValueRow("Archivo", "${current.fileName} • ${String.format(Locale.getDefault(), "%.1f MB", app.totalApkSizeMb)}")
-    MetricKeyValueRow("Paquete", "${app.packageName} ($installStatus)")
-    if (app.targetSdk > 0) {
-      MetricKeyValueRow("Nivel SDK destino", "Android API ${app.targetSdk}")
+    val pkgType = if (current.isSplitBundle) "Split APK (${current.splitCount} partes)" else "APK único"
+    val sizeText = String.format(Locale.getDefault(), "%.1f MB", app.totalApkSizeMb)
+    val versionLine =
+      if (current.alreadyInstalledOnDevice && !current.installedVersionName.isNullOrBlank()) {
+        "${current.versionTransition.label}: v${current.installedVersionName} → v${current.versionName}"
+      } else {
+        "${current.versionTransition.label}: v${current.versionName} (código ${current.versionCode})"
+      }
+
+    MetricKeyValueRow("Archivo", "${current.fileName} • $pkgType • $sizeText")
+    MetricKeyValueRow("Paquete", app.packageName)
+    MetricKeyValueRow("Operación", versionLine)
+    MetricKeyValueRow("Firma X.509", current.signatureTrust.label)
+    MetricKeyValueRow("Procesador (ABI)", current.compatibility.abiSummary)
+    MetricKeyValueRow("Sistema Android", current.compatibility.sdkSummary)
+
+    if (current.newlyAddedPermissions.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = "Permisos nuevos en esta versión: ${current.newlyAddedPermissions.joinToString(", ")}",
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(0xFFD97706),
+      )
     }
 
     if (app.riskReasons.isNotEmpty()) {
@@ -114,61 +137,98 @@ fun ExternalApkAuditResultCard(
         Text(text = "• $reason", style = MaterialTheme.typography.bodySmall, color = riskColor)
       }
     }
-    if (app.dangerousPermissions.isNotEmpty()) {
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = "Permisos sensibles: ${app.dangerousPermissions.joinToString(", ")}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-    if (app.detectedTrackers.isNotEmpty()) {
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = "Rastreadores detectados (${app.detectedTrackers.size}): ${app.detectedTrackers.take(4).joinToString(", ")}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.tertiary,
-      )
-    }
 
-    Spacer(modifier = Modifier.height(10.dp))
-    FlowRow(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
-      verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
+    ExpandableTechnicalSection(
+      toggleTitle = "Ver certificado, permisos y rastreadores",
+      initialExpanded = current.signatureTrust == SignatureTrustStatus.FIRMA_DIFERENTE_PELIGRO,
     ) {
-      if (app.apkSha256.isNotBlank()) {
-        TactileOutlinedButton(
-          onClick = {
-            runCatching {
-              val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-              cb.setPrimaryClip(ClipData.newPlainText("SHA-256 APK", app.apkSha256))
-              onNotify("SHA-256 copiado: ${app.apkSha256.take(16)}...")
-            }
-          },
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-          Text("Copiar SHA-256", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
-        if (!offlineModeEnabled) {
+      if (current.certificateSubject.isNotBlank()) {
+        MetricKeyValueRow("Autor del certificado", current.certificateSubject)
+      }
+      if (current.certificateSha256.isNotBlank()) {
+        MetricKeyValueRow("Huella X.509", "${current.certificateSha256.take(23)}...")
+      }
+      if (app.dangerousPermissions.isNotEmpty()) {
+        Text(
+          text = "Permisos sensibles: ${app.dangerousPermissions.joinToString(", ")}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+      }
+      if (app.detectedTrackers.isNotEmpty()) {
+        Text(
+          text = "Rastreadores (${app.detectedTrackers.size}): ${app.detectedTrackers.take(5).joinToString(", ")}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.tertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+      }
+      FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
+        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
+      ) {
+        if (app.apkSha256.isNotBlank()) {
           TactileOutlinedButton(
             onClick = {
-              val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
-              if (url != null) {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }.onFailure {
-                  onNotify("No se encontró un navegador disponible.")
-                }
+              runCatching {
+                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("SHA-256 APK", app.apkSha256))
+                onNotify("SHA-256 del paquete copiado: ${app.apkSha256.take(16)}...")
               }
             },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
           ) {
-            Text("Consultar en VirusTotal", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text("Copiar SHA-256", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+          }
+          if (!offlineModeEnabled) {
+            TactileOutlinedButton(
+              onClick = {
+                val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
+                if (url != null) {
+                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  runCatching { context.startActivity(intent) }.onFailure {
+                    onNotify("No se encontró un navegador disponible.")
+                  }
+                }
+              },
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+              Text("VirusTotal (Hash)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+          }
+        }
+        if (current.certificateSha256.isNotBlank()) {
+          TactileOutlinedButton(
+            onClick = {
+              runCatching {
+                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("Huella X.509", current.certificateSha256))
+                onNotify("Huella X.509 del firmante copiada.")
+              }
+            },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          ) {
+            Text("Copiar firma X.509", style = MaterialTheme.typography.labelMedium, maxLines = 1)
           }
         }
       }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+    ExternalApkInstallerActionBlock(
+      context = context,
+      summary = current,
+      onStartInstallSession = onInstallClick,
+      onUninstallExistingClick = onUninstallExistingClick,
+      onNotify = onNotify,
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
       TactileTextButton(onClick = onClear) {
-        Text("Cerrar revisión", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text("Cerrar y limpiar temporal", style = MaterialTheme.typography.labelMedium, maxLines = 1)
       }
     }
   }

@@ -32,6 +32,35 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 35,
+        versionName = "2.9.6",
+        headline = "Instalador de paquetes verificado con PackageInstaller",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Instalador",
+              title = "Sesiones transaccionales APK y Split APK",
+              detail =
+                "Instala o actualiza paquetes .apk, .apks, .apkm y .xapk desde NextTools usando " +
+                  "PackageInstaller.Session con verificación fsync y confirmación oficial de Android.",
+            ),
+            WhatsNewHighlight(
+              badge = "Seguridad",
+              title = "Verificación X.509, ABI y anti-downgrade",
+              detail =
+                "Compara la firma del autor contra la app instalada, revisa permisos nuevos en " +
+                  "actualizaciones y bloquea paquetes incompatibles con tu procesador o versión de Android.",
+            ),
+            WhatsNewHighlight(
+              badge = "Edición",
+              title = "Aislamiento limpio para Play Store",
+              detail =
+                "El permiso REQUEST_INSTALL_PACKAGES se aísla en src/installer/ y se excluye por " +
+                  "completo al compilar con -PplayStoreStrict=true.",
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 34,
         versionName = "2.9.5",
         headline = "Apertura universal de archivos y asistente Wi-Fi inteligente",

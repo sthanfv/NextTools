@@ -207,6 +207,22 @@ class AppContainer(val application: Application) {
         }
       }
     }
+    purgeStaleApkStagingCache(maxAgeMs = if (maxAgeMs == 0L) 30L * 60L * 1000L else maxAgeMs)
+  }
+
+  private fun purgeStaleApkStagingCache(maxAgeMs: Long) {
+    runCatching {
+      val stageDir = File(application.cacheDir, "apk_stage")
+      if (!stageDir.exists() || !stageDir.isDirectory) return@runCatching
+      val canonicalRoot = stageDir.canonicalPath + File.separator
+      val cutoff = if (maxAgeMs > 0L) System.currentTimeMillis() - maxAgeMs else Long.MAX_VALUE
+      stageDir.listFiles()?.forEach { entry ->
+        val safePath = runCatching { entry.canonicalPath }.getOrNull().orEmpty()
+        if (entry.isFile && safePath.startsWith(canonicalRoot) && entry.lastModified() <= cutoff) {
+          runCatching { entry.delete() }
+        }
+      }
+    }
   }
 
   /**
