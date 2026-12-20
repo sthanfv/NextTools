@@ -37,15 +37,6 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 
-/**
- * Pestañas disponibles dentro del diálogo de novedades e índice de funciones.
- */
-internal enum class WhatsNewDialogTab(val label: String) {
-  ESTA_VERSION("Actual"),
-  FUNCIONES("Funciones"),
-  HISTORIAL("Historial"),
-}
-
 internal val WhatsNewTabLabels: List<String> = WhatsNewDialogTab.entries.map { it.label }
 
 /**

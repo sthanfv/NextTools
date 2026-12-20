@@ -1688,3 +1688,20 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - `verifyPerformanceAndQuality assembleDebug` (`:app:detekt`, `:baselineprofile:detekt`, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:lintVitalRelease`, `:app:compileDebugAndroidTestKotlin`, `:app:verifyBaselineProfilePackaging` y `assembleDebug`): ✅ `BUILD SUCCESSFUL in 7m 7s`.
   - Compilación `assembleRelease`: ✅ `BUILD SUCCESSFUL in 4m 13s` (52 tareas, R8 Full Mode + Baseline Profile).
+
+---
+
+## Release v2.9.8 (Compilación 38) — Cartelera 3 Pestañas «Novedades e Índice de Funciones» y Limpieza Interna — 2026-12-20
+
+- **Qué cambió:**
+  - Se integró desde `origin/main` el commit `363d1f7` (`versionCode = 38`, `versionName = "2.9.8"`): diálogo de novedades de 3 pestañas (`Actual`, `Funciones`, `Historial`) alimentado desde `QuickToolSearchCatalog`, botón permanente en *Acerca de NextTools*, barra dinámica de privilegios con `NextToolsPrivilegeMotion`, cancelación cooperativa en `ExtendedDeviceTelemetryRepository`, blindaje `applicationContext` en `ResourceBudgetGovernor` y refactorización modular (`NotificationPendingIntentFactory.kt`, `DeviceAudioFormatter.kt`, `RecordsTabPage.kt`, `StorageAndSecurityFormatters.kt`, `WhatsNewTabsContent.kt`).
+  - Se corrigió la incidencia de Detekt `MatchingDeclarationName` en `WhatsNewTabsContent.kt` extrayendo `WhatsNewDialogTab` a `WhatsNewDialogTab.kt`.
+- **Por qué cambió:**
+  - Incorporar la cartelera interactiva de 3 pestañas y mejoras internas manteniendo Detekt, Lint, pruebas unitarias y compilación R8 al 100 %.
+- **Archivos afectados:**
+  - **Nuevo:** `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewDialogTab.kt`.
+  - **Modificados:** `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewTabsContent.kt`, `MEMORY.md` (además de los 27 archivos integrados en `363d1f7`).
+- **Decisiones técnicas tomadas:**
+  - Extraer `WhatsNewDialogTab` a su propio archivo homónimo mantiene intacta la visibilidad `internal` dentro del paquete y satisface `MatchingDeclarationName` en Detekt sin alterar la interfaz pública.
+- **Estado actual del sistema:**
+  - `verifyPerformanceAndQuality assembleDebug assembleRelease --no-daemon`: ✅ `BUILD SUCCESSFUL in 10m 1s` (122 tareas: Detekt 0 incidencias, pruebas unitarias JVM, Lint Debug/VitalRelease, `compileDebugAndroidTestKotlin`, `verifyBaselineProfilePackaging` `2.48 MB`, Debug y Release R8).
