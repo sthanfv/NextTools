@@ -32,6 +32,34 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 34,
+        versionName = "2.9.5",
+        headline = "Apertura universal de archivos y asistente Wi-Fi inteligente",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Archivos",
+              title = "«Abrir con NextTools» en fotos, PDF, APK y .txt",
+              detail =
+                "Abre imágenes, PDFs, textos cifrados y archivos .apk directamente desde tu gestor " +
+                  "de archivos para revisarlos 100 % sin conexión antes de instalarlos.",
+            ),
+            WhatsNewHighlight(
+              badge = "Wi-Fi",
+              title = "Detección de redes nuevas con lista de confianza",
+              detail =
+                "Ofrece analizar cada red Wi-Fi nueva a la que te conectes y permite marcar tus " +
+                  "redes habituales como confiables en un toque sin drenar batería.",
+            ),
+            WhatsNewHighlight(
+              badge = "Búsqueda",
+              title = "Buscador interno ampliado por formato",
+              detail =
+                "Encuentra al instante herramientas buscando por tipo de archivo (.apk, .pdf, foto, .txt o NX2).",
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 33,
         versionName = "2.9.4",
         headline = "NextTools proactiva y Share Sheet completo",

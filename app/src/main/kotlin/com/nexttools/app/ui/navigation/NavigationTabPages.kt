@@ -2,6 +2,7 @@ package com.nexttools.app.ui.navigation
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nexttools.app.core.share.IncomingShareIntentResolver
+import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
@@ -97,35 +100,38 @@ internal fun HardwareTabPage(
   val (hasProximitySensor, proximityCm) = proximityFlow.collectAsStateWithLifecycle(initialValue = true to null).value
 
   val effectiveGovernance = remember(governance, isStereoTesting) { governance.copy(isStereoTesting = isStereoTesting) }
+  val pendingSharePayload by viewModel.pendingSharePayload.collectAsStateWithLifecycle()
   val storageTreeLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
       if (uri != null) storageSecVm.scanAuthorizedStorageTree(uri, notify)
     }
+  val externalApkLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) storageSecVm.inspectExternalApkUri(uri, notify)
+    }
+
+  LaunchedEffect(pendingSharePayload?.nonce) {
+    val payload = pendingSharePayload ?: return@LaunchedEffect
+    if (payload.target != IncomingShareTarget.APK_ARCHIVE) return@LaunchedEffect
+    val uriStr = payload.uriString
+    viewModel.consumePendingShare(payload.nonce)
+    if (!uriStr.isNullOrBlank()) {
+      runCatching { Uri.parse(uriStr) }.getOrNull()?.let { storageSecVm.inspectExternalApkUri(it, notify) }
+    }
+  }
 
   HardwareScreen(
-    snapshot = hardware,
-    governance = effectiveGovernance,
-    installedApps = installedApps,
-    batteryTempHistory = batteryTempHistory,
-    batteryPowerHistory = batteryPowerHistory,
-    alertConfig = alertConfig,
-    deviceCapabilities = deviceCapabilities,
-    storageCleanReport = storageCleanReport,
-    duplicateScanReport = duplicateScanReport,
-    appStorageSummary = appStorageSummary,
-    privilegeState = privilegeState,
-    deepBatteryReport = deepBatteryReport,
-    isRunningDeepBattery = isRunningDeepBattery,
-    powerRootStatus = powerRootStatus,
-    isRunningPowerRoot = isRunningPowerRoot,
-    securityAuditReport = securityAuditReport,
-    gameBoosterState = gameBoosterState,
-    proximityCm = proximityCm,
-    hasProximitySensor = hasProximitySensor,
-    isEarpieceTesting = isEarpieceTesting,
-    soundMeter = soundMeter,
-    hardwareChecklist = hardwareChecklist,
-    externalHardwareCheckOpen = hardwareCheckModalOpen,
+    snapshot = hardware, governance = effectiveGovernance, installedApps = installedApps,
+    batteryTempHistory = batteryTempHistory, batteryPowerHistory = batteryPowerHistory,
+    alertConfig = alertConfig, deviceCapabilities = deviceCapabilities,
+    storageCleanReport = storageCleanReport, duplicateScanReport = duplicateScanReport,
+    appStorageSummary = appStorageSummary, privilegeState = privilegeState,
+    deepBatteryReport = deepBatteryReport, isRunningDeepBattery = isRunningDeepBattery,
+    powerRootStatus = powerRootStatus, isRunningPowerRoot = isRunningPowerRoot,
+    securityAuditReport = securityAuditReport, gameBoosterState = gameBoosterState,
+    proximityCm = proximityCm, hasProximitySensor = hasProximitySensor,
+    isEarpieceTesting = isEarpieceTesting, soundMeter = soundMeter,
+    hardwareChecklist = hardwareChecklist, externalHardwareCheckOpen = hardwareCheckModalOpen,
     requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.subTab,
     requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.nonce ?: 0L,
     onOptimizeMemoryClick = { hardwareVm.runSafeMemoryOptimization(haptic, notify) },
@@ -137,13 +143,12 @@ internal fun HardwareTabPage(
     onRestoreAppClick = { hardwareVm.requestRestoreApp(it, notify) },
     onUninstallAppClick = { hardwareVm.requestUninstallApp(it, notify) },
     onRefreshAppsClick = hardwareVm::refreshInstalledApps,
-    onResumeRefreshApps = {
-      hardwareVm.refreshInstalledAppsIfNeeded()
-      privilegeVm.refreshPrivilegeState()
-    },
+    onResumeRefreshApps = { hardwareVm.refreshInstalledAppsIfNeeded(); privilegeVm.refreshPrivilegeState() },
     onOpenUsageAccessSettings = hardwareVm::openUsageAccessSettings,
     onStartSecurityAudit = { includeSys -> storageSecVm.runSecurityAudit(includeSys, notify) },
     onCancelSecurityAudit = { storageSecVm.cancelSecurityAudit(notify) },
+    onPickExternalApkClick = { externalApkLauncher.launch(arrayOf(IncomingShareIntentResolver.MIME_ANDROID_APK)) },
+    onClearExternalApkAudit = storageSecVm::clearExternalApkAudit,
     onToggleWifiLowLatency = { enable -> hardwareVm.toggleWifiLowLatency(enable, haptic, notify) },
     onOpenDoNotDisturb = hardwareVm::openDoNotDisturbSettings,
     onOptimizeGamePackage = { pkg -> hardwareVm.optimizeGamePackage(pkg, notify) },

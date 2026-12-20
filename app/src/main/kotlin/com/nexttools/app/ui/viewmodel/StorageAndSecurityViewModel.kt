@@ -11,6 +11,7 @@ import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.execution.TaskOrchestrator
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.security.ExternalApkArchiveInspector
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
@@ -109,8 +110,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           } else {
             "${audited.size} apps revisadas: $high con riesgo alto y $review para revisar."
           }
-        _securityAuditReport.value =
-          SecurityAuditReport(
+        _securityAuditReport.update { prev ->
+          prev.copy(
             isScanning = false,
             scannedCount = audited.size,
             totalToScan = audited.size,
@@ -120,6 +121,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
             items = audited,
             lastScanSummary = summary,
           )
+        }
         val notifTitle =
           when {
             high > 0 -> "$high app(s) con riesgo alto detectadas"
@@ -154,9 +156,50 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
 
   fun cancelSecurityAudit(onNotify: (String) -> Unit) {
     orchestrator.cancelLane(TaskLane.SECURITY)
-    _securityAuditReport.update { it.copy(isScanning = false) }
+    _securityAuditReport.update { it.copy(isScanning = false, isInspectingExternalApk = false) }
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_SECURITY_SCAN)
     onNotify("Auditoría de privacidad cancelada.")
+  }
+
+  /**
+   * Analiza un archivo `.apk` externo recibido desde *Compartir*, *"Abrir con..."* o el selector de archivos,
+   * sin necesidad de instalarlo y borrando la copia temporal de trabajo al terminar.
+   */
+  fun inspectExternalApkUri(uri: Uri, onNotify: (String) -> Unit) {
+    orchestrator.launchTracked(
+      scope = viewModelScope,
+      lane = TaskLane.SECURITY,
+      timeoutMs = TaskOrchestrator.SCAN_TIMEOUT_MS,
+      onTimeoutOrError = { err ->
+        _securityAuditReport.update { it.copy(isInspectingExternalApk = false) }
+        val reason = SystemNotificationHelper.translateThrowableToSpanish(err)
+        onNotify("No se pudo revisar el archivo APK: $reason.")
+      },
+    ) {
+      _securityAuditReport.update { it.copy(isInspectingExternalApk = true) }
+      try {
+        val result =
+          ExternalApkArchiveInspector.inspectApkUri(
+            context = getApplication(),
+            uri = uri,
+            budgetProvider = container.resourceBudgetGovernor::currentBudget,
+          )
+        val summary = result.getOrNull()
+        if (summary != null) {
+          _securityAuditReport.update { it.copy(externalApkAudit = summary, isInspectingExternalApk = false) }
+          onNotify("APK revisado (${summary.auditItem.riskLevel.label}): ${summary.auditItem.appName}")
+        } else {
+          val msg = result.exceptionOrNull()?.message ?: "El archivo seleccionado no es un APK válido."
+          onNotify(msg)
+        }
+      } finally {
+        _securityAuditReport.update { it.copy(isInspectingExternalApk = false) }
+      }
+    }
+  }
+
+  fun clearExternalApkAudit() {
+    _securityAuditReport.update { it.copy(externalApkAudit = null, isInspectingExternalApk = false) }
   }
 
   /**

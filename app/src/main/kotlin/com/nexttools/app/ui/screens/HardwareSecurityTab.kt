@@ -34,6 +34,7 @@ import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
+import com.nexttools.app.ui.components.ExternalApkAuditResultCard
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileButton
@@ -60,8 +61,23 @@ fun LazyListScope.hardwareSecurityItems(
   onCancelSecurityAudit: () -> Unit,
   onOpenAppDetailsClick: (String) -> Unit,
   onUninstallAppClick: (String) -> Unit,
+  onPickExternalApkClick: () -> Unit = {},
+  onClearExternalApkAudit: () -> Unit = {},
   onNotify: (String) -> Unit,
 ) {
+  if (report.isInspectingExternalApk || report.externalApkAudit != null) {
+    item(key = "sec_external_apk_card", contentType = "sec_external_apk") {
+      ExternalApkAuditResultCard(
+        context = context,
+        isInspecting = report.isInspectingExternalApk,
+        summary = report.externalApkAudit,
+        offlineModeEnabled = offlineModeEnabled,
+        onClear = onClearExternalApkAudit,
+        onNotify = onNotify,
+      )
+    }
+  }
+
   item(key = "sec_header", contentType = "sec_header") {
     GlassCard(
       title = "Seguridad de tus apps",
@@ -120,6 +136,20 @@ fun LazyListScope.hardwareSecurityItems(
             }
           },
         )
+        Spacer(modifier = Modifier.height(8.dp))
+        TactileOutlinedButton(
+          onClick = onPickExternalApkClick,
+          enabled = !report.isInspectingExternalApk,
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = CompactButtonPadding,
+        ) {
+          Text(
+            text = if (report.isInspectingExternalApk) "Revisando instalador APK..." else "Analizar archivo .apk sin instalar",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
 
       if (report.items.isNotEmpty()) {

@@ -121,6 +121,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       when (payload.target) {
         IncomingShareTarget.PHOTO_EXIF -> ROUTE_SHARE_PHOTO
         IncomingShareTarget.PDF_TOOLBOX -> ROUTE_SHARE_PDF
+        IncomingShareTarget.APK_ARCHIVE -> ROUTE_SHARE_APK
         IncomingShareTarget.VAULT_OPEN_MESSAGE -> ROUTE_SHARE_VAULT
         IncomingShareTarget.QR_TEXT_REVIEW -> ROUTE_SHARE_QR
       }
@@ -222,6 +223,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       ROUTE_NOTIF_HEALTH -> navigateToTool(NextToolsTab.HARDWARE, subTab = 0)
       ROUTE_NOTIF_SECURITY_SHIELD -> navigateToTool(NextToolsTab.HARDWARE, subTab = 1)
       ROUTE_NOTIF_MAINTENANCE -> navigateToTool(NextToolsTab.HARDWARE, subTab = 2)
+      ROUTE_NOTIF_NETWORK_STATUS -> navigateToTool(NextToolsTab.RED, subTab = 0)
       ROUTE_NOTIF_NETWORK_LAN -> navigateToTool(NextToolsTab.RED, subTab = 2)
       ROUTE_NOTIF_RECORDS -> navigateToTool(NextToolsTab.ARCHIVOS, subTab = 0)
       ROUTE_SHARE_PHOTO -> {
@@ -231,6 +233,10 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       ROUTE_SHARE_PDF -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)
         showBannerMessage("PDF recibido: abriendo visor local y auditoría de metadatos.")
+      }
+      ROUTE_SHARE_APK -> {
+        navigateToTool(NextToolsTab.HARDWARE, subTab = 1)
+        showBannerMessage("Instalador APK recibido: analizando permisos, firmas y rastreadores sin instalarlo.")
       }
       ROUTE_SHARE_VAULT -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)
@@ -261,12 +267,14 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val ROUTE_NOTIF_HEALTH = "notif_route_health"
     const val ROUTE_NOTIF_SECURITY_SHIELD = "notif_route_security_shield"
     const val ROUTE_NOTIF_MAINTENANCE = "notif_route_maintenance"
+    const val ROUTE_NOTIF_NETWORK_STATUS = "notif_route_network_status"
     const val ROUTE_NOTIF_NETWORK_LAN = "notif_route_network_lan"
     const val ROUTE_NOTIF_RECORDS = "notif_route_records"
 
-    // Rutas de navegación desde la hoja de compartir nativa de Android (ACTION_SEND / ACTION_VIEW)
+    // Rutas de navegación desde Compartir y "Abrir con..." de Android (ACTION_SEND / ACTION_VIEW)
     const val ROUTE_SHARE_PHOTO = "share_route_photo"
     const val ROUTE_SHARE_PDF = "share_route_pdf"
+    const val ROUTE_SHARE_APK = "share_route_apk"
     const val ROUTE_SHARE_VAULT = "share_route_vault"
     const val ROUTE_SHARE_QR = "share_route_qr"
 
@@ -281,10 +289,12 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         ROUTE_NOTIF_HEALTH,
         ROUTE_NOTIF_SECURITY_SHIELD,
         ROUTE_NOTIF_MAINTENANCE,
+        ROUTE_NOTIF_NETWORK_STATUS,
         ROUTE_NOTIF_NETWORK_LAN,
         ROUTE_NOTIF_RECORDS,
         ROUTE_SHARE_PHOTO,
         ROUTE_SHARE_PDF,
+        ROUTE_SHARE_APK,
         ROUTE_SHARE_VAULT,
         ROUTE_SHARE_QR,
       )

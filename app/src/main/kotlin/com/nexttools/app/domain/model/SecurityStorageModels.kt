@@ -43,7 +43,18 @@ data class AppSecurityAuditItem(
 )
 
 /**
- * Estado agregado del escaneo de seguridad de aplicaciones (con progreso y cancelación real).
+ * Resumen de la auditoría local de un archivo instalador `.apk` externo antes de instalarlo.
+ */
+@Immutable
+data class ExternalApkAuditSummary(
+  val fileName: String,
+  val versionName: String,
+  val alreadyInstalledOnDevice: Boolean,
+  val auditItem: AppSecurityAuditItem,
+)
+
+/**
+ * Estado agregado del escaneo de seguridad de aplicaciones (con progreso, cancelación real e inspección de `.apk` externos).
  */
 @Immutable
 data class SecurityAuditReport(
@@ -55,6 +66,8 @@ data class SecurityAuditReport(
   val totalTrackersDetected: Int = 0,
   val items: List<AppSecurityAuditItem> = emptyList(),
   val lastScanSummary: String? = null,
+  val isInspectingExternalApk: Boolean = false,
+  val externalApkAudit: ExternalApkAuditSummary? = null,
 )
 
 /**

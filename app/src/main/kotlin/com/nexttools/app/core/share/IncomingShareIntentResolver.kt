@@ -3,25 +3,29 @@ package com.nexttools.app.core.share
 import androidx.compose.runtime.Immutable
 
 /**
- * Destinos seguros soportados por la hoja de compartir nativa de Android (`ACTION_SEND` / `ACTION_VIEW`).
+ * Destinos seguros soportados por la hoja de compartir y el selector *"Abrir con..."* de Android
+ * (`ACTION_SEND` / `ACTION_VIEW`).
  */
 enum class IncomingShareTarget {
-  /** Abre Herramientas → Utilidades para limpiar metadatos EXIF de una fotografía compartida. */
+  /** Abre Herramientas → Utilidades para limpiar metadatos EXIF de una fotografía compartida o abierta. */
   PHOTO_EXIF,
 
   /** Abre Herramientas → Utilidades para visualizar o limpiar un documento PDF sin anuncios. */
   PDF_TOOLBOX,
 
-  /** Abre Herramientas → Utilidades → Claves y Mensajes para abrir un texto cifrado NX2/NT1. */
+  /** Abre Mi Equipo → Escudo para auditar un archivo instalador `.apk` externo antes de instalarlo. */
+  APK_ARCHIVE,
+
+  /** Abre Herramientas → Utilidades → Claves y Mensajes para desbloquear un texto cifrado NX2/NT1. */
   VAULT_OPEN_MESSAGE,
 
-  /** Abre Herramientas → QR / Barras para revisar un enlace o texto compartido. */
+  /** Abre Herramientas → QR / Barras para revisar un enlace o texto recibido. */
   QR_TEXT_REVIEW,
 }
 
 /**
- * Carga útil inmutable y segura proveniente de la hoja de compartir nativa (`ACTION_SEND` / `ACTION_VIEW`)
- * para precargar directamente la herramienta destino sin depender de almacenamiento temporal externo.
+ * Carga útil inmutable y segura proveniente de `ACTION_SEND` o `ACTION_VIEW`
+ * para precargar directamente la herramienta destino sin depender de almacenamiento externo.
  */
 @Immutable
 data class PendingSharePayload(
@@ -32,9 +36,7 @@ data class PendingSharePayload(
 )
 
 /**
- * Resultado inmutable de resolver un `Intent` externo de compartición o visualización.
- *
- * Mantiene únicamente metadatos seguros de enrutamiento para no retener rutas ni datos sensibles en logs.
+ * Resultado inmutable de resolver un `Intent` externo de compartición o apertura de archivo.
  */
 data class IncomingShareRequest(
   val target: IncomingShareTarget,
@@ -42,18 +44,19 @@ data class IncomingShareRequest(
 )
 
 /**
- * Resolutor puro (100 % testable en JVM) para integrar NextTools con la hoja de compartir de Android
- * siguiendo las guías de seguridad OWASP MASVS-PLATFORM (validación estricta de acción y tipo MIME).
+ * Resolutor puro (100 % testable en JVM) para integrar NextTools con *Compartir* y *"Abrir con..."* de Android
+ * siguiendo OWASP MASVS-PLATFORM (validación estricta de acción, esquema `content://` y tipo MIME).
  */
 object IncomingShareIntentResolver {
 
   const val ACTION_SEND = "android.intent.action.SEND"
   const val ACTION_VIEW = "android.intent.action.VIEW"
+  const val MIME_ANDROID_APK = "application/vnd.android.package-archive"
   const val MAX_SHARED_TEXT_CHARS = 32_768
 
   /**
    * Clasifica una acción, tipo MIME y vista previa opcional de texto en un destino interno seguro.
-   * Devuelve `null` si el `Intent` no corresponde a un tipo soportado por NextTools.
+   * Devuelve `null` si el `Intent` no corresponde a un formato soportado por NextTools.
    */
   fun resolve(
     action: String?,
@@ -77,15 +80,21 @@ object IncomingShareIntentResolver {
           userMessage = "PDF recibido: abriendo visor local y auditoría de metadatos.",
         )
 
-      cleanAction == ACTION_SEND && normalizedMime.startsWith("text/") -> resolveTextShare(sharedText)
+      normalizedMime == MIME_ANDROID_APK ->
+        IncomingShareRequest(
+          target = IncomingShareTarget.APK_ARCHIVE,
+          userMessage = "Instalador APK recibido: analizando permisos, firmas y rastreadores sin instalarlo.",
+        )
+
+      normalizedMime.startsWith("text/") -> resolveTextShare(sharedText)
 
       else -> null
     }
   }
 
   /**
-   * Construye una carga útil segura lista para precargar la herramienta destino, validando esquema
-   * `content://` para URIs y acotando la longitud de texto compartido para evitar saturación en RAM.
+   * Construye una carga útil segura lista para precargar la herramienta destino, exigiendo esquema
+   * `content://` en archivos externos y acotando la longitud de texto compartido.
    */
   fun resolvePayload(
     action: String?,
@@ -97,20 +106,15 @@ object IncomingShareIntentResolver {
     val request = resolve(action = action, mimeType = mimeType, sharedText = sharedText) ?: return null
     val safeUri = sharedUriString?.takeIf(::isSafeShareUri)
     val safeText = extractSafeSharedText(sharedText)
+    val usesUriTarget =
+      request.target == IncomingShareTarget.PHOTO_EXIF ||
+        request.target == IncomingShareTarget.PDF_TOOLBOX ||
+        request.target == IncomingShareTarget.APK_ARCHIVE
+
     return PendingSharePayload(
       target = request.target,
-      uriString =
-        if (request.target == IncomingShareTarget.PHOTO_EXIF || request.target == IncomingShareTarget.PDF_TOOLBOX) {
-          safeUri
-        } else {
-          null
-        },
-      text =
-        if (request.target == IncomingShareTarget.VAULT_OPEN_MESSAGE || request.target == IncomingShareTarget.QR_TEXT_REVIEW) {
-          safeText
-        } else {
-          null
-        },
+      uriString = if (usesUriTarget) safeUri else null,
+      text = if (!usesUriTarget) safeText else null,
       nonce = nonce,
     )
   }
@@ -121,7 +125,7 @@ object IncomingShareIntentResolver {
     return trimmed.startsWith("content://", ignoreCase = true) && trimmed.length <= 2_048
   }
 
-  /** Limpia y limita la longitud del texto recibido desde otras aplicaciones. */
+  /** Limpia y limita la longitud del texto recibido desde otras aplicaciones o archivos `.txt`. */
   fun extractSafeSharedText(rawText: String?): String? {
     val clean = rawText?.trim()?.take(MAX_SHARED_TEXT_CHARS).orEmpty()
     return clean.ifBlank { null }

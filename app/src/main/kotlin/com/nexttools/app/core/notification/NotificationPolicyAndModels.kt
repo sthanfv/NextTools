@@ -25,6 +25,7 @@ enum class NotificationDestination(
   SALUD(NextToolsViewModel.ROUTE_NOTIF_HEALTH, "Salud del equipo", "Ver salud"),
   ESCUDO(NextToolsViewModel.ROUTE_NOTIF_SECURITY_SHIELD, "Seguridad de apps", "Revisar apps"),
   LIMPIEZA(NextToolsViewModel.ROUTE_NOTIF_MAINTENANCE, "Espacio libre", "Ver limpieza"),
+  RED_ESTADO(NextToolsViewModel.ROUTE_NOTIF_NETWORK_STATUS, "Estado de tu Wi-Fi", "Analizar red"),
   RED_LOCAL(NextToolsViewModel.ROUTE_NOTIF_NETWORK_LAN, "Equipos en tu Wi-Fi", "Ver equipos"),
   HISTORIAL(NextToolsViewModel.ROUTE_NOTIF_RECORDS, "Reportes", "Ver historial"),
 }

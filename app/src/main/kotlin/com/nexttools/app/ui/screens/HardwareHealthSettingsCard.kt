@@ -226,12 +226,12 @@ internal fun HealthAlertsAndAppearanceSection(
   }
   Spacer(modifier = Modifier.height(10.dp))
   Text(
-    "Cuidado proactivo (opcional, batería mínima)",
+    "Asistente proactivo (opcional, consumo mínimo)",
     style = MaterialTheme.typography.titleSmall,
     color = MaterialTheme.colorScheme.onSurface,
   )
   Text(
-    "Usa JobScheduler nativo: despierta solo un instante para revisar, avisarte y volver a apagarse.",
+    "Despierta solo cuando hace falta, te ofrece analizar redes o necesidades reales y vuelve a reposo.",
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
@@ -243,12 +243,12 @@ internal fun HealthAlertsAndAppearanceSection(
   ) {
     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
       Text(
-        "Revisar Wi-Fi al conectarse",
+        "Detectar redes Wi-Fi nuevas",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
-        "Aviso discreto si una red nueva es abierta o tiene señal débil",
+        "Pregunta si quieres analizar una red nueva (o confiar en ella) y avisa si es abierta o débil",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -271,12 +271,12 @@ internal fun HealthAlertsAndAppearanceSection(
   ) {
     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
       Text(
-        "Chequeo periódico silencioso",
+        "Revisión periódica inteligente",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
-        "Cada ~12 h revisa espacio libre, calor y apps nuevas riesgosas",
+        "Sugiere liberar espacio, enfriar el equipo o revisar apps nuevas con permisos sensibles",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

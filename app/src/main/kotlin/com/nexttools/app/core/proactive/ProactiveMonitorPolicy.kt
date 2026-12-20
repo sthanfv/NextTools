@@ -2,9 +2,10 @@ package com.nexttools.app.core.proactive
 
 import com.nexttools.app.core.notification.NotificationDestination
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
- * Aviso proactivo inmutable listo para enviarse mediante [com.nexttools.app.core.notification.SystemNotificationHelper].
+ * Aviso proactivo inmutable listo para entregarse mediante notificaciones nativas de NextTools.
  */
 data class ProactiveAlertMessage(
   val alertKey: String,
@@ -12,14 +13,16 @@ data class ProactiveAlertMessage(
   val body: String,
   val isCritical: Boolean,
   val destination: NotificationDestination,
+  val networkFingerprint: String? = null,
+  val canTrustNetwork: Boolean = false,
 )
 
 /**
- * Políticas puras (100 % testables en JVM) para el modo proactivo ligero de NextTools:
- * "despertar, revisar, avisar si hace falta y apagarse".
- *
- * Privacidad por diseño: las redes Wi-Fi se comparan únicamente mediante huellas SHA-256 truncadas,
- * nunca se guardan nombres de red (SSID) ni direcciones MAC (BSSID) en disco.
+ * Políticas puras (100 % verificables en JVM) para el asistente proactivo ligero de NextTools:
+ * - Detecta conexiones a redes Wi-Fi nuevas (incluso cuando Android 10–17 oculta SSID/BSSID en segundo plano,
+ *   usando huella SHA-256 de propiedades de enlace de red sin guardar IPs ni nombres en disco).
+ * - Ofrece analizar redes nuevas y permite recordar redes de confianza ("Confiar en esta red").
+ * - Evalúa periódicamente espacio libre, temperatura y apps recién instaladas con permisos delicados.
  */
 object ProactiveMonitorPolicy {
 
@@ -27,9 +30,17 @@ object ProactiveMonitorPolicy {
   const val LOW_STORAGE_FREE_PERCENT = 12
   const val HIGH_BATTERY_TEMP_CELSIUS = 42.0f
   const val WIFI_ALERT_COOLDOWN_MS = 30L * 60L * 1000L
+  const val OPEN_TRUSTED_WIFI_COOLDOWN_MS = 6L * 60L * 60L * 1000L
   const val HEALTH_ALERT_COOLDOWN_MS = 6L * 60L * 60L * 1000L
   const val PERIODIC_HEALTH_INTERVAL_MS = 12L * 60L * 60L * 1000L
   const val PERIODIC_HEALTH_FLEX_MS = 60L * 60L * 1000L
+
+  /**
+   * Piso obligatorio para `JobInfo.Builder.setMinimumLatency` al reprogramar el chequeo Wi-Fi:
+   * impide que `JobScheduler` re-ejecute el trabajo en bucle inmediato mientras el Wi-Fi sigue activo.
+   */
+  const val WIFI_JOB_MIN_LATENCY_MS = 15L * 60L * 1000L
+  const val MAX_TRUSTED_WIFI_FINGERPRINTS = 32
 
   private val RISKY_COMBO_PERMISSIONS =
     setOf(
@@ -42,17 +53,78 @@ object ProactiveMonitorPolicy {
       "android.permission.REQUEST_INSTALL_PACKAGES",
     )
 
-  /** Genera una huella corta SHA-256 para identificar un cambio de red sin almacenar datos personales. */
+  /** Genera una huella corta SHA-256 (12 hex) a partir de BSSID o SSID válido, descartando valores ocultos del SDK. */
   fun computeWifiFingerprint(rawIdentifier: String?): String? {
-    val clean = rawIdentifier?.trim().orEmpty()
-    if (clean.isEmpty() || clean == "<unknown ssid>" || clean == "02:00:00:00:00:00") return null
-    val digest = MessageDigest.getInstance("SHA-256").digest(clean.toByteArray(Charsets.UTF_8))
-    return digest.take(6).joinToString("") { byte -> "%02x".format(byte) }
+    val clean = rawIdentifier?.trim()?.removeSurrounding("\"")?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    val lower = clean.lowercase(Locale.ROOT)
+    if (lower == "<unknown ssid>" || lower == "02:00:00:00:00:00" || lower == "00:00:00:00:00:00") {
+      return null
+    }
+    return sha256Short("wifi:$lower")
   }
 
   /**
-   * Evalúa si conviene emitir un aviso discreto al conectarse a una red Wi-Fi nueva.
-   * Devuelve `null` si la red es segura con buena señal o si se encuentra dentro del enfriamiento.
+   * Genera una huella SHA-256 de respaldo a partir de parámetros de enlace (`LinkProperties`: puerta de enlace,
+   * prefijos de ruta y servidores DNS) para distinguir cambios de red en Android 10–17 sin permiso de ubicación en 2º plano.
+   */
+  fun computeLinkPropertiesFingerprint(
+    gateways: List<String>,
+    dnsServers: List<String>,
+    routePrefixes: List<String> = emptyList(),
+  ): String? {
+    val cleanGateways = gateways.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.sorted()
+    val cleanDns = dnsServers.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.sorted()
+    val cleanRoutes = routePrefixes.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.sorted()
+    if (cleanGateways.isEmpty() && cleanDns.isEmpty() && cleanRoutes.isEmpty()) return null
+    val canonical = "gw=${cleanGateways.joinToString(",")}|dns=${cleanDns.joinToString(",")}|rt=${cleanRoutes.joinToString(",")}"
+    return sha256Short(canonical)
+  }
+
+  /** Elige la mejor huella disponible priorizando BSSID/SSID y cayendo a `LinkProperties` si el sistema los oculta. */
+  fun resolveBestNetworkFingerprint(
+    rawWifiIdentifier: String?,
+    gateways: List<String> = emptyList(),
+    dnsServers: List<String> = emptyList(),
+    routePrefixes: List<String> = emptyList(),
+  ): String? =
+    computeWifiFingerprint(rawWifiIdentifier)
+      ?: computeLinkPropertiesFingerprint(gateways = gateways, dnsServers = dnsServers, routePrefixes = routePrefixes)
+
+  /** Deserializa el conjunto acotado de huellas SHA-256 de redes Wi-Fi marcadas como confiables por el usuario. */
+  fun parseTrustedFingerprints(serialized: String?): Set<String> =
+    serialized
+      ?.split(',')
+      ?.map { it.trim().lowercase(Locale.ROOT) }
+      ?.filter { it.length == 12 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
+      ?.toSet()
+      .orEmpty()
+
+  /** Agrega una huella SHA-256 a la lista acotada LRU de redes confiables (máximo [MAX_TRUSTED_WIFI_FINGERPRINTS]). */
+  fun appendTrustedFingerprint(serialized: String?, newFingerprint: String?): String {
+    val cleanNew = newFingerprint?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    val existing =
+      serialized
+        ?.split(',')
+        ?.map { it.trim().lowercase(Locale.ROOT) }
+        ?.filter { it.length == 12 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } && it != cleanNew }
+        .orEmpty()
+    val updated =
+      if (cleanNew.length == 12 && cleanNew.all { ch -> ch in '0'..'9' || ch in 'a'..'f' }) {
+        (existing + cleanNew).takeLast(MAX_TRUSTED_WIFI_FINGERPRINTS)
+      } else {
+        existing.takeLast(MAX_TRUSTED_WIFI_FINGERPRINTS)
+      }
+    return updated.joinToString(",")
+  }
+
+  /**
+   * Evalúa una conexión Wi-Fi activa y decide si ofrecer análisis o emitir advertencia de seguridad:
+   * 1) Si la red es abierta (sin cifrado), advierte siempre (incluso si era conocida, con enfriamiento largo).
+   * 2) Si la red ya fue marcada como confiable por el usuario ("Confiar en esta red"), no interrumpe.
+   * 3) Si es la misma red recién notificada dentro de la ventana de enfriamiento, no repite el aviso.
+   * 4) Si es una red Wi-Fi nueva con señal débil, sugiere revisar canal/cobertura.
+   * 5) Si es una red Wi-Fi nueva normal, ofrece discretamente analizar su seguridad, velocidad o equipos conectados.
    */
   fun evaluateWifiConnection(
     networkFingerprint: String?,
@@ -61,39 +133,58 @@ object ProactiveMonitorPolicy {
     isOpenNetwork: Boolean?,
     lastAlertAtMs: Long,
     nowMs: Long,
+    trustedFingerprints: Set<String> = emptySet(),
   ): ProactiveAlertMessage? {
-    val isSameNetwork = networkFingerprint != null && networkFingerprint == lastFingerprint
-    if (isSameNetwork && nowMs - lastAlertAtMs < WIFI_ALERT_COOLDOWN_MS) return null
-    if (lastAlertAtMs > 0L && nowMs - lastAlertAtMs < 60_000L) return null
+    val isTrusted = networkFingerprint != null && networkFingerprint in trustedFingerprints
+    val isSameAsLast = networkFingerprint != null && networkFingerprint == lastFingerprint
+
+    if (isOpenNetwork == true) {
+      val openCooldown = if (isTrusted) OPEN_TRUSTED_WIFI_COOLDOWN_MS else WIFI_ALERT_COOLDOWN_MS
+      if (isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < openCooldown) return null
+      return ProactiveAlertMessage(
+        alertKey = "proactive_wifi_open_${networkFingerprint ?: "unknown"}",
+        title = "Red Wi-Fi abierta detectada",
+        body = "Esta red no usa contraseña. ¿Quieres analizar su seguridad antes de navegar o enviar datos?",
+        isCritical = true,
+        destination = NotificationDestination.RED_ESTADO,
+        networkFingerprint = networkFingerprint,
+        canTrustNetwork = false,
+      )
+    }
+
+    if (isTrusted) return null
+    if (networkFingerprint == null) return null
+    if (isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < WIFI_ALERT_COOLDOWN_MS) return null
+    if (!isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < 45_000L) return null
 
     val hasValidRssi = rssiDbm in -120..-1
     val isWeakSignal = hasValidRssi && rssiDbm <= WEAK_WIFI_RSSI_THRESHOLD_DBM
 
-    return when {
-      isOpenNetwork == true ->
-        ProactiveAlertMessage(
-          alertKey = "proactive_wifi_open_${networkFingerprint ?: "unknown"}",
-          title = "Red Wi-Fi sin contraseña detectada",
-          body = "Te conectaste a una red abierta (sin cifrado). Evita entrar a bancos o enviar claves mientras estés aquí.",
-          isCritical = true,
-          destination = NotificationDestination.RED_LOCAL,
-        )
-
-      isWeakSignal && !isSameNetwork ->
-        ProactiveAlertMessage(
-          alertKey = "proactive_wifi_weak_${networkFingerprint ?: "unknown"}",
-          title = "Señal Wi-Fi débil en esta red",
-          body = "La intensidad actual es de $rssiDbm dBm. Acércate al módem o revisa el mejor canal en NextTools.",
-          isCritical = false,
-          destination = NotificationDestination.RED_LOCAL,
-        )
-
-      else -> null
+    return if (isWeakSignal) {
+      ProactiveAlertMessage(
+        alertKey = "proactive_wifi_weak_$networkFingerprint",
+        title = "Nueva red Wi-Fi con señal débil",
+        body = "Intensidad actual de $rssiDbm dBm. ¿Quieres analizar el mejor canal y la estabilidad de esta red?",
+        isCritical = false,
+        destination = NotificationDestination.RED_ESTADO,
+        networkFingerprint = networkFingerprint,
+        canTrustNetwork = true,
+      )
+    } else {
+      ProactiveAlertMessage(
+        alertKey = "proactive_wifi_new_$networkFingerprint",
+        title = "Conectado a una red Wi-Fi nueva",
+        body = "¿Quieres analizar la seguridad, velocidad o equipos conectados en esta red?",
+        isCritical = false,
+        destination = NotificationDestination.RED_ESTADO,
+        networkFingerprint = networkFingerprint,
+        canTrustNetwork = true,
+      )
     }
   }
 
   /**
-   * Evalúa el estado puntual del equipo durante el chequeo periódico acotado de `JobScheduler`.
+   * Evalúa el estado puntual del equipo durante el chequeo periódico de `JobScheduler` y propone acciones útiles.
    */
   fun evaluatePeriodicHealth(
     freeStoragePercent: Int,
@@ -113,11 +204,11 @@ object ProactiveMonitorPolicy {
       findings += "${riskyNewAppLabels.size} app(s) nueva(s) con permisos delicados ($sample)"
     }
     if (freeStoragePercent in 0 until LOW_STORAGE_FREE_PERCENT) {
-      findings += "espacio libre bajo ($freeStoragePercent %)"
+      findings += "poco espacio libre ($freeStoragePercent %)"
     }
     if (batteryTempCelsius >= HIGH_BATTERY_TEMP_CELSIUS) {
       critical = true
-      findings += "batería caliente (${batteryTempCelsius.toInt()} °C)"
+      findings += "temperatura elevada (${batteryTempCelsius.toInt()} °C)"
     }
 
     if (findings.isEmpty()) return null
@@ -127,18 +218,24 @@ object ProactiveMonitorPolicy {
         freeStoragePercent in 0 until LOW_STORAGE_FREE_PERCENT -> NotificationDestination.LIMPIEZA
         else -> NotificationDestination.SALUD
       }
+    val actionQuestion =
+      when (dest) {
+        NotificationDestination.ESCUDO -> "¿Quieres revisar sus permisos en el Escudo APK?"
+        NotificationDestination.LIMPIEZA -> "¿Quieres abrir Limpieza para recuperar espacio?"
+        else -> "¿Quieres revisar el estado térmico y consumo ahora?"
+      }
     return ProactiveAlertMessage(
       alertKey = "proactive_health_digest",
-      title = if (critical) "Revisión rápida: atención recomendada" else "Resumen rápido de tu equipo",
-      body = "Detectamos ${findings.joinToString(" • ")}. Toca para revisarlo de forma segura.",
+      title = if (critical) "Sugerencia de seguridad y salud" else "Sugerencia de mantenimiento",
+      body = "Detectamos ${findings.joinToString(" • ")}. $actionQuestion",
       isCritical = critical,
       destination = dest,
     )
   }
 
   /**
-   * Identifica si un conjunto de permisos solicitados por una app recién instalada amerita alerta
-   * preventiva (combinaciones típicas de espionaje o superposición peligrosa).
+   * Identifica si un conjunto de permisos solicitados por una app recién instalada amerita revisión
+   * preventiva (combinaciones de espionaje, lectura de SMS/llamadas o accesibilidad + superposición).
    */
   fun isNewAppRisky(requestedPermissions: Set<String>): Boolean {
     val relevant = requestedPermissions.intersect(RISKY_COMBO_PERMISSIONS)
@@ -149,5 +246,10 @@ object ProactiveMonitorPolicy {
     val hasOverlay = "android.permission.SYSTEM_ALERT_WINDOW" in relevant
     val hasInstall = "android.permission.REQUEST_INSTALL_PACKAGES" in relevant
     return (hasSms && hasCallLog && hasBgLocation) || (hasAccessibility && (hasOverlay || hasInstall || hasSms))
+  }
+
+  private fun sha256Short(input: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+    return digest.take(6).joinToString("") { byte -> "%02x".format(byte) }
   }
 }

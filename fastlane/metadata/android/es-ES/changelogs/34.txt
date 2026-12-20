@@ -1,0 +1,5 @@
+v2.9.5 — Apertura universal de archivos y asistente Wi-Fi inteligente
+
+- «Abrir con NextTools» y Compartir completos: abre fotos, PDFs, textos .txt (NX2/NT1 o enlaces) e instaladores .apk externos para auditar permisos, firmas y rastreadores sin instalarlos.
+- Asistente Wi-Fi pulido: detecta redes nuevas en Android 8-17, ofrece analizarlas, recuerda redes confiables en 1 toque y evita bucles de batería.
+- Buscador interno ampliado por tipo de archivo.

@@ -255,7 +255,7 @@ class CriticalAuditRegressionTest {
     assertTrue(SystemNotificationHelper.shouldEmitPreventiveAlert(now - 20L * 60_000L, now - 1L, now))
 
     // Todos los destinos de navegación profunda tienen ruta y etiqueta en español
-    assertEquals(5, NotificationDestination.entries.size)
+    assertEquals(6, NotificationDestination.entries.size)
     NotificationDestination.entries.forEach { dest ->
       assertTrue(dest.routeExtra.startsWith("notif_route_"))
       assertTrue(dest.subTextEs.isNotBlank() && dest.actionLabelEs.isNotBlank())

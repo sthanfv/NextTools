@@ -1575,4 +1575,35 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - `NextTools-R8-instalable.apk` / `NextTools-v2.9.4-R8-instalable.apk` (`2546455` bytes / `2.43 MB`, SHA-256: `C4BEEB79D666A8DD79783D35E128417A96D4128A7A99B7AF84B43DF1B98000E5`).
     - `NextTools-v2.9.4-debug.apk` (`15925358` bytes / `15.19 MB`, SHA-256: `15E281CEFA8E934B04F5EB32E0CDEBC6E31B9C76CC32E0DEA291CFEA04472720`).
 - **Estado actual del sistema:**
-  - `v2.9.4` (`versionCode = 33`) validado en ambos sabores, firmado oficialmente con `nexttools-release.jks` y listo para publicación en GitHub Releases con enlace fijo actualizado.
+  - `v2.9.4` (`versionCode = 33`) validado en ambos sabores, firmado oficialmente con `nexttools-release.jks` y publicado en GitHub Releases.
+
+---
+
+## Apertura universal de archivos («Abrir con...» + Auditor `.apk` externo) y estabilización del asistente proactivo — Release v2.9.5 (Compilación 34) — 2026-12-20
+
+- **Qué cambió:**
+  - **Estabilización integral del asistente proactivo (`ProactiveMonitorPolicy.kt`, `ProactiveCheckRunner.kt`, `ProactiveWifiRuntimeMonitor.kt`, `ProactiveNotificationPublisher.kt`, `ProactiveScheduler.kt`, `NextToolsProactiveJobService.kt`):**
+    - Detección real de conexiones a cualquier red Wi-Fi nueva (ofreciendo analizar velocidad, seguridad o equipos conectados) junto con advertencias prioritarias en redes abiertas o con señal débil.
+    - Acción interactiva **«Confiar en esta red»** (`NotificationActionReceiver.ACTION_TRUST_WIFI_NETWORK`) con memoria local LRU acotada a `32` huellas SHA-256 (excepción de seguridad: si una red confiable pasa a ser abierta sin cifrado, igualmente advierte).
+    - Huella de respaldo determinista mediante `LinkProperties` (`gateways`, `dnsServers`, `routePrefixes` hasheados con SHA-256 truncado) para Android 10–17 cuando el sistema oculta `SSID`/`BSSID` en segundo plano, sin guardar IPs ni nombres en claro.
+    - Monitor reactivo en memoria (`ConnectivityManager.NetworkCallback`, 0 % servicios persistentes) mientras el proceso vive en RAM + reprogramación garantizada en `JobScheduler` bajo `setMinimumLatency(15 min)` (`WIFI_JOB_MIN_LATENCY_MS`) para impedir bucles de ejecución continua, y preservación explícita en R8 (`proguard-rules.pro`).
+  - **Integración completa de archivos en Android (*«Abrir con...»* `ACTION_VIEW` + *Compartir* `ACTION_SEND`) e inspector de `.apk` sin instalar:**
+    - `AndroidManifest.xml`: añadidos `ACTION_VIEW` para `image/*`, `ACTION_SEND` + `ACTION_VIEW` para `application/vnd.android.package-archive`, y `ACTION_VIEW` (`scheme="content"`, `mimeType="text/plain"`) separado de `ACTION_SEND` para abrir archivos `.txt` sin interceptar enlaces web del navegador.
+    - `MainActivity.kt`: resolución de MIME por respaldo `ContentResolver.getType(uri)` y lectura acotada de archivos `.txt` (`content://`) en `Dispatchers.IO` cumpliendo `StrictMode`.
+    - Nuevo `ExternalApkArchiveInspector.kt` + `ExternalApkAuditCard.kt` integrados en `StorageAndSecurityViewModel.kt`, `HardwareSecurityTab.kt`, `HardwareScreen.kt` y `NavigationTabPages.kt`: verifica cabecera mágica ZIP (`PK\x03\x04`), limita tamaño a `250 MB`, hashea `SHA-256` en una sola pasada, inspecciona permisos, certificado debug, `targetSdk` y rastreadores DEX/ZIP con `PackageManager.getPackageArchiveInfo` sin instalar el APK y elimina el archivo temporal en `finally`.
+  - **Buscador interno, pruebas y versionado:**
+    - `QuickToolSearchSheet.kt` ampliado para búsquedas por tipo de archivo y asistente (`abrir apk`, `abrir pdf`, `abrir imagen`, `nx2`, `txt`, `proactivo`, `wifi nueva`).
+    - Suite `ProactiveAndSharePreloadV294Test.kt` ampliada a 8 pruebas exhaustivas, ajuste de conteo de destinos (`6` con `RED_ESTADO`) en `CriticalAuditRegressionTest.kt`, `WhatsNewChangelogCatalog.kt` (`v2.9.5` / `34`), `app/build.gradle.kts`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md` y `fastlane/metadata/android/es-ES/changelogs/34.txt`.
+- **Por qué cambió:**
+  - Pulir y estabilizar de extremo a extremo el asistente proactivo conforme a las guías oficiales de Android (`JobScheduler` + `setMinimumLatency` + `NetworkCallback`) y lograr que Android ofrezca NextTools de forma nativa al abrir o compartir fotos, PDFs, textos `.txt` e instaladores `.apk`.
+- **Archivos afectados:**
+  - Nuevos: `ProactiveCheckRunner.kt`, `ProactiveWifiRuntimeMonitor.kt`, `ProactiveNotificationPublisher.kt`, `ExternalApkArchiveInspector.kt`, `ExternalApkAuditCard.kt`, `fastlane/metadata/android/es-ES/changelogs/34.txt`.
+  - Modificados: `ProactiveMonitorPolicy.kt`, `ProactiveScheduler.kt`, `NextToolsProactiveJobService.kt`, `NotificationPolicyAndModels.kt`, `NotificationActionReceiver.kt`, `IncomingShareIntentResolver.kt`, `AndroidManifest.xml`, `MainActivity.kt`, `NextToolsViewModel.kt`, `SecurityStorageModels.kt`, `StorageAndSecurityViewModel.kt`, `HardwareSecurityTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `HardwareHealthSettingsCard.kt`, `QuickToolSearchSheet.kt`, `WhatsNewChangelogCatalog.kt`, `app/proguard-rules.pro`, `app/build.gradle.kts`, `ProactiveAndSharePreloadV294Test.kt`, `CriticalAuditRegressionTest.kt`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Validación dual 100 % verde: Estándar (`BUILD SUCCESSFUL`, 174/174 tests JVM, Detekt 0 incidencias, LintDebug + LintVitalRelease limpios, `:app:verifyBaselineProfilePackaging` superado sobre el binario final de `2.44 MB`) y Power Root (`-PenablePowerRoot=true`: `BUILD SUCCESSFUL in 1m 42s`, 28 tareas).
+  - Auditoría binaria directa sobre `app-release.apk`: `apksigner` v2 verificado (`CN=sthanfv`, RSA 4096 bits, huella SHA-256 `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`), `zipalign -c 4` código `0`, `aapt2 dump xmltree` confirmando los 5 filtros MIME y `NextToolsProactiveJobService` con `BIND_JOB_SERVICE`, y `classes.dex` + `baseline.prof` verificados.
+  - Artefactos oficiales `v2.9.5`:
+    - `NextTools-R8-instalable.apk` / `NextTools-v2.9.5-R8-instalable.apk` (`2562959` bytes / `2.44 MB`, SHA-256: `FA41E1194ABD4F5CFA54B07B15A3BE32945729275DBB1A8051C2EAC167E3283F`).
+    - `NextTools-v2.9.5-debug.apk` (`15845006` bytes / `15.11 MB`, SHA-256: `0FDC43035409CF28954FB7955DC8B668AA9D4B747B7698BB8587E4B27EFCCA62`).
+- **Estado actual del sistema:**
+  - `v2.9.5` (`versionCode = 34`) auditado en código y binario, validado en ambos sabores, firmado con la llave oficial definitiva y publicado en GitHub Releases con el enlace fijo actualizado.

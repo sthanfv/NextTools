@@ -28,6 +28,8 @@ import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import java.io.ByteArrayOutputStream
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.core.share.PendingSharePayload
@@ -148,8 +150,9 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * Extrae de forma segura accesos directos o cargas útiles de la hoja de compartir (`PendingSharePayload`)
-   * protegiendo la Activity exportada frente a Intents malformados (`BadParcelableException`).
+   * Extrae de forma segura accesos directos o cargas útiles de Compartir / "Abrir con..." (`PendingSharePayload`)
+   * protegiendo la Activity exportada frente a Intents malformados (`BadParcelableException`) y resolviendo
+   * lecturas de archivos `.txt` (`content://`) en `Dispatchers.IO` para cumplir `StrictMode`.
    */
   private fun handleIncomingIntent(incomingIntent: Intent?) {
     val explicitShortcut =
@@ -161,14 +164,20 @@ class MainActivity : ComponentActivity() {
       return
     }
 
-    val payload = extractSafeSharePayload(incomingIntent) ?: return
-    rootViewModel.submitIncomingShare(payload)
+    val intentSnapshot = incomingIntent ?: return
+    val action = intentSnapshot.action
+    if (action != IncomingShareIntentResolver.ACTION_SEND && action != IncomingShareIntentResolver.ACTION_VIEW) {
+      return
+    }
+
+    lifecycleScope.launch {
+      val payload = withContext(Dispatchers.IO) { extractSafeSharePayloadIo(intentSnapshot) } ?: return@launch
+      rootViewModel.submitIncomingShare(payload)
+    }
   }
 
-  private fun extractSafeSharePayload(incomingIntent: Intent?): PendingSharePayload? =
+  private fun extractSafeSharePayloadIo(intentRef: Intent): PendingSharePayload? =
     runCatching {
-      val intentRef = incomingIntent ?: return@runCatching null
-      val sharedText = intentRef.getStringExtra(Intent.EXTRA_TEXT)
       val streamUri =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
           intentRef.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -177,13 +186,46 @@ class MainActivity : ComponentActivity() {
           intentRef.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         }
       val resolvedUri = streamUri ?: intentRef.data
+      val effectiveMime =
+        intentRef.type?.takeIf { it.isNotBlank() }
+          ?: resolvedUri?.let { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() }
+
+      val inlineText = intentRef.getStringExtra(Intent.EXTRA_TEXT)
+      val effectiveText =
+        if (!inlineText.isNullOrBlank()) {
+          inlineText
+        } else if (effectiveMime?.startsWith("text/", ignoreCase = true) == true && resolvedUri != null) {
+          readBoundedTextFromUri(resolvedUri)
+        } else {
+          null
+        }
+
       IncomingShareIntentResolver.resolvePayload(
         action = intentRef.action,
-        mimeType = intentRef.type,
-        sharedText = sharedText,
+        mimeType = effectiveMime,
+        sharedText = effectiveText,
         sharedUriString = resolvedUri?.toString(),
       )
     }.getOrNull()
+
+  private fun readBoundedTextFromUri(uri: Uri): String? {
+    if (!IncomingShareIntentResolver.isSafeShareUri(uri.toString())) return null
+    return runCatching {
+      contentResolver.openInputStream(uri)?.use { input ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4 * 1024)
+        var total = 0
+        val maxBytes = IncomingShareIntentResolver.MAX_SHARED_TEXT_CHARS * 2
+        while (total < maxBytes) {
+          val read = input.read(buf, 0, (maxBytes - total).coerceAtMost(buf.size))
+          if (read <= 0) break
+          out.write(buf, 0, read)
+          total += read
+        }
+        out.toString(Charsets.UTF_8.name())
+      }
+    }.getOrNull()
+  }
 
   /**
    * Mantiene el Splash Screen visible brevemente hasta hidratar las preferencias de tema en Dispatchers.IO

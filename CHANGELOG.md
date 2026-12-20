@@ -11,7 +11,22 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.4] — Compilación `33` (Actual)
+## [2.9.5] — Compilación `34` (Actual)
+
+### Apertura Universal de Archivos, Auditoría de `.apk` Externos y Estabilización del Asistente Proactivo
+- **Integración completa con *"Abrir con..."* (`ACTION_VIEW`) y *Compartir* (`ACTION_SEND`):**
+  - **Instaladores `.apk` (`application/vnd.android.package-archive`):** Nuevo motor `ExternalApkArchiveInspector` y tarjeta `ExternalApkAuditResultCard` en **Mi Equipo → Escudo** para inspeccionar permisos delicados, certificado de depuración, `targetSdk`, rastreadores y huella `SHA-256` de cualquier archivo `.apk` externo sin necesidad de instalarlo (con validación ZIP y borrado garantizado del archivo temporal).
+  - **Imágenes (`image/*`) y documentos PDF (`application/pdf`):** Apertura directa desde cualquier gestor de archivos o galería hacia **Privacidad de Fotos** y **Caja PDF local**.
+  - **Archivos `.txt` (`text/plain`, `content://`):** Lectura segura y acotada en `Dispatchers.IO` cumpliendo `StrictMode`, precargando textos cifrados `NX2:`/`NT1:` en **Claves y Mensajes** o enlaces en **QR / Barras**.
+- **Estabilización y precisión del asistente proactivo (`ProactiveCheckRunner`, `ProactiveWifiRuntimeMonitor`, `ProactiveNotificationPublisher`):**
+  - Ofrece analizar cualquier red Wi-Fi nueva a la que se conecte el equipo e incorpora la acción rápida **«Confiar en esta red»** (registro local LRU de hasta 32 huellas SHA-256 sin almacenar SSID, BSSID ni IPs en claro).
+  - Respaldo determinista mediante propiedades de enlace (`LinkProperties`) para detectar cambios de red en Android 10–17 cuando el sistema oculta el SSID en segundo plano.
+  - Monitor reactivo en memoria (`ConnectivityManager.NetworkCallback`, 0 % servicios persistentes) combinado con reprogramación segura en `JobScheduler` bajo latencia mínima obligatoria (`setMinimumLatency`) para evitar bucles de ejecución.
+- **Buscador interno ampliado:** Indexación directa por formato y acción (`abrir apk`, `abrir pdf`, `abrir imagen`, `nx2`, `txt`, `wifi nueva`, `proactivo`).
+
+---
+
+## [2.9.4] — Compilación `33`
 
 ### NextTools Proactiva (`JobScheduler` Nativo) y Share Sheet Completo
 - **Share Sheet con precarga automática (`PendingSharePayload`):**
