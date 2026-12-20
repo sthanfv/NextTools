@@ -1528,3 +1528,20 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Congelar nuevas funciones grandes y dejar el repositorio listo para creación de `keystore` privada definitiva por el usuario y publicación en GitHub + IzzyOnDroid.
 - **Estado actual del sistema:**
   - Código, pruebas, releases y repositorio público **100 % listos** en `v2.9.3` (`versionCode = 32`).
+
+---
+
+## Migración a firma oficial de producción (RSA 4096 bits) — Release v2.9.3 — 2026-12-19
+
+- **Qué cambió:**
+  - Se reemplazó la firma temporal `debug.keystore` por la **llave oficial definitiva** del autor (`CN=sthanfv, OU=Unknown, O=Android, C=ES`, RSA 4096 bits, validez 10,000 días, alias `nexttools`), mantenida estrictamente fuera del repositorio (`keystore.properties` ignorado en `.gitignore:15`).
+  - Se firmaron y actualizaron en el Release `v2.9.3` de GitHub los artefactos oficiales `NextTools-R8-instalable.apk` y `NextTools-v2.9.3-R8-instalable.apk` (verificados con `apksigner` v2/v3 y `zipalign -c -v 4`).
+- **Por qué cambió:**
+  - Permitir publicación pública confiable en GitHub, IzzyOnDroid, F-Droid y Google Play con identidad criptográfica permanente.
+- **Archivos afectados:**
+  - `MEMORY.md` (registro de huella pública del certificado y hashes oficiales, cero credenciales).
+  - Assets actualizados en GitHub Release `v2.9.3`:
+    - `NextTools-R8-instalable.apk` / `NextTools-v2.9.3-R8-instalable.apk` (`2564666` bytes / `2.45 MB`, SHA-256: `EB5934B29917C267CE27CF4D79EDC9D035ECEDB1C066AB8BD10F4E431755C317`).
+    - Certificado SHA-256: `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`.
+- **Estado actual del sistema:**
+  - Primer APK oficial firmado con llave definitiva publicado en GitHub y enlace fijo actualizado.
