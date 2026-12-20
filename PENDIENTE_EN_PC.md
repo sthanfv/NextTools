@@ -1,10 +1,10 @@
-# Lista de Pasos Pendientes en PC — NextTools (`v2.9.0` / `versionCode = 29`)
+# Lista de Pasos Pendientes en PC — NextTools (`v2.9.3` / `versionCode = 32`)
 
 Esta guía reúne **únicamente** las tareas que no pueden ejecutarse dentro de este entorno sin JDK/Android SDK, ni desde un repositorio privado.
 
 ---
 
-## 1. Compilar y Validar el APK `v2.9.0 (29)` en tu Computador
+## 1. Compilar y Validar el APK `v2.9.3 (32)` en tu Computador
 
 ```bash
 git pull origin main
@@ -34,7 +34,7 @@ git pull origin main
    Si devuelve vacío, es seguro pasar a público.
 2. **Activar canales reales de donación** en `.github/FUNDING.yml` (descomenta únicamente las cuentas que ya tengas activas: GitHub Sponsors, Ko-fi, Liberapay, Buy Me a Coffee, PayPal, etc.).
 3. **Activar seguridad en GitHub:** *Settings → Code security → Private vulnerability reporting*.
-4. **Publicar etiqueta de versión (`git tag v2.9.0`)** y subir al *Release* el APK junto con su suma `SHA-256`:
+4. **Publicar etiqueta de versión (`git tag v2.9.3`)** y subir al *Release* el APK junto con su suma `SHA-256`:
    ```bash
    sha256sum app/build/outputs/apk/release/*.apk > SHA256SUMS.txt
    ```

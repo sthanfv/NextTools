@@ -22,3 +22,5 @@
 .env.*
 !.env.example
 *.log
+# Capturas temporales de sesiones de diseño/IA (no forman parte del código público)
+public/assets/aistudio/

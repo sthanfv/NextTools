@@ -1504,3 +1504,27 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Firma con `debug.keystore` (certificado SHA-256: `88dd9538fa746117e83f8e08ec0b8ae554ba5bddbc2c016bdcf7c8822de7e507`) verificada con `apksigner` (v2/v3) y `zipalign -c -v 4` superado.
 - **Estado actual del sistema:**
   - Rama `main` sincronizada, suite dual 100 % verde y Release `v2.9.3` (`versionCode = 32`) publicado como `latest` en GitHub con enlace fijo actualizado.
+
+---
+
+## Auditoría en vivo en Xiaomi M2101K6R (Android 17) e Higiene de Lanzamiento Público — 2026-12-19
+
+- **Qué cambió:**
+  - **Higiene del repositorio público:** Se eliminaron las 3 capturas temporales de `public/assets/aistudio/` (`image_29bd39de.png`, `Screenshot_20261219-162656_NextTools_d32a1abc.png` y `WhatsApp_Image_2026-12-19_at_3.26.50_PM_53fac5a0.jpeg`) y se añadió `public/assets/aistudio/` a `.gitignore`.
+  - **Auditoría de secretos en historial Git:** `git log --all --stat -- '*.jks' '*.keystore' 'keystore.properties' '*.pem' '*.p12' '.env'` → **0 coincidencias** (historial limpio y seguro para pasar a público).
+  - **Actualización de guía:** `PENDIENTE_EN_PC.md` sincronizado a `v2.9.3` (`versionCode = 32`).
+- **Resultados de la auditoría en vivo (`adb`) — `v2.9.3` (Compilación `32`) en Xiaomi M2101K6R (`sweet`, Android 17 / API 37):**
+  - `logcat -b crash`: **`0`** crashes, **`0`** ANR, **`0`** `OutOfMemoryError`, **`0`** errores de PDF/VPN/Shizuku.
+  - Servicios en segundo plano: **`0`**.
+  - Cámara (`media.camera`): `CONNECT 19:35:04` → `DISCONNECT 19:35:06` (cerrada limpiamente en 2 s).
+  - GPS / Ubicación: `+registration` → `-registration` en `500 ms` exactos al salir.
+  - Sensores (`sensorservice`): **`0`** retenidos.
+  - RAM (`dumpsys meminfo`): inicial `48.2 MB`, pico durante uso intenso `271.2 MB`, recuperación limpia tras salir a **`125.4 MB`** (`Java Heap: 17.5 MB`, `Native Heap: 28.6 MB`, `Graphics: 56.8 MB`, `Activities: 1`, `ViewRootImpl: 1`).
+  - Fluidez (`dumpsys gfxinfo`, `7,583` frames): jank **`3.53 %`**, **`p50: 7 ms`**, **`p90: 14 ms`**, **`p95: 20 ms`**, **`p99: 48 ms`**.
+- **Archivos afectados:**
+  - Eliminados: `public/assets/aistudio/*` (3 imágenes temporales sin referencias).
+  - Modificados: `.gitignore`, `PENDIENTE_EN_PC.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Congelar nuevas funciones grandes y dejar el repositorio listo para creación de `keystore` privada definitiva por el usuario y publicación en GitHub + IzzyOnDroid.
+- **Estado actual del sistema:**
+  - Código, pruebas, releases y repositorio público **100 % listos** en `v2.9.3` (`versionCode = 32`).
