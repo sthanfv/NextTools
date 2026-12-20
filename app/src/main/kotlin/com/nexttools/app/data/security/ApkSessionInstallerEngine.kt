@@ -13,6 +13,7 @@ import com.nexttools.app.domain.model.ExternalApkAuditSummary
 import com.nexttools.app.service.ApkInstallStatusReceiver
 import java.io.File
 import java.io.FileInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -182,6 +183,12 @@ object ApkSessionInstallerEngine {
           session.commit(pendingIntent.intentSender)
         }
         Result.success(sessionId)
+      } catch (cancelled: CancellationException) {
+        if (sessionId >= 0) {
+          runCatching { installer.abandonSession(sessionId) }
+        }
+        resetSessionState()
+        throw cancelled
       } catch (err: Exception) {
         if (sessionId >= 0) {
           runCatching { installer.abandonSession(sessionId) }

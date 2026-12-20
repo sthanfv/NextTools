@@ -173,7 +173,8 @@ fun ExternalApkAuditResultCard(
           TactileOutlinedButton(
             onClick = {
               runCatching {
-                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val cb = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                  ?: return@runCatching
                 cb.setPrimaryClip(ClipData.newPlainText("SHA-256 APK", app.apkSha256))
                 onNotify("SHA-256 del paquete copiado: ${app.apkSha256.take(16)}...")
               }
@@ -203,7 +204,8 @@ fun ExternalApkAuditResultCard(
           TactileOutlinedButton(
             onClick = {
               runCatching {
-                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val cb = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                  ?: return@runCatching
                 cb.setPrimaryClip(ClipData.newPlainText("Huella X.509", current.certificateSha256))
                 onNotify("Huella X.509 del firmante copiada.")
               }
@@ -214,6 +216,14 @@ fun ExternalApkAuditResultCard(
           }
         }
       }
+      if (app.apkSha256.isNotBlank() && !offlineModeEnabled) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = ExternalApkSystemHandoffPolicy.VIRUSTOTAL_PRIVACY_NOTE,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
     }
 
     Spacer(modifier = Modifier.height(10.dp))
@@ -222,6 +232,13 @@ fun ExternalApkAuditResultCard(
       summary = current,
       onStartInstallSession = onInstallClick,
       onUninstallExistingClick = onUninstallExistingClick,
+      onNotify = onNotify,
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+    ExternalApkSystemInstallerEscapeSection(
+      context = context,
+      summary = current,
       onNotify = onNotify,
     )
 

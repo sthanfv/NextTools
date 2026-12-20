@@ -6,6 +6,7 @@ import com.nexttools.app.data.security.ApkPreInstallVerifier
 import com.nexttools.app.data.security.ExternalApkArchiveInspector
 import com.nexttools.app.data.security.SignatureTrustStatus
 import com.nexttools.app.data.security.VersionTransitionStatus
+import com.nexttools.app.ui.components.ExternalApkSystemHandoffPolicy
 import com.nexttools.app.ui.components.QuickToolSearchCatalog
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -200,6 +201,112 @@ class PackageInstallerV296Test {
       com.nexttools.app.data.security.ApkTrackerSignatureScanner.matchTrackerInApkEntry(
         "appsflyer.properties",
       ),
+    )
+  }
+
+  @Test
+  fun escapeAlInstaladorDelSistemaYAclaracionVirusTotal() {
+    assertTrue(
+      ExternalApkSystemHandoffPolicy.canLaunchSystemInstaller(
+        "content://com.android.providers.downloads.documents/document/42",
+      ),
+    )
+    assertFalse(ExternalApkSystemHandoffPolicy.canLaunchSystemInstaller(null))
+    assertFalse(ExternalApkSystemHandoffPolicy.canLaunchSystemInstaller("   "))
+    assertFalse(ExternalApkSystemHandoffPolicy.canLaunchSystemInstaller("file:///sdcard/Download/app.apk"))
+    assertFalse(ExternalApkSystemHandoffPolicy.canLaunchSystemInstaller("https://example.com/app.apk"))
+
+    assertEquals(
+      IncomingShareIntentResolver.MIME_ANDROID_APK,
+      ExternalApkSystemHandoffPolicy.resolveSystemInstallerMimeType("app.apk", isSplitBundle = false),
+    )
+    assertEquals(
+      IncomingShareIntentResolver.MIME_APKM_BUNDLE,
+      ExternalApkSystemHandoffPolicy.resolveSystemInstallerMimeType("paquete.apkm", isSplitBundle = true),
+    )
+    assertEquals(
+      IncomingShareIntentResolver.MIME_XAPK_BUNDLE,
+      ExternalApkSystemHandoffPolicy.resolveSystemInstallerMimeType("juego.xapk", isSplitBundle = true),
+    )
+    assertEquals(
+      IncomingShareIntentResolver.MIME_ANDROID_APK,
+      ExternalApkSystemHandoffPolicy.resolveSystemInstallerMimeType("split.apks", isSplitBundle = true),
+    )
+    assertEquals(
+      "package:com.nexttools.app",
+      ExternalApkSystemHandoffPolicy.buildAppDetailsPackageUri(" com.nexttools.app "),
+    )
+
+    assertEquals("Abrir con instalador del sistema", ExternalApkSystemHandoffPolicy.SYSTEM_INSTALLER_BUTTON_LABEL)
+    assertEquals("Elegir instalador", ExternalApkSystemHandoffPolicy.SYSTEM_INSTALLER_CHOOSER_TITLE)
+    assertTrue(ExternalApkSystemHandoffPolicy.VIRUSTOTAL_PRIVACY_NOTE.contains("Item not found"))
+    assertTrue(ExternalApkSystemHandoffPolicy.VIRUSTOTAL_PRIVACY_NOTE.contains("no sube tu archivo por privacidad"))
+    assertTrue(ExternalApkSystemHandoffPolicy.DEFAULT_APP_HINT_TEXT.contains("Borrar valores predeterminados"))
+
+    val root = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+    val controlsSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkInstallerControls.kt").readText()
+    val cardSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkAuditCard.kt").readText()
+    val inspectorSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/data/security/ExternalApkArchiveInspector.kt").readText()
+
+    assertTrue(controlsSource.contains("Intent.createChooser("))
+    assertTrue(controlsSource.contains("Intent.EXTRA_EXCLUDE_COMPONENTS"))
+    assertTrue(controlsSource.contains("Intent.FLAG_GRANT_READ_URI_PERMISSION"))
+    assertTrue(controlsSource.contains("Settings.ACTION_APPLICATION_DETAILS_SETTINGS"))
+    assertFalse(controlsSource.contains("RoundedCornerShape("))
+
+    assertTrue(cardSource.contains("ExternalApkSystemHandoffPolicy.VIRUSTOTAL_PRIVACY_NOTE"))
+    assertTrue(cardSource.contains("ExternalApkSystemInstallerEscapeSection("))
+    assertFalse(cardSource.contains("RoundedCornerShape("))
+
+    assertTrue(inspectorSource.contains("sourceUriString ="))
+  }
+
+  @Test
+  fun blindajeCorrutinasYEstadoInstaladorApkPrevieneFugas() {
+    val root = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+
+    val inspectorSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/data/security/ExternalApkArchiveInspector.kt").readText()
+    val engineSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/data/security/ApkSessionInstallerEngine.kt").readText()
+    val vmSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/StorageAndSecurityViewModel.kt").readText()
+    val controlsSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkInstallerControls.kt").readText()
+    val cardSource =
+      File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/ExternalApkAuditCard.kt").readText()
+
+    assertTrue("Inspector debe propagar CancellationException", inspectorSource.contains("catch (cancelled: CancellationException)"))
+    assertTrue("Motor de sesión debe propagar CancellationException", engineSource.contains("catch (cancelled: CancellationException)"))
+    assertTrue("Motor de sesión debe reiniciar estado al cancelar", engineSource.contains("resetSessionState()"))
+
+    assertTrue("ViewModel debe rastrear apkInstallJob", vmSource.contains("private var apkInstallJob: Job? = null"))
+    assertTrue("ViewModel debe evitar sesiones duplicadas", vmSource.contains("if (apkInstallJob?.isActive == true) return"))
+    assertTrue(
+      "ViewModel debe limpiar temporales al destruirse",
+      vmSource.contains("if (!ApkSessionInstallerEngine.sessionState.value.isInstalling)"),
+    )
+    assertTrue(
+      "ViewModel debe reiniciar isInspectingExternalApk y externalApkAudit en onCleared",
+      vmSource.contains("isInspectingExternalApk = false, externalApkAudit = null"),
+    )
+
+    assertTrue("Controles deben usar applicationContext en DisposableEffect", controlsSource.contains("context.applicationContext"))
+    assertTrue("Controles deben usar rememberUpdatedState(onNotify)", controlsSource.contains("rememberUpdatedState(onNotify)"))
+    assertTrue("Controles deben deduplicar avisos con rememberSaveable", controlsSource.contains("lastNotifiedSessionKey"))
+
+    assertTrue(
+      "Tarjeta APK debe obtener ClipboardManager desde applicationContext",
+      cardSource.contains("context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE)"),
+    )
+    assertFalse(
+      "Tarjeta APK no debe llamar getSystemService directamente sobre Activity context",
+      cardSource.contains("context.getSystemService(Context.CLIPBOARD_SERVICE)"),
     )
   }
 }

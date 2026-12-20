@@ -18,6 +18,33 @@ data class ProactiveAlertMessage(
 )
 
 /**
+ * Nivel de riesgo resumido para presentar de forma clara el diálogo de auditoría Wi-Fi.
+ */
+enum class WifiAuditRiskLevel(val label: String) {
+  LOW("Riesgo bajo"),
+  MEDIUM("Riesgo medio"),
+  HIGH("Riesgo alto"),
+}
+
+/**
+ * Solicitud inmutable para el diálogo interno de auditoría de seguridad Wi-Fi al conectarse a una red nueva, abierta o reconectada.
+ */
+data class WifiSecurityAuditPrompt(
+  val alertKey: String,
+  val networkFingerprint: String?,
+  val title: String,
+  val body: String,
+  val isOpenNetwork: Boolean,
+  val isWeakSignal: Boolean,
+  val rssiDbm: Int,
+  val canTrustNetwork: Boolean,
+  val isCritical: Boolean,
+  val timestampMs: Long,
+  val riskLevel: WifiAuditRiskLevel = WifiAuditRiskLevel.LOW,
+  val recommendation: String = "Verifica que no haya equipos desconocidos antes de compartir archivos en la red local.",
+)
+
+/**
  * Políticas puras (100 % verificables en JVM) para el asistente proactivo ligero de NextTools:
  * - Detecta conexiones a redes Wi-Fi nuevas (incluso cuando Android 10–17 oculta SSID/BSSID en segundo plano,
  *   usando huella SHA-256 de propiedades de enlace de red sin guardar IPs ni nombres en disco).
@@ -118,13 +145,27 @@ object ProactiveMonitorPolicy {
     return updated.joinToString(",")
   }
 
+  /** Elimina una huella SHA-256 específica de la lista persistida de redes confiables. */
+  fun removeTrustedFingerprint(serialized: String?, fingerprintToRemove: String?): String {
+    val cleanTarget = fingerprintToRemove?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    val updated =
+      parseTrustedFingerprints(serialized)
+        .filter { it != cleanTarget }
+    return updated.joinToString(",")
+  }
+
+  /** Formatea una huella SHA-256 de forma compacta y legible sin exponer el nombre ni la IP de la red. */
+  fun formatTrustedFingerprintLabel(fingerprint: String): String {
+    val clean = fingerprint.trim().lowercase(Locale.ROOT)
+    return if (clean.length >= 8) "${clean.take(4)}…${clean.takeLast(4)}" else clean
+  }
+
   /**
-   * Evalúa una conexión Wi-Fi activa y decide si ofrecer análisis o emitir advertencia de seguridad:
-   * 1) Si la red es abierta (sin cifrado), advierte siempre (incluso si era conocida, con enfriamiento largo).
-   * 2) Si la red ya fue marcada como confiable por el usuario ("Confiar en esta red"), no interrumpe.
-   * 3) Si es la misma red recién notificada dentro de la ventana de enfriamiento, no repite el aviso.
-   * 4) Si es una red Wi-Fi nueva con señal débil, sugiere revisar canal/cobertura.
-   * 5) Si es una red Wi-Fi nueva normal, ofrece discretamente analizar su seguridad, velocidad o equipos conectados.
+   * Evalúa una conexión Wi-Fi activa y decide si ofrecer análisis de vulnerabilidades/dispositivos o emitir advertencia:
+   * 1) Si la red es abierta (sin cifrado), advierte siempre (con enfriamiento para evitar repeticiones).
+   * 2) Si la red ya fue marcada como confiable, solo sugiere análisis cuando [promptOnKnownNetworks] está activo
+   *    y ocurrió una desconexión o cambio de red respetando la ventana de enfriamiento.
+   * 3) Si es una red Wi-Fi nueva o reconectada, ofrece discretamente analizar vulnerabilidades y dispositivos cercanos.
    */
   fun evaluateWifiConnection(
     networkFingerprint: String?,
@@ -134,17 +175,22 @@ object ProactiveMonitorPolicy {
     lastAlertAtMs: Long,
     nowMs: Long,
     trustedFingerprints: Set<String> = emptySet(),
+    promptOnKnownNetworks: Boolean = false,
+    wasPreviouslyDisconnected: Boolean = false,
   ): ProactiveAlertMessage? {
     val isTrusted = networkFingerprint != null && networkFingerprint in trustedFingerprints
     val isSameAsLast = networkFingerprint != null && networkFingerprint == lastFingerprint
 
     if (isOpenNetwork == true) {
       val openCooldown = if (isTrusted) OPEN_TRUSTED_WIFI_COOLDOWN_MS else WIFI_ALERT_COOLDOWN_MS
-      if (isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < openCooldown) return null
+      val recentlyAlerted = lastAlertAtMs > 0L && nowMs - lastAlertAtMs < openCooldown
+      val rapidReconnect = lastAlertAtMs > 0L && nowMs - lastAlertAtMs < 45_000L
+      val blockedByOpenCooldown = (!wasPreviouslyDisconnected && recentlyAlerted) || rapidReconnect
+      if (isSameAsLast && blockedByOpenCooldown) return null
       return ProactiveAlertMessage(
         alertKey = "proactive_wifi_open_${networkFingerprint ?: "unknown"}",
         title = "Red Wi-Fi abierta detectada",
-        body = "Esta red no usa contraseña. ¿Quieres analizar su seguridad antes de navegar o enviar datos?",
+        body = "Esta red pública no usa contraseña. ¿Quieres analizar vulnerabilidades y dispositivos cercanos antes de navegar?",
         isCritical = true,
         destination = NotificationDestination.RED_ESTADO,
         networkFingerprint = networkFingerprint,
@@ -152,35 +198,106 @@ object ProactiveMonitorPolicy {
       )
     }
 
-    if (isTrusted) return null
     if (networkFingerprint == null) return null
-    if (isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < WIFI_ALERT_COOLDOWN_MS) return null
-    if (!isSameAsLast && lastAlertAtMs > 0L && nowMs - lastAlertAtMs < 45_000L) return null
+    val inRegularCooldown = lastAlertAtMs > 0L && nowMs - lastAlertAtMs < WIFI_ALERT_COOLDOWN_MS
+    val inBurstCooldown = lastAlertAtMs > 0L && nowMs - lastAlertAtMs < 45_000L
+    if (isTrusted) {
+      if (!promptOnKnownNetworks) return null
+      val isFreshArrival = !isSameAsLast || wasPreviouslyDisconnected
+      if (!isFreshArrival || inRegularCooldown) return null
+      return ProactiveAlertMessage(
+        alertKey = "proactive_wifi_known_$networkFingerprint",
+        title = "Conectado a red Wi-Fi conocida",
+        body = "¿Quieres revisar de forma rápida si hay vulnerabilidades o dispositivos nuevos en esta red?",
+        isCritical = false,
+        destination = NotificationDestination.RED_ESTADO,
+        networkFingerprint = networkFingerprint,
+        canTrustNetwork = false,
+      )
+    }
+
+    val isFreshReconnectOnSame = isSameAsLast && wasPreviouslyDisconnected && promptOnKnownNetworks
+    if (isSameAsLast && !isFreshReconnectOnSame && inRegularCooldown) return null
+    if ((!isSameAsLast || isFreshReconnectOnSame) && inBurstCooldown) return null
 
     val hasValidRssi = rssiDbm in -120..-1
     val isWeakSignal = hasValidRssi && rssiDbm <= WEAK_WIFI_RSSI_THRESHOLD_DBM
 
-    return if (isWeakSignal) {
-      ProactiveAlertMessage(
-        alertKey = "proactive_wifi_weak_$networkFingerprint",
-        title = "Nueva red Wi-Fi con señal débil",
-        body = "Intensidad actual de $rssiDbm dBm. ¿Quieres analizar el mejor canal y la estabilidad de esta red?",
-        isCritical = false,
-        destination = NotificationDestination.RED_ESTADO,
-        networkFingerprint = networkFingerprint,
-        canTrustNetwork = true,
-      )
-    } else {
-      ProactiveAlertMessage(
-        alertKey = "proactive_wifi_new_$networkFingerprint",
-        title = "Conectado a una red Wi-Fi nueva",
-        body = "¿Quieres analizar la seguridad, velocidad o equipos conectados en esta red?",
-        isCritical = false,
-        destination = NotificationDestination.RED_ESTADO,
-        networkFingerprint = networkFingerprint,
-        canTrustNetwork = true,
-      )
+    return when {
+      isWeakSignal ->
+        ProactiveAlertMessage(
+          alertKey = "proactive_wifi_weak_$networkFingerprint",
+          title = "Red Wi-Fi con señal débil",
+          body = "Intensidad actual de $rssiDbm dBm. ¿Quieres analizar el mejor canal, la seguridad y los dispositivos cercanos?",
+          isCritical = false,
+          destination = NotificationDestination.RED_ESTADO,
+          networkFingerprint = networkFingerprint,
+          canTrustNetwork = true,
+        )
+      isFreshReconnectOnSame ->
+        ProactiveAlertMessage(
+          alertKey = "proactive_wifi_reconnect_$networkFingerprint",
+          title = "Conectado a red Wi-Fi",
+          body = "¿Quieres analizar vulnerabilidades y dispositivos cercanos en esta red?",
+          isCritical = false,
+          destination = NotificationDestination.RED_ESTADO,
+          networkFingerprint = networkFingerprint,
+          canTrustNetwork = true,
+        )
+      else ->
+        ProactiveAlertMessage(
+          alertKey = "proactive_wifi_new_$networkFingerprint",
+          title = "Conectado a una red Wi-Fi nueva",
+          body = "¿Quieres analizar vulnerabilidades, seguridad y dispositivos cercanos en esta red?",
+          isCritical = false,
+          destination = NotificationDestination.RED_ESTADO,
+          networkFingerprint = networkFingerprint,
+          canTrustNetwork = true,
+        )
     }
+  }
+
+  /**
+   * Construye la solicitud inmutable para el diálogo de auditoría Wi-Fi dentro de la aplicación a partir de un aviso proactivo.
+   */
+  fun buildInAppAuditPrompt(
+    alert: ProactiveAlertMessage,
+    rssiDbm: Int,
+    isOpenNetwork: Boolean?,
+    nowMs: Long,
+  ): WifiSecurityAuditPrompt {
+    val openFlag = isOpenNetwork == true || alert.alertKey.startsWith("proactive_wifi_open_")
+    val hasValidRssi = rssiDbm in -120..-1
+    val weakFlag = hasValidRssi && rssiDbm <= WEAK_WIFI_RSSI_THRESHOLD_DBM
+    val riskLevel =
+      when {
+        openFlag -> WifiAuditRiskLevel.HIGH
+        weakFlag -> WifiAuditRiskLevel.MEDIUM
+        else -> WifiAuditRiskLevel.LOW
+      }
+    val recommendation =
+      when (riskLevel) {
+        WifiAuditRiskLevel.HIGH ->
+          "Evita iniciar sesión en bancos o apps sensibles; usa datos móviles o una VPN confiable."
+        WifiAuditRiskLevel.MEDIUM ->
+          "Señal inestable: revisa el mejor canal y comprueba qué dispositivos comparten esta red."
+        WifiAuditRiskLevel.LOW ->
+          "Verifica que no haya equipos desconocidos antes de compartir archivos en la red local."
+      }
+    return WifiSecurityAuditPrompt(
+      alertKey = alert.alertKey,
+      networkFingerprint = alert.networkFingerprint,
+      title = alert.title,
+      body = alert.body,
+      isOpenNetwork = openFlag,
+      isWeakSignal = weakFlag,
+      rssiDbm = if (hasValidRssi) rssiDbm else -127,
+      canTrustNetwork = alert.canTrustNetwork && !alert.networkFingerprint.isNullOrBlank(),
+      isCritical = alert.isCritical,
+      timestampMs = nowMs,
+      riskLevel = riskLevel,
+      recommendation = recommendation,
+    )
   }
 
   /**

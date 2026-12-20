@@ -21,7 +21,8 @@ import com.nexttools.app.domain.model.NetworkDataUsageReport
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.WifiSpectrumReport
-import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -206,25 +207,40 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       try {
         val result = probe()
         _lastNetworkDiagnostic.value = result
-        onNotify(formatProbeStatusSummary(result))
+        onNotify(NetworkDiagnosticsFormatters.formatProbeStatusSummary(result))
       } finally { _diagnosticRunning.value = false }
     }
   }
 
-  private fun formatProbeStatusSummary(result: NetworkDiagnosticResult): String =
-    when {
-      !result.success -> "${result.toolName} hacia ${result.targetHost}: sin respuesta válida."
-      result.downloadSpeedMbps != null ->
-        String.format(Locale.getDefault(), "Descarga medida: %.1f Mbps en %d ms.", result.downloadSpeedMbps, result.averageLatencyMs)
-      result.tlsCertDaysRemaining != null ->
-        "HTTPS ${result.targetHost}: certificado válido (${result.tlsCertDaysRemaining} días restantes, ${result.averageLatencyMs} ms)."
-      else ->
-        "${result.toolName} (${result.targetHost}): ${result.averageLatencyMs} ms promedio • pérdida ${result.packetLossPercent}%."
+  private val isRefreshingForLanScan = AtomicBoolean(false)
+
+  /** Refresca la instantánea de red en IO e inicia de inmediato el escaneo LAN evitando datos obsoletos o doble toque. */
+  fun runLanScanAfterRefresh(offlineMode: Boolean, onNotify: (String) -> Unit) {
+    if (_isScanningLan.value || blockIfOffline(offlineMode, onNotify)) return
+    if (!isRefreshingForLanScan.compareAndSet(false, true)) return
+    viewModelScope.launch {
+      try {
+        val fresh = withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() }
+        lastNetworkSnapshot = fresh
+        oneShotRefreshTick.value += 1
+        startLanScanWithSnapshot(fresh, offlineMode, onNotify)
+      } catch (cancel: CancellationException) {
+        throw cancel
+      } catch (err: Throwable) {
+        onNotify("No se pudo actualizar la red antes de escanear: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
+      } finally {
+        isRefreshingForLanScan.set(false)
+      }
     }
+  }
 
   fun runLanScan(offlineMode: Boolean, onNotify: (String) -> Unit) {
     if (_isScanningLan.value || blockIfOffline(offlineMode, onNotify)) return
-    val net = networkState.value
+    startLanScanWithSnapshot(networkState.value, offlineMode, onNotify)
+  }
+
+  private fun startLanScanWithSnapshot(net: NetworkSnapshot, offlineMode: Boolean, onNotify: (String) -> Unit) {
+    if (_isScanningLan.value || blockIfOffline(offlineMode, onNotify)) return
     if (!net.isConnected || NetworkRepository.extractPrivateSubnetPrefix(net.localIpv4) == null) {
       onNotify("Conéctate a una red Wi-Fi privada para escanear dispositivos locales.")
       return
@@ -262,11 +278,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       try {
         val hosts = container.networkRepository.scanLocalNetwork(net.localIpv4, net.gatewayIp, net.wifiBssid)
         _lanHosts.value = hosts
-        val inboxLines =
-          hosts.take(4).map { h ->
-            val label = h.hostName.ifBlank { h.deviceType }
-            "$label (${h.ipAddress})"
-          }
+        val inboxLines = NetworkDiagnosticsFormatters.buildLanScanInboxLines(hosts)
         val body =
           if (hosts.isEmpty()) "No se detectaron otros equipos activos en tu subred Wi-Fi."
           else "${hosts.size} dispositivos detectados en tu red local."
@@ -298,19 +310,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     viewModelScope.launch {
       val net = withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() }
       val payload = DiagnosticDatabase.buildNetworkDiagnosticJson(net, diag)
-      val summary =
-        when {
-          diag.downloadSpeedMbps != null ->
-            String.format(Locale.getDefault(), "%s • Descarga %.1f Mbps (%d ms)", net.transportType, diag.downloadSpeedMbps, diag.averageLatencyMs)
-          diag.tlsCertDaysRemaining != null ->
-            String.format(Locale.getDefault(), "HTTPS %s • Certificado %d días (%d ms)", diag.targetHost, diag.tlsCertDaysRemaining, diag.averageLatencyMs)
-          else ->
-            String.format(
-              Locale.getDefault(),
-              "%s → %s | Promedio %d ms | Variación %d ms | Pérdida %d%%",
-              diag.toolName, diag.targetHost, diag.averageLatencyMs, diag.jitterMs, diag.packetLossPercent,
-            )
-        }
+      val summary = NetworkDiagnosticsFormatters.formatDiagnosticHistorySummary(net, diag)
       container.diagnosticDatabase.insertRecord("RED", "Prueba de Internet (${diag.toolName})", summary, payload)
       onSaved()
       onNotify("Prueba de red guardada en tu Historial.")
@@ -432,6 +432,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   override fun onCleared() {
     orchestrator.cancelLane(TaskLane.NETWORK)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
+    isRefreshingForLanScan.set(false)
     _isScanningLan.value = false
     _diagnosticRunning.value = false
     _isScanningSpectrum.value = false

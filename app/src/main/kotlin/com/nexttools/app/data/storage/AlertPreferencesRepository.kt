@@ -108,6 +108,7 @@ class AlertPreferencesRepository(context: Context) {
     val dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
     val themePreference = ThemePreference.fromStoredName(prefs.getString(KEY_THEME_PREFERENCE, null))
     val proactiveWifi = prefs.getBoolean(KEY_PROACTIVE_WIFI, false)
+    val proactiveWifiKnown = prefs.getBoolean(KEY_PROACTIVE_WIFI_KNOWN, false)
     val proactiveHealth = prefs.getBoolean(KEY_PROACTIVE_HEALTH, false)
     return LocalAlertConfig(
       alertsEnabled = enabled,
@@ -117,6 +118,7 @@ class AlertPreferencesRepository(context: Context) {
       dynamicColorEnabled = dynamicColor,
       themePreference = themePreference,
       proactiveWifiCheckEnabled = proactiveWifi,
+      proactiveWifiPromptKnownNetworks = proactiveWifiKnown,
       proactiveHealthCheckEnabled = proactiveHealth,
     )
   }
@@ -132,6 +134,7 @@ class AlertPreferencesRepository(context: Context) {
       .putBoolean(KEY_DYNAMIC_COLOR, sanitized.dynamicColorEnabled)
       .putString(KEY_THEME_PREFERENCE, sanitized.themePreference.name)
       .putBoolean(KEY_PROACTIVE_WIFI, sanitized.proactiveWifiCheckEnabled)
+      .putBoolean(KEY_PROACTIVE_WIFI_KNOWN, sanitized.proactiveWifiPromptKnownNetworks)
       .putBoolean(KEY_PROACTIVE_HEALTH, sanitized.proactiveHealthCheckEnabled)
       .apply()
     return sanitized
@@ -146,6 +149,7 @@ class AlertPreferencesRepository(context: Context) {
     private const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
     private const val KEY_THEME_PREFERENCE = "theme_preference"
     private const val KEY_PROACTIVE_WIFI = "proactive_wifi_check_enabled"
+    private const val KEY_PROACTIVE_WIFI_KNOWN = "proactive_wifi_prompt_known_networks"
     private const val KEY_PROACTIVE_HEALTH = "proactive_health_check_enabled"
 
     const val MIN_THERMAL_C = 36.0f

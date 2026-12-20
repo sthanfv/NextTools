@@ -33,11 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -47,15 +47,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.core.execution.SubTabResourcePolicy
+import com.nexttools.app.core.proactive.ProactiveCheckRunner
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.NextToolsFloatingSnackbarHost
+import com.nexttools.app.ui.components.PrivilegeVisualPolicy
 import com.nexttools.app.ui.components.QuickToolSearchSheet
+import com.nexttools.app.ui.components.WifiSecurityAuditDialog
 import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
-import com.nexttools.app.ui.navigation.BatteryPowerMonitorPage
+import com.nexttools.app.ui.navigation.BatteryPowerMonitorOverlay
 import com.nexttools.app.ui.navigation.HardwareTabPage
 import com.nexttools.app.ui.navigation.NetworkTabPage
 import com.nexttools.app.ui.navigation.NextToolsBottomDock
@@ -102,6 +105,9 @@ fun MainNavigation(
   val hardwareCheckModalOpen by viewModel.hardwareCheckModalOpen.collectAsStateWithLifecycle()
   val powerMonitorOpen by viewModel.powerMonitorOpen.collectAsStateWithLifecycle()
   val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
+  val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
+  val pendingWifiAuditPrompt by ProactiveCheckRunner.pendingInAppPrompt.collectAsStateWithLifecycle()
+  val appContext = LocalContext.current.applicationContext
   var quickSearchOpen by remember { mutableStateOf(false) }
 
   val offlineFlow = remember(viewModel) { viewModel.alertConfig.map { it.offlineModeEnabled }.distinctUntilChanged() }
@@ -124,7 +130,9 @@ fun MainNavigation(
       private var accumulatedDy = 0f
 
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if ((available.y < 0f && accumulatedDy > 0f) || (available.y > 0f && accumulatedDy < 0f)) {
+        val reversedToUp = available.y < 0f && accumulatedDy > 0f
+        val reversedToDown = available.y > 0f && accumulatedDy < 0f
+        if (reversedToUp || reversedToDown) {
           accumulatedDy = 0f
         }
         accumulatedDy += available.y
@@ -226,7 +234,9 @@ fun MainNavigation(
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_STOP) {
+      if (event == Lifecycle.Event.ON_RESUME) {
+        privilegeVm.refreshPrivilegeState()
+      } else if (event == Lifecycle.Event.ON_STOP) {
         hardwareVm.onAppBackgrounded()
         privilegeVm.onAppBackgrounded()
         storageSecVm.onAppBackgrounded()
@@ -291,33 +301,15 @@ fun MainNavigation(
           .nestedScroll(bottomDockScrollConnection),
     ) {
       if (powerMonitorOpen) {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .graphicsLayer {
-                val backTransform =
-                  PredictiveBackTransform.compute(
-                    progress = predictiveBackProgressState.floatValue,
-                    swipeEdge = predictiveBackEdgeState.intValue,
-                    animatorsEnabled = animatorsEnabled,
-                  )
-                scaleX = backTransform.scale
-                scaleY = backTransform.scale
-                translationX = size.width * backTransform.translationXFraction
-                alpha = backTransform.alpha
-              },
-        ) {
-          BatteryPowerMonitorPage(
-            hardwareVm = hardwareVm,
-            privilegeVm = privilegeVm,
-            onNavigateBack = { viewModel.setPowerMonitorOpen(false) },
-            notify = notify,
-          )
-        }
-        NextToolsFloatingSnackbarHost(
-          hostState = snackbarHostState,
-          modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        BatteryPowerMonitorOverlay(
+          hardwareVm = hardwareVm,
+          privilegeVm = privilegeVm,
+          snackbarHostState = snackbarHostState,
+          predictiveBackProgressState = predictiveBackProgressState,
+          predictiveBackEdgeState = predictiveBackEdgeState,
+          animatorsEnabled = animatorsEnabled,
+          onNavigateBack = { viewModel.setPowerMonitorOpen(false) },
+          notify = notify,
         )
       } else {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -343,11 +335,17 @@ fun MainNavigation(
               },
               topBar = {
                 NextToolsTopBar(
-                  offline = offline,
-                  scrollBehavior = topBarScrollBehavior,
-                  onThemeSwitched = viewModel::notifyThemeSwitched,
-                  onOpenQuickSearch = { quickSearchOpen = true },
-                  onToggleOffline = { viewModel.toggleOfflineMode(!offline) },
+                  offline = offline, scrollBehavior = topBarScrollBehavior,
+                  onThemeSwitched = viewModel::notifyThemeSwitched, onOpenQuickSearch = { quickSearchOpen = true },
+                  onToggleOffline = { viewModel.toggleOfflineMode(!offline) }, privilegeState = privilegeState,
+                  onPrivilegeStripClick = {
+                    if (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) {
+                      privilegeVm.requestShizukuPermission(notify)
+                    } else {
+                      viewModel.navigateToTool(NextToolsTab.HARDWARE, SubTabResourcePolicy.HARDWARE_SUBTAB_HEALTH)
+                      notify(PrivilegeVisualPolicy.resolveTopStripFeedback(privilegeState))
+                    }
+                  },
                 )
               },
             ) { innerPadding ->
@@ -360,61 +358,34 @@ fun MainNavigation(
                 when (tabs[pageIndex]) {
                   NextToolsTab.HARDWARE ->
                     HardwareTabPage(
-                      viewModel = viewModel,
-                      hardwareVm = hardwareVm,
-                      storageSecVm = storageSecVm,
-                      toolsVm = toolsVm,
-                      recordsVm = recordsVm,
-                      hardwareCheckModalOpen = hardwareCheckModalOpen,
-                      subTabRequest = subTabRequest,
-                      onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                      haptic = haptic,
-                      notify = notify,
-                      privilegeVm = privilegeVm,
+                      viewModel = viewModel, hardwareVm = hardwareVm, storageSecVm = storageSecVm,
+                      toolsVm = toolsVm, recordsVm = recordsVm, hardwareCheckModalOpen = hardwareCheckModalOpen,
+                      subTabRequest = subTabRequest, onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                      haptic = haptic, notify = notify, privilegeVm = privilegeVm,
                       onSubTabChanged = { activeHardwareSubTab = it },
                     )
-
                   NextToolsTab.SENSORES ->
                     SensorsTabPage(
-                      viewModel = viewModel,
-                      hardwareVm = hardwareVm,
-                      toolsVm = toolsVm,
-                      recordsVm = recordsVm,
-                      offline = offline,
-                      subTabRequest = subTabRequest,
-                      qrCameraAllowed = qrCameraAllowed,
+                      viewModel = viewModel, hardwareVm = hardwareVm, toolsVm = toolsVm, recordsVm = recordsVm,
+                      offline = offline, subTabRequest = subTabRequest, qrCameraAllowed = qrCameraAllowed,
                       onSubTabChanged = { activeSensorsSubTab = it },
                       onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
-                      haptic = haptic,
-                      notify = notify,
+                      haptic = haptic, notify = notify,
                     )
-
                   NextToolsTab.RED ->
                     NetworkTabPage(
-                      viewModel = viewModel,
-                      networkVm = networkVm,
-                      recordsVm = recordsVm,
-                      offline = offline,
-                      subTabRequest = subTabRequest,
-                      onSubTabChanged = { activeNetworkSubTab = it },
-                      notify = notify,
+                      viewModel = viewModel, networkVm = networkVm, recordsVm = recordsVm, offline = offline,
+                      subTabRequest = subTabRequest, onSubTabChanged = { activeNetworkSubTab = it }, notify = notify,
                     )
-
                   NextToolsTab.ARCHIVOS ->
-                    RecordsTabPage(
-                      toolsVm = toolsVm,
-                      networkVm = networkVm,
-                      recordsVm = recordsVm,
-                      notify = notify,
-                    )
+                    RecordsTabPage(toolsVm = toolsVm, networkVm = networkVm, recordsVm = recordsVm, notify = notify)
                 }
               }
             }
 
             if (!adaptiveSpec.useNavigationRail) {
               NextToolsBottomDock(
-                pagerState = pagerState,
-                visibleProvider = { bottomDockVisibleState.value },
+                pagerState = pagerState, visibleProvider = { bottomDockVisibleState.value },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onSelectTab = { _, tab ->
                   bottomDockVisibleState.value = true
@@ -431,13 +402,26 @@ fun MainNavigation(
           onDismiss = { quickSearchOpen = false },
           onSelectTool = { tool ->
             bottomDockVisibleState.value = true
-            viewModel.navigateToTool(
-              tab = tool.targetTab,
-              subTab = tool.targetSubTab,
-              opensHardwareCheck = tool.opensHardwareCheck,
-              opensPowerMonitor = tool.opensPowerMonitor,
-            )
+            viewModel.navigateToTool(tool.targetTab, tool.targetSubTab, tool.opensHardwareCheck, tool.opensPowerMonitor)
           },
+        )
+      }
+
+      pendingWifiAuditPrompt?.let { prompt ->
+        WifiSecurityAuditDialog(
+          prompt = prompt,
+          offlineMode = offline,
+          onAnalyzeNetwork = {
+            ProactiveCheckRunner.dismissInAppPrompt(prompt.alertKey)
+            bottomDockVisibleState.value = true
+            viewModel.navigateToTool(NextToolsTab.RED, subTab = 2)
+            networkVm.runLanScanAfterRefresh(offline, notify)
+          },
+          onTrustNetwork = { fp ->
+            ProactiveCheckRunner.trustWifiFingerprint(appContext, fp)
+            notify("Red marcada como confiable. No volverá a sugerirse salvo si es abierta.")
+          },
+          onDismiss = { ProactiveCheckRunner.dismissInAppPrompt(prompt.alertKey) },
         )
       }
     }

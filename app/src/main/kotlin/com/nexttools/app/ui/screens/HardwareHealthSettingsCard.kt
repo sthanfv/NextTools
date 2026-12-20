@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.core.proactive.ProactiveCheckRunner
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ThemePreference
@@ -50,6 +51,7 @@ import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileSwitch
+import com.nexttools.app.ui.components.TrustedWifiNetworksSection
 import com.nexttools.app.ui.components.performTactileFeedback
 import com.nexttools.app.ui.components.tactilePressScale
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
@@ -243,12 +245,12 @@ internal fun HealthAlertsAndAppearanceSection(
   ) {
     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
       Text(
-        "Detectar redes Wi-Fi nuevas",
+        "Detector de seguridad Wi-Fi",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
-        "Pregunta si quieres analizar una red nueva (o confiar en ella) y avisa si es abierta o débil",
+        "Al conectar a una red nueva o pública abierta, sugiere analizar vulnerabilidades y dispositivos cercanos",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -256,12 +258,43 @@ internal fun HealthAlertsAndAppearanceSection(
     TactileSwitch(
       checked = alertConfig.proactiveWifiCheckEnabled,
       onCheckedChange = { enabled ->
-        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
+        if (!enabled) {
+          ProactiveCheckRunner.dismissInAppPrompt()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifHelper.hasNotificationPermission()) {
           notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         onUpdateAlertConfig(alertConfig.copy(proactiveWifiCheckEnabled = enabled))
       },
     )
+  }
+  if (alertConfig.proactiveWifiCheckEnabled) {
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        Text(
+          "Sugerir también en redes conocidas",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          "Al reconectar a una red habitual, ofrece revisar de forma sutil si hay dispositivos nuevos o vulnerabilidades",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      TactileSwitch(
+        checked = alertConfig.proactiveWifiPromptKnownNetworks,
+        onCheckedChange = { enabled ->
+          onUpdateAlertConfig(alertConfig.copy(proactiveWifiPromptKnownNetworks = enabled))
+        },
+      )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    TrustedWifiNetworksSection(modifier = Modifier.padding(start = 8.dp))
   }
   Spacer(modifier = Modifier.height(8.dp))
   Row(

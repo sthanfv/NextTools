@@ -15,6 +15,9 @@ import android.os.Environment
 import android.os.StatFs
 import com.nexttools.app.core.notification.ProactiveNotificationPublisher
 import com.nexttools.app.data.storage.AlertPreferencesRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Ejecutor compartido y atómico para las comprobaciones proactivas de Wi-Fi y salud del dispositivo.
@@ -29,35 +32,101 @@ object ProactiveCheckRunner {
   private const val KEY_LAST_WIFI_FP = "last_wifi_fp"
   private const val KEY_LAST_WIFI_ALERT_MS = "last_wifi_alert_ms"
   private const val KEY_TRUSTED_WIFI_FPS = "trusted_wifi_fps"
+  private const val KEY_WIFI_WAS_DISCONNECTED = "wifi_was_disconnected"
   private const val KEY_LAST_HEALTH_CHECK_MS = "last_health_check_ms"
   private const val KEY_LAST_HEALTH_ALERT_MS = "last_health_alert_ms"
 
   private val checkLock = Any()
+  private val _pendingInAppPrompt = MutableStateFlow<WifiSecurityAuditPrompt?>(null)
+  private val _trustedWifiFingerprints = MutableStateFlow<List<String>>(emptyList())
+
+  /** Solicitud pendiente para mostrar el diálogo interno de auditoría Wi-Fi dentro de la aplicación. */
+  val pendingInAppPrompt: StateFlow<WifiSecurityAuditPrompt?> = _pendingInAppPrompt.asStateFlow()
+
+  /** Lista ordenada de huellas SHA-256 de redes marcadas como confiables por el usuario. */
+  val trustedWifiFingerprints: StateFlow<List<String>> = _trustedWifiFingerprints.asStateFlow()
+
+  /** Descarta el diálogo interno de auditoría Wi-Fi si coincide con [alertKey] (o de forma incondicional si es null). */
+  fun dismissInAppPrompt(alertKey: String? = null) {
+    synchronized(checkLock) {
+      val current = _pendingInAppPrompt.value ?: return
+      if (alertKey == null || current.alertKey == alertKey) {
+        _pendingInAppPrompt.value = null
+      }
+    }
+  }
+
+  /** Sincroniza en memoria la lista de huellas Wi-Fi confiables desde preferencias locales. */
+  fun refreshTrustedWifiFingerprints(context: Context) {
+    synchronized(checkLock) {
+      val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
+      val parsed = ProactiveMonitorPolicy.parseTrustedFingerprints(prefs.getString(KEY_TRUSTED_WIFI_FPS, null))
+      _trustedWifiFingerprints.value = parsed.toList().sorted()
+    }
+  }
 
   /** Registra una huella SHA-256 de red Wi-Fi como confiable para no volver a preguntar en ella. */
   fun trustWifiFingerprint(context: Context, fingerprint: String) {
-    val clean = fingerprint.trim()
+    val clean = fingerprint.trim().lowercase()
     if (clean.isEmpty()) return
     synchronized(checkLock) {
       val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
       val updated = ProactiveMonitorPolicy.appendTrustedFingerprint(prefs.getString(KEY_TRUSTED_WIFI_FPS, null), clean)
       prefs.edit().putString(KEY_TRUSTED_WIFI_FPS, updated).apply()
+      _trustedWifiFingerprints.value = ProactiveMonitorPolicy.parseTrustedFingerprints(updated).toList().sorted()
+      if (_pendingInAppPrompt.value?.networkFingerprint?.lowercase() == clean) {
+        _pendingInAppPrompt.value = null
+      }
     }
   }
 
-  /** Evalúa la red Wi-Fi activa y ofrece analizarla si es nueva, débil o abierta. */
+  /** Elimina una huella SHA-256 específica de la lista de redes confiables para volver a evaluarla al conectarse. */
+  fun forgetWifiFingerprint(context: Context, fingerprint: String) {
+    val clean = fingerprint.trim().lowercase()
+    if (clean.isEmpty()) return
+    synchronized(checkLock) {
+      val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
+      val updated = ProactiveMonitorPolicy.removeTrustedFingerprint(prefs.getString(KEY_TRUSTED_WIFI_FPS, null), clean)
+      prefs.edit().putString(KEY_TRUSTED_WIFI_FPS, updated).apply()
+      _trustedWifiFingerprints.value = ProactiveMonitorPolicy.parseTrustedFingerprints(updated).toList().sorted()
+    }
+  }
+
+  /** Limpia por completo las redes Wi-Fi marcadas como confiables. */
+  fun clearAllTrustedWifiFingerprints(context: Context) {
+    synchronized(checkLock) {
+      val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
+      prefs.edit().remove(KEY_TRUSTED_WIFI_FPS).apply()
+      _trustedWifiFingerprints.value = emptyList()
+    }
+  }
+
+  /** Marca que el dispositivo se desconectó del Wi-Fi para distinguir una reconexión fresca y descartar avisos obsoletos. */
+  fun markWifiDisconnected(context: Context) {
+    synchronized(checkLock) {
+      _pendingInAppPrompt.value = null
+      val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
+      prefs.edit().putBoolean(KEY_WIFI_WAS_DISCONNECTED, true).apply()
+    }
+  }
+
+  /**
+   * Evalúa la red Wi-Fi activa y genera el aviso de auditoría (diálogo interno y, si hay permiso, notificación nativa)
+   * cuando la red es nueva, abierta o reconectada según las preferencias del usuario.
+   */
   fun runWifiCheck(context: Context) {
     val appCtx = context.applicationContext
     val config = AlertPreferencesRepository(appCtx).loadConfig()
     if (!config.proactiveWifiCheckEnabled) return
-    if (!ProactiveNotificationPublisher.canPostNotifications(appCtx)) return
 
     val snapshot = readCurrentWifiSnapshot(appCtx) ?: return
+    val canPostNotification = ProactiveNotificationPublisher.canPostNotifications(appCtx)
     synchronized(checkLock) {
       val prefs = appCtx.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
       val now = System.currentTimeMillis()
       val lastFp = prefs.getString(KEY_LAST_WIFI_FP, null)
       val lastAlert = prefs.getLong(KEY_LAST_WIFI_ALERT_MS, 0L)
+      val wasDisconnected = prefs.getBoolean(KEY_WIFI_WAS_DISCONNECTED, false)
       val trusted = ProactiveMonitorPolicy.parseTrustedFingerprints(prefs.getString(KEY_TRUSTED_WIFI_FPS, null))
 
       val alert =
@@ -69,14 +138,28 @@ object ProactiveCheckRunner {
           lastAlertAtMs = lastAlert,
           nowMs = now,
           trustedFingerprints = trusted,
+          promptOnKnownNetworks = config.proactiveWifiPromptKnownNetworks,
+          wasPreviouslyDisconnected = wasDisconnected,
         )
 
+      val editor = prefs.edit().putBoolean(KEY_WIFI_WAS_DISCONNECTED, false)
       if (snapshot.fingerprint != null) {
-        prefs.edit().putString(KEY_LAST_WIFI_FP, snapshot.fingerprint).apply()
+        editor.putString(KEY_LAST_WIFI_FP, snapshot.fingerprint)
       }
-      if (alert != null && ProactiveNotificationPublisher.publish(appCtx, alert)) {
-        prefs.edit().putLong(KEY_LAST_WIFI_ALERT_MS, now).apply()
+      if (alert != null) {
+        _pendingInAppPrompt.value =
+          ProactiveMonitorPolicy.buildInAppAuditPrompt(
+            alert = alert,
+            rssiDbm = snapshot.rssiDbm,
+            isOpenNetwork = snapshot.isOpenNetwork,
+            nowMs = now,
+          )
+        if (canPostNotification) {
+          ProactiveNotificationPublisher.publish(appCtx, alert)
+        }
+        editor.putLong(KEY_LAST_WIFI_ALERT_MS, now)
       }
+      editor.apply()
     }
   }
 

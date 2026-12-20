@@ -1,0 +1,219 @@
+package com.nexttools.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.nexttools.app.core.proactive.WifiSecurityAuditPrompt
+
+/**
+ * Diálogo modal interno de auditoría de seguridad Wi-Fi que aparece cuando el dispositivo se conecta
+ * a una red nueva, abierta o reconectada (si el usuario activó el detector de seguridad Wi-Fi).
+ *
+ * Respeta privacidad por diseño: nunca muestra ni almacena SSID/IP en claro; trabaja con huella SHA-256 local.
+ */
+@Composable
+fun WifiSecurityAuditDialog(
+  prompt: WifiSecurityAuditPrompt,
+  offlineMode: Boolean,
+  onAnalyzeNetwork: () -> Unit,
+  onTrustNetwork: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val accentColor =
+    when {
+      prompt.isOpenNetwork -> MaterialTheme.colorScheme.error
+      prompt.isWeakSignal -> PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER
+      else -> MaterialTheme.colorScheme.primary
+    }
+  val containerTint =
+    when {
+      prompt.isOpenNetwork -> MaterialTheme.colorScheme.errorContainer
+      prompt.isWeakSignal -> PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER.copy(alpha = 0.14f)
+      else -> MaterialTheme.colorScheme.primaryContainer
+    }
+  val statusLabel =
+    when {
+      prompt.isOpenNetwork -> "${prompt.riskLevel.label} · Red abierta"
+      prompt.isWeakSignal -> "${prompt.riskLevel.label} · Señal débil"
+      else -> "${prompt.riskLevel.label} · Red nueva"
+    }
+  val statusIcon =
+    when {
+      prompt.isOpenNetwork -> NextToolsIcons.Warning
+      prompt.isWeakSignal -> NextToolsIcons.NetworkRadar
+      else -> NextToolsIcons.SecurityAudit
+    }
+  val trustFingerprint = prompt.networkFingerprint?.takeIf { prompt.canTrustNetwork && it.isNotBlank() }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = MaterialTheme.shapes.extraLarge,
+    icon = {
+      Surface(
+        shape = MaterialTheme.shapes.large,
+        color = containerTint,
+        modifier = Modifier.size(48.dp),
+      ) {
+        Icon(
+          imageVector = statusIcon,
+          contentDescription = null,
+          tint = accentColor,
+          modifier = Modifier.padding(12.dp),
+        )
+      }
+    },
+    title = {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(
+          text = statusLabel,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = accentColor,
+          modifier =
+            Modifier
+              .background(color = containerTint, shape = MaterialTheme.shapes.small)
+              .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        Text(
+          text = prompt.title,
+          style = MaterialTheme.typography.titleLarge,
+        )
+      }
+    },
+    text = {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = prompt.body,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = "Recomendación: ${prompt.recommendation}",
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+          color = accentColor,
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(color = containerTint, shape = MaterialTheme.shapes.small)
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        if (prompt.rssiDbm in -120..-1) {
+          WifiAuditSignalRow(rssiDbm = prompt.rssiDbm, accentColor = accentColor)
+        }
+        Text(
+          text = "Privacidad local: NextTools identifica esta red mediante una huella SHA-256 sin guardar su nombre ni tu IP.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (offlineMode) {
+          Text(
+            text = "Modo Sin Conexión activo: desactívalo para ejecutar el escaneo de dispositivos locales.",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER,
+          )
+        }
+        if (trustFingerprint != null) {
+          Spacer(modifier = Modifier.height(2.dp))
+          TactileOutlinedButton(
+            onClick = { onTrustNetwork(trustFingerprint) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            hapticType = TactileFeedbackType.TOGGLE_ON,
+          ) {
+            Icon(
+              imageVector = NextToolsIcons.Shield,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+              text = "Confiar en esta red",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+    },
+    confirmButton = {
+      TactileButton(
+        onClick = onAnalyzeNetwork,
+        hapticType = TactileFeedbackType.CONFIRM,
+      ) {
+        Text(
+          text = "Analizar red",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+        )
+      }
+    },
+    dismissButton = {
+      TactileTextButton(
+        onClick = onDismiss,
+        hapticType = TactileFeedbackType.CLICK,
+      ) {
+        Text(
+          text = "Más tarde",
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+        )
+      }
+    },
+  )
+}
+
+@Composable
+private fun WifiAuditSignalRow(
+  rssiDbm: Int,
+  accentColor: Color,
+) {
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .background(
+          color = MaterialTheme.colorScheme.surfaceContainerHighest,
+          shape = MaterialTheme.shapes.small,
+        )
+        .padding(horizontal = 12.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = "Intensidad de señal",
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+      text = "$rssiDbm dBm",
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = accentColor,
+    )
+  }
+}

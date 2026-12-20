@@ -7,11 +7,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.nexttools.app.core.execution.ResourceBudget
+import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -124,9 +126,13 @@ object ExternalApkArchiveInspector {
             nativeAbis = unpacked.detectedAbis,
             hasObbFiles = unpacked.hasObbEntries,
             budgetProvider = budgetProvider,
+          ).copy(
+            sourceUriString = uri.toString().takeIf { IncomingShareIntentResolver.isSafeShareUri(it) },
           )
         keepStagedForInstall = true
         Result.success(summary)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (err: Exception) {
         Result.failure(err)
       } finally {
@@ -276,8 +282,13 @@ object ExternalApkArchiveInspector {
     val apkPaths = allApkFiles.map { it.absolutePath }
     val totalBytes = allApkFiles.sumOf { it.length() }
     val trackers =
-      runCatching { ApkTrackerSignatureScanner.scanApkFilesForTrackers(apkPaths, budgetProvider) }
-        .getOrDefault(emptyList())
+      try {
+        ApkTrackerSignatureScanner.scanApkFilesForTrackers(apkPaths, budgetProvider)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        emptyList()
+      }
 
     val sigTrust =
       ApkPreInstallVerifier.evaluateSignatureTrust(

@@ -20,6 +20,7 @@ import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
 import com.nexttools.app.domain.model.StorageCleanReport
 import com.nexttools.app.ui.components.formatBytesReadable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
 
   private val _duplicateScanReport = MutableStateFlow(DuplicateScanReport())
   val duplicateScanReport: StateFlow<DuplicateScanReport> = _duplicateScanReport.asStateFlow()
+
+  private var apkInstallJob: Job? = null
 
   /**
    * Ejecuta el Auditor de Privacidad y Permisos 100 % offline con progreso silencioso y
@@ -168,6 +171,8 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
    * sin necesidad de instalarlo y borrando la copia temporal de trabajo al terminar.
    */
   fun inspectExternalApkUri(uri: Uri, onNotify: (String) -> Unit) {
+    apkInstallJob?.cancel()
+    apkInstallJob = null
     ApkSessionInstallerEngine.resetSessionState()
     orchestrator.launchTracked(
       scope = viewModelScope,
@@ -181,12 +186,11 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     ) {
       _securityAuditReport.update { it.copy(isInspectingExternalApk = true) }
       try {
-        val result =
-          ExternalApkArchiveInspector.inspectApkUri(
-            context = getApplication(),
-            uri = uri,
-            budgetProvider = container.resourceBudgetGovernor::currentBudget,
-          )
+        val result = ExternalApkArchiveInspector.inspectApkUri(
+          context = getApplication(),
+          uri = uri,
+          budgetProvider = container.resourceBudgetGovernor::currentBudget,
+        )
         val summary = result.getOrNull()
         if (summary != null) {
           _securityAuditReport.update { it.copy(externalApkAudit = summary, isInspectingExternalApk = false) }
@@ -203,20 +207,24 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
 
   /** Inicia la sesión oficial `PackageInstaller.Session` para el paquete previamente auditado. */
   fun installAuditedExternalApk(onNotify: (String) -> Unit) {
-    val summary = _securityAuditReport.value.externalApkAudit
-    if (summary == null) {
+    if (apkInstallJob?.isActive == true) return
+    val summary = _securityAuditReport.value.externalApkAudit ?: run {
       onNotify("Selecciona primero un archivo APK o Split para verificarlo.")
       return
     }
-    viewModelScope.launch {
-      val result = ApkSessionInstallerEngine.startVerifiedInstallSession(getApplication(), summary)
-      result.onFailure { err ->
-        onNotify(err.message ?: "No se pudo iniciar la sesión de instalación.")
+    apkInstallJob = viewModelScope.launch {
+      try {
+        ApkSessionInstallerEngine.startVerifiedInstallSession(getApplication(), summary)
+          .onFailure { err -> onNotify(err.message ?: "No se pudo iniciar la sesión de instalación.") }
+      } finally {
+        apkInstallJob = null
       }
     }
   }
 
   fun clearExternalApkAudit() {
+    apkInstallJob?.cancel()
+    apkInstallJob = null
     ExternalApkArchiveInspector.purgeStagedApks(getApplication())
     ApkSessionInstallerEngine.resetSessionState()
     _securityAuditReport.update { it.copy(externalApkAudit = null, isInspectingExternalApk = false) }
@@ -257,9 +265,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
         onNotify(msg)
       },
     ) {
-      _storageCleanReport.update {
-        it.copy(folderLabel = folderName, isScanning = true, lastDeletedSummary = null)
-      }
+      _storageCleanReport.update { it.copy(folderLabel = folderName, isScanning = true, lastDeletedSummary = null) }
       _duplicateScanReport.update { it.copy(isScanning = true) }
       container.notificationHelper.notifyOngoingProgress(
         notificationId = SystemNotificationHelper.ID_STORAGE_SCAN,
@@ -271,13 +277,12 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       try {
         val (scanned, candidates) = container.storageCleanerRepository.scanAuthorizedTree(treeUri)
         val duplicates = container.duplicateFileFinder.scanDuplicatesAndFolderUsage(treeUri)
-        _storageCleanReport.value =
-          StorageCleanReport(
-            folderLabel = folderName,
-            scannedFilesCount = scanned,
-            candidates = candidates,
-            isScanning = false,
-          )
+        _storageCleanReport.value = StorageCleanReport(
+          folderLabel = folderName,
+          scannedFilesCount = scanned,
+          candidates = candidates,
+          isScanning = false,
+        )
         _duplicateScanReport.value = duplicates
         val msg =
           "$scanned archivos revisados en '$folderName': ${candidates.size} limpiables y ${duplicates.duplicateGroups.size} grupos duplicados."
@@ -333,11 +338,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
           if (wasDeleted) "Eliminado '${candidate.displayName}' (${formatBytesReadable(freedBytes)} liberados)."
           else "Android impidió eliminar '${candidate.displayName}'."
         _storageCleanReport.update { cur ->
-          cur.copy(
-            candidates = filterRemainingCandidates(cur.candidates, deletedUris),
-            isDeleting = false,
-            lastDeletedSummary = summary,
-          )
+          cur.copy(candidates = filterRemainingCandidates(cur.candidates, deletedUris), isDeleting = false, lastDeletedSummary = summary)
         }
         if (wasDeleted) {
           pruneDuplicateGroupsByDeletedUris(deletedUris)
@@ -384,11 +385,7 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
             "Limpieza parcial: $deletedCount/${safeTargets.size} eliminados (${formatBytesReadable(freedBytes)} liberados)."
           }
         _storageCleanReport.update { s ->
-          s.copy(
-            candidates = filterRemainingCandidates(s.candidates, deletedUris),
-            isDeleting = false,
-            lastDeletedSummary = msg,
-          )
+          s.copy(candidates = filterRemainingCandidates(s.candidates, deletedUris), isDeleting = false, lastDeletedSummary = msg)
         }
         if (deletedUris.isNotEmpty()) {
           pruneDuplicateGroupsByDeletedUris(deletedUris)
@@ -433,13 +430,19 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
   fun onAppBackgrounded() = Unit
 
   override fun onCleared() {
+    apkInstallJob?.cancel()
+    apkInstallJob = null
     orchestrator.cancelLane(TaskLane.STORAGE)
     orchestrator.cancelLane(TaskLane.SECURITY)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_STORAGE_SCAN)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_SECURITY_SCAN)
+    if (!ApkSessionInstallerEngine.sessionState.value.isInstalling) {
+      ExternalApkArchiveInspector.purgeStagedApks(getApplication())
+      ApkSessionInstallerEngine.resetSessionState()
+    }
     _storageCleanReport.update { it.copy(isScanning = false) }
     _duplicateScanReport.update { it.copy(isScanning = false) }
-    _securityAuditReport.update { it.copy(isScanning = false) }
+    _securityAuditReport.update { it.copy(isScanning = false, isInspectingExternalApk = false, externalApkAudit = null) }
     super.onCleared()
   }
 }

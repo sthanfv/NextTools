@@ -34,6 +34,7 @@ import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.PrivilegeStatusBanner
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
@@ -106,24 +107,19 @@ internal fun PrivilegeCenterCard(
     summaryBadge = privilegeState.activeTier.label,
     initialExpanded = privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted,
   ) {
-    MetricKeyValueRow(
-      "Modo normal",
-      "Listo (espacio por app, Wi-Fi, señal móvil y bloqueo de Internet)",
-    )
-    MetricKeyValueRow(
-      "Modo avanzado (Shizuku)",
+    PrivilegeStatusBanner(privilegeState = privilegeState)
+    Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+    MetricKeyValueRow("Modo normal", "Listo (espacio por app, Wi-Fi, señal móvil y bloqueo de Internet)")
+    val shizukuStatusText =
       when {
-        privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted -> "Activo y listo"
-        privilegeState.shizukuBinderAlive -> "Listo para autorizar"
+        privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted -> "Activo y listo (Nivel 2)"
+        privilegeState.shizukuBinderAlive -> "Encendido, listo para autorizar"
         privilegeState.shizukuInstalled -> "Instalado, falta encenderlo"
         else -> "No instalado (opcional)"
-      },
-    )
+      }
+    MetricKeyValueRow("Modo avanzado (Shizuku)", shizukuStatusText)
     if (privilegeState.rootBuildEnabled) {
-      MetricKeyValueRow(
-        "Control total (Root)",
-        if (privilegeState.rootGranted) "Activo" else "Disponible sin permiso",
-      )
+      MetricKeyValueRow("Control total (Root)", if (privilegeState.rootGranted) "Activo (Nivel 3)" else "Disponible sin permiso")
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))

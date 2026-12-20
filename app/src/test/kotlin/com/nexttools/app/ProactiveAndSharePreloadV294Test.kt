@@ -2,11 +2,16 @@ package com.nexttools.app
 
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.proactive.ProactiveMonitorPolicy
+import com.nexttools.app.core.proactive.WifiAuditRiskLevel
 import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.data.security.ExternalApkArchiveInspector
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
+import com.nexttools.app.domain.model.ActivePrivilegeTier
+import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.NextToolsViewModel
+import com.nexttools.app.ui.components.PrivilegeVisualPolicy
+import com.nexttools.app.ui.components.PrivilegeVisualStatus
 import com.nexttools.app.ui.components.QuickToolSearchCatalog
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -296,5 +301,219 @@ class ProactiveAndSharePreloadV294Test {
     assertTrue(QuickToolSearchCatalog.filter("proactivo wifi nueva").any { it.id == "health" })
     assertTrue(QuickToolSearchCatalog.filter("abrir pdf").any { it.id == "pdf_toolbox" })
     assertTrue(QuickToolSearchCatalog.filter("abrir imagen").any { it.id == "photo_exif" })
+  }
+
+  @Test
+  fun concurrenciaServicioProactivoYMonitorWifiEsSegura() {
+    val rootDir = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+
+    val jobServiceCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/service/NextToolsProactiveJobService.kt").readText()
+    assertTrue("Debe aislar corrutinas por jobId", jobServiceCode.contains("ConcurrentHashMap<Int, CoroutineScope>()"))
+    assertTrue("Debe limpiar todas las corrutinas en onDestroy", jobServiceCode.contains("override fun onDestroy()"))
+    assertTrue("Debe cancelar el alcance específico en onStopJob", jobServiceCode.contains("activeScopes.remove(params.jobId)?.cancel()"))
+
+    val wifiMonitorCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/core/proactive/ProactiveWifiRuntimeMonitor.kt").readText()
+    assertTrue("Debe proteger mutaciones de estado con stateLock", wifiMonitorCode.contains("synchronized(stateLock)"))
+    assertTrue(
+      "Debe verificar isRegistered después del debounce antes de ejecutar el chequeo",
+      wifiMonitorCode.contains("val stillActive = synchronized(stateLock) { isRegistered }"),
+    )
+    assertTrue("Debe escuchar onLost para registrar desconexiones Wi-Fi", wifiMonitorCode.contains("override fun onLost("))
+    assertTrue("Debe marcar desconexión en ProactiveCheckRunner", wifiMonitorCode.contains("ProactiveCheckRunner.markWifiDisconnected"))
+  }
+
+  @Test
+  fun politicaVisualPrivilegiosDistingueNormalShizukuApagadoListoActivoYRoot() {
+    val normal = PrivilegeVisualPolicy.resolve(PrivilegeBridgeState())
+    assertEquals(PrivilegeVisualStatus.STANDARD_NORMAL, normal.status)
+    assertFalse(normal.showInTopBar)
+
+    val stopped = PrivilegeVisualPolicy.resolve(PrivilegeBridgeState(shizukuInstalled = true))
+    assertEquals(PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED, stopped.status)
+    assertTrue(stopped.showInTopBar)
+    assertEquals("Apagado", stopped.badgeTag)
+
+    val ready =
+      PrivilegeVisualPolicy.resolve(
+        PrivilegeBridgeState(shizukuInstalled = true, shizukuBinderAlive = true, shizukuPermissionGranted = false),
+      )
+    assertEquals(PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE, ready.status)
+    assertTrue(ready.showInTopBar)
+    assertEquals("Autorizar", ready.actionLabel)
+
+    val activeShizuku =
+      PrivilegeVisualPolicy.resolve(
+        PrivilegeBridgeState(
+          shizukuInstalled = true,
+          shizukuBinderAlive = true,
+          shizukuPermissionGranted = true,
+          activeTier = ActivePrivilegeTier.LEVEL_2_SHIZUKU,
+          shizukuUid = 2000,
+        ),
+      )
+    assertEquals(PrivilegeVisualStatus.SHIZUKU_ACTIVE, activeShizuku.status)
+    assertTrue(activeShizuku.showInTopBar)
+    assertEquals("uid 2000", activeShizuku.badgeTag)
+
+    val activeRoot =
+      PrivilegeVisualPolicy.resolve(
+        PrivilegeBridgeState(rootBuildEnabled = true, rootGranted = true, activeTier = ActivePrivilegeTier.LEVEL_3_ROOT),
+      )
+    assertEquals(PrivilegeVisualStatus.ROOT_ACTIVE, activeRoot.status)
+    assertTrue(activeRoot.showInTopBar)
+    assertEquals("uid 0", activeRoot.badgeTag)
+
+    val rootDir = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+    val navBars = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationBars.kt").readText()
+    val privCards = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegeCards.kt").readText()
+    val indicator = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/components/PrivilegeStatusIndicator.kt").readText()
+    val motion = File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/theme/NextToolsMotion.kt").readText()
+    assertTrue(navBars.contains("PrivilegeTopStatusStrip("))
+    assertTrue(privCards.contains("PrivilegeStatusBanner("))
+    assertTrue("Debe animar contenido e icono al conectar/desconectar", indicator.contains("AnimatedContent("))
+    assertTrue("Debe aplicar pulso táctil GPU en graphicsLayer", indicator.contains("pulseScale.value"))
+    assertTrue("Debe usar tokens de movimiento centralizados", motion.contains("fun privilegeStripEnter("))
+    assertTrue("Debe definir salida limpia de franja", motion.contains("fun privilegeStripExit("))
+    assertTrue("Debe definir transición de contenido", motion.contains("fun privilegeContentSwapSpec("))
+    assertTrue("Debe definir transición de color sin rebote", motion.contains("fun privilegeColorSpec("))
+  }
+
+  @Test
+  fun detectorWifiSugiereAnalisisEnReconexionDeRedConocidaSinSpamear() {
+    val fpCasa = ProactiveMonitorPolicy.computeWifiFingerprint("aa:bb:cc:dd:ee:10")
+    val trusted = ProactiveMonitorPolicy.parseTrustedFingerprints(ProactiveMonitorPolicy.appendTrustedFingerprint(null, fpCasa))
+    val now = 20_000_000L
+
+    // Con promptOnKnownNetworks=true tras desconexión y fuera de enfriamiento -> sugiere sutilmente revisar vulnerabilidades/dispositivos
+    val reconnectKnown =
+      ProactiveMonitorPolicy.evaluateWifiConnection(
+        networkFingerprint = fpCasa,
+        lastFingerprint = fpCasa,
+        rssiDbm = -52,
+        isOpenNetwork = false,
+        lastAlertAtMs = now - ProactiveMonitorPolicy.WIFI_ALERT_COOLDOWN_MS - 1_000L,
+        nowMs = now,
+        trustedFingerprints = trusted,
+        promptOnKnownNetworks = true,
+        wasPreviouslyDisconnected = true,
+      )
+    assertNotNull("Debe sugerir análisis sutil al reconectar a una red conocida si el usuario lo activó", reconnectKnown)
+    assertFalse(reconnectKnown?.isCritical == true)
+    assertTrue(reconnectKnown?.body.orEmpty().contains("vulnerabilidades", ignoreCase = true))
+    assertTrue(reconnectKnown?.body.orEmpty().contains("dispositivos", ignoreCase = true))
+
+    // Permaneciendo en la misma red sin haberse desconectado -> no repite avisos
+    val stayConnected =
+      ProactiveMonitorPolicy.evaluateWifiConnection(
+        networkFingerprint = fpCasa,
+        lastFingerprint = fpCasa,
+        rssiDbm = -52,
+        isOpenNetwork = false,
+        lastAlertAtMs = now - ProactiveMonitorPolicy.WIFI_ALERT_COOLDOWN_MS - 1_000L,
+        nowMs = now,
+        trustedFingerprints = trusted,
+        promptOnKnownNetworks = true,
+        wasPreviouslyDisconnected = false,
+      )
+    assertNull("No debe repetir sugerencias mientras permanece conectado sin cambios", stayConnected)
+  }
+
+  @Test
+  fun dialogoAuditoriaWifiClasificaRedesYRespetaContratosEstaticos() {
+    val fp = ProactiveMonitorPolicy.computeWifiFingerprint("aa:bb:cc:dd:ee:99")
+    val now = 30_000_000L
+
+    val openAlert =
+      ProactiveMonitorPolicy.evaluateWifiConnection(
+        networkFingerprint = fp,
+        lastFingerprint = null,
+        rssiDbm = -58,
+        isOpenNetwork = true,
+        lastAlertAtMs = 0L,
+        nowMs = now,
+      )
+    assertNotNull(openAlert)
+    val openPrompt = ProactiveMonitorPolicy.buildInAppAuditPrompt(openAlert!!, rssiDbm = -58, isOpenNetwork = true, nowMs = now)
+    assertTrue(openPrompt.isOpenNetwork)
+    assertFalse(openPrompt.isWeakSignal)
+    assertFalse(openPrompt.canTrustNetwork)
+    assertTrue(openPrompt.isCritical)
+    assertEquals(WifiAuditRiskLevel.HIGH, openPrompt.riskLevel)
+    assertTrue(openPrompt.recommendation.contains("VPN", ignoreCase = true))
+    assertEquals(-58, openPrompt.rssiDbm)
+
+    val weakAlert =
+      ProactiveMonitorPolicy.evaluateWifiConnection(
+        networkFingerprint = fp,
+        lastFingerprint = null,
+        rssiDbm = -84,
+        isOpenNetwork = false,
+        lastAlertAtMs = 0L,
+        nowMs = now,
+      )
+    assertNotNull(weakAlert)
+    val weakPrompt = ProactiveMonitorPolicy.buildInAppAuditPrompt(weakAlert!!, rssiDbm = -84, isOpenNetwork = false, nowMs = now)
+    assertFalse(weakPrompt.isOpenNetwork)
+    assertTrue(weakPrompt.isWeakSignal)
+    assertTrue(weakPrompt.canTrustNetwork)
+    assertEquals(WifiAuditRiskLevel.MEDIUM, weakPrompt.riskLevel)
+    assertEquals(-84, weakPrompt.rssiDbm)
+
+    val normalAlert =
+      ProactiveMonitorPolicy.evaluateWifiConnection(
+        networkFingerprint = fp,
+        lastFingerprint = null,
+        rssiDbm = -48,
+        isOpenNetwork = false,
+        lastAlertAtMs = 0L,
+        nowMs = now,
+      )
+    assertNotNull(normalAlert)
+    val normalPrompt = ProactiveMonitorPolicy.buildInAppAuditPrompt(normalAlert!!, rssiDbm = -48, isOpenNetwork = false, nowMs = now)
+    assertFalse(normalPrompt.isOpenNetwork)
+    assertFalse(normalPrompt.isWeakSignal)
+    assertTrue(normalPrompt.canTrustNetwork)
+    assertFalse(normalPrompt.isCritical)
+    assertEquals(WifiAuditRiskLevel.LOW, normalPrompt.riskLevel)
+
+    // Gestión de redes confiables (agregar, formatear sin SSID/IP y olvidar)
+    val fp2 = ProactiveMonitorPolicy.computeWifiFingerprint("aa:bb:cc:dd:ee:88")!!
+    val savedTwo = ProactiveMonitorPolicy.appendTrustedFingerprint(ProactiveMonitorPolicy.appendTrustedFingerprint(null, fp), fp2)
+    val afterForget = ProactiveMonitorPolicy.removeTrustedFingerprint(savedTwo, fp)
+    assertFalse(fp in ProactiveMonitorPolicy.parseTrustedFingerprints(afterForget))
+    assertTrue(fp2 in ProactiveMonitorPolicy.parseTrustedFingerprints(afterForget))
+    assertTrue(ProactiveMonitorPolicy.formatTrustedFingerprintLabel(fp2).contains("…"))
+
+    val rootDir = generateSequence(File(".").absoluteFile) { it.parentFile }
+      .first { File(it, "app/src/main/AndroidManifest.xml").exists() }
+    val runnerCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/core/proactive/ProactiveCheckRunner.kt").readText()
+    val dialogCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/components/WifiSecurityAuditDialog.kt").readText()
+    val trustedSectionCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/components/TrustedWifiNetworksSection.kt").readText()
+    val settingsCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareHealthSettingsCard.kt").readText()
+    val netVmCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/ui/viewmodel/NetworkDiagnosticsViewModel.kt").readText()
+    val navCode =
+      File(rootDir, "app/src/main/kotlin/com/nexttools/app/Navigation.kt").readText()
+
+    assertTrue("Debe exponer pendingInAppPrompt como StateFlow", runnerCode.contains("val pendingInAppPrompt: StateFlow<WifiSecurityAuditPrompt?>"))
+    assertTrue("Debe exponer trustedWifiFingerprints como StateFlow", runnerCode.contains("val trustedWifiFingerprints: StateFlow<List<String>>"))
+    assertTrue("Debe permitir olvidar redes confiables", runnerCode.contains("fun forgetWifiFingerprint("))
+    assertTrue("Debe limpiar el diálogo pendiente al desconectarse", runnerCode.contains("_pendingInAppPrompt.value = null"))
+    assertTrue("Debe invocar WifiSecurityAuditDialog desde MainNavigation", navCode.contains("WifiSecurityAuditDialog("))
+    assertTrue("Debe auto-refrescar e iniciar escaneo LAN desde el diálogo", navCode.contains("networkVm.runLanScanAfterRefresh("))
+    assertTrue("NetworkDiagnosticsViewModel debe exponer runLanScanAfterRefresh", netVmCode.contains("fun runLanScanAfterRefresh("))
+    assertTrue("Ajustes de Salud debe incluir gestión de redes confiables", settingsCode.contains("TrustedWifiNetworksSection("))
+    assertFalse("No debe usar RoundedCornerShape fuera de Theme.kt", dialogCode.contains("RoundedCornerShape("))
+    assertFalse("No debe usar RoundedCornerShape fuera de Theme.kt", trustedSectionCode.contains("RoundedCornerShape("))
+    assertTrue("Debe usar botones táctiles de NextTools", dialogCode.contains("TactileButton("))
+    assertTrue("Debe permitir confiar en redes nuevas", dialogCode.contains("Confiar en esta red"))
   }
 }

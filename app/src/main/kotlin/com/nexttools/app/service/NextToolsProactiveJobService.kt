@@ -8,6 +8,7 @@ import android.content.Context
 import com.nexttools.app.core.proactive.ProactiveCheckRunner
 import com.nexttools.app.core.proactive.ProactiveMonitorPolicy
 import com.nexttools.app.data.storage.AlertPreferencesRepository
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,20 +20,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Servicio ultra-ligero basado en [JobService] nativo que implementa el principio:
  * "despertar, revisar en milisegundos, avisar solo si aporta valor y apagarse de inmediato".
  *
- * Reprograma el chequeo de red Wi-Fi con latencia mínima estricta ([ProactiveMonitorPolicy.WIFI_JOB_MIN_LATENCY_MS])
- * para garantizar cero bucles de ejecución y consumo despreciable de batería.
+ * Aísla un [CoroutineScope] por `jobId` para impedir colisiones si coinciden varios trabajos,
+ * reprograma Wi-Fi con latencia mínima estricta ([ProactiveMonitorPolicy.WIFI_JOB_MIN_LATENCY_MS])
+ * y cancela todo limpiamente en `finally`, `onStopJob` y `onDestroy`.
  */
 class NextToolsProactiveJobService : JobService() {
 
-  private var serviceScope: CoroutineScope? = null
+  private val activeScopes = ConcurrentHashMap<Int, CoroutineScope>()
 
   override fun onStartJob(params: JobParameters): Boolean {
+    val jobId = params.jobId
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    serviceScope = scope
+    activeScopes.put(jobId, scope)?.cancel()
     scope.launch {
       try {
         withTimeoutOrNull(JOB_TIMEOUT_MS) {
-          when (params.jobId) {
+          when (jobId) {
             ProactiveScheduler.JOB_ID_WIFI_CHECK -> {
               ProactiveCheckRunner.runWifiCheck(applicationContext)
               rescheduleWifiCheckIfEnabled()
@@ -44,6 +47,8 @@ class NextToolsProactiveJobService : JobService() {
           }
         }
       } finally {
+        activeScopes.remove(jobId, scope)
+        scope.cancel()
         jobFinished(params, false)
       }
     }
@@ -51,9 +56,15 @@ class NextToolsProactiveJobService : JobService() {
   }
 
   override fun onStopJob(params: JobParameters): Boolean {
-    serviceScope?.cancel()
-    serviceScope = null
+    activeScopes.remove(params.jobId)?.cancel()
     return false
+  }
+
+  override fun onDestroy() {
+    val snapshot = activeScopes.values.toList()
+    activeScopes.clear()
+    snapshot.forEach { it.cancel() }
+    super.onDestroy()
   }
 
   private fun rescheduleWifiCheckIfEnabled() {

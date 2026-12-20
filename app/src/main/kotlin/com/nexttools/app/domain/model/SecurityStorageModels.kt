@@ -81,6 +81,7 @@ data class ExternalApkAuditSummary(
   val compatibility: ApkHardwareCompatibility = ApkHardwareCompatibility(),
   val newlyAddedPermissions: List<String> = emptyList(),
   val auditItem: AppSecurityAuditItem,
+  val sourceUriString: String? = null,
 )
 
 /**

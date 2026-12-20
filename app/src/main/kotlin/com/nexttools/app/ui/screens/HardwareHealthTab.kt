@@ -50,6 +50,7 @@ import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.NextToolsIcons
+import com.nexttools.app.ui.components.PrivilegeVisualPolicy
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -332,17 +333,14 @@ private fun HardwareHealthHeroCard(
           overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-          shape = MaterialTheme.shapes.small,
-          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-          contentColor = MaterialTheme.colorScheme.primary,
-        ) {
+        val tierColor =
+          if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
+          else PrivilegeVisualPolicy.accentColorForGovernanceTier(governance.activeTier, MaterialTheme.colorScheme.primary)
+        Surface(shape = MaterialTheme.shapes.small, color = tierColor.copy(alpha = 0.14f), contentColor = tierColor) {
           Text(
             text = "$tierShort • $thermalShort",
             style = MaterialTheme.typography.labelMedium,
-            color =
-              if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
-              else MaterialTheme.colorScheme.primary,
+            color = tierColor,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

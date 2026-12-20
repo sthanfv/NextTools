@@ -1,0 +1,431 @@
+package com.nexttools.app.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nexttools.app.domain.model.ActivePrivilegeTier
+import com.nexttools.app.domain.model.GovernanceTier
+import com.nexttools.app.domain.model.PrivilegeBridgeState
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.NextToolsMotion
+
+/**
+ * Estado visual semántico para los privilegios avanzados (Shizuku Nivel 2 y Root Nivel 3).
+ */
+enum class PrivilegeVisualStatus {
+  ROOT_ACTIVE,
+  SHIZUKU_ACTIVE,
+  SHIZUKU_READY_TO_AUTHORIZE,
+  SHIZUKU_INSTALLED_STOPPED,
+  STANDARD_NORMAL,
+}
+
+/**
+ * Especificación pura e inmutable (100 % verificable en JVM) para representar la barra superior
+ * y la tarjeta de privilegios con colores, textos y etiquetas coherentes en español.
+ */
+data class PrivilegeVisualSpec(
+  val status: PrivilegeVisualStatus,
+  val showInTopBar: Boolean,
+  val topBarShortLabel: String,
+  val topBarDetail: String,
+  val bannerTitle: String,
+  val bannerDetail: String,
+  val badgeTag: String,
+  val actionLabel: String? = null,
+)
+
+/**
+ * Política pura que traduce [PrivilegeBridgeState] a mensajes y estados visuales claros.
+ */
+object PrivilegeVisualPolicy {
+
+  val COLOR_ROOT_VIOLET = Color(0xFF7C3AED)
+  val COLOR_SHIZUKU_EMERALD = Color(0xFF059669)
+  val COLOR_SHIZUKU_READY_BLUE = Color(0xFF0284C7)
+  val COLOR_SHIZUKU_STOPPED_AMBER = Color(0xFFD97706)
+
+  fun resolve(state: PrivilegeBridgeState): PrivilegeVisualSpec =
+    when {
+      state.activeTier == ActivePrivilegeTier.LEVEL_3_ROOT ->
+        PrivilegeVisualSpec(
+          status = PrivilegeVisualStatus.ROOT_ACTIVE,
+          showInTopBar = true,
+          topBarShortLabel = "Nivel 3 • Root activo",
+          topBarDetail = "Control total de energía, carga y sistema desbloqueado",
+          bannerTitle = "Control total activo (Nivel 3 • Root)",
+          bannerDetail = "Límite de carga, gobernador CPU, limpieza profunda y telemetría completa disponibles.",
+          badgeTag = "uid 0",
+        )
+      state.activeTier == ActivePrivilegeTier.LEVEL_2_SHIZUKU ->
+        PrivilegeVisualSpec(
+          status = PrivilegeVisualStatus.SHIZUKU_ACTIVE,
+          showInTopBar = true,
+          topBarShortLabel = "Nivel 2 • Shizuku activo",
+          topBarDetail = "Limpieza profunda, pausa de apps y desgaste real listos",
+          bannerTitle = "Modo avanzado activo (Nivel 2 • Shizuku)",
+          bannerDetail = "Permisos avanzados activos sin Root: cachés, congelación de apps y telemetría real.",
+          badgeTag = if (state.shizukuUid == 0) "uid 0" else "uid 2000",
+        )
+      state.shizukuBinderAlive && !state.shizukuPermissionGranted ->
+        PrivilegeVisualSpec(
+          status = PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE,
+          showInTopBar = true,
+          topBarShortLabel = "Shizuku listo • Autorizar",
+          topBarDetail = "Toca para activar los permisos avanzados de Nivel 2",
+          bannerTitle = "Shizuku encendido y listo para conectar",
+          bannerDetail = "El servicio está activo. Concede el permiso a NextTools para desbloquear Nivel 2.",
+          badgeTag = "Listo",
+          actionLabel = "Autorizar",
+        )
+      state.shizukuInstalled ->
+        PrivilegeVisualSpec(
+          status = PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED,
+          showInTopBar = true,
+          topBarShortLabel = "Shizuku detectado (apagado)",
+          topBarDetail = "Ábrelo con Depuración inalámbrica para activar Nivel 2",
+          bannerTitle = "Shizuku instalado pero apagado",
+          bannerDetail = "NextTools detectó Shizuku en tu equipo. Enciende el servicio para usar funciones de Nivel 2.",
+          badgeTag = "Apagado",
+          actionLabel = "Ver guía",
+        )
+      else ->
+        PrivilegeVisualSpec(
+          status = PrivilegeVisualStatus.STANDARD_NORMAL,
+          showInTopBar = false,
+          topBarShortLabel = "Modo normal",
+          topBarDetail = "Funciones estándar sin permisos adicionales",
+          bannerTitle = "Modo normal activo (Nivel 1)",
+          bannerDetail = "Todas las herramientas públicas listas. Instala Shizuku si deseas activar Nivel 2.",
+          badgeTag = "Nivel 1",
+        )
+    }
+
+  /** Mensaje breve para Snackbar cuando el usuario pulsa la franja superior de privilegios. */
+  fun resolveTopStripFeedback(state: PrivilegeBridgeState): String =
+    when (resolve(state).status) {
+      PrivilegeVisualStatus.ROOT_ACTIVE ->
+        "Nivel 3 (Root) activo: todas las funciones avanzadas de energía y sistema están habilitadas."
+      PrivilegeVisualStatus.SHIZUKU_ACTIVE ->
+        "Nivel 2 (Shizuku) activo: limpieza profunda de caché, gestión de apps y desgaste real listos."
+      PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE ->
+        "Solicitando autorización a Shizuku para activar Nivel 2..."
+      PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED ->
+        "Shizuku está instalado pero apagado. Ábrelo e inicia el servicio para activar Nivel 2."
+      PrivilegeVisualStatus.STANDARD_NORMAL ->
+        "Modo normal activo. Puedes instalar Shizuku en Funciones avanzadas."
+    }
+
+  /** Devuelve el color de acento semántico según el nivel visual actual. */
+  fun accentColorFor(status: PrivilegeVisualStatus, fallbackPrimary: Color): Color =
+    when (status) {
+      PrivilegeVisualStatus.ROOT_ACTIVE -> COLOR_ROOT_VIOLET
+      PrivilegeVisualStatus.SHIZUKU_ACTIVE -> COLOR_SHIZUKU_EMERALD
+      PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE -> COLOR_SHIZUKU_READY_BLUE
+      PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED -> COLOR_SHIZUKU_STOPPED_AMBER
+      PrivilegeVisualStatus.STANDARD_NORMAL -> fallbackPrimary
+    }
+
+  /** Devuelve el color de acento para la insignia del nivel de gobernanza en la tarjeta principal. */
+  fun accentColorForGovernanceTier(tier: GovernanceTier, fallbackPrimary: Color): Color =
+    when (tier) {
+      GovernanceTier.NIVEL_3_ROOT -> COLOR_ROOT_VIOLET
+      GovernanceTier.NIVEL_2_SHIZUKU -> COLOR_SHIZUKU_EMERALD
+      GovernanceTier.NIVEL_1_ESTANDAR -> fallbackPrimary
+    }
+}
+
+/**
+ * Franja superior dinámica bajo la barra principal con transiciones fluidas Material 3 Expressive
+ * (color, contenido, icono, insignia y pulso táctil GPU) al conectar o desconectar Shizuku o Root.
+ */
+@Composable
+fun PrivilegeTopStatusStrip(
+  privilegeState: PrivilegeBridgeState,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val spec = PrivilegeVisualPolicy.resolve(privilegeState)
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val view = LocalView.current
+  val targetAccent = PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary)
+  val accentColor by
+    animateColorAsState(
+      targetValue = targetAccent,
+      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      label = "ColorFranjaPrivilegio",
+    )
+  val borderColor by
+    animateColorAsState(
+      targetValue = targetAccent.copy(alpha = 0.44f),
+      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      label = "BordeFranjaPrivilegio",
+    )
+
+  // Pulso sutil de confirmación solo cuando cambia de estado real (no en el primer render)
+  val pulseScale = remember { Animatable(1f) }
+  var previousStatus by remember { mutableStateOf(spec.status) }
+  LaunchedEffect(spec.status, animatorsOn) {
+    if (spec.status != previousStatus) {
+      val wasDisconnected =
+        previousStatus == PrivilegeVisualStatus.STANDARD_NORMAL ||
+          previousStatus == PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED
+      val isNowElevated =
+        spec.status == PrivilegeVisualStatus.SHIZUKU_ACTIVE || spec.status == PrivilegeVisualStatus.ROOT_ACTIVE
+      previousStatus = spec.status
+      if (animatorsOn && spec.showInTopBar) {
+        val peak = if (wasDisconnected && isNowElevated) 1.032f else 0.978f
+        pulseScale.animateTo(peak, animationSpec = NextToolsMotion.privilegePulseScaleSpec(true))
+        pulseScale.animateTo(1f, animationSpec = NextToolsMotion.privilegePulseScaleSpec(true))
+      } else {
+        pulseScale.snapTo(1f)
+      }
+    }
+  }
+
+  AnimatedVisibility(
+    visible = spec.showInTopBar,
+    enter = NextToolsMotion.privilegeStripEnter(animatorsOn),
+    exit = NextToolsMotion.privilegeStripExit(animatorsOn),
+    modifier = modifier,
+  ) {
+    Surface(
+      shape = MaterialTheme.shapes.small,
+      color = accentColor.copy(alpha = 0.14f),
+      border = BorderStroke(1.dp, borderColor),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .graphicsLayer {
+            scaleX = pulseScale.value
+            scaleY = pulseScale.value
+          }
+          .animateContentSize(animationSpec = NextToolsMotion.containerSizeSpec(animatorsOn))
+          .clip(MaterialTheme.shapes.small)
+          .semantics { contentDescription = "${spec.topBarShortLabel}. ${spec.topBarDetail}" }
+          .clickable(role = Role.Button) {
+            view.performTactileFeedback(TactileFeedbackType.CONFIRM)
+            onClick()
+          },
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          AnimatedContent(
+            targetState = spec.status,
+            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            contentAlignment = Alignment.Center,
+            label = "IconoFranjaPrivilegio",
+          ) { animatedStatus ->
+            Icon(
+              imageVector = resolvePrivilegeIcon(animatedStatus),
+              contentDescription = null,
+              tint = accentColor,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          AnimatedContent(
+            targetState = spec,
+            transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+            contentKey = { it.status },
+            modifier = Modifier.weight(1f),
+            label = "TextoFranjaPrivilegio",
+          ) { animatedSpec ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Text(
+                text = animatedSpec.topBarShortLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = animatedSpec.topBarDetail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+          shape = MaterialTheme.shapes.extraSmall,
+          color = accentColor.copy(alpha = 0.20f),
+        ) {
+          AnimatedContent(
+            targetState = spec.actionLabel ?: spec.badgeTag,
+            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            contentAlignment = Alignment.Center,
+            label = "InsigniaFranjaPrivilegio",
+          ) { badgeText ->
+            Text(
+              text = badgeText,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              maxLines = 1,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Bloque visual destacado dentro de *Funciones avanzadas* que resume con color y transiciones fluidas
+ * el estado actual de Shizuku (Nivel 2) o Root (Nivel 3) y sus privilegios activos.
+ */
+@Composable
+fun PrivilegeStatusBanner(
+  privilegeState: PrivilegeBridgeState,
+  modifier: Modifier = Modifier,
+) {
+  val spec = PrivilegeVisualPolicy.resolve(privilegeState)
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val targetAccent = PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary)
+  val accentColor by
+    animateColorAsState(
+      targetValue = targetAccent,
+      animationSpec = NextToolsMotion.privilegeColorSpec(animatorsOn),
+      label = "ColorBannerPrivilegio",
+    )
+
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = accentColor.copy(alpha = 0.12f),
+    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.36f)),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .animateContentSize(animationSpec = NextToolsMotion.containerSizeSpec(animatorsOn)),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+          AnimatedContent(
+            targetState = spec.status,
+            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            contentAlignment = Alignment.Center,
+            label = "IconoBannerPrivilegio",
+          ) { animatedStatus ->
+            Icon(
+              imageVector = resolvePrivilegeIcon(animatedStatus),
+              contentDescription = null,
+              tint = accentColor,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          AnimatedContent(
+            targetState = spec.bannerTitle,
+            transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+            modifier = Modifier.weight(1f),
+            label = "TituloBannerPrivilegio",
+          ) { animatedTitle ->
+            Text(
+              text = animatedTitle,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+          shape = MaterialTheme.shapes.extraSmall,
+          color = accentColor.copy(alpha = 0.20f),
+        ) {
+          AnimatedContent(
+            targetState = spec.badgeTag,
+            transitionSpec = { NextToolsMotion.privilegeIconSwapSpec(animatorsOn) },
+            contentAlignment = Alignment.Center,
+            label = "InsigniaBannerPrivilegio",
+          ) { badgeText ->
+            Text(
+              text = badgeText,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+      Spacer(modifier = Modifier.height(6.dp))
+      AnimatedContent(
+        targetState = spec.bannerDetail,
+        transitionSpec = { NextToolsMotion.privilegeContentSwapSpec(animatorsOn) },
+        label = "DetalleBannerPrivilegio",
+      ) { animatedDetail ->
+        Text(
+          text = animatedDetail,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+private fun resolvePrivilegeIcon(status: PrivilegeVisualStatus) =
+  when (status) {
+    PrivilegeVisualStatus.ROOT_ACTIVE,
+    PrivilegeVisualStatus.SHIZUKU_ACTIVE -> NextToolsIcons.Verified
+    PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE -> NextToolsIcons.Shield
+    PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED -> NextToolsIcons.Warning
+    PrivilegeVisualStatus.STANDARD_NORMAL -> NextToolsIcons.Shield
+  }

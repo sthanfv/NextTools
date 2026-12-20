@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -41,9 +42,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.R
+import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.components.NextToolsIcons
+import com.nexttools.app.ui.components.PrivilegeTopStatusStrip
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileIconButton
@@ -70,6 +73,8 @@ fun NextToolsTopBar(
   onThemeSwitched: (ThemePreference) -> Unit,
   onOpenQuickSearch: () -> Unit,
   onToggleOffline: () -> Unit,
+  privilegeState: PrivilegeBridgeState = PrivilegeBridgeState(),
+  onPrivilegeStripClick: () -> Unit = {},
 ) {
   val themeStateHolder = LocalThemeStateHolder.current
   val themePreference = themeStateHolder.uiState.preference
@@ -89,73 +94,79 @@ fun NextToolsTopBar(
       MaterialTheme.colorScheme.primary
     }
 
-  TopAppBar(
-    scrollBehavior = scrollBehavior,
-    title = {
-      Text(
-        text = stringResource(R.string.app_name),
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.ExtraBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    },
-    actions = {
-      TactileIconButton(
-        onClick = {
-          themeToggleCount++
-          val nextPreference = themeStateHolder.cycleThemePreference()
-          onThemeSwitched(nextPreference)
-        },
-        hapticType = TactileFeedbackType.CONFIRM,
-        modifier = Modifier.testTag(ThemeStateHolder.THEME_TOGGLE_TEST_TAG),
-      ) {
-        AnimatedContent(
-          targetState = themePreference,
-          transitionSpec = { NextToolsMotion.themeIconTransitionSpec(animatorsOn) },
-          contentAlignment = Alignment.Center,
-          label = "IconoToggleTema",
-        ) { pref ->
-          val icon =
-            when (pref) {
-              ThemePreference.SISTEMA -> NextToolsIcons.BrightnessAuto
-              ThemePreference.CLARO -> NextToolsIcons.LightMode
-              ThemePreference.OSCURO -> NextToolsIcons.DarkMode
-            }
-          Icon(
-            imageVector = icon,
-            contentDescription = "$switchThemeLabel: ${pref.label}",
-            tint = themeTint,
-            modifier =
-              Modifier
-                .size(24.dp)
-                .graphicsLayer { rotationZ = themeRotationState.value },
-          )
+  Column(modifier = Modifier.fillMaxWidth()) {
+    TopAppBar(
+      scrollBehavior = scrollBehavior,
+      title = {
+        Text(
+          text = stringResource(R.string.app_name),
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.ExtraBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      },
+      actions = {
+        TactileIconButton(
+          onClick = {
+            themeToggleCount++
+            val nextPreference = themeStateHolder.cycleThemePreference()
+            onThemeSwitched(nextPreference)
+          },
+          hapticType = TactileFeedbackType.CONFIRM,
+          modifier = Modifier.testTag(ThemeStateHolder.THEME_TOGGLE_TEST_TAG),
+        ) {
+          AnimatedContent(
+            targetState = themePreference,
+            transitionSpec = { NextToolsMotion.themeIconTransitionSpec(animatorsOn) },
+            contentAlignment = Alignment.Center,
+            label = "IconoToggleTema",
+          ) { pref ->
+            val icon =
+              when (pref) {
+                ThemePreference.SISTEMA -> NextToolsIcons.BrightnessAuto
+                ThemePreference.CLARO -> NextToolsIcons.LightMode
+                ThemePreference.OSCURO -> NextToolsIcons.DarkMode
+              }
+            Icon(
+              imageVector = icon,
+              contentDescription = "$switchThemeLabel: ${pref.label}",
+              tint = themeTint,
+              modifier =
+                Modifier
+                  .size(24.dp)
+                  .graphicsLayer { rotationZ = themeRotationState.value },
+            )
+          }
         }
-      }
-      TactileIconButton(onClick = onOpenQuickSearch) {
-        Icon(NextToolsIcons.Search, contentDescription = stringResource(R.string.action_search_tools))
-      }
-      TactileFilterChip(
-        selected = offline,
-        onClick = onToggleOffline,
-        shape = MaterialTheme.shapes.small,
-        label = {
-          Text(
-            text = if (offline) stringResource(R.string.mode_offline_chip) else stringResource(R.string.mode_online_chip),
-            style = MaterialTheme.typography.labelMedium,
-          )
-        },
-        modifier = Modifier.padding(end = 12.dp),
-      )
-    },
-    colors =
-      TopAppBarDefaults.topAppBarColors(
-        containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-      ),
-  )
+        TactileIconButton(onClick = onOpenQuickSearch) {
+          Icon(NextToolsIcons.Search, contentDescription = stringResource(R.string.action_search_tools))
+        }
+        TactileFilterChip(
+          selected = offline,
+          onClick = onToggleOffline,
+          shape = MaterialTheme.shapes.small,
+          label = {
+            Text(
+              text = if (offline) stringResource(R.string.mode_offline_chip) else stringResource(R.string.mode_online_chip),
+              style = MaterialTheme.typography.labelMedium,
+            )
+          },
+          modifier = Modifier.padding(end = 12.dp),
+        )
+      },
+      colors =
+        TopAppBarDefaults.topAppBarColors(
+          containerColor = Color.Transparent,
+          scrolledContainerColor = Color.Transparent,
+          titleContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    )
+    PrivilegeTopStatusStrip(
+      privilegeState = privilegeState,
+      onClick = onPrivilegeStripClick,
+    )
+  }
 }
 
 /**
