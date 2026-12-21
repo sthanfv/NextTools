@@ -8,6 +8,18 @@ plugins {
   alias(libs.plugins.detekt) apply false
 }
 
+// Tarea rápida para iteración diaria en PC (sin Lint completo ni doble compilación Debug/Release)
+tasks.register("verifyQuickLocal") {
+  group = "verification"
+  description =
+    "Ejecuta Detekt y pruebas unitarias JVM (incluyendo guardia <= 450 líneas) en ~2 minutos para desarrollo local."
+  dependsOn(
+    ":app:detekt",
+    ":baselineprofile:detekt",
+    ":app:testDebugUnitTest",
+  )
+}
+
 // Tarea agregada de verificación integral ejecutable sin emulador (local y CI)
 tasks.register("verifyPerformanceAndQuality") {
   group = "verification"

@@ -1922,7 +1922,12 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Exigir `≥ 5.5:1` en acentos sobre `#0A0A0D` garantiza matemáticamente `≥ 4.5:1` incluso sobre tarjetas tintadas al `13 %`, preservando el color exacto de Material You cuando ya es legible.
 - **Estado actual del sistema:**
   - **Auditoría estática local 100 % aprobada (`0` errores reales):** `0` archivos `> 450` líneas en `app/src/main/kotlin`, `0` líneas `> 160` caracteres, `0` instancias restantes de `*Container.copy(alpha` en `ui/`, contraste verificado (`8.15:1`, `13.59:1`, `7.99:1` en `QuickCheckPillarTile`).
-  - **Pendiente en el PC del usuario (sin JDK/Android SDK en este contenedor):** ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` y confirmar visualmente en dispositivo real.
+  - **Validación ligera y compilación Release en PC (`bfad97e` + flujo rápido):**
+    - `:app:detekt :baselineprofile:detekt :app:testDebugUnitTest --max-workers=2`: ✅ `BUILD SUCCESSFUL in 2m 5s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
+    - `assembleRelease --max-workers=2`: ✅ `BUILD SUCCESSFUL in 6m 35s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
+    - **Optimización de compilación en PC (`gradle.properties` + `build.gradle.kts`):** se ajustó `-Xmx3072m`, `org.gradle.workers.max=2` para evitar saturación de CPU/RAM en Windows y se creó la tarea `verifyQuickLocal` (`Detekt + testDebugUnitTest` en ~2 min, manteniendo `verifyPerformanceAndQuality` para CI).
+    - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+      - `app-release.apk`: `2,645,059` bytes | SHA-256 `F0B25EBC23D7C84B33FCF3B3BB14B663704D22F7DE60D0EB9AC236BCFD7FAAA9`
 
 
 
