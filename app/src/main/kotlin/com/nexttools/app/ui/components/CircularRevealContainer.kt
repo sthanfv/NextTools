@@ -3,7 +3,7 @@ package com.nexttools.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -14,10 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -45,18 +48,23 @@ data class CircularRevealOrigin(
 
 /**
  * Política geométrica pura (100 % verificable en JVM) para calcular radios, opacidad de borde
- * y cadencia cuantizada en revelados circulares Material 3 fijados a 60 FPS estables sin asignaciones.
+ * y cadencia bloqueada exactamente a 60 FPS (`16.67 ms`) en revelados circulares Material 3.
  */
 object CircularRevealPolicy {
   /** Cadencia objetivo fija para garantizar estabilidad térmica y de GPU incluso en paneles 90/120 Hz. */
   const val TARGET_FPS = 60
   const val FRAME_INTERVAL_MS = 1000f / TARGET_FPS
+  const val FRAME_INTERVAL_NS = 1_000_000_000L / TARGET_FPS
 
   /** Duraciones alineadas a múltiplos exactos de 60 FPS (21, 18 y 15 fotogramas respectivamente). */
   const val DEFAULT_DURATION_MS = NextToolsMotion.DURATION_MEDIUM_3
   const val SECTION_DURATION_MS = NextToolsMotion.DURATION_MEDIUM_2
   const val SUBTAB_DURATION_MS = NextToolsMotion.DURATION_MEDIUM_1
   private const val MAX_WAVE_ALPHA = 0.30f
+
+  /** Devuelve el índice discreto de fotograma a 60 FPS para un tiempo transcurrido en nanosegundos. */
+  fun resolveFrameBucket60Fps(elapsedNs: Long): Int =
+    (elapsedNs.coerceAtLeast(0L) / FRAME_INTERVAL_NS).toInt()
 
   /**
    * Cuantiza el progreso normalizado (`0f..1f`) a una rejilla determinista de [TARGET_FPS] (60 FPS)
@@ -115,6 +123,47 @@ object CircularRevealPolicy {
   }
 }
 
+/**
+ * Conduce el progreso de revelado bloqueado exactamente a 60 FPS (`16.67 ms` por paso):
+ * en paneles de 90/120 Hz omite escribir en [progressState] durante los ticks intermedios de VSync,
+ * evitando invalidaciones Draw redundantes y recortes GPU extra.
+ */
+private suspend fun animateProgressLockedAt60Fps(
+  progressState: MutableFloatState,
+  from: Float,
+  to: Float,
+  durationMs: Int,
+  easing: Easing = NextToolsMotion.EmphasizedDecelerate,
+) {
+  val safeDurationNs = durationMs.coerceAtLeast(16) * 1_000_000L
+  progressState.floatValue = from
+  var startFrameNanos = -1L
+  var lastFrameBucket = -1
+
+  while (true) {
+    val finished =
+      withFrameNanos { frameNanos ->
+        if (startFrameNanos < 0L) startFrameNanos = frameNanos
+        val elapsedNs = (frameNanos - startFrameNanos).coerceAtLeast(0L)
+        if (elapsedNs >= safeDurationNs) {
+          progressState.floatValue = to
+          true
+        } else {
+          val bucket = CircularRevealPolicy.resolveFrameBucket60Fps(elapsedNs)
+          if (bucket > lastFrameBucket) {
+            lastFrameBucket = bucket
+            val rawFraction = (elapsedNs.toFloat() / safeDurationNs.toFloat()).coerceIn(0f, 1f)
+            val eased = easing.transform(rawFraction)
+            val next = from + (to - from) * eased
+            progressState.floatValue = CircularRevealPolicy.quantizeProgressTo60Fps(next, durationMs)
+          }
+          false
+        }
+      }
+    if (finished) break
+  }
+}
+
 private fun isRevealGeometryCached(
   cache: FloatArray,
   progress: Float,
@@ -130,8 +179,8 @@ private fun isRevealGeometryCached(
 
 /**
  * Modificador de recorte por revelado circular diferido estrictamente a la fase Draw (`drawWithContent`):
- * cuantiza la progresión a 60 FPS estables, reutiliza un único [Path] con caché geométrica (Zero-GC),
- * omite recorte en reposo (`progress >= 0.999f`) y dibuja un halo sutil en el frente de la onda circular.
+ * bloqueado a 60 FPS exactos, reutiliza un único [Path] con caché geométrica (Zero-GC), omite recorte
+ * en reposo (`progress >= 0.999f`) y dibuja un halo sutil en el frente de la onda circular.
  */
 @Composable
 fun Modifier.circularRevealClip(
@@ -196,7 +245,7 @@ fun Modifier.circularRevealClip(
 }
 
 /**
- * Contenedor de revelado circular Material 3 fijado a 60 FPS para cambios entre vistas o categorías:
+ * Contenedor de revelado circular Material 3 bloqueado a 60 FPS para cambios entre vistas o categorías:
  * mantiene la vista saliente debajo mientras la vista entrante se expande en círculo desde [origin]
  * sobre [backdropColor] (sin transparencias fantasma) y respetando [LocalSystemAnimatorsEnabled].
  */
@@ -214,7 +263,7 @@ fun <T> CircularRevealContainer(
   var displayedState by remember { mutableStateOf(targetState) }
   var outgoingState by remember { mutableStateOf<T?>(null) }
   var activeOrigin by remember { mutableStateOf(origin) }
-  val revealProgress = remember { Animatable(1f) }
+  val revealProgress = remember { mutableFloatStateOf(1f) }
 
   LaunchedEffect(targetState, animatorsEnabled) {
     if (targetState != displayedState) {
@@ -222,20 +271,16 @@ fun <T> CircularRevealContainer(
         outgoingState = displayedState
         displayedState = targetState
         activeOrigin = origin
-        revealProgress.snapTo(0f)
-        revealProgress.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = durationMs, easing = NextToolsMotion.EmphasizedDecelerate),
-        )
+        animateProgressLockedAt60Fps(revealProgress, from = 0f, to = 1f, durationMs = durationMs)
         outgoingState = null
       } else {
         outgoingState = null
         displayedState = targetState
-        revealProgress.snapTo(1f)
+        revealProgress.floatValue = 1f
       }
-    } else if (!animatorsEnabled && (outgoingState != null || revealProgress.value < 1f)) {
+    } else if (!animatorsEnabled && (outgoingState != null || revealProgress.floatValue < 1f)) {
       outgoingState = null
-      revealProgress.snapTo(1f)
+      revealProgress.floatValue = 1f
     }
   }
 
@@ -258,7 +303,7 @@ fun <T> CircularRevealContainer(
         Modifier
           .fillMaxWidth()
           .circularRevealClip(
-            progressProvider = { revealProgress.value },
+            progressProvider = { revealProgress.floatValue },
             origin = activeOrigin,
             durationMs = durationMs,
             waveColor = waveColor,
@@ -271,8 +316,8 @@ fun <T> CircularRevealContainer(
 }
 
 /**
- * Sección desplegable con revelado circular a 60 FPS desde [origin] sincronizado con expansión vertical
- * limpia (sin fundidos ni desplazamientos duplicados) y degradación a 0 ms si el sistema desactiva animaciones.
+ * Sección desplegable con revelado circular bloqueado a 60 FPS desde [origin] sincronizado con
+ * expansión vertical limpia (sin fundidos ni desplazamientos duplicados) y degradación a 0 ms.
  */
 @Composable
 fun CircularRevealSection(
@@ -284,19 +329,15 @@ fun CircularRevealSection(
   content: @Composable () -> Unit,
 ) {
   val animatorsEnabled = LocalSystemAnimatorsEnabled.current
-  val revealProgress = remember { Animatable(if (visible) 1f else 0f) }
+  val revealProgress = remember { mutableFloatStateOf(if (visible) 1f else 0f) }
 
   LaunchedEffect(visible, animatorsEnabled) {
     if (!animatorsEnabled) {
-      revealProgress.snapTo(if (visible) 1f else 0f)
+      revealProgress.floatValue = if (visible) 1f else 0f
     } else if (visible) {
-      revealProgress.snapTo(0f)
-      revealProgress.animateTo(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = durationMs, easing = NextToolsMotion.EmphasizedDecelerate),
-      )
+      animateProgressLockedAt60Fps(revealProgress, from = 0f, to = 1f, durationMs = durationMs)
     } else {
-      revealProgress.snapTo(0f)
+      revealProgress.floatValue = 0f
     }
   }
 
@@ -338,7 +379,7 @@ fun CircularRevealSection(
         Modifier
           .fillMaxWidth()
           .circularRevealClip(
-            progressProvider = { revealProgress.value },
+            progressProvider = { revealProgress.floatValue },
             origin = origin,
             durationMs = durationMs,
             waveColor = waveColor,
@@ -350,7 +391,7 @@ fun CircularRevealSection(
 }
 
 /**
- * Revelado circular de una sola capa en fase Draw a 60 FPS para pantallas con `LazyColumn` y sub-pestañas:
+ * Revelado circular de una sola capa en fase Draw bloqueado a 60 FPS para pantallas con `LazyColumn`:
  * no duplica el árbol de la lista, no recorta en el primer fotograma ni en reposo, respeta
  * [LocalSystemAnimatorsEnabled] y dispara una onda sutil desde [origin] al cambiar [revealKey].
  */
@@ -364,28 +405,24 @@ fun Modifier.circularRevealOnKeyChange(
   val animatorsEnabled = LocalSystemAnimatorsEnabled.current
   var previousKey by remember { mutableStateOf(revealKey) }
   var activeOrigin by remember { mutableStateOf(origin) }
-  val progress = remember { Animatable(1f) }
+  val progress = remember { mutableFloatStateOf(1f) }
 
   LaunchedEffect(revealKey, animatorsEnabled) {
     if (revealKey != previousKey) {
       previousKey = revealKey
       activeOrigin = origin
       if (animatorsEnabled) {
-        progress.snapTo(0.08f)
-        progress.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = durationMs, easing = NextToolsMotion.EmphasizedDecelerate),
-        )
+        animateProgressLockedAt60Fps(progress, from = 0.08f, to = 1f, durationMs = durationMs)
       } else {
-        progress.snapTo(1f)
+        progress.floatValue = 1f
       }
-    } else if (!animatorsEnabled && progress.value < 1f) {
-      progress.snapTo(1f)
+    } else if (!animatorsEnabled && progress.floatValue < 1f) {
+      progress.floatValue = 1f
     }
   }
 
   return this.circularRevealClip(
-    progressProvider = { progress.value },
+    progressProvider = { progress.floatValue },
     origin = activeOrigin,
     durationMs = durationMs,
     waveColor = waveColor,

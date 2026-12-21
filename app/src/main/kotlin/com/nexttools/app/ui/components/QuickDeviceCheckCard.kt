@@ -187,38 +187,44 @@ object QuickHealthCheckPolicy {
 
   private fun evaluateNetwork(net: NetworkSnapshot): QuickCheckPillar {
     if (!net.isConnected) {
-      return QuickCheckPillar(
-        id = PILLAR_NETWORK,
-        label = "Red",
-        value = "Sin red",
-        hint = "Revisa tu señal",
-        status = QuickCheckStatus.REVISAR,
-      )
+      return QuickCheckPillar(PILLAR_NETWORK, "Red", "Sin red", "Revisa tu señal", QuickCheckStatus.REVISAR)
     }
     if (net.wifiFrequencyMhz > 0) {
       val signalLabel = HumanFriendlyLabels.describeWifiSignal(net.wifiRssiDbm)
+      val rtt = net.routerLatencyMs
+      val mbps = net.measuredDownloadMbps?.takeIf { it > 0f }
+      val band =
+        when {
+          net.wifiFrequencyMhz >= 5925 -> "6 GHz"
+          net.wifiFrequencyMhz >= 4900 -> "5 GHz"
+          else -> "2.4 GHz"
+        }
       val status =
         when {
-          net.wifiRssiDbm != 0 && net.wifiRssiDbm <= -80 -> QuickCheckStatus.ALERTA
-          net.wifiRssiDbm != 0 && net.wifiRssiDbm <= -72 -> QuickCheckStatus.REVISAR
+          (net.wifiRssiDbm != 0 && net.wifiRssiDbm <= -80) || (rtt != null && rtt >= 80L) -> QuickCheckStatus.ALERTA
+          (net.wifiRssiDbm != 0 && net.wifiRssiDbm <= -72) || (rtt != null && rtt >= 35L) -> QuickCheckStatus.REVISAR
           else -> QuickCheckStatus.OPTIMO
         }
-      return QuickCheckPillar(
-        id = PILLAR_NETWORK,
-        label = "Wi-Fi",
-        value = signalLabel,
-        hint = if (net.wifiLinkSpeedMbps > 0) "${net.wifiLinkSpeedMbps} Mbps" else "Conectado",
-        status = status,
-      )
+      val valueText =
+        when {
+          mbps != null -> String.format(Locale.getDefault(), "%.1f MB/s", mbps / 8f)
+          rtt != null -> "$rtt ms"
+          else -> signalLabel
+        }
+      val hintText =
+        when {
+          mbps != null && rtt != null -> String.format(Locale.getDefault(), "%.0f Mbps • %d ms", mbps, rtt)
+          mbps != null -> String.format(Locale.getDefault(), "%.0f Mbps reales", mbps)
+          rtt != null -> "Router • $signalLabel"
+          else -> "Wi-Fi $band"
+        }
+      return QuickCheckPillar(PILLAR_NETWORK, "Wi-Fi $band", valueText, hintText, status)
     }
     val gen = HumanFriendlyLabels.describeCellularGeneration(net.mobileGeneration.ifBlank { net.transportType })
-    return QuickCheckPillar(
-      id = PILLAR_NETWORK,
-      label = "Red móvil",
-      value = gen,
-      hint = net.mobileCarrier.ifBlank { "Activa" },
-      status = QuickCheckStatus.OPTIMO,
-    )
+    val mobileMb = net.measuredDownloadMbps?.takeIf { it > 0f }
+    val mobileValue = mobileMb?.let { String.format(Locale.getDefault(), "%.1f MB/s", it / 8f) } ?: gen
+    val mobileHint = mobileMb?.let { String.format(Locale.getDefault(), "%.0f Mbps reales", it) } ?: net.mobileCarrier.ifBlank { "Activa" }
+    return QuickCheckPillar(PILLAR_NETWORK, "Red móvil", mobileValue, mobileHint, QuickCheckStatus.OPTIMO)
   }
 }
 
@@ -412,18 +418,12 @@ fun BatteryHealthSummaryCard(
     MetricKeyValueRow("Capacidad", capacityValue)
 
     val healthAndCycles =
-      if (snapshot.batteryCycleCount != null) {
-        "${snapshot.batteryHealth} • ${snapshot.batteryCycleCount} ciclos"
-      } else {
-        snapshot.batteryHealth
-      }
+      snapshot.batteryCycleCount?.let { "${snapshot.batteryHealth} • $it ciclos" } ?: snapshot.batteryHealth
     MetricKeyValueRow("Estado físico", healthAndCycles)
 
     val electricalInfo =
       buildString {
-        snapshot.batteryRatePercentPerHour?.let {
-          append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it))
-        }
+        snapshot.batteryRatePercentPerHour?.let { append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it)) }
         append(String.format(Locale.getDefault(), "%.2f V", snapshot.batteryVoltageMv / 1000f))
       }
     MetricKeyValueRow("Ritmo de carga", electricalInfo)
@@ -434,12 +434,7 @@ fun BatteryHealthSummaryCard(
       modifier = Modifier.fillMaxWidth(),
       contentPadding = CompactButtonPadding,
     ) {
-      Text(
-        text = "Monitor de Energía y Procesador",
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Text("Monitor de Energía y Procesador", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }

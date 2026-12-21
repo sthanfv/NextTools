@@ -80,6 +80,29 @@ class UxPolishAndQuickCheckTest {
     assertEquals(QuickCheckStatus.OPTIMO, ok.overallStatus)
     assertEquals(3, ok.pillars.size)
     assertEquals(QuickHealthCheckPolicy.ACTION_SAVE, ok.primaryActionId)
+    // Nunca debe mostrar el enlace teórico del chip (433 Mbps) como velocidad de Internet
+    val netPillarNoSpeed = ok.pillars.last()
+    assertFalse("No debe mostrar enlace teórico wifiLinkSpeedMbps", netPillarNoSpeed.hint.contains("433"))
+    assertFalse("No debe mostrar enlace teórico wifiLinkSpeedMbps", netPillarNoSpeed.value.contains("433"))
+
+    // Con ping real al router (6 ms) muestra la latencia medida real y no el enlace teórico
+    val withRouterPing = QuickHealthCheckPolicy.evaluate(healthyHw, healthyNet.copy(routerLatencyMs = 6L))
+    assertEquals("6 ms", withRouterPing.pillars.last().value)
+    assertTrue(withRouterPing.pillars.last().hint.contains("Router"))
+
+    // Latencia alta al router (>= 80 ms) dispara ALERTA de red
+    val highRouterRtt = QuickHealthCheckPolicy.evaluate(healthyHw, healthyNet.copy(routerLatencyMs = 95L))
+    assertEquals(QuickCheckStatus.ALERTA, highRouterRtt.overallStatus)
+    assertEquals(QuickHealthCheckPolicy.PILLAR_NETWORK, highRouterRtt.primaryActionId)
+
+    // Con velocidad real medida (80 Mbps = 10.0 MB/s) muestra MB/s reales y aclara Mbps + ping
+    val withRealSpeed = QuickHealthCheckPolicy.evaluate(
+      healthyHw,
+      healthyNet.copy(routerLatencyMs = 5L, measuredDownloadMbps = 80f),
+    )
+    assertTrue(withRealSpeed.pillars.last().value.contains("MB/s"))
+    assertTrue(withRealSpeed.pillars.last().hint.contains("80 Mbps"))
+    assertTrue(withRealSpeed.pillars.last().hint.contains("5 ms"))
 
     // Espacio crítico dispara ALERTA y acción de limpieza
     val lowStorageHw = healthyHw.copy(internalFreeBytes = 1L * gb, internalUsagePercent = 94f)

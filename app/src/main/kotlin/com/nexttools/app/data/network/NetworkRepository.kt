@@ -205,6 +205,21 @@ class NetworkRepository(
   suspend fun runDownloadSpeedTest(): NetworkDiagnosticResult =
     NetworkDiagnosticsProbes.runDownloadSpeedTest()
 
+  suspend fun probeRouterLatencyMs(gatewayIp: String): Long? =
+    NetworkDiagnosticsProbes.probeRouterLatencyMs(gatewayIp)
+
+  /** Captura estado de red y mide latencia real local al router Wi-Fi en IO sin tráfico externo. */
+  suspend fun captureNetworkSnapshotWithRouterPing(): Pair<NetworkSnapshot, Long?> {
+    val snap = captureNetworkSnapshot()
+    val rtt =
+      if (snap.isConnected && snap.wifiFrequencyMhz > 0 && snap.gatewayIp.isNotBlank()) {
+        NetworkDiagnosticsProbes.probeRouterLatencyMs(snap.gatewayIp)
+      } else {
+        null
+      }
+    return snap to rtt
+  }
+
   suspend fun scanLocalNetwork(localIpv4: String, gatewayIp: String, gatewayBssid: String = ""): List<LanHostItem> =
     NetworkDiagnosticsProbes.scanLocalNetwork(
       localIpv4 = localIpv4,

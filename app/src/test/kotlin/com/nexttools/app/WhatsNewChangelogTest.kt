@@ -11,25 +11,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pruebas unitarias JVM del changelog integrado e índice de funciones (v2.9.8 / Compilación 38).
+ * Pruebas unitarias JVM del changelog integrado e índice de funciones (v2.9.8 / Compilación 39).
  */
 class WhatsNewChangelogTest {
 
   @Test
   fun muestraNovedadesSoloCuandoVersionActualEsMayorALaVista() {
-    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 38))
-    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 37, currentVersionCode = 38))
+    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 39))
+    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 38, currentVersionCode = 39))
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 31, currentVersionCode = 32))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 38, currentVersionCode = 38))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 39, currentVersionCode = 38))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 39, currentVersionCode = 39))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 40, currentVersionCode = 39))
     assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
   }
 
   @Test
   fun resuelveEntradaExactaConFallbackALaMasReciente() {
-    val v298 = WhatsNewChangelogCatalog.resolveForVersion(38)
-    assertEquals("2.9.8", v298.versionName)
-    assertTrue(v298.highlights.size >= 5)
+    val comp39 = WhatsNewChangelogCatalog.resolveForVersion(39)
+    assertEquals("2.9.8", comp39.versionName)
+    assertTrue(comp39.highlights.size >= 4)
+
+    val comp38 = WhatsNewChangelogCatalog.resolveForVersion(38)
+    assertEquals("2.9.8", comp38.versionName)
+    assertTrue(comp38.highlights.size >= 5)
 
     val v293 = WhatsNewChangelogCatalog.resolveForVersion(32)
     assertEquals("2.9.3", v293.versionName)
@@ -44,21 +48,21 @@ class WhatsNewChangelogTest {
 
   @Test
   fun entriesSinceAgrupaVersionesSaltadasYRespaldaInstalacionNuevaOReapertura() {
-    // Instalación nueva: solo versión actual
-    val fresh = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 0, currentVersionCode = 38)
-    assertEquals(listOf(38), fresh.map { it.versionCode })
+    // Instalación nueva: solo compilación actual
+    val fresh = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 0, currentVersionCode = 39)
+    assertEquals(listOf(39), fresh.map { it.versionCode })
 
-    // Reapertura manual: solo versión actual
-    val reopened = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 38, currentVersionCode = 38)
-    assertEquals(listOf(38), reopened.map { it.versionCode })
+    // Reapertura manual: solo compilación actual
+    val reopened = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 39, currentVersionCode = 39)
+    assertEquals(listOf(39), reopened.map { it.versionCode })
 
-    // Salto desde compilación 37 local del usuario a 38 unificada
-    val fromLocal37 = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 37, currentVersionCode = 38)
-    assertEquals(listOf(38), fromLocal37.map { it.versionCode })
+    // Actualización desde compilación 38 instalada a compilación 39
+    val fromComp38 = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 38, currentVersionCode = 39)
+    assertEquals(listOf(39), fromComp38.map { it.versionCode })
 
-    // Salto multi-versión desde 34 hasta 38: devuelve 38, 36, 35 en orden descendente
-    val missed = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 34, currentVersionCode = 38)
-    assertEquals(listOf(38, 36, 35), missed.map { it.versionCode })
+    // Salto multi-versión desde 34 hasta 39: devuelve 39, 38, 36, 35 en orden descendente
+    val missed = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 34, currentVersionCode = 39)
+    assertEquals(listOf(39, 38, 36, 35), missed.map { it.versionCode })
   }
 
   @Test
@@ -107,11 +111,16 @@ class WhatsNewChangelogTest {
     assertEquals(0f, CircularRevealPolicy.resolveWaveRingAlpha(1f), 0.001f)
     assertTrue(CircularRevealPolicy.resolveWaveRingAlpha(0.5f) > 0.25f)
 
-    // Cadencia fija a 60 FPS: constantes y cuantización determinista monotónica
+    // Cadencia bloqueada a 60 FPS: constantes, cubetas de fotograma y cuantización monotónica
     assertEquals(60, CircularRevealPolicy.TARGET_FPS)
+    assertEquals(16_666_666L, CircularRevealPolicy.FRAME_INTERVAL_NS)
     assertEquals(350, CircularRevealPolicy.DEFAULT_DURATION_MS)
     assertEquals(300, CircularRevealPolicy.SECTION_DURATION_MS)
     assertEquals(250, CircularRevealPolicy.SUBTAB_DURATION_MS)
+    assertEquals(0, CircularRevealPolicy.resolveFrameBucket60Fps(0L))
+    assertEquals(0, CircularRevealPolicy.resolveFrameBucket60Fps(8_333_333L))
+    assertEquals(1, CircularRevealPolicy.resolveFrameBucket60Fps(16_666_667L))
+    assertEquals(60, CircularRevealPolicy.resolveFrameBucket60Fps(1_000_000_000L))
     assertEquals(0f, CircularRevealPolicy.quantizeProgressTo60Fps(-0.4f, 300), 0.0001f)
     assertEquals(0f, CircularRevealPolicy.quantizeProgressTo60Fps(0f, 300), 0.0001f)
     assertEquals(1f, CircularRevealPolicy.quantizeProgressTo60Fps(1f, 300), 0.0001f)
@@ -153,6 +162,7 @@ class WhatsNewChangelogTest {
     assertTrue("El índice de funciones debe usar TactileFilterChip", tabs.contains("TactileFilterChip("))
     assertTrue("El historial debe desplegar tarjetas con CircularRevealSection", history.contains("CircularRevealSection("))
     assertTrue("El recorte circular debe usar drawWithContent sin recomponer", reveal.contains("drawWithContent"))
+    assertTrue("El revelado circular debe bloquear fotogramas con withFrameNanos", reveal.contains("withFrameNanos"))
     assertTrue("El recorte circular debe cuantizar a 60 FPS", reveal.contains("quantizeProgressTo60Fps("))
     assertFalse("No debe usar RoundedCornerShape directo", reveal.contains("RoundedCornerShape("))
     assertFalse("No debe usar RoundedCornerShape directo", dialog.contains("RoundedCornerShape("))

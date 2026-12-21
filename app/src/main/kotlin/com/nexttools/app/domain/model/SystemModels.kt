@@ -328,6 +328,8 @@ data class NetworkSnapshot(
   val mobileDownstreamMbps: Int = 0,
   val publicIp: String? = null,
   val isFetchingPublicIp: Boolean = false,
+  val routerLatencyMs: Long? = null,
+  val measuredDownloadMbps: Float? = null,
 )
 
 /**

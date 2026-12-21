@@ -222,10 +222,13 @@ fun NetworkScreen(
           if (network.wifiFrequencyMhz > 0) {
             item(key = "net_wifi_bento", contentType = "bento_row") {
               EqualHeightBentoRow {
+                val routerNote =
+                  network.routerLatencyMs?.let { "Ping router: $it ms" }
+                    ?: "${network.wifiStandard.ifBlank { "Wi-Fi" }} (local)"
                 BentoGlassTile(
-                  label = "Velocidad de conexión",
+                  label = "Enlace al router",
                   mainValue = "${network.wifiLinkSpeedMbps} Mbps",
-                  humanNote = network.wifiStandard.ifBlank { "Wi-Fi activo" },
+                  humanNote = routerNote,
                   modifier = Modifier.weight(1f),
                   onClick = { subTab = 1 },
                 )

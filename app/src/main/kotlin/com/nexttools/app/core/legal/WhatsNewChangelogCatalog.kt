@@ -43,6 +43,46 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 39,
+        versionName = "2.9.8",
+        headline = "Ping real al router, velocidad real en MB/s y animaciones bloqueadas a 60 FPS",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Red real",
+              title = "Latencia real al router y velocidad en MB/s en Chequeo Rápido",
+              detail =
+                "Reemplaza el enlace teórico Wi-Fi por ping local real al router (ms) y, al ejecutar " +
+                  "la prueba de velocidad, muestra el resultado en MB/s reales y Mbps (1 MB/s = 8 Mbps).",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Internet",
+              title = "Etiqueta clara «Enlace al router» y prueba HTTPS más fiel",
+              detail =
+                "Diferencia el enlace físico Wi-Fi del router frente a tu velocidad real de Internet " +
+                  "y cronometra la descarga HTTPS excluyendo el tiempo de conexión inicial.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Fluidez",
+              title = "Changelog y revelado circular bloqueados a 60 FPS exactos",
+              detail =
+                "Sincronización por fotograma a 60 FPS (16.67 ms) con caché geométrica y degradados " +
+                  "memorizados para una visualización estable sin trabajo extra en 90/120 Hz.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Experiencia",
+              title = "Favoritas, recientes y estados iniciales guiados",
+              detail =
+                "Fija tus herramientas favoritas en el buscador rápido, consulta tus accesos recientes " +
+                  "(incluidos los abiertos desde «Funciones») y usa guías claras antes de cada escaneo.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 38,
         versionName = "2.9.8",
         headline = "Chequeo Rápido, favoritas en buscador, revelado a 60 FPS y auditoría Wi-Fi",

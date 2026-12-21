@@ -1798,23 +1798,32 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Decisiones técnicas tomadas:**
   - Cuantizar el progreso a una rejilla exacta de 60 FPS en fase Draw con caché de `Path` y duraciones múltiplos enteros de `16.67 ms` (`350 / 300 / 250 ms`) mantiene fluidez uniforme, menor uso de GPU y temperatura estable sin alterar el frame pacing global del sistema.
 - **Estado actual del sistema:**
-  - Auditoría estática forense local 100 % aprobada (`0` errores Detekt/proyecto, `0` archivos `> 450` líneas en `app/src/main/kotlin`, `38.txt < 500` caracteres).
+  - Auditoría estática forense local 100 % aprobada (`0` errores Detekt/proyecto, `0` archivos `> 450` líneas en `app/src/main/kotlin`, `38.txt < 500` caracteres). Pendiente sincronizar y ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` en PC con JDK/Android SDK.
 
 ---
 
-## Validación Final en PC, Corrección de Lint/Test y Compilación Release (v2.9.8 • Compilación 38) — 2026-12-21
+## Compilación 39 (v2.9.8): Ping Real al Router, Velocidad Real en MB/s y Bloqueo Exacto a 60 FPS — 2026-12-20
 
 - **Qué cambió:**
-  - Se sincronizó `HealthCurePlanV290Test.kt` (`cableadoUiConectaPlanDeCuraYMosaicosBentoAccionables`) para verificar `"Capacidad"` y `"Ritmo de carga"` en `QuickDeviceCheckCard.kt` (donde se extrajo `BatteryHealthSummaryCard`).
-  - Se corrigió el error de Android Lint `StateFlowValueCalledInComposition` en `NavigationTabPages.kt` (`collectAsStateWithLifecycle(initialValue = remember { NetworkSnapshot() })`).
+  1. **Diagnóstico real de latencia al router y velocidad real en `MB/s` + `Mbps` (`SystemModels.kt`, `NetworkDiagnosticsProbes.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkDiagnosticsFormatters.kt`, `NavigationTabPages.kt`, `QuickDeviceCheckCard.kt`, `NetworkScreen.kt`):**
+     - `NetworkSnapshot` incorpora `routerLatencyMs: Long?` y `measuredDownloadMbps: Float?`.
+     - `NetworkDiagnosticsProbes.probeRouterLatencyMs(...)` ejecuta 3 sondas locales en `Dispatchers.IO` contra `gatewayIp` (combinando `isReachable` y conexión TCP rápida a puertos 80/53/443, aceptando TCP RST inmediato sin Root) y devuelve la mediana en ms sin tráfico externo ni consumo de datos móviles.
+     - `runDownloadSpeedTest()` ahora descarga hasta 5 MB cronometrando estrictamente la transferencia después del `HTTP 200` (excluyendo handshake TCP/TLS) y reporta tanto `Mbps` (plan ISP) como **`MB/s` reales (`Mbps ÷ 8`)**.
+     - `QuickDeviceCheckCard` elimina por completo el enlace teórico `wifiLinkSpeedMbps` (`390 Mbps`): muestra la latencia real medida por ping al router (`X ms` • `Router • Excelente`) y, cuando el usuario ejecuta el test de velocidad, muestra el valor real en `MB/s` junto con `Mbps` y `ms` (evaluando además latencia alta `≥ 80 ms` como `ALERTA` y `≥ 35 ms` como `REVISAR`).
+     - En `NetworkScreen.kt`, la tarjeta del enlace físico Wi-Fi pasa de *«Velocidad de conexión»* a *«Enlace al router»* mostrando el ping local al router si ya fue medido.
+  2. **Bloqueo real exacto a 60 FPS en Changelog e Índice (`CircularRevealContainer.kt`, `WhatsNewChangelogDialog.kt`, `WhatsNewHistoryTab.kt`, `MetricControls.kt`):**
+     - Se reemplazó `Animatable.animateTo` por `animateProgressLockedAt60Fps` sobre `withFrameNanos` + `mutableFloatStateOf` usando `CircularRevealPolicy.FRAME_INTERVAL_NS` (`16_666_666L` ns) y `resolveFrameBucket60Fps(elapsedNs)`: en pantallas de 90/120 Hz no escribe estado en ticks intermedios, eliminando el 50 % de invalidaciones Draw y recortes GPU redundantes.
+     - Se memorizaron los degradados `Brush` en `WhatsNewChangelogDialog.kt` (`remember`), se alineó el chevron de `WhatsNewHistoryTab.kt` a `tween(250 ms)` (15 fotogramas exactos a 60 FPS) y `GlassSegmentedControl` en `MetricControls.kt` a `200 ms` (12 fotogramas exactos a 60 FPS).
+  3. **Subida a Compilación 39 manteniendo `v2.9.8` (`app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/39.txt`, pruebas):**
+     - `versionCode = 39`, `versionName = "2.9.8"` para disparar automáticamente el diálogo de novedades al actualizar sobre Comp. 38.
+     - Pruebas unitarias actualizadas en `WhatsNewChangelogTest.kt` y `UxPolishAndQuickCheckTest.kt`.
 - **Por qué cambió:**
-  - Garantizar que toda la puerta `verifyPerformanceAndQuality`, Detekt, 192/192 pruebas unitarias, Lint Debug/VitalRelease, Baseline Profile y compilación Release R8 pasen al 100 %.
+  - Retroalimentación directa del usuario tras probar Comp. 38 en teléfono real: eliminar la confusión del enlace teórico `390 Mbps`, medir latencia real al router y velocidad real en `MB/s` + `Mbps`, bloquear el changelog/revelado exactamente a 60 FPS y subir `versionCode` a `39`.
 - **Archivos afectados:**
-  - `app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationTabPages.kt`, `app/src/test/kotlin/com/nexttools/app/HealthCurePlanV290Test.kt`, `MEMORY.md`.
+  - **Nuevo:** `fastlane/metadata/android/es-ES/changelogs/39.txt`.
+  - **Modificados:** `app/build.gradle.kts`, `SystemModels.kt`, `NetworkDiagnosticsProbes.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkDiagnosticsFormatters.kt`, `NavigationTabPages.kt`, `QuickDeviceCheckCard.kt`, `NetworkScreen.kt`, `CircularRevealContainer.kt`, `WhatsNewChangelogDialog.kt`, `WhatsNewHistoryTab.kt`, `MetricControls.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `UxPolishAndQuickCheckTest.kt`, `MEMORY.md`.
 - **Decisiones técnicas tomadas:**
-  - Usar `remember { NetworkSnapshot() }` como `initialValue` en `collectAsStateWithLifecycle` evita leer `.value` de un `StateFlow` durante la composición y recibe inmediatamente la emisión inicial del flujo subyacente en `ON_START`.
+  - `withFrameNanos` con cubetas discretas de `16.67 ms` detiene de raíz las invalidaciones Draw innecesarias en paneles de alta tasa de refresco sin afectar el frame pacing global del sistema.
 - **Estado actual del sistema:**
-  - `verifyPerformanceAndQuality assembleDebug assembleRelease --no-daemon`: ✅ `BUILD SUCCESSFUL in 4m 13s` (122 tareas: Detekt `0` incidencias, `192/192` pruebas unitarias JVM, `lintDebug` + `lintVitalRelease` limpios, `verifyBaselineProfilePackaging` `2.49 MB`).
-  - Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):
-    - `app-release.apk`: `2,644,979` bytes | SHA-256 `F976C895DECE7A237C8A1ED1B737B2FA9979B12626AC56ED36CB6A8BB2E5E635`
-    - `app-debug.apk`: `16,877,878` bytes | SHA-256 `4404B4A4848BBCBA3C165635E626E25D24FBDE9CE32EE41658AB3022FE102037`
+  - Auditoría estática forense local aprobada; pendiente compilar y validar en PC con `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease`.
+

@@ -102,14 +102,15 @@ internal fun HardwareTabPage(
   val quickNetworkFlow =
     remember(networkVm) {
       networkVm.networkState.distinctUntilChanged { a, b ->
-        val keyA = listOf(a.isConnected, a.wifiFrequencyMhz, a.wifiRssiDbm, a.wifiLinkSpeedMbps, a.transportType, a.mobileGeneration)
-        val keyB = listOf(b.isConnected, b.wifiFrequencyMhz, b.wifiRssiDbm, b.wifiLinkSpeedMbps, b.transportType, b.mobileGeneration)
+        val keyA = listOf(a.isConnected, a.wifiFrequencyMhz, a.wifiRssiDbm, a.routerLatencyMs, a.measuredDownloadMbps, a.transportType, a.mobileGeneration)
+        val keyB = listOf(b.isConnected, b.wifiFrequencyMhz, b.wifiRssiDbm, b.routerLatencyMs, b.measuredDownloadMbps, b.transportType, b.mobileGeneration)
         keyA == keyB
       }
     }
   val quickNetworkSnapshot by quickNetworkFlow.collectAsStateWithLifecycle(initialValue = remember { NetworkSnapshot() })
   LaunchedEffect(Unit) {
-    if (!networkVm.networkState.value.isConnected) {
+    val current = networkVm.networkState.value
+    if (!current.isConnected || (current.wifiFrequencyMhz > 0 && current.routerLatencyMs == null)) {
       networkVm.refreshNetworkSnapshotOnce()
     }
   }

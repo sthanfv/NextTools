@@ -82,6 +82,10 @@ fun WhatsNewChangelogDialog(
   val maxBodyHeight = (screenHeightDp * 0.48f).dp.coerceIn(220.dp, 440.dp)
   val currentTab = WhatsNewDialogTab.entries[activeTab]
   val cardSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
+  val scrollFadeBrush =
+    remember(cardSurfaceColor) {
+      Brush.verticalGradient(colors = listOf(Color.Transparent, cardSurfaceColor.copy(alpha = 0.92f)))
+    }
   val closeInteraction = remember { MutableInteractionSource() }
 
   // Precarga en IO para que registrar una herramienta abierta desde «Funciones» no toque disco en Main
@@ -196,11 +200,7 @@ fun WhatsNewChangelogDialog(
                           .align(Alignment.BottomCenter)
                           .fillMaxWidth()
                           .height(24.dp)
-                          .background(
-                            Brush.verticalGradient(
-                              colors = listOf(Color.Transparent, cardSurfaceColor.copy(alpha = 0.92f)),
-                            ),
-                          ),
+                          .background(scrollFadeBrush),
                     )
                   }
                 }
@@ -260,14 +260,14 @@ private fun WhatsNewHeaderBanner(
   totalToolsCount: Int,
   historyCount: Int,
 ) {
+  val primaryColor = MaterialTheme.colorScheme.primary
+  val tertiaryColor = MaterialTheme.colorScheme.tertiary
   val gradient =
-    Brush.linearGradient(
-      colors =
-        listOf(
-          MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-          MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
-        ),
-    )
+    remember(primaryColor, tertiaryColor) {
+      Brush.linearGradient(
+        colors = listOf(primaryColor.copy(alpha = 0.22f), tertiaryColor.copy(alpha = 0.14f)),
+      )
+    }
   val title =
     when (currentTab) {
       WhatsNewDialogTab.ESTA_VERSION -> "¿Qué hay de nuevo?"

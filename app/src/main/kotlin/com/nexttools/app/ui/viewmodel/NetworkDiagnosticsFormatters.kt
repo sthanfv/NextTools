@@ -15,7 +15,13 @@ internal object NetworkDiagnosticsFormatters {
     when {
       !result.success -> "${result.toolName} hacia ${result.targetHost}: sin respuesta válida."
       result.downloadSpeedMbps != null ->
-        String.format(Locale.getDefault(), "Descarga medida: %.1f Mbps en %d ms.", result.downloadSpeedMbps, result.averageLatencyMs)
+        String.format(
+          Locale.getDefault(),
+          "Descarga real: %.1f Mbps (≈ %.1f MB/s) en %d ms.",
+          result.downloadSpeedMbps,
+          result.downloadSpeedMbps / 8f,
+          result.averageLatencyMs,
+        )
       result.tlsCertDaysRemaining != null ->
         "HTTPS ${result.targetHost}: certificado válido (${result.tlsCertDaysRemaining} días restantes, ${result.averageLatencyMs} ms)."
       else ->
@@ -25,7 +31,13 @@ internal object NetworkDiagnosticsFormatters {
   fun formatDiagnosticHistorySummary(net: NetworkSnapshot, diag: NetworkDiagnosticResult): String =
     when {
       diag.downloadSpeedMbps != null ->
-        String.format(Locale.getDefault(), "%s • Descarga %.1f Mbps (%d ms)", net.transportType, diag.downloadSpeedMbps, diag.averageLatencyMs)
+        String.format(
+          Locale.getDefault(),
+          "%s • %.1f Mbps (%.1f MB/s reales)",
+          net.transportType,
+          diag.downloadSpeedMbps,
+          diag.downloadSpeedMbps / 8f,
+        )
       diag.tlsCertDaysRemaining != null ->
         String.format(Locale.getDefault(), "HTTPS %s • Certificado %d días (%d ms)", diag.targetHost, diag.tlsCertDaysRemaining, diag.averageLatencyMs)
       else ->

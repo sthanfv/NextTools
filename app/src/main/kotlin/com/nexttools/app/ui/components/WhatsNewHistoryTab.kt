@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,10 +60,17 @@ internal fun WhatsNewHistoryTabContent(
       val isExpanded = expandedVersionCode == versionEntry.versionCode
       val isCurrent = versionEntry.versionCode == currentVersionCode
       val headerInteraction = remember(versionEntry.versionCode) { MutableInteractionSource() }
+      val chevronSpec =
+        remember(animatorsEnabled) {
+          tween<Float>(
+            durationMillis = if (animatorsEnabled) CircularRevealPolicy.SUBTAB_DURATION_MS else 0,
+            easing = NextToolsMotion.EmphasizedDecelerate,
+          )
+        }
       val chevronRotationState =
         animateFloatAsState(
           targetValue = if (isExpanded) 180f else 0f,
-          animationSpec = NextToolsMotion.chevronRotationSpec(animatorsEnabled),
+          animationSpec = chevronSpec,
           label = "ChevronHistorialVersion",
         )
       val borderColor =

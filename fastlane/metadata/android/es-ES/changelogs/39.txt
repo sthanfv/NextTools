@@ -1,0 +1,6 @@
+v2.9.8 (Comp. 39) — Ping real al router, velocidad en MB/s y 60 FPS exactos
+
+- Mejora: Chequeo Rápido mide latencia real al router (ms) en vez de mostrar el enlace teórico Wi-Fi y muestra la velocidad real medida en MB/s y Mbps.
+- Corrección: en Internet ahora se aclara «Enlace al router» y el test HTTPS excluye el tiempo de conexión inicial.
+- Fluidez: cartelera de novedades, índice y revelado circular bloqueados a 60 FPS exactos.
+- Nuevo: favoritas, recientes y guías iniciales en escáneres.

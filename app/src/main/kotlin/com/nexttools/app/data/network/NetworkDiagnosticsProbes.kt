@@ -154,13 +154,57 @@ object NetworkDiagnosticsProbes {
       )
     }
 
+  /**
+   * Mide latencia real en milisegundos contra el router local (`gatewayIp`) sin tráfico externo:
+   * combina `isReachable` y conexión TCP corta a puertos habituales del router (incluso RST rápido)
+   * para devolver la mediana real en 100 % red local.
+   */
+  suspend fun probeRouterLatencyMs(gatewayIp: String, attempts: Int = 3): Long? =
+    withContext(Dispatchers.IO) {
+      val host = NetworkRepository.sanitizeHostInput(gatewayIp)
+      if (!NetworkRepository.isValidHost(host)) return@withContext null
+      val safeAttempts = attempts.coerceIn(1, 5)
+      val samples = ArrayList<Long>(safeAttempts)
+      repeat(safeAttempts) {
+        ensureActive()
+        val rtt = measureSingleRouterProbeMs(host)
+        if (rtt != null) samples.add(rtt)
+      }
+      if (samples.isEmpty()) return@withContext null
+      samples.sort()
+      samples[samples.size / 2].coerceAtLeast(1L)
+    }
+
+  private fun measureSingleRouterProbeMs(host: String): Long? {
+    val startNs = System.nanoTime()
+    val reachable =
+      runCatching { InetAddress.getByName(host).isReachable(350) }.getOrDefault(false)
+    if (reachable) {
+      return ((System.nanoTime() - startNs) / 1_000_000.0).roundToLong().coerceAtLeast(1L)
+    }
+    for (port in intArrayOf(80, 53, 443)) {
+      val tcpStartNs = System.nanoTime()
+      try {
+        Socket().use { socket ->
+          socket.connect(InetSocketAddress(host, port), 350)
+          return ((System.nanoTime() - tcpStartNs) / 1_000_000.0).roundToLong().coerceAtLeast(1L)
+        }
+      } catch (e: java.net.ConnectException) {
+        // TCP RST inmediato del router local confirma respuesta real y RTT exacto sin Root
+        return ((System.nanoTime() - tcpStartNs) / 1_000_000.0).roundToLong().coerceAtLeast(1L)
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+      }
+    }
+    return null
+  }
+
   suspend fun runDownloadSpeedTest(): NetworkDiagnosticResult =
     withContext(Dispatchers.IO) {
-      val testUrl = "https://speed.cloudflare.com/__down?bytes=2000000"
+      val testUrl = "https://speed.cloudflare.com/__down?bytes=5000000"
       var conn: HttpsURLConnection? = null
       try {
         ensureActive()
-        val startNs = System.nanoTime()
         conn =
           (URL(testUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
@@ -179,10 +223,12 @@ object NetworkDiagnosticsProbes {
           )
         }
 
-        val buffer = ByteArray(16 * 1024)
+        val buffer = ByteArray(32 * 1024)
         var totalBytes = 0L
-        val maxBytes = 3_000_000L
-        val readDeadlineNs = System.nanoTime() + 12_000_000_000L
+        val maxBytes = 5_000_000L
+        // Cronometra estrictamente la transferencia real tras HTTP 200 (excluye handshake TCP/TLS)
+        val transferStartNs = System.nanoTime()
+        val readDeadlineNs = transferStartNs + 6_000_000_000L
         conn.inputStream.use { input ->
           while (totalBytes < maxBytes && System.nanoTime() < readDeadlineNs) {
             ensureActive()
@@ -191,8 +237,9 @@ object NetworkDiagnosticsProbes {
             totalBytes += read
           }
         }
-        val elapsedSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+        val elapsedSec = ((System.nanoTime() - transferStartNs) / 1_000_000_000.0).coerceAtLeast(0.05)
         val mbps = ((totalBytes * 8.0) / (elapsedSec * 1_000_000.0)).toFloat()
+        val megabytesPerSec = mbps / 8f
         val elapsedMs = (elapsedSec * 1000.0).roundToLong()
 
         val log = buildString {
@@ -200,8 +247,16 @@ object NetworkDiagnosticsProbes {
           appendLine(
             "Datos descargados: ${String.format(Locale.getDefault(), "%.2f MB", totalBytes / (1024.0 * 1024.0))}"
           )
-          appendLine("Tiempo total: $elapsedMs ms")
-          append("Velocidad real medida: ${String.format(Locale.getDefault(), "%.1f Mbps", mbps)}")
+          appendLine("Tiempo de transferencia: $elapsedMs ms")
+          appendLine(
+            String.format(
+              Locale.getDefault(),
+              "Velocidad real: %.1f Mbps (≈ %.1f MB/s reales)",
+              mbps,
+              megabytesPerSec,
+            )
+          )
+          append("Nota: 1 MB/s equivale a 8 Mbps contratados por tu proveedor.")
         }
 
         NetworkDiagnosticResult(

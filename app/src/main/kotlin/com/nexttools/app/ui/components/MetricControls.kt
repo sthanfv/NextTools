@@ -89,7 +89,7 @@ fun GlassSegmentedControl(
   val colorSpec =
     remember(animatorsOn) {
       tween<Color>(
-        durationMillis = if (animatorsOn) 180 else 0,
+        durationMillis = if (animatorsOn) NextToolsMotion.DURATION_SHORT_4 else 0,
         easing = NextToolsMotion.StandardEasing,
       )
     }

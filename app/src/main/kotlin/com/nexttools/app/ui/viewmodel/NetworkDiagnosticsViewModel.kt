@@ -56,6 +56,8 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   private val _publicIpOverlay = MutableStateFlow<String?>(null)
   private val _fetchingPublicIp = MutableStateFlow(false)
+  private val _routerLatencyOverlay = MutableStateFlow<Long?>(null)
+  private val _measuredDownloadMbps = MutableStateFlow<Float?>(null)
   private val _wifiRssiHistory = MutableStateFlow<List<Float>>(emptyList())
   val wifiRssiHistory: StateFlow<List<Float>> = _wifiRssiHistory.asStateFlow()
 
@@ -108,8 +110,18 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
           oneShotRefreshTick.flatMapLatest { flowOf(lastNetworkSnapshot) }
         }
       }
-      .combine(_publicIpOverlay) { net, pubIp -> net.copy(publicIp = pubIp) }
-      .combine(_fetchingPublicIp) { net, loadingIp -> net.copy(isFetchingPublicIp = loadingIp) }
+      .combine(
+        combine(_publicIpOverlay, _fetchingPublicIp, _routerLatencyOverlay, _measuredDownloadMbps) { ip, loading, rtt, mbps ->
+          listOf(ip, loading, rtt, mbps)
+        },
+      ) { net, meta ->
+        net.copy(
+          publicIp = meta[0] as? String,
+          isFetchingPublicIp = meta[1] as? Boolean ?: false,
+          routerLatencyMs = if (net.wifiFrequencyMhz > 0) meta[2] as? Long else null,
+          measuredDownloadMbps = if (net.isConnected) meta[3] as? Float else null,
+        )
+      }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(500L), lastNetworkSnapshot)
 
   fun setTabActive(active: Boolean) {
@@ -117,12 +129,13 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (active) ensureFirewallLoaded()
   }
 
-  /** Captura puntual en IO para Pruebas/Red Local sin encender el sondeo periódico de 3.5 s. */
+  /** Captura puntual en IO + ping local al router para Chequeo Rápido sin encender el sondeo de 3.5 s. */
   fun refreshNetworkSnapshotOnce() {
     viewModelScope.launch {
-      runCatching { withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshot() } }
-        .onSuccess { snap ->
+      runCatching { withContext(Dispatchers.IO) { container.networkRepository.captureNetworkSnapshotWithRouterPing() } }
+        .onSuccess { (snap, rtt) ->
           lastNetworkSnapshot = snap
+          _routerLatencyOverlay.value = rtt
           oneShotRefreshTick.value += 1
         }
     }
@@ -145,48 +158,30 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (_fetchingPublicIp.value || blockIfOffline(offlineMode, onNotify)) return
     _fetchingPublicIp.value = true
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.NETWORK,
-      replaceExisting = false,
-      timeoutMs = 10_000L,
-      maxRetries = 1,
+      scope = viewModelScope, lane = TaskLane.NETWORK, replaceExisting = false, timeoutMs = 10_000L, maxRetries = 1,
       onTimeoutOrError = { err ->
         _fetchingPublicIp.value = false
         onNotify("Consulta de IP pública interrumpida: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
       },
     ) {
-      try {
-        _publicIpOverlay.value = container.networkRepository.fetchPublicIp()
-      } finally {
-        _fetchingPublicIp.value = false
-      }
+      try { _publicIpOverlay.value = container.networkRepository.fetchPublicIp() } finally { _fetchingPublicIp.value = false }
     }
   }
 
   fun runQuickInternetCheck(offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, retries = 1) {
-      container.networkRepository.runLatencyProbe("cloudflare.com", attempts = 5)
-    }
+    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, 1) { container.networkRepository.runLatencyProbe("cloudflare.com", 5) }
 
   fun runSpeedTest(offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Prueba de Velocidad", offlineMode, onNotify, retries = 0) {
-      container.networkRepository.runDownloadSpeedTest()
-    }
+    runDiagnosticProbe("Prueba de Velocidad", offlineMode, onNotify, 0) { container.networkRepository.runDownloadSpeedTest() }
 
   fun runLatencyTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, retries = 1) {
-      container.networkRepository.runLatencyProbe(targetHost)
-    }
+    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, 1) { container.networkRepository.runLatencyProbe(targetHost) }
 
   fun runDnsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Resolución DNS", offlineMode, onNotify, retries = 1) {
-      container.networkRepository.runDnsLookup(targetHost)
-    }
+    runDiagnosticProbe("Resolución DNS", offlineMode, onNotify, 1) { container.networkRepository.runDnsLookup(targetHost) }
 
   fun runHttpsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Auditoría HTTPS", offlineMode, onNotify, retries = 1) {
-      container.networkRepository.runHttpsAudit(targetHost)
-    }
+    runDiagnosticProbe("Auditoría HTTPS", offlineMode, onNotify, 1) { container.networkRepository.runHttpsAudit(targetHost) }
 
   private fun runDiagnosticProbe(
     taskTitle: String,
@@ -207,6 +202,9 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
       try {
         val result = probe()
         _lastNetworkDiagnostic.value = result
+        if (result.success && result.downloadSpeedMbps != null) {
+          _measuredDownloadMbps.value = result.downloadSpeedMbps
+        }
         onNotify(NetworkDiagnosticsFormatters.formatProbeStatusSummary(result))
       } finally { _diagnosticRunning.value = false }
     }
@@ -405,10 +403,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   fun prepareFirewallVpnIntent(): Intent? = container.localFirewallRepository.createVpnConsentIntent()
 
   fun startFirewall(onNotify: (String) -> Unit) {
-    val started = container.localFirewallRepository.startFirewall()
-    if (!started) {
-      onNotify(container.localFirewallRepository.state.value.lastStatusMessage)
-    }
+    if (!container.localFirewallRepository.startFirewall()) onNotify(container.localFirewallRepository.state.value.lastStatusMessage)
   }
 
   fun stopFirewall(onNotify: (String) -> Unit) {
@@ -423,10 +418,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     }
   }
 
-  /**
-   * El flujo reactivo de conectividad ya se detiene al pasar la pestaña a inactiva; el barrido LAN
-   * iniciado por el usuario puede terminar con notificación de progreso cancelable y aviso final.
-   */
+  /** El flujo reactivo de red se detiene al quedar inactiva la pestaña; el escaneo LAN sigue con aviso cancelable. */
   fun onAppBackgrounded() = Unit
 
   override fun onCleared() {
