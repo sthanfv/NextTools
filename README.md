@@ -1,6 +1,8 @@
 # NextTools v2.9.8
 
 ![Versión](https://img.shields.io/badge/versión-v2.9.8-2563EB?style=flat-square)
+[![Último Release](https://img.shields.io/github/v/release/sthanfv/NextTools?label=release&color=2563EB&style=flat-square)](https://github.com/sthanfv/NextTools/releases/latest)
+[![Descargas](https://img.shields.io/github/downloads/sthanfv/NextTools/total?label=descargas&color=16A34A&style=flat-square)](https://github.com/sthanfv/NextTools/releases)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
@@ -9,6 +11,14 @@
 **NextTools** es una suite nativa de **auditoría de privacidad APK 100 % offline, escáner QR/barras anti-phishing, limpieza profunda SAF, modo juegos y diagnóstico avanzado** para **Android**, construida bajo el estándar oficial por capas de Android (`core/` · `domain/` · `data/` · `ui/`) con **Kotlin**, **Jetpack Compose**, **Material 3 Dynamic Color (Android 12+) + Liquid Glass** y **Baseline Profiles**, regulada por [`CODING_STANDARDS.md`](CODING_STANDARDS.md), [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) y [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md).
 
 > **Estándar Inmutable de Ingeniería (`CODING_STANDARDS.md` + `BUILD_AND_OPTIMIZATION_STANDARDS.md`):** Todo archivo `.kt` en `app/src/main/kotlin/` está limitado estrictamente a **≤ 450 líneas** (verificado automáticamente por `ArchitectureStandardsTest`), toda tarea pesada o privilegiada corre bajo el motor resiliente y consciente de RAM/temperatura (`TaskOrchestrator` + `ResourceBudgetGovernor` + `ExecutionResilience`: tope adaptativo de concurrencia global, pausas cooperativas en dispositivos con RAM ajustada o calor, contención segura ante `OutOfMemoryError` + `CoroutineExceptionHandler`, cancelación automática en `onTrimMemory()`/`ON_STOP`, 7 carriles `Mutex` con `STORAGE_WRITE` aislado, watchdog sin deadlocks y `Circuit Breaker`), toda la interfaz visible se presenta en **español cotidiano comprensible** (`HumanFriendlyLabels`), y **toda acción extra de compilación, paquetes SDK (NDK/CMake para Swappy) y optimización Release queda registrada obligatoriamente en [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md)**.
+
+---
+
+## Descarga e Instalación Rápida
+
+- **Descarga directa (APK oficial R8, firmado):** [**Descargar última versión en GitHub Releases**](https://github.com/sthanfv/NextTools/releases/latest) — instala **`NextTools-R8-instalable.apk`** (si actualizas desde una versión anterior, conserva tus datos).
+- **Actualizaciones automáticas con [Obtainium](https://github.com/ImranR98/Obtainium):** añade la URL `https://github.com/sthanfv/NextTools` en Obtainium y recibirás cada nuevo Release directamente desde GitHub sin intermediarios.
+- **Software libre sin anuncios (`GPL-3.0`):** 100 % local, sin rastreadores ni telemetría; compatible con índices abiertos como **IzzyOnDroid** y **F-Droid** (`dependenciesInfo` desactivado para compilaciones reproducibles).
 
 ---
 

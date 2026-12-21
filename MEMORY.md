@@ -1964,5 +1964,21 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - Checklist de publicación al día y repositorio limpio de secretos en su historial. Sin cambios de código Kotlin.
 
+---
+
+## Mejora de Visibilidad y Descubrimiento en GitHub — 2026-12-21
+
+- **Qué cambió:**
+  - Se ampliaron los *topics* SEO del repositorio público en GitHub de 12 a 19 etiquetas relevantes (`apk-analyzer`, `foss`, `device-info`, `wifi-analyzer`, `battery-monitor`, `android-utilities`, `no-ads`).
+  - Se añadieron badges dinámicos de **Último Release** y **Descargas** en `README.md`, más la sección **Descarga e Instalación Rápida** con enlace directo a `releases/latest` y soporte para **Obtainium**.
+- **Por qué cambió:**
+  - Facilitar que cualquier usuario o plataforma abierta encuentre, descargue y mantenga actualizado NextTools sin costos de promoción.
+- **Archivos afectados:**
+  - `README.md`, `MEMORY.md` (además de los metadatos remotos del repositorio en GitHub).
+- **Decisiones técnicas tomadas:**
+  - Se conservó `v2.9.8-b39-amoled` como `Latest` en GitHub Releases y no se modificó código Kotlin.
+- **Estado actual del sistema:**
+  - Repositorio público con 19 *topics*, galería 4×2, badges en vivo y guía de descarga/Obtainium listos.
+
 
 
