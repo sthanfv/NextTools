@@ -1946,5 +1946,23 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - Documentación y galería sincronizadas en `main`. Sin cambios de código fuente Kotlin.
 
+---
+
+## Auditoría de Secretos en Git, Capturas Fastlane y Actualización de PENDIENTE_EN_PC.md — 2026-12-21
+
+- **Qué cambió:**
+  - Se auditó todo el historial de Git (`git log --all --stat -- '*.jks' '*.keystore' '*.properties' '*.pem' '*.p12' '.env'`), confirmando **0 llaves, 0 credenciales y 0 archivos sensibles** (solo `gradle.properties` y `gradle/wrapper/gradle-wrapper.properties`).
+  - Se copiaron las 8 capturas limpias a `fastlane/metadata/android/es-ES/images/phoneScreenshots/1.jpg` … `8.jpg` para F-Droid / IzzyOnDroid / Google Play.
+  - Se actualizó `PENDIENTE_EN_PC.md` a `v2.9.8` (`versionCode = 39`), marcando lo completado y dejando únicamente las tareas manuales exclusivas del propietario en GitHub / tiendas.
+- **Por qué cambió:**
+  - Cerrar todos los puntos automatizables pendientes del checklist de publicación sin dejar referencias obsoletas a `v2.9.8 (38)`.
+- **Archivos afectados:**
+  - **Nuevos:** `fastlane/metadata/android/es-ES/images/phoneScreenshots/1.jpg` … `8.jpg`.
+  - **Modificados:** `PENDIENTE_EN_PC.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - No se generan iconos ni banners inventados en `fastlane/`; `icon.png` (`512×512`) y `featureGraphic.png` (`1024×500`) se dejan indicados para exportar desde el diseño oficial del proyecto.
+- **Estado actual del sistema:**
+  - Checklist de publicación al día y repositorio limpio de secretos en su historial. Sin cambios de código Kotlin.
+
 
 

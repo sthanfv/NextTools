@@ -1,58 +1,55 @@
-# Lista de Pasos Pendientes en PC — NextTools (`v2.9.8` / `versionCode = 38`)
+# Lista de Pasos Pendientes en PC y Publicación — NextTools (`v2.9.8` / `versionCode = 39`)
 
-> **Nota de sincronización (v2.9.8 Comp. 38):** En este repositorio se configuró directamente **`versionName = "2.9.8"`** y **`versionCode = 38`** para que se instale limpiamente encima de tu compilación local **`v2.9.8 (37)`** sin saltar a `3.0.0`. Incluye el nuevo diálogo de novedades de 3 pestañas (*Actual / Funciones / Historial*), el acceso permanente desde *Acerca de NextTools*, el changelog `fastlane/metadata/android/es-ES/changelogs/38.txt` y las optimizaciones recientes de limpieza y orden.
-
-Esta guía reúne **únicamente** las tareas que no pueden ejecutarse dentro de este entorno sin JDK/Android SDK, ni desde un repositorio privado.
+Esta guía reúne **únicamente** las tareas manuales exclusivas del propietario en GitHub, F-Droid / IzzyOnDroid y Google Play Console. Todo lo automatizable desde el PC ya fue completado y verificado.
 
 ---
 
-## 1. Compilar y Validar el APK `v2.9.8 (38)` en tu Computador
+## Completado y verificado
+
+- **Validación y compilación `v2.9.8` (`versionCode = 39`):**
+  - Detekt (`:app:detekt`, `:baselineprofile:detekt`), pruebas unitarias JVM, Lint y Baseline Profile aprobados.
+  - Flujo ligero para desarrollo diario configurado (`gradle.properties` con `-Xmx3072m` + `org.gradle.workers.max=2` y tarea `verifyQuickLocal`).
+  - APK Release R8 oficial firmado con la llave definitiva (`CN=sthanfv`, huella SHA-256 `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`) y publicado en GitHub Releases (`v2.9.8-b39-amoled`).
+- **Auditoría de secretos en el historial de Git:**
+  - `git log --all --stat -- '*.jks' '*.keystore' '*.properties' '*.pem' '*.p12' '.env'` verificado: **0 llaves, 0 credenciales y 0 archivos `.env` / `keystore.properties` / `local.properties` en el historial** (únicamente `gradle.properties` y `gradle-wrapper.properties`).
+- **Galería en `README.md` y capturas de tienda:**
+  - 8 capturas limpias (sin coordenadas GPS, sin MAC/DNS del ISP y sin artefactos de desplazamiento) publicadas en `docs/screenshots/`, en la rejilla 4×2 de `README.md` y copiadas a `fastlane/metadata/android/es-ES/images/phoneScreenshots/1.jpg` … `8.jpg`.
+
+---
+
+## 1. Comandos útiles de referencia en tu PC
 
 ```bash
-git pull origin main
+# Validación rápida diaria (~1–2 min, sin saturar la PC):
+./gradlew verifyQuickLocal
 
-# 1. Pruebas unitarias (incl. Plan de Cura v2.9.0, visor PDF ARGB_8888, NX2, Opción B, Historial incremental y reglas)
-./gradlew :app:testDebugUnitTest :app:detekt :app:compileDebugAndroidTestKotlin --no-daemon
+# Compilar solo el APK Release instalable (~5–6 min):
+./gradlew assembleRelease
 
-# 2. Compilar sabor Estándar (Debug y Release)
-./gradlew :app:assembleStandardDebug
-./gradlew :app:assembleStandardRelease
+# Generar paquete .aab estricto para Google Play (excluye REQUEST_INSTALL_PACKAGES):
+./gradlew bundleRelease -PplayStoreStrict=true
 
-# 3. Validar sabor Power Root (opcional si publicas edición Root)
+# Validar sabor Power Root (opcional si publicas edición Root):
 ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true
-
-# 4. Generar paquete .aab para Google Play (cuando tengas keystore de producción)
-./gradlew :app:bundleStandardRelease
 ```
 
 ---
 
 ## 2. Antes de Pasar GitHub de Privado a Público
 
-1. **Revisar historial antiguo de Git** (comprobar que nunca se subieron llaves o secretos):
-   ```bash
-   git log --all --stat -- '*.jks' '*.keystore' '*.properties' '*.pem' '*.p12' '.env'
-   ```
-   Si devuelve vacío, es seguro pasar a público.
-2. **Activar canales reales de donación** en `.github/FUNDING.yml` (descomenta únicamente las cuentas que ya tengas activas: GitHub Sponsors, Ko-fi, Liberapay, Buy Me a Coffee, PayPal, etc.).
-3. **Activar seguridad en GitHub:** *Settings → Code security → Private vulnerability reporting*.
-4. **Publicar etiqueta de versión (`git tag v2.9.3`)** y subir al *Release* el APK junto con su suma `SHA-256`:
-   ```bash
-   sha256sum app/build/outputs/apk/release/*.apk > SHA256SUMS.txt
-   ```
-5. **Añadir capturas reales en `README.md`** (4–6 imágenes en modo claro y oscuro, incluyendo el Plan de Cura Guiada al 100 % de v2.9.0).
+1. **Activar canales reales de donación** en `.github/FUNDING.yml` (descomenta únicamente las cuentas que ya tengas activas: GitHub Sponsors, Ko-fi, Liberapay, Buy Me a Coffee, PayPal, etc.).
+2. **Activar seguridad en GitHub:** *Settings → Code security → Private vulnerability reporting*.
 
 ---
 
-## 3. Activos Gráficos para F-Droid / IzzyOnDroid / Google Play
+## 3. Activos Gráficos Faltantes para F-Droid / IzzyOnDroid / Google Play
 
-Ya creamos los textos en `fastlane/metadata/android/es-ES/`. Solo falta agregar en esa carpeta las imágenes reales exportadas desde el teléfono o Figma/diseño:
+En `fastlane/metadata/android/es-ES/images/` ya están las 8 capturas (`phoneScreenshots/1.jpg` … `8.jpg`). Solo falta exportar desde tu diseño oficial:
 
 - `fastlane/metadata/android/es-ES/images/icon.png` — **512 × 512 px** (PNG sin transparencia para Google Play).
 - `fastlane/metadata/android/es-ES/images/featureGraphic.png` — **1024 × 500 px** (banner de Google Play).
-- `fastlane/metadata/android/es-ES/images/phoneScreenshots/` — **4 a 8 capturas** PNG/JPG (`1.png`, `2.png`, ...) en modo claro y oscuro.
 
-> **F-Droid / IzzyOnDroid:** `dependenciesInfo` ya quedó desactivado en `app/build.gradle.kts` para compilaciones reproducibles. Recomendación: aplica primero a **IzzyOnDroid** (más rápido) y luego a **F-Droid** oficial cuando el repo sea público.
+*(Opcional)* Más adelante puedes reemplazar `2.jpg` (*Escudo APK*) y `4.jpg` (*Monitor de Batería*) por capturas nativas de una sola pantalla para mayor nitidez (`900 px` de ancho).
 
 ---
 
@@ -67,4 +64,4 @@ Ya creamos los textos en `fastlane/metadata/android/es-ES/`. Solo falta agregar 
    - Explicar que `ShizukuProvider` / `INTERACT_ACROSS_USERS_FULL` es una integración opcional.
 3. **Cuestionario *Data Safety*:** declarar que no hay recolección, venta ni compartición automática de datos.
 4. **Cuentas personales nuevas:** cumplir **12 testers durante 14 días consecutivos** antes de abrir a producción.
-5. **Donaciones en versión Play:** no enlazar a Ko-fi/PayPal dentro de la compilación subida a Play Store (usar *Google Play Billing* si en el futuro agregas pago único *Colaborador*).
+5. **Donaciones en versión Play:** no enlazar a Ko-fi/PayPal dentro de la compilación subida a Play Store.
