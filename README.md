@@ -12,6 +12,18 @@
 
 ---
 
+## Capturas de Pantalla
+
+| Equipo · Salud (Claro) | Equipo · Escudo APK (Claro) | Equipo · Limpieza y Juegos (Claro) | Monitor de Batería y CPU (Claro) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-equipo-salud.jpg" alt="Equipo Salud" width="210" /> | <img src="docs/screenshots/02-escudo-apk.jpg" alt="Escudo APK" width="210" /> | <img src="docs/screenshots/03-limpieza-juegos.jpg" alt="Limpieza y Juegos" width="210" /> | <img src="docs/screenshots/04-monitor-bateria.jpg" alt="Monitor de Batería y CPU" width="210" /> |
+
+| Útiles · Utilidades (Claro) | Útiles · Claves y Mensajes (AMOLED) | Útiles · Escáner QR (AMOLED) | Red · Bloqueo sin Root (Claro) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/05-utilidades.jpg" alt="Utilidades" width="210" /> | <img src="docs/screenshots/06-claves-amoled.jpg" alt="Claves y Mensajes AMOLED" width="210" /> | <img src="docs/screenshots/07-qr-amoled.jpg" alt="Escáner QR AMOLED" width="210" /> | <img src="docs/screenshots/08-red-bloqueo.jpg" alt="Bloqueo sin Root" width="210" /> |
+
+---
+
 ## Arquitectura Escalonada de 3 Niveles (Estándar Google Play + Shizuku + Root Aislado)
 
 1. **Nivel 1 — 100 % APIs públicas del SDK Android (Play Store por defecto):** Incluye almacenamiento y caché real por aplicación (`StorageStatsManager` + `PACKAGE_USAGE_STATS`), **consumo real de Wi-Fi y datos móviles por aplicación** (`NetworkStatsManager`), **telemetría física extendida** (GPU real OpenGL ES / EGL + Vulkan, volúmenes de almacenamiento y prueba rápida segura de velocidad en `cacheDir`, periféricos Audio/USB/Bluetooth, matriz StrongBox/biometría/NFC/eSIM/UWB y pronóstico térmico 10/30/60 s), **Monitor Dedicado de Batería, Consumo y Procesador** (reposo profundo real `elapsedRealtime` vs `uptimeMillis`, consumo en Watts/mA, **historial persistente de batería y temperatura a 7 y 30 días 100 % offline**, carga por núcleo y actividad reciente 24 h vía `UsageStatsManager`), analizador de espectro Wi-Fi 2.4 / 5 / 6 GHz (`WifiManager.scanResults`), inspector celular 4G LTE / 5G NR (`TelephonyManager.allCellInfo`), **Radar Bluetooth BLE Cercano 100 % offline** (`BLUETOOTH_SCAN` `neverForLocation`, estimación de proximidad y aviso de posibles balizas/rastreadores), cortafuegos local por aplicación sin Root (`VpnService` en modo sumidero local sin servidores externos), auditor APK offline, escáner QR 120 FPS y limpiador SAF. El binario estándar jamás compila invocaciones `su` ni escrituras `sysfs`.

@@ -1929,5 +1929,22 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
       - `app-release.apk`: `2,645,059` bytes | SHA-256 `F0B25EBC23D7C84B33FCF3B3BB14B663704D22F7DE60D0EB9AC236BCFD7FAAA9`
 
+---
+
+## Galería de Capturas en README.md (v2.9.8 • Compilación 39) — 2026-12-21
+
+- **Qué cambió:**
+  - Se guardaron 8 capturas limpias y libres de datos personales en `docs/screenshots/` (`01-equipo-salud.jpg` a `08-red-bloqueo.jpg`), recortando automáticamente las dos capturas largas (`02-escudo-apk.jpg` y `04-monitor-bateria.jpg`) justo antes del aviso flotante duplicado.
+  - Se añadió la sección **Capturas de Pantalla** (rejilla 4×2) en `README.md`.
+- **Por qué cambió:**
+  - Mejorar la presentación visual del repositorio en GitHub mostrando temas Claro y Negro Puro AMOLED sin exponer coordenadas GPS, MAC del router ni artefactos de desplazamiento.
+- **Archivos afectados:**
+  - **Nuevos:** `docs/screenshots/01-equipo-salud.jpg` … `docs/screenshots/08-red-bloqueo.jpg`.
+  - **Modificados:** `README.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Se excluyeron capturas de GPS (coordenadas reales), Red Local (MAC/DNS del ISP) y scroll largo con barra inferior duplicada.
+- **Estado actual del sistema:**
+  - Documentación y galería sincronizadas en `main`. Sin cambios de código fuente Kotlin.
+
 
 
