@@ -69,6 +69,8 @@ class ThemeStateHolder(
 
   private var cachedDynamicLight: ColorScheme? = null
   private var cachedDynamicDark: ColorScheme? = null
+  private var cachedAmoledDynamicDark: ColorScheme? = null
+  private var cachedAmoledFallbackDark: ColorScheme? = null
   private var userMutatedLocally: Boolean = false
   private val asyncTraceCookieCounter = AtomicInteger(1)
   private val pendingFrameTraceCookie = AtomicInteger(NO_PENDING_TRACE_COOKIE)
@@ -96,6 +98,11 @@ class ThemeStateHolder(
     if (cachedDynamicDark == null) {
       cachedDynamicDark = runCatching { provider(true) }.getOrNull()
     }
+    if (cachedAmoledDynamicDark == null) {
+      cachedDynamicDark?.let {
+        cachedAmoledDynamicDark = resolveDarkColorSchemeForAmoled(it, isDarkTheme = true, amoledBlackEnabled = true)
+      }
+    }
   }
 
   /**
@@ -104,6 +111,7 @@ class ThemeStateHolder(
   fun invalidateDynamicSchemeCache() {
     cachedDynamicLight = null
     cachedDynamicDark = null
+    cachedAmoledDynamicDark = null
   }
 
   /**
@@ -111,23 +119,33 @@ class ThemeStateHolder(
    */
   fun resolveColorScheme(state: ThemeUiState = uiState): ColorScheme {
     val provider = dynamicColorSchemeProvider
-    val baseScheme =
-      if (state.dynamicColorEnabled && provider != null) {
-        if (state.isDarkTheme) {
-          cachedDynamicDark ?: runCatching { provider(true) }
-            .getOrNull()
-            ?.also { cachedDynamicDark = it }
-            ?: darkFallbackScheme
-        } else {
-          cachedDynamicLight ?: runCatching { provider(false) }
-            .getOrNull()
-            ?.also { cachedDynamicLight = it }
-            ?: lightFallbackScheme
-        }
+    val useDynamic = state.dynamicColorEnabled && provider != null
+    if (!state.isDarkTheme) {
+      return if (useDynamic) {
+        cachedDynamicLight ?: runCatching { provider(false) }.getOrNull()?.also { cachedDynamicLight = it }
+          ?: lightFallbackScheme
       } else {
-        if (state.isDarkTheme) darkFallbackScheme else lightFallbackScheme
+        lightFallbackScheme
       }
-    return resolveDarkColorSchemeForAmoled(baseScheme, state.isDarkTheme, state.amoledBlackEnabled)
+    }
+    val darkBase =
+      if (useDynamic) {
+        cachedDynamicDark ?: runCatching { provider(true) }.getOrNull()?.also { cachedDynamicDark = it }
+      } else {
+        null
+      }
+    if (!state.amoledBlackEnabled) return darkBase ?: darkFallbackScheme
+    return if (darkBase != null) {
+      cachedAmoledDynamicDark
+        ?: resolveDarkColorSchemeForAmoled(darkBase, isDarkTheme = true, amoledBlackEnabled = true).also {
+          cachedAmoledDynamicDark = it
+        }
+    } else {
+      cachedAmoledFallbackDark
+        ?: resolveDarkColorSchemeForAmoled(darkFallbackScheme, isDarkTheme = true, amoledBlackEnabled = true).also {
+          cachedAmoledFallbackDark = it
+        }
+    }
   }
 
   /**

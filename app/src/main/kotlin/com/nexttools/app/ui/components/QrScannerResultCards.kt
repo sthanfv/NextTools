@@ -11,6 +11,7 @@ import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,8 @@ import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.net.URI
 import java.util.Locale
 
@@ -181,10 +185,14 @@ fun QrAuditResultCard(
     ) {
       Column {
         Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+        val isDark = isNextToolsDarkTheme()
+        val warnAccent = MaterialTheme.colorScheme.secondary
+        val warnBg = lerp(nextToolsSurfaceColors().cardSurfaceExpanded, warnAccent, if (isDark) 0.12f else 0.08f)
         Surface(
           shape = MaterialTheme.shapes.small,
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+          color = warnBg,
+          contentColor = MaterialTheme.colorScheme.onSurface,
+          border = BorderStroke(1.dp, warnAccent.copy(alpha = if (isDark) 0.36f else 0.24f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Row(
@@ -194,14 +202,14 @@ fun QrAuditResultCard(
             Icon(
               imageVector = NextToolsIcons.Warning,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSecondaryContainer,
+              tint = warnAccent,
               modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
               text = "Ten cuidado con lo que escaneas: revisa el dominio real y no ingreses contraseñas ni datos bancarios desde un QR desconocido.",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              color = MaterialTheme.colorScheme.onSurface,
             )
           }
         }

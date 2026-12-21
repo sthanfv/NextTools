@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -33,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.NetworkSnapshot
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.util.Locale
 
 /** Nivel semántico del chequeo rápido en 1 vistazo. */
@@ -311,8 +315,9 @@ private fun QuickCheckPillarTile(
   modifier: Modifier = Modifier,
 ) {
   val view = LocalView.current
+  val isDark = isNextToolsDarkTheme()
   val interaction = remember { MutableInteractionSource() }
-  val (containerColor, contentColor) = resolveQuickCheckColors(pillar.status)
+  val (containerColor, headerColor) = resolveQuickCheckColors(pillar.status)
   val icon: ImageVector =
     when (pillar.id) {
       QuickHealthCheckPolicy.PILLAR_BATTERY -> NextToolsIcons.Battery
@@ -330,14 +335,14 @@ private fun QuickCheckPillarTile(
   Surface(
     shape = MaterialTheme.shapes.medium,
     color = containerColor,
-    contentColor = contentColor,
-    border = BorderStroke(1.dp, contentColor.copy(alpha = 0.22f)),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    border = BorderStroke(1.dp, headerColor.copy(alpha = if (isDark) 0.42f else 0.28f)),
     modifier =
       modifier
         .tactilePressScale(interaction, pressedScale = 0.97f)
         .clip(MaterialTheme.shapes.medium)
         .semantics(mergeDescendants = true) { stateDescription = statusLabel }
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+        .clickable(interactionSource = interaction, indication = ripple(color = headerColor), role = Role.Button) {
           view.performTactileFeedback(TactileFeedbackType.CLICK)
           onClick()
         },
@@ -350,12 +355,12 @@ private fun QuickCheckPillarTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = headerColor, modifier = Modifier.size(14.dp))
         Text(
           text = pillar.label,
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.SemiBold,
-          color = contentColor,
+          color = headerColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -380,15 +385,18 @@ private fun QuickCheckPillarTile(
 }
 
 @Composable
-private fun resolveQuickCheckColors(status: QuickCheckStatus): Pair<Color, Color> =
-  when (status) {
-    QuickCheckStatus.OPTIMO ->
-      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) to MaterialTheme.colorScheme.onPrimaryContainer
-    QuickCheckStatus.REVISAR ->
-      MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f) to MaterialTheme.colorScheme.onTertiaryContainer
-    QuickCheckStatus.ALERTA ->
-      MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f) to MaterialTheme.colorScheme.onErrorContainer
-  }
+private fun resolveQuickCheckColors(status: QuickCheckStatus): Pair<Color, Color> {
+  val isDark = isNextToolsDarkTheme()
+  val accent =
+    when (status) {
+      QuickCheckStatus.OPTIMO -> MaterialTheme.colorScheme.primary
+      QuickCheckStatus.REVISAR -> MaterialTheme.colorScheme.tertiary
+      QuickCheckStatus.ALERTA -> MaterialTheme.colorScheme.error
+    }
+  val container = lerp(nextToolsSurfaceColors().cardSurfaceExpanded, accent, if (isDark) 0.13f else 0.08f)
+  val headerColor = if (isDark) accent else lerp(accent, MaterialTheme.colorScheme.onSurface, 0.20f)
+  return container to headerColor
+}
 
 /**
  * Tarjeta resumida de Salud de Batería con acceso directo al Monitor Dedicado de Energía y CPU.

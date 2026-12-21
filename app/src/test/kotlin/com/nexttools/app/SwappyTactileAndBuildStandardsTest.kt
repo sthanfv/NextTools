@@ -2,6 +2,8 @@ package com.nexttools.app
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import com.nexttools.app.data.scanner.DisplayModeCandidate
 import com.nexttools.app.data.scanner.SwappyFramePacingController
 import com.nexttools.app.ui.components.TactileFeedbackType
@@ -176,5 +178,81 @@ class SwappyTactileAndBuildStandardsTest {
     assertTrue(buildStd.contains("keystore.properties"))
     assertTrue(codingStdFile!!.readText().contains("BUILD_AND_OPTIMIZATION_STANDARDS.md"))
     assertTrue(readmeFile!!.readText().contains("BUILD_AND_OPTIMIZATION_STANDARDS.md"))
+  }
+
+  @Test
+  fun fisicaAsimetricaExpressiveYComponentesInteractivosMantienenFluidezTactil() {
+    val pressSpec = NextToolsMotion.tactileScaleSpec(isPressed = true, animatorsEnabled = true) as SpringSpec<Float>
+    val releaseSpec = NextToolsMotion.tactileScaleSpec(isPressed = false, animatorsEnabled = true) as SpringSpec<Float>
+    assertTrue("Al presionar debe comprimir firme sin rebote excesivo.", pressSpec.dampingRatio >= 0.85f)
+    assertTrue("Al soltar debe ofrecer rebote elástico Material 3 Expressive.", releaseSpec.dampingRatio in 0.55f..0.72f)
+    assertTrue("La compresión inicial debe responder más rápido que el rebote.", pressSpec.stiffness > releaseSpec.stiffness)
+
+    val reducedPress = NextToolsMotion.tactileScaleSpec(isPressed = true, animatorsEnabled = false) as TweenSpec<Float>
+    val reducedFast = NextToolsMotion.expressiveFastSpatialSpec(animatorsEnabled = false) as TweenSpec<Float>
+    val reducedColor = NextToolsMotion.expressiveEffectsColorSpec(animatorsEnabled = false) as TweenSpec<*>
+    assertEquals(0, reducedPress.durationMillis)
+    assertEquals(0, reducedFast.durationMillis)
+    assertEquals(0, reducedColor.durationMillis)
+
+    assertEquals(
+      NextToolsMotion.TACTILE_PRESSED_SCALE_ICON,
+      NextToolsMotion.resolveNavIconTargetScale(isPressed = true, isSelected = true),
+      0.001f,
+    )
+    assertEquals(
+      NextToolsMotion.TACTILE_SELECTED_SCALE_NAV_ICON,
+      NextToolsMotion.resolveNavIconTargetScale(isPressed = false, isSelected = true),
+      0.001f,
+    )
+    assertEquals(
+      1.0f,
+      NextToolsMotion.resolveNavIconTargetScale(isPressed = false, isSelected = false),
+      0.001f,
+    )
+
+    val uiDir =
+      listOf(File("src/main/kotlin/com/nexttools/app/ui"), File("app/src/main/kotlin/com/nexttools/app/ui"))
+        .firstOrNull { it.exists() && it.isDirectory }!!
+
+    val tactileCode = File(uiDir, "components/TactileInteractions.kt").readText()
+    assertTrue(
+      "tactilePressScale debe usar física asimétrica tactileScaleSpec",
+      tactileCode.contains("tactileScaleSpec("),
+    )
+    assertTrue(
+      "TactileSwitch debe ofrecer thumbContent expresivo con Check",
+      tactileCode.contains("thumbContent =") && tactileCode.contains("NextToolsIcons.Check"),
+    )
+
+    val metricsCode = File(uiDir, "components/MetricControls.kt").readText()
+    assertTrue(
+      "GlassSegmentedControl debe deslizar su píldora en fase Draw con resorte Expressive",
+      metricsCode.contains(".drawBehind") && metricsCode.contains("expressiveFastSpatialSpec("),
+    )
+    assertTrue(
+      "MetricControls debe incluir onda táctil ripple en controles interactivos",
+      metricsCode.contains("indication = ripple("),
+    )
+
+    val collapsibleCode = File(uiDir, "components/CollapsibleCards.kt").readText()
+    assertTrue(
+      "CollapsibleCards debe usar ripple y háptica diferenciada",
+      collapsibleCode.contains("indication = ripple(") &&
+        collapsibleCode.contains("TactileFeedbackType.TOGGLE_ON"),
+    )
+
+    val glassCode = File(uiDir, "components/GlassPrimitives.kt").readText()
+    assertTrue(
+      "BentoGlassTile debe usar ripple táctil y desplazamiento de chevron en fase Draw",
+      glassCode.contains("indication = ripple(") && glassCode.contains("chevronShiftState.value"),
+    )
+
+    val settingsCode = File(uiDir, "screens/HardwareHealthSettingsCard.kt").readText()
+    assertTrue(
+      "El selector simétrico de tema debe usar ripple y color Expressive",
+      settingsCode.contains("indication = ripple(") &&
+        settingsCode.contains("expressiveEffectsColorSpec("),
+    )
   }
 }

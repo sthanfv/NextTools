@@ -1,10 +1,12 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -277,15 +281,24 @@ fun BentoGlassTile(
     if (fontScale >= 1.2f || mainValue.length > 10) MaterialTheme.typography.titleMedium
     else MaterialTheme.typography.headlineSmall
 
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val tileInteraction = remember { MutableInteractionSource() }
+  val isPressed by tileInteraction.collectIsPressedAsState()
+  val chevronShiftState =
+    animateFloatAsState(
+      targetValue = if (onClick != null && isPressed) 3f else 0f,
+      animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = animatorsOn),
+      label = "DesplazamientoChevronBento",
+    )
+
   val interactiveModifier =
     if (onClick != null) {
-      val interactionSource = remember { MutableInteractionSource() }
       modifier
-        .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_TEXT)
+        .tactilePressScale(tileInteraction, NextToolsMotion.TACTILE_PRESSED_SCALE_TEXT)
         .clip(MaterialTheme.shapes.large)
         .clickable(
-          interactionSource = interactionSource,
-          indication = null,
+          interactionSource = tileInteraction,
+          indication = ripple(color = MaterialTheme.colorScheme.primary),
           role = Role.Button,
         ) {
           view.performTactileFeedback(TactileFeedbackType.CONFIRM)
@@ -318,7 +331,10 @@ fun BentoGlassTile(
             modifier =
               Modifier
                 .size(16.dp)
-                .graphicsLayer { rotationZ = -90f },
+                .graphicsLayer {
+                  rotationZ = -90f
+                  translationX = chevronShiftState.value * density
+                },
           )
         }
       }

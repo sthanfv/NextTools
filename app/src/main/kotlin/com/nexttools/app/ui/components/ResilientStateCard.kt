@@ -17,12 +17,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.resilience.HardwareAvailabilityStatus
 import com.nexttools.app.core.resilience.SensorEducationalCatalog
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
  * Banda Material 3 clara, amigable y accionable para comunicar cuando un sensor, radio o módulo
@@ -42,18 +45,17 @@ fun ResilientStatusBanner(
   val isWarning =
     status == HardwareAvailabilityStatus.SIN_RESPUESTA || status == HardwareAvailabilityStatus.FALLO_AISLADO
   val isInfoMissing = status == HardwareAvailabilityStatus.NO_INCLUIDO
-  val containerColor =
-    when {
-      isWarning -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-      isInfoMissing -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-      else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-    }
+  val isDark = isNextToolsDarkTheme()
+  val baseSurface = nextToolsSurfaceColors().cardSurfaceExpanded
   val accentColor =
     when {
       isWarning -> MaterialTheme.colorScheme.error
       isInfoMissing -> MaterialTheme.colorScheme.onSurfaceVariant
       else -> MaterialTheme.colorScheme.primary
     }
+  val containerColor =
+    if (isInfoMissing) baseSurface
+    else lerp(baseSurface, accentColor, if (isDark) 0.13f else 0.09f)
   val icon =
     when {
       isWarning -> NextToolsIcons.Warning

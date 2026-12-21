@@ -1,7 +1,6 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -11,13 +10,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,34 +23,33 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
@@ -64,8 +60,8 @@ import java.util.Locale
 val CompactButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
 
 /**
- * Barra segmentada limpia estilo iOS / Material 3 que adapta su tipografía ante escalas de fuente grandes,
- * suaviza la transición cromática de la pestaña activa y respeta animaciones reducidas.
+ * Barra segmentada Material 3 Expressive con píldora activa deslizante por resorte en fase Draw
+ * (`drawBehind`, cero recomposiciones por fotograma), onda táctil `ripple` y tipografía adaptable.
  */
 @Composable
 fun GlassSegmentedControl(
@@ -86,13 +82,14 @@ fun GlassSegmentedControl(
   val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
   val unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
   val segmentShape = MaterialTheme.shapes.small
-  val colorSpec =
-    remember(animatorsOn) {
-      tween<Color>(
-        durationMillis = if (animatorsOn) NextToolsMotion.DURATION_SHORT_4 else 0,
-        easing = NextToolsMotion.StandardEasing,
-      )
-    }
+  val safeSelected = if (options.isEmpty()) 0 else selectedIndex.coerceIn(0, options.lastIndex)
+  val indicatorPositionState =
+    animateFloatAsState(
+      targetValue = safeSelected.toFloat(),
+      animationSpec = NextToolsMotion.expressiveFastSpatialSpec(animatorsOn),
+      label = "PildoraDeslizanteSegmentada",
+    )
+  val colorSpec = remember(animatorsOn) { NextToolsMotion.expressiveEffectsColorSpec(animatorsOn) }
 
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -102,18 +99,29 @@ fun GlassSegmentedControl(
     border = border,
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(4.dp)
+          .drawBehind {
+            if (options.isEmpty()) return@drawBehind
+            val gapPx = 4.dp.toPx()
+            val slotWidth = ((size.width - gapPx * (options.size - 1)) / options.size).coerceAtLeast(0f)
+            val offsetX = indicatorPositionState.value * (slotWidth + gapPx)
+            val left = if (layoutDirection == LayoutDirection.Rtl) size.width - slotWidth - offsetX else offsetX
+            val radius = 14.dp.toPx()
+            drawRoundRect(
+              color = primaryColor,
+              topLeft = Offset(left, 0f),
+              size = Size(slotWidth, size.height),
+              cornerRadius = CornerRadius(radius, radius),
+            )
+          },
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       options.forEachIndexed { index, label ->
-        val selected = index == selectedIndex
+        val selected = index == safeSelected
         val interactionSource = remember { MutableInteractionSource() }
-        val pillBg by
-          animateColorAsState(
-            targetValue = if (selected) primaryColor else Color.Transparent,
-            animationSpec = colorSpec,
-            label = "FondoPestanaSegmentada",
-          )
         val labelColor by
           animateColorAsState(
             targetValue = if (selected) onPrimaryColor else unselectedTextColor,
@@ -126,11 +134,10 @@ fun GlassSegmentedControl(
               .weight(1f)
               .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP)
               .clip(segmentShape)
-              .background(pillBg)
               .semantics { semanticSelected = selected }
               .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(color = if (selected) onPrimaryColor else primaryColor),
                 role = Role.Tab,
               ) {
                 view.performTactileFeedback(TactileFeedbackType.SEGMENT)
@@ -228,96 +235,6 @@ fun AnimatedMetricText(
 }
 
 /**
- * Acordeón interno Material Design 3 de revelación progresiva con transición fluida Expressive,
- * chevron diferido estrictamente a la fase Draw con física `spring` y cambio de tema instantáneo.
- */
-@Composable
-fun ExpandableTechnicalSection(
-  toggleTitle: String = "Ver detalles técnicos",
-  initialExpanded: Boolean = false,
-  modifier: Modifier = Modifier,
-  content: @Composable ColumnScope.() -> Unit,
-) {
-  val view = LocalView.current
-  val animatorsOn = LocalSystemAnimatorsEnabled.current
-  val headerInteraction = remember { MutableInteractionSource() }
-  var expanded by rememberSaveable(toggleTitle) { mutableStateOf(initialExpanded) }
-
-  val chevronRotationState =
-    animateFloatAsState(
-      targetValue = if (expanded) 180f else 0f,
-      animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
-      label = "RotacionAcordeonInterno",
-    )
-
-  val primaryAccent = MaterialTheme.colorScheme.primary
-  val headerBg = primaryAccent.copy(alpha = if (expanded) 0.15f else 0.08f)
-  val headerBorder =
-    if (expanded) remember(primaryAccent) { BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)) }
-    else null
-  val headerShape = MaterialTheme.shapes.small
-  val headerLabel =
-    if (expanded) "Ocultar $toggleTitle".replaceFirstChar { it.uppercase() } else toggleTitle
-
-  Column(modifier = modifier.fillMaxWidth()) {
-    Surface(
-      shape = headerShape,
-      color = headerBg,
-      contentColor = primaryAccent,
-      border = headerBorder,
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .tactilePressScale(headerInteraction, pressedScale = 0.985f),
-    ) {
-      Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .clip(headerShape)
-            .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
-            .clickable(
-              interactionSource = headerInteraction,
-              indication = null,
-              role = Role.Button,
-            ) {
-              view.performTactileFeedback(TactileFeedbackType.CLICK)
-              expanded = !expanded
-            }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = headerLabel,
-          style = MaterialTheme.typography.labelLarge,
-          color = primaryAccent,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
-        Icon(
-          imageVector = NextToolsIcons.ExpandMore,
-          contentDescription = if (expanded) "Contraer" else "Expandir",
-          tint = primaryAccent,
-          modifier =
-            Modifier
-              .size(20.dp)
-              .graphicsLayer { rotationZ = chevronRotationState.value },
-        )
-      }
-    }
-    AnimatedVisibility(
-      visible = expanded,
-      enter = NextToolsMotion.nestedAccordionExpandTransition(animatorsOn),
-      exit = NextToolsMotion.nestedAccordionCollapseTransition(animatorsOn),
-    ) {
-      Column(modifier = Modifier.padding(top = 12.dp)) { content() }
-    }
-  }
-}
-
-/**
  * Fila clave-valor adaptativa a prueba de pantallas compactas (360 dp) y fuentes grandes (fontScale >= 1.18x)
  * sin `SubcomposeLayout` (cero subcomposición en fase Measure durante el scroll de LazyColumn).
  */
@@ -388,6 +305,13 @@ fun LabeledProgressMeter(
   percent: Float,
   modifier: Modifier = Modifier,
 ) {
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val progressState =
+    animateFloatAsState(
+      targetValue = (percent / 100f).coerceIn(0f, 1f),
+      animationSpec = NextToolsMotion.expressiveSpatialSpec(animatorsOn),
+      label = "ProgresoMetricaFluido",
+    )
   Column(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -412,7 +336,7 @@ fun LabeledProgressMeter(
     }
     Spacer(modifier = Modifier.height(8.dp))
     LinearProgressIndicator(
-      progress = { (percent / 100f).coerceIn(0f, 1f) },
+      progress = { progressState.value },
       modifier = Modifier.fillMaxWidth().height(8.dp),
       strokeCap = StrokeCap.Round,
     )

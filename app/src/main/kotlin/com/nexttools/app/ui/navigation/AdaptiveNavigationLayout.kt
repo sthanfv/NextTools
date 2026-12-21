@@ -221,15 +221,11 @@ fun NextToolsNavigationRail(
           val interactionSource = remember { MutableInteractionSource() }
           val isPressed by interactionSource.collectIsPressedAsState()
           val targetScale =
-            when {
-              isPressed -> NextToolsMotion.TACTILE_PRESSED_SCALE_ICON
-              isSelected -> 1.10f
-              else -> 1.0f
-            }
+            NextToolsMotion.resolveNavIconTargetScale(isPressed = isPressed, isSelected = isSelected)
           val iconScaleState =
             animateFloatAsState(
               targetValue = targetScale,
-              animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
+              animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = animatorsOn),
               label = "EscalaIconoRail",
             )
           val icon =

@@ -102,11 +102,11 @@ val AmoledSurfaceColors =
   NextToolsSurfaceColors(
     canvasBase = Color.Black,
     cardSurface = Color(0xFF0A0A0D),
-    cardSurfaceExpanded = Color(0xFF111116),
-    cardBorder = Color(0x30FFFFFF),
-    cardDivider = Color(0x22FFFFFF),
+    cardSurfaceExpanded = Color(0xFF121218),
+    cardBorder = Color(0x38FFFFFF),
+    cardDivider = Color(0x28FFFFFF),
     dockSurface = Color(0xFF050507),
-    dockBorder = Color(0x33FFFFFF),
+    dockBorder = Color(0x3BFFFFFF),
     primaryOrbAlpha = 0.08f,
     secondaryOrbAlpha = 0.05f,
     cardShadowElevation = 0.dp,
@@ -183,28 +183,6 @@ fun resolveDarkTheme(preference: ThemePreference, systemInDarkTheme: Boolean): B
     ThemePreference.CLARO -> false
     ThemePreference.OSCURO -> true
   }
-
-/**
- * Aplica fondos negro puro AMOLED (`#000000`) al [ColorScheme] oscuro activo sin alterar los
- * acentos dinámicos vibrantes de Material You (`primary`, `secondary`, `tertiary` y contenedores).
- */
-fun resolveDarkColorSchemeForAmoled(
-  baseScheme: ColorScheme,
-  isDarkTheme: Boolean,
-  amoledBlackEnabled: Boolean,
-): ColorScheme {
-  if (!isDarkTheme || !amoledBlackEnabled) return baseScheme
-  return baseScheme.copy(
-    background = Color.Black,
-    surface = Color(0xFF0A0A0D),
-    surfaceVariant = Color(0xFF13131A),
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF07070A),
-    surfaceContainer = Color(0xFF0D0D12),
-    surfaceContainerHigh = Color(0xFF13131A),
-    surfaceContainerHighest = Color(0xFF1A1A22),
-  )
-}
 
 /**
  * Mezcla un tinte suave del esquema Material You (Android 12+) sobre las superficies Liquid Glass

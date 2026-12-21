@@ -232,16 +232,18 @@ fun NextToolsBottomDock(
           val interactionSource = remember { MutableInteractionSource() }
           val isPressed by interactionSource.collectIsPressedAsState()
           val targetScale =
-            when {
-              isPressed -> NextToolsMotion.TACTILE_PRESSED_SCALE_ICON
-              isSelected -> 1.10f
-              else -> 1.0f
-            }
+            NextToolsMotion.resolveNavIconTargetScale(isPressed = isPressed, isSelected = isSelected)
           val iconScaleState =
             animateFloatAsState(
               targetValue = targetScale,
-              animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsOn),
+              animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = animatorsOn),
               label = "EscalaIconoPestana",
+            )
+          val iconLiftState =
+            animateFloatAsState(
+              targetValue = if (isSelected && !isPressed) -1.5f else 0f,
+              animationSpec = NextToolsMotion.expressiveFastSpatialSpec(animatorsOn),
+              label = "ElevacionIconoPestana",
             )
           val icon =
             when (tab) {
@@ -273,6 +275,7 @@ fun NextToolsBottomDock(
                     val scale = iconScaleState.value
                     scaleX = scale
                     scaleY = scale
+                    translationY = iconLiftState.value * density
                   },
               )
             },

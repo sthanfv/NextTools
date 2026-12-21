@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +32,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.util.Locale
 
 /**
@@ -112,11 +116,16 @@ fun UsageAccessRestrictedGuideCard(
   var xiaomiMode by rememberSaveable { mutableStateOf(UsageAccessVisualGuideCatalog.isXiaomiFamily()) }
   val steps = UsageAccessVisualGuideCatalog.buildSteps(xiaomiMode)
 
+  val isDark = isNextToolsDarkTheme()
+  val accent = MaterialTheme.colorScheme.secondary
+  val cardTint = lerp(nextToolsSurfaceColors().cardSurfaceExpanded, accent, if (isDark) 0.12f else 0.08f)
+
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.small,
-    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    color = cardTint,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.36f else 0.24f)),
   ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
       Row(
@@ -135,12 +144,12 @@ fun UsageAccessRestrictedGuideCard(
             text = "Guía visual: activar Acceso de Uso",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
             text = "Android 13–16 bloquea permisos especiales en apps fuera de Play Store hasta desbloquearlos 1 vez.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
@@ -239,12 +248,12 @@ private fun VisualPermissionStepRow(step: UsageAccessGuideStep) {
         text = step.title,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
         text = step.description,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       Spacer(modifier = Modifier.height(3.dp))
       Surface(

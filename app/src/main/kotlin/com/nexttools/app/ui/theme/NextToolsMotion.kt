@@ -55,6 +55,9 @@ object NextToolsMotion {
   const val TACTILE_PRESSED_SCALE_ICON = 0.90f
   const val TACTILE_PRESSED_SCALE_TEXT = 0.97f
 
+  /** Escala expresiva para iconos de navegación seleccionados (fase Draw, sin recomponer hijos). */
+  const val TACTILE_SELECTED_SCALE_NAV_ICON = 1.10f
+
   /** Verifica de forma segura si el usuario mantiene activas las animaciones del sistema. */
   fun areSystemAnimatorsEnabled(): Boolean =
     runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
@@ -68,6 +71,18 @@ object NextToolsMotion {
     }
 
   /**
+   * Física táctil asimétrica Material 3 Expressive:
+   * - Al presionar (`isPressed = true`): compresión inmediata y firme sin oscilación bajo el dedo.
+   * - Al soltar (`isPressed = false`): rebote elástico suave e interrumpible que transmite respuesta viva.
+   */
+  fun tactileScaleSpec(isPressed: Boolean, animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    when {
+      !animatorsEnabled -> tween(durationMillis = 0)
+      isPressed -> spring(dampingRatio = 0.92f, stiffness = 1400f)
+      else -> spring(dampingRatio = 0.60f, stiffness = 620f)
+    }
+
+  /**
    * Resorte espacial Material 3 Expressive (Android 16) para transiciones físicas interrumpibles
    * en controles táctiles y reacomodo fluido de ventanas adaptativas sin rigidez artificial.
    */
@@ -76,6 +91,39 @@ object NextToolsMotion {
       tween(durationMillis = 0)
     } else {
       spring(dampingRatio = 0.78f, stiffness = 540f)
+    }
+
+  /**
+   * Resorte espacial rápido Material 3 Expressive para píldoras deslizantes de segmentos,
+   * transiciones de chips y micro-desplazamientos táctiles de alta respuesta a 60/120 Hz.
+   */
+  fun expressiveFastSpatialSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = 0.74f, stiffness = 760f)
+    }
+
+  /**
+   * Resorte de efectos Material 3 Expressive (sin rebote) para transiciones cromáticas de fondos,
+   * textos y bordes sin sobreimpulso visual.
+   */
+  fun expressiveEffectsColorSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Color> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 560f)
+    }
+
+  /**
+   * Calcula de forma pura la escala objetivo para iconos de navegación (dock inferior y riel lateral)
+   * combinando compresión al presionar y énfasis suave en la pestaña activa.
+   */
+  fun resolveNavIconTargetScale(isPressed: Boolean, isSelected: Boolean): Float =
+    when {
+      isPressed -> TACTILE_PRESSED_SCALE_ICON
+      isSelected -> TACTILE_SELECTED_SCALE_NAV_ICON
+      else -> 1.0f
     }
 
   /** Giro completo exacto en grados para garantizar que el icono de tema descanse siempre recto (0° mod 360°). */
@@ -137,26 +185,28 @@ object NextToolsMotion {
     }
 
   /**
-   * Transición de entrada Material 3 para tarjetas colapsables principales (`CollapsibleGlassCard`):
-   * expansión vertical EmphasizedDecelerate acompañada de deslizamiento sutil y fundido diferido
+   * Transición de entrada Material 3 Expressive para tarjetas colapsables principales (`CollapsibleGlassCard`):
+   * expansión vertical interrumpible por resorte espacial acompañada de deslizamiento sutil y fundido diferido
    * para evitar compresión visual del texto.
    */
   fun accordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
     if (!animatorsEnabled) return EnterTransition.None
+    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.88f, stiffness = 420f)
+    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.88f, stiffness = 440f)
     return expandVertically(
-      animationSpec = tween(durationMillis = DURATION_MEDIUM_4, easing = EmphasizedDecelerate),
+      animationSpec = sizeSpring,
       expandFrom = Alignment.Top,
     ) +
       fadeIn(
         animationSpec =
           tween(
             durationMillis = DURATION_MEDIUM_2,
-            delayMillis = 55,
+            delayMillis = 45,
             easing = StandardDecelerate,
           ),
       ) +
       slideInVertically(
-        animationSpec = tween(durationMillis = DURATION_MEDIUM_4, easing = EmphasizedDecelerate),
+        animationSpec = offsetSpring,
       ) { fullHeight -> -(fullHeight / 10).coerceAtMost(28) }
   }
 
@@ -178,23 +228,25 @@ object NextToolsMotion {
       ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
   }
 
-  /** Transición de entrada ágil Material 3 para acordeones internos (`ExpandableTechnicalSection`). */
+  /** Transición de entrada ágil Material 3 Expressive para acordeones internos (`ExpandableTechnicalSection`). */
   fun nestedAccordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
     if (!animatorsEnabled) return EnterTransition.None
+    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.88f, stiffness = 480f)
+    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.88f, stiffness = 500f)
     return expandVertically(
-      animationSpec = tween(durationMillis = DURATION_MEDIUM_3, easing = EmphasizedDecelerate),
+      animationSpec = sizeSpring,
       expandFrom = Alignment.Top,
     ) +
       fadeIn(
         animationSpec =
           tween(
             durationMillis = DURATION_MEDIUM_1,
-            delayMillis = 40,
+            delayMillis = 35,
             easing = StandardDecelerate,
           ),
       ) +
       slideInVertically(
-        animationSpec = tween(durationMillis = DURATION_MEDIUM_3, easing = EmphasizedDecelerate),
+        animationSpec = offsetSpring,
       ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
   }
 

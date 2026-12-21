@@ -4,6 +4,8 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,12 +27,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -54,6 +59,7 @@ import com.nexttools.app.ui.components.TactileSwitch
 import com.nexttools.app.ui.components.TrustedWifiNetworksSection
 import com.nexttools.app.ui.components.performTactileFeedback
 import com.nexttools.app.ui.components.tactilePressScale
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -119,11 +125,28 @@ internal fun HealthAlertsAndAppearanceSection(
             ThemePreference.CLARO -> NextToolsIcons.LightMode
             ThemePreference.OSCURO -> NextToolsIcons.DarkMode
           }
-        val segmentBg =
-          if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-        val contentTint =
-          if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-          else MaterialTheme.colorScheme.onSurfaceVariant
+        val animatorsOn = LocalSystemAnimatorsEnabled.current
+        val colorSpec = remember(animatorsOn) { NextToolsMotion.expressiveEffectsColorSpec(animatorsOn) }
+        val segmentBg by
+          animateColorAsState(
+            targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            animationSpec = colorSpec,
+            label = "FondoSelectorTema",
+          )
+        val contentTint by
+          animateColorAsState(
+            targetValue =
+              if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+            animationSpec = colorSpec,
+            label = "TinteSelectorTema",
+          )
+        val iconScaleState =
+          animateFloatAsState(
+            targetValue = if (isSelected) 1.08f else 1.0f,
+            animationSpec = NextToolsMotion.expressiveFastSpatialSpec(animatorsOn),
+            label = "EscalaIconoSelectorTema",
+          )
 
         Surface(
           modifier =
@@ -147,7 +170,7 @@ internal fun HealthAlertsAndAppearanceSection(
                 .semantics { selected = isSelected }
                 .clickable(
                   interactionSource = interactionSource,
-                  indication = null,
+                  indication = ripple(color = MaterialTheme.colorScheme.primary),
                   role = Role.Tab,
                 ) {
                   view.performTactileFeedback(TactileFeedbackType.SEGMENT)
@@ -162,7 +185,14 @@ internal fun HealthAlertsAndAppearanceSection(
               imageVector = icon,
               contentDescription = null,
               tint = contentTint,
-              modifier = Modifier.size(20.dp),
+              modifier =
+                Modifier
+                  .size(20.dp)
+                  .graphicsLayer {
+                    val scale = iconScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                  },
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(

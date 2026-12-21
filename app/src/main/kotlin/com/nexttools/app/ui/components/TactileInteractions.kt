@@ -10,17 +10,20 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,7 +90,8 @@ fun View.performTactileFeedback(type: TactileFeedbackType) {
 }
 
 /**
- * Micro-animación de pulsación diferida estrictamente a la fase Draw (`graphicsLayer`) con física `spring`.
+ * Micro-animación de pulsación diferida estrictamente a la fase Draw (`graphicsLayer`) con física
+ * asimétrica Material 3 Expressive (compresión firme al tocar, rebote elástico al soltar).
  * Lee el estado animado dentro de `graphicsLayer` (cero recomposiciones de hijos durante el toque)
  * y omite por completo las corrutinas cuando el control está deshabilitado o las animaciones están apagadas.
  */
@@ -103,7 +107,7 @@ fun Modifier.tactilePressScale(
   val scaleState =
     animateFloatAsState(
       targetValue = if (isPressed) pressedScale else 1f,
-      animationSpec = NextToolsMotion.tactilePressScaleSpec(animatorsEnabled = true),
+      animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = true),
       label = TactileInteractions.PRESS_SCALE_ANIMATION_LABEL,
     )
   return this.graphicsLayer {
@@ -282,7 +286,10 @@ fun TactileFilterChip(
   )
 }
 
-/** Interruptor Material 3 con respuesta háptica nativa `TOGGLE_ON` / `TOGGLE_OFF` y micro-escala táctil. */
+/**
+ * Interruptor Material 3 Expressive con respuesta háptica nativa `TOGGLE_ON` / `TOGGLE_OFF`,
+ * micro-escala táctil en fase Draw e indicador visual de confirmación (`Check`) en el tirador activo.
+ */
 @Composable
 fun TactileSwitch(
   checked: Boolean,
@@ -298,6 +305,18 @@ fun TactileSwitch(
       view.performTactileFeedback(if (next) TactileFeedbackType.TOGGLE_ON else TactileFeedbackType.TOGGLE_OFF)
       onCheckedChange(next)
     },
+    thumbContent =
+      if (checked) {
+        {
+          Icon(
+            imageVector = NextToolsIcons.Check,
+            contentDescription = null,
+            modifier = Modifier.size(SwitchDefaults.IconSize),
+          )
+        }
+      } else {
+        null
+      },
     modifier = modifier.tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP, enabled),
     enabled = enabled,
     interactionSource = interactionSource,

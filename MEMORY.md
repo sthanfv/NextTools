@@ -1864,4 +1864,65 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
     - `app-release.apk`: `2,645,059` bytes | SHA-256 `1A5B727AB87FD0C14B88375F1F061A26357F1FF585F1C1D2CF313ED4CF8E5BF5`
     - `app-debug.apk`: `16,295,972` bytes | SHA-256 `A640855677644CC0B4795FD797F1140780BADD31FD04235162E85492271C78BF`
 
+---
+
+## Refinamiento de Animaciones Expresivas Material 3 y Respuestas Táctiles Fluidas (v2.9.8 • Compilación 39) — 2026-12-20
+
+- **Qué cambió:**
+  1. **Física táctil asimétrica y familia completa Material 3 Expressive (`NextToolsMotion.kt`):**
+     - `tactileScaleSpec(isPressed, animatorsEnabled)`: compresión firme e instantánea al pulsar (`dampingRatio = 0.92f, stiffness = 1400f`, sin temblor bajo el dedo) y rebote elástico interrumpible al soltar (`dampingRatio = 0.60f, stiffness = 620f`).
+     - `expressiveFastSpatialSpec` (`0.74f / 760f`), `expressiveEffectsColorSpec` (`DampingRatioNoBouncy / 560f`) y `resolveNavIconTargetScale` (`TACTILE_SELECTED_SCALE_NAV_ICON = 1.10f`).
+     - Expansión de `accordionExpandTransition` y `nestedAccordionExpandTransition` migrada a resortes espaciales interrumpibles (`0.88f / 420f–480f`) para inversión fluida si el usuario toca a mitad del despliegue.
+  2. **Controles táctiles expresivos (`TactileInteractions.kt`, `NextToolsIcons.kt`):**
+     - Nuevo vector Material 3 Rounded `NextToolsIcons.Check`.
+     - `Modifier.tactilePressScale` actualizado a la física asimétrica `tactileScaleSpec` en fase Draw (`graphicsLayer`).
+     - `TactileSwitch` incorpora `thumbContent` expresivo con el ícono `Check` (`SwitchDefaults.IconSize`) cuando está activo.
+  3. **Píldora deslizante Draw-phase, ondas `ripple()` y retroalimentación diferenciada (`MetricControls.kt`, `CollapsibleCards.kt`, `GlassPrimitives.kt`):**
+     - `GlassSegmentedControl` reemplaza el fondo estático por una **píldora activa deslizante por resorte (`expressiveFastSpatialSpec`) dibujada en `Modifier.drawBehind`** con soporte RTL y `ripple()`, logrando 0 recomposiciones por fotograma.
+     - `LabeledProgressMeter` suaviza sus cambios de progreso en fase Draw (`expressiveSpatialSpec` leído dentro de la lambda `progress = { ... }`).
+     - `ExpandableTechnicalSection` se consolidó junto a `CollapsibleGlassCard` en `CollapsibleCards.kt` (mismo paquete, manteniendo ambos archivos muy por debajo de `450` líneas), incorporando `ripple()`, color `expressiveEffectsColorSpec` y háptica `TOGGLE_ON`/`TOGGLE_OFF`.
+     - `BentoGlassTile` suma onda `ripple()` y micro-desplazamiento en fase Draw del indicador de flecha al presionar.
+  4. **Navegación y selector de tema (`NavigationBars.kt`, `AdaptiveNavigationLayout.kt`, `HardwareHealthSettingsCard.kt`):**
+     - `NextToolsBottomDock` y `NextToolsNavigationRail` adoptan `resolveNavIconTargetScale` + `tactileScaleSpec` (más micro-elevación Draw-phase `-1.5 dp` en la pestaña activa del dock inferior).
+     - El selector simétrico de 3 columnas de tema suma `ripple()`, colores `expressiveEffectsColorSpec` y micro-escala en fase Draw del ícono activo sin alterar su simetría `weight(1f)`.
+  5. **Pruebas y documentación (`SwappyTactileAndBuildStandardsTest.kt`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`):**
+     - Nueva prueba `fisicaAsimetricaExpressiveYComponentesInteractivosMantienenFluidezTactil` verificando resortes asimétricos, degradación `0 ms` sin animaciones, escalas de navegación, `thumbContent`, píldora deslizante Draw-phase y ondas `ripple()`.
+- **Por qué cambió:**
+  - Solicitud directa del usuario para refinar las animaciones expresivas y los componentes interactivos de Material 3 buscando respuestas táctiles más fluidas, físicas e inmediatas.
+- **Archivos afectados:**
+  - `NextToolsMotion.kt`, `NextToolsIcons.kt`, `TactileInteractions.kt`, `MetricControls.kt`, `CollapsibleCards.kt`, `GlassPrimitives.kt`, `NavigationBars.kt`, `AdaptiveNavigationLayout.kt`, `HardwareHealthSettingsCard.kt`, `SwappyTactileAndBuildStandardsTest.kt`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Mover `ExpandableTechnicalSection` a `CollapsibleCards.kt` (mismo paquete `com.nexttools.app.ui.components`) evita superar el tope inmutable de `450` líneas en `MetricControls.kt` y agrupa todos los acordeones en un solo módulo cohesivo sin romper ninguna importación.
+  - Diferir la píldora deslizante (`drawBehind`), el progreso de `LabeledProgressMeter`, la escala/elevación de navegación y el desplazamiento de `BentoGlassTile` a la fase Draw elimina recomposiciones por fotograma a 60/120 Hz.
+- **Estado actual del sistema:**
+  - **Re-auditoría estática local 100 % aprobada (`0` errores):** `0` archivos `> 450` líneas (`MetricControls.kt = 357`, `CollapsibleCards.kt = 325`, `NextToolsMotion.kt = 391`), `0` objetos/archivos `> 25` funciones públicas (`NextToolsMotion = 24`), `0` líneas `> 160` caracteres, `0` imports sin usar/comodines y todas las aserciones estáticas verificadas.
+  - **Pendiente en el PC del usuario (sin JDK/Android SDK en este contenedor):** ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` y probar en teléfono real.
+
+---
+
+## Optimización de Contraste WCAG 2.1 para Modo Negro Puro AMOLED y Paletas OEM Material You (v2.9.8 • Compilación 39) — 2026-12-20
+
+- **Qué cambió:**
+  1. **Motor matemático de contraste WCAG 2.1 en `Color.kt` + caché O(1) en `ThemeStateHolder.kt`:**
+     - Se trasladó `resolveDarkColorSchemeForAmoled` junto al nuevo `calculateContrastRatio(foreground, background)` a `Color.kt` (`189` líneas, manteniendo `Theme.kt` en `315` líneas).
+     - En modo Negro Puro AMOLED (`#000000` / `#0A0A0D`), `resolveDarkColorSchemeForAmoled` verifica y ajusta mínimamente cada token manteniendo el matiz Material You original si ya cumple contraste: `onBackground` y `onSurface ≥ 12:1`, `onSurfaceVariant ≥ 7:1`, acentos (`primary`/`secondary`/`tertiary`/`error`) `≥ 5.5:1`, `on* ≥ 4.5:1`, bordes `outline ≥ 3.2:1`, `inverseOnSurface ≥ 7:1`, y normalización OLED de pares `*Container / on*Container` (`luminance ∈ [0.015, 0.16]` con `on*Container ≥ 7:1`), evitando contenedores deslumbrantes o texto oscuro sobre oscuro entregados por capas OEM (HyperOS/MIUI, One UI, etc.).
+     - Se afinaron los bordes y divisores de `AmoledSurfaceColors` (`Theme.kt`) para separación nítida sobre `#000000` y se cacheó en O(1) el `ColorScheme` AMOLED dentro de `ThemeStateHolder` (`cachedAmoledDynamicDark` / `cachedAmoledFallbackDark`).
+  2. **Erradicación total del antipatrón `*Container.copy(alpha)` + `on*Container` en 5 componentes UI:**
+     - `QuickDeviceCheckCard.kt` (`448` líneas): causa raíz exacta de la captura enviada por el usuario (etiquetas `Batería`, `Espacio`, `Wi-Fi 5 GHz` oscuras sobre fondo cian translúcido en AMOLED + Material You). Ahora `QuickCheckPillarTile` usa superficie calibrada `lerp(cardSurfaceExpanded, accent, 0.13f / 0.08f)`, borde fino `accent`, encabezado en `accent` de alto contraste (`8.15:1` en AMOLED), valor `onSurface` (`13.59:1`), pista `onSurfaceVariant` (`7.99:1`) y onda táctil `ripple(color = headerColor)`.
+     - `RestrictedPermissionGuideCard.kt` (`294` líneas), `QrScannerResultCards.kt` (`414` líneas) y `ResilientStateCard.kt` (`229` líneas): migrados de `*Container.copy(alpha)` a fondos tintados calibrados sobre `cardSurfaceExpanded` con `BorderStroke` y texto `onSurface` / `onSurfaceVariant`.
+     - `WhatsNewTabsContent.kt` (`372` líneas): banner de múltiples versiones cambiado de `primaryContainer.copy(alpha = 0.65f)` a `primaryContainer` opaco junto a `onPrimaryContainer` (blindado `≥ 7:1` en AMOLED).
+  3. **Prueba unitaria JVM anti-regresión y documentación (`BlockBAndroid16StandardsAuditTest.kt`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`):**
+     - Nueva prueba `amoledContrastGuardEnforcesWcagAgainstHostileOemPalettesAndTranslucentRegressions` que somete `resolveDarkColorSchemeForAmoled` a una paleta OEM Material You hostil (oscuro-sobre-oscuro y contenedores brillantes) verificando todos los umbrales WCAG 2.1 y comprobando estáticamente que los 5 componentes corregidos no reintroduzcan `*Container.copy(alpha`.
+- **Por qué cambió:**
+  - El usuario detectó mediante captura real en teléfono que los encabezados de los 3 bloques de `Chequeo rápido` perdían legibilidad en Negro Puro AMOLED al combinarse Material You con `primaryContainer.copy(alpha = 0.45f)` y solicitó optimizar el contraste de forma integral.
+- **Archivos afectados:**
+  - `Color.kt`, `Theme.kt`, `ThemeStateHolder.kt`, `QuickDeviceCheckCard.kt`, `RestrictedPermissionGuideCard.kt`, `QrScannerResultCards.kt`, `WhatsNewTabsContent.kt`, `ResilientStateCard.kt`, `BlockBAndroid16StandardsAuditTest.kt`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Colocar el motor WCAG en `Color.kt` (mismo paquete `com.nexttools.app.ui.theme`) mantiene intactas las importaciones de todo el proyecto y conserva `Theme.kt` (`315` líneas) y `Color.kt` (`189` líneas) muy lejos del tope inmutable de `450` líneas.
+  - Exigir `≥ 5.5:1` en acentos sobre `#0A0A0D` garantiza matemáticamente `≥ 4.5:1` incluso sobre tarjetas tintadas al `13 %`, preservando el color exacto de Material You cuando ya es legible.
+- **Estado actual del sistema:**
+  - **Auditoría estática local 100 % aprobada (`0` errores reales):** `0` archivos `> 450` líneas en `app/src/main/kotlin`, `0` líneas `> 160` caracteres, `0` instancias restantes de `*Container.copy(alpha` en `ui/`, contraste verificado (`8.15:1`, `13.59:1`, `7.99:1` en `QuickCheckPillarTile`).
+  - **Pendiente en el PC del usuario (sin JDK/Android SDK en este contenedor):** ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` y confirmar visualmente en dispositivo real.
+
+
 

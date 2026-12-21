@@ -60,7 +60,7 @@ internal fun WhatsNewHighlightsTabContent(
     if (hasMultipleVersions) {
       Surface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+        color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
       ) {

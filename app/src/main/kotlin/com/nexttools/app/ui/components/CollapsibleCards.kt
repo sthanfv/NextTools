@@ -1,10 +1,12 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,15 +85,31 @@ fun CollapsibleGlassCard(
 
   val primaryAccent = MaterialTheme.colorScheme.primary
   val cardShape = MaterialTheme.shapes.large
-  val surfaceColor = if (expanded) surfaces.cardSurfaceExpanded else surfaces.cardSurface
-  val borderColor =
-    if (expanded) primaryAccent.copy(alpha = if (isDark) 0.42f else 0.30f) else surfaces.cardBorder
+  val colorSpec = remember(animatorsOn) { NextToolsMotion.expressiveEffectsColorSpec(animatorsOn) }
+  val surfaceColor by
+    animateColorAsState(
+      targetValue = if (expanded) surfaces.cardSurfaceExpanded else surfaces.cardSurface,
+      animationSpec = colorSpec,
+      label = "SuperficieAcordeon",
+    )
+  val borderColor by
+    animateColorAsState(
+      targetValue =
+        if (expanded) primaryAccent.copy(alpha = if (isDark) 0.42f else 0.30f) else surfaces.cardBorder,
+      animationSpec = colorSpec,
+      label = "BordeAcordeon",
+    )
   val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
   val elevation = NextToolsMotion.resolveCardElevationDp(expanded, isDark).dp
 
-  val chevronContainerColor =
-    if (expanded) primaryAccent.copy(alpha = 0.14f)
-    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f)
+  val chevronContainerColor by
+    animateColorAsState(
+      targetValue =
+        if (expanded) primaryAccent.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
+      animationSpec = colorSpec,
+      label = "FondoChevronAcordeon",
+    )
   val chevronTint = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant
 
   Surface(
@@ -111,11 +130,12 @@ fun CollapsibleGlassCard(
             .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
             .clickable(
               interactionSource = headerInteraction,
-              indication = null,
+              indication = ripple(color = primaryAccent),
               role = Role.Button,
             ) {
-              view.performTactileFeedback(TactileFeedbackType.CLICK)
-              expanded = !expanded
+              val nextExpanded = !expanded
+              view.performTactileFeedback(if (nextExpanded) TactileFeedbackType.TOGGLE_ON else TactileFeedbackType.TOGGLE_OFF)
+              expanded = nextExpanded
             }
             .padding(horizontal = NextToolsSpacing.cardHorizontal, vertical = NextToolsSpacing.cardVertical),
         verticalAlignment = Alignment.CenterVertically,
@@ -201,6 +221,105 @@ fun CollapsibleGlassCard(
           )
         }
       }
+    }
+  }
+}
+
+/**
+ * Acordeón interno Material Design 3 Expressive de revelación progresiva con transición por resorte,
+ * chevron diferido estrictamente a la fase Draw, onda táctil `ripple` y háptica diferenciada.
+ */
+@Composable
+fun ExpandableTechnicalSection(
+  toggleTitle: String = "Ver detalles técnicos",
+  initialExpanded: Boolean = false,
+  modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val view = LocalView.current
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val headerInteraction = remember { MutableInteractionSource() }
+  var expanded by rememberSaveable(toggleTitle) { mutableStateOf(initialExpanded) }
+
+  val chevronRotationState =
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = NextToolsMotion.chevronRotationSpec(animatorsOn),
+      label = "RotacionAcordeonInterno",
+    )
+
+  val primaryAccent = MaterialTheme.colorScheme.primary
+  val colorSpec = remember(animatorsOn) { NextToolsMotion.expressiveEffectsColorSpec(animatorsOn) }
+  val headerBg by
+    animateColorAsState(
+      targetValue = primaryAccent.copy(alpha = if (expanded) 0.15f else 0.08f),
+      animationSpec = colorSpec,
+      label = "FondoAcordeonInterno",
+    )
+  val headerBorder =
+    if (expanded) remember(primaryAccent) { BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)) }
+    else null
+  val headerShape = MaterialTheme.shapes.small
+  val headerLabel =
+    if (expanded) "Ocultar $toggleTitle".replaceFirstChar { it.uppercase() } else toggleTitle
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Surface(
+      shape = headerShape,
+      color = headerBg,
+      contentColor = primaryAccent,
+      border = headerBorder,
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .tactilePressScale(headerInteraction, pressedScale = 0.985f),
+    ) {
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(headerShape)
+            .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
+            .clickable(
+              interactionSource = headerInteraction,
+              indication = ripple(color = primaryAccent),
+              role = Role.Button,
+            ) {
+              val nextExpanded = !expanded
+              view.performTactileFeedback(
+                if (nextExpanded) TactileFeedbackType.TOGGLE_ON else TactileFeedbackType.TOGGLE_OFF,
+              )
+              expanded = nextExpanded
+            }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = headerLabel,
+          style = MaterialTheme.typography.labelLarge,
+          color = primaryAccent,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Icon(
+          imageVector = NextToolsIcons.ExpandMore,
+          contentDescription = if (expanded) "Contraer" else "Expandir",
+          tint = primaryAccent,
+          modifier =
+            Modifier
+              .size(20.dp)
+              .graphicsLayer { rotationZ = chevronRotationState.value },
+        )
+      }
+    }
+    AnimatedVisibility(
+      visible = expanded,
+      enter = NextToolsMotion.nestedAccordionExpandTransition(animatorsOn),
+      exit = NextToolsMotion.nestedAccordionCollapseTransition(animatorsOn),
+    ) {
+      Column(modifier = Modifier.padding(top = 12.dp)) { content() }
     }
   }
 }

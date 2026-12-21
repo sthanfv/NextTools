@@ -16,6 +16,7 @@ import com.nexttools.app.ui.theme.AmoledSurfaceColors
 import com.nexttools.app.ui.theme.DarkSurfaceColors
 import com.nexttools.app.ui.theme.LightSurfaceColors
 import com.nexttools.app.ui.theme.ThemeStateHolder
+import com.nexttools.app.ui.theme.calculateContrastRatio
 import com.nexttools.app.ui.theme.resolveDarkColorSchemeForAmoled
 import com.nexttools.app.ui.theme.resolveEffectiveSurfaces
 import java.io.File
@@ -199,6 +200,69 @@ class BlockBAndroid16StandardsAuditTest {
 
     holder.selectThemePreference(ThemePreference.CLARO)
     assertEquals(LightSurfaceColors, holder.uiState.surfaces)
+  }
+
+  @Test
+  fun amoledContrastGuardEnforcesWcagAgainstHostileOemPalettesAndTranslucentRegressions() {
+    // Simula una paleta OEM Material You hostil (contenedores claros con texto oscuro o grises apagados)
+    val hostileOemDark =
+      darkColorScheme(
+        primary = Color(0xFF005B66),
+        onPrimary = Color(0xFF004048),
+        primaryContainer = Color(0xFF4FD8EB),
+        onPrimaryContainer = Color(0xFF00363D),
+        secondary = Color(0xFF1E4D40),
+        onSecondary = Color(0xFF102A22),
+        secondaryContainer = Color(0xFF050507),
+        onSecondaryContainer = Color(0xFF1A1F24),
+        tertiary = Color(0xFF3E3A7A),
+        onTertiary = Color(0xFF201E44),
+        tertiaryContainer = Color(0xFF9FA8DA),
+        onTertiaryContainer = Color(0xFF1A237E),
+        error = Color(0xFF7F1D1D),
+        onError = Color(0xFF450A0A),
+        errorContainer = Color(0xFFFCA5A5),
+        onErrorContainer = Color(0xFF450A0A),
+        onBackground = Color(0xFF555555),
+        onSurface = Color(0xFF666666),
+        onSurfaceVariant = Color(0xFF3A3F47),
+        outline = Color(0xFF181A20),
+      )
+
+    val guarded = resolveDarkColorSchemeForAmoled(hostileOemDark, isDarkTheme = true, amoledBlackEnabled = true)
+    assertEquals(Color.Black, guarded.background)
+    assertTrue(calculateContrastRatio(guarded.onBackground, guarded.background) >= 12.0f)
+    assertTrue(calculateContrastRatio(guarded.onSurface, guarded.surface) >= 12.0f)
+    assertTrue(calculateContrastRatio(guarded.onSurfaceVariant, guarded.surface) >= 7.0f)
+    assertTrue(calculateContrastRatio(guarded.primary, guarded.surface) >= 5.5f)
+    assertTrue(calculateContrastRatio(guarded.onPrimary, guarded.primary) >= 4.5f)
+    assertTrue(calculateContrastRatio(guarded.secondary, guarded.surface) >= 5.5f)
+    assertTrue(calculateContrastRatio(guarded.tertiary, guarded.surface) >= 5.5f)
+    assertTrue(calculateContrastRatio(guarded.error, guarded.surface) >= 5.5f)
+    assertTrue(calculateContrastRatio(guarded.onPrimaryContainer, guarded.primaryContainer) >= 7.0f)
+    assertTrue(calculateContrastRatio(guarded.onSecondaryContainer, guarded.secondaryContainer) >= 7.0f)
+    assertTrue(calculateContrastRatio(guarded.onTertiaryContainer, guarded.tertiaryContainer) >= 7.0f)
+    assertTrue(calculateContrastRatio(guarded.onErrorContainer, guarded.errorContainer) >= 7.0f)
+    assertTrue(calculateContrastRatio(guarded.outline, guarded.surface) >= 3.2f)
+
+    // Ninguna tarjeta crítica debe volver a combinar *Container.copy(alpha) con on*Container
+    val root = locateProjectRoot()
+    val guardedFiles =
+      listOf(
+        "app/src/main/kotlin/com/nexttools/app/ui/components/QuickDeviceCheckCard.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/RestrictedPermissionGuideCard.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/QrScannerResultCards.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewTabsContent.kt",
+        "app/src/main/kotlin/com/nexttools/app/ui/components/ResilientStateCard.kt",
+      )
+    val translucentContainerRegex = Regex("(primary|secondary|tertiary|error)Container\\.copy\\(alpha")
+    guardedFiles.forEach { relPath ->
+      val content = File(root, relPath).readText()
+      assertFalse(
+        "$relPath no debe atenuar *Container con alpha sobre fondo AMOLED",
+        translucentContainerRegex.containsMatchIn(content),
+      )
+    }
   }
 
   @Test
