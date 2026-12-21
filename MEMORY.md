@@ -1858,6 +1858,10 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Para Live Updates sobre `android.app.Notification.Builder` nativo (API 36) se utilizó el extra oficial `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` junto con `setShortCriticalText(...)` y `canPostPromotedNotifications()`, garantizando compatibilidad exacta con el SDK Android 16 sin depender de métodos exclusivos de `NotificationCompat`.
 - **Estado actual del sistema:**
   - **Auditoría estática local 100 % aprobada:** `0` archivos `> 450` líneas en `app/src/main/kotlin`, `0` líneas `> 160` caracteres, `0` imports sin usar/comodines, `0` `RoundedCornerShape(` fuera de `Theme.kt`, `0` controles M3 crudos, `AndroidManifest.xml` XML válido, `39.txt` en `461` caracteres (`< 500`), todas las aserciones estáticas verificadas.
-  - **Pendiente en el PC del usuario (sin JDK/Android SDK en este contenedor):** ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` y validar visualmente en dispositivo Android 16.
+  - **Validación integral en PC (`verifyPerformanceAndQuality assembleDebug assembleRelease --no-daemon`):** ✅ `BUILD SUCCESSFUL in 21m 34s` (122 tareas: Detekt `0` incidencias, pruebas unitarias JVM al 100 %, `lintDebug` + `lintVitalRelease` limpios, `verifyBaselineProfilePackaging` `2.52 MB`).
+  - **Corrección de compilación API 36 aplicada en PC:** `Android16ProgressNotificationBuilder.kt` define `EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"` (ya que `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` no está expuesta en `android-36/android.jar`) y se sincronizó `BlockBAndroid16StandardsAuditTest.kt`.
+  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+    - `app-release.apk`: `2,645,059` bytes | SHA-256 `1A5B727AB87FD0C14B88375F1F061A26357F1FF585F1C1D2CF313ED4CF8E5BF5`
+    - `app-debug.apk`: `16,295,972` bytes | SHA-256 `A640855677644CC0B4795FD797F1140780BADD31FD04235162E85492271C78BF`
 
 

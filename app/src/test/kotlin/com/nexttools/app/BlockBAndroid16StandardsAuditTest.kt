@@ -294,7 +294,8 @@ class BlockBAndroid16StandardsAuditTest {
     assertTrue(progressCode.contains("Notification.ProgressStyle"))
     assertTrue(progressCode.contains("addProgressSegment"))
     assertTrue(progressCode.contains("canPostPromotedNotifications()"))
-    assertTrue(progressCode.contains("Notification.EXTRA_REQUEST_PROMOTED_ONGOING"))
+    assertTrue(progressCode.contains("EXTRA_REQUEST_PROMOTED_ONGOING"))
+    assertTrue(progressCode.contains("android.requestPromotedOngoing"))
     assertTrue(progressCode.contains("setShortCriticalText("))
 
     val notifHelperCode =

@@ -40,6 +40,7 @@ internal object Android16ProgressNotificationBuilder {
   private const val COLOR_STAGE_PREP = 0xFF0EA5E9.toInt()
   private const val COLOR_STAGE_SCAN = 0xFF6366F1.toInt()
   private const val COLOR_STAGE_FINISH = 0xFF10B981.toInt()
+  private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
   /**
    * Genera el texto ultracorto (≤ 7 caracteres) para la píldora en vivo en la barra de estado de Android 16.
@@ -166,7 +167,7 @@ internal object Android16ProgressNotificationBuilder {
     if (plan.requestPromotedLiveUpdate) {
       val promotedExtras =
         Bundle().apply {
-          putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true)
+          putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
         }
       builder.addExtras(promotedExtras)
       if (plan.shortCriticalText.isNotBlank()) {
