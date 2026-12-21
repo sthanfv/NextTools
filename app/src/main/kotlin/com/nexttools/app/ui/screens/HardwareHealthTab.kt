@@ -37,9 +37,11 @@ import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
+import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.BatteryHealthSummaryCard
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
@@ -48,9 +50,9 @@ import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthCurePlanInlinePanel
 import com.nexttools.app.ui.components.HealthScoreRing
 import com.nexttools.app.ui.components.LiveSparklineCanvas
-import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.PrivilegeVisualPolicy
+import com.nexttools.app.ui.components.QuickDeviceCheckCard
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -96,6 +98,9 @@ fun LazyListScope.hardwareHealthItems(
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
   healthCurePlan: HealthCurePlan = HealthCurePlan(),
+  networkSnapshot: NetworkSnapshot = NetworkSnapshot(),
+  securityFindingsCount: Int = 0,
+  onOpenNetworkStatus: () -> Unit = {},
   onExecuteCureAction: (HealthCureAction) -> Unit = {},
 ) {
   if (activeAlerts.isNotEmpty()) {
@@ -187,6 +192,20 @@ fun LazyListScope.hardwareHealthItems(
         BentoGlassTile("Espacio", storageMain, storageNote, Modifier.weight(1f), onClick = onStorageTap)
       }
     }
+  }
+
+  // 2.5 Chequeo rápido en 1 toque (Batería + Espacio + Wi-Fi/Red)
+  item(key = "health_quick_check", contentType = "quick_check_card") {
+    QuickDeviceCheckCard(
+      hardware = snapshot,
+      network = networkSnapshot,
+      securityFindingsCount = securityFindingsCount,
+      onOpenBattery = onBatteryOrTempTap,
+      onOpenStorage = onStorageTap,
+      onOpenNetwork = onOpenNetworkStatus,
+      onOpenSecurity = { onExecuteCureAction(HealthCureAction.OPEN_SECURITY_SHIELD) },
+      onSaveQuickCheck = onSaveSnapshotClick,
+    )
   }
 
   // 3. Salud de Batería esencial con acceso directo al Monitor Dedicado de Energía y CPU
@@ -383,62 +402,5 @@ private fun HardwareHealthHeroCard(
         }
       },
     )
-  }
-}
-
-@androidx.compose.runtime.Composable
-private fun BatteryHealthSummaryCard(
-  snapshot: HardwareSnapshot,
-  onOpenPowerMonitor: () -> Unit = {},
-) {
-  GlassCard(title = "Salud de Batería") {
-    val capacityValue =
-      when {
-        snapshot.batteryEstimatedFullMah > 0 &&
-          snapshot.batteryDesignCapacityMah > 0 &&
-          snapshot.batteryEstimatedFullMah != snapshot.batteryDesignCapacityMah -> {
-          val healthPct =
-            ((snapshot.batteryEstimatedFullMah.toFloat() / snapshot.batteryDesignCapacityMah.toFloat()) * 100f)
-              .toInt()
-              .coerceIn(50, 105)
-          val healthLabel = HumanFriendlyLabels.describeBatteryHealthVerdict(healthPct)
-          "~${snapshot.batteryEstimatedFullMah} / ${snapshot.batteryDesignCapacityMah} mAh • $healthLabel"
-        }
-        snapshot.batteryDesignCapacityMah > 0 -> "${snapshot.batteryDesignCapacityMah} mAh (capacidad de fábrica)"
-        snapshot.batteryEstimatedFullMah > 0 -> "~${snapshot.batteryEstimatedFullMah} mAh estimados"
-        else -> "No disponible en este modelo"
-      }
-    MetricKeyValueRow("Capacidad", capacityValue)
-
-    val healthAndCycles =
-      if (snapshot.batteryCycleCount != null) {
-        "${snapshot.batteryHealth} • ${snapshot.batteryCycleCount} ciclos"
-      } else {
-        snapshot.batteryHealth
-      }
-    MetricKeyValueRow("Estado físico", healthAndCycles)
-
-    val electricalInfo =
-      buildString {
-        snapshot.batteryRatePercentPerHour?.let {
-          append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it))
-        }
-        append(String.format(Locale.getDefault(), "%.2f V", snapshot.batteryVoltageMv / 1000f))
-      }
-    MetricKeyValueRow("Ritmo de carga", electricalInfo)
-
-    Spacer(modifier = Modifier.height(12.dp))
-    TactileFilledTonalButton(
-      onClick = onOpenPowerMonitor,
-      modifier = Modifier.fillMaxWidth(),
-      contentPadding = CompactButtonPadding,
-    ) {
-      Text(
-        text = "Monitor de Energía y Procesador",
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
   }
 }

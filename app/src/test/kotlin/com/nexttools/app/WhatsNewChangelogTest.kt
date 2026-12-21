@@ -2,6 +2,8 @@ package com.nexttools.app
 
 import com.nexttools.app.core.legal.WhatsNewCategory
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
+import com.nexttools.app.ui.components.CircularRevealOrigin
+import com.nexttools.app.ui.components.CircularRevealPolicy
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,10 +80,62 @@ class WhatsNewChangelogTest {
   }
 
   @Test
+  fun politicaDeReveladoCircularCalculaOrigenRadioYHaloConPrecision() {
+    val first = CircularRevealPolicy.resolveTabOrigin(tabIndex = 0, tabCount = 3)
+    val middle = CircularRevealPolicy.resolveTabOrigin(tabIndex = 1, tabCount = 3)
+    val last = CircularRevealPolicy.resolveTabOrigin(tabIndex = 2, tabCount = 3, yFraction = 1f)
+    assertEquals(1f / 6f, first.xFraction, 0.001f)
+    assertEquals(0.5f, middle.xFraction, 0.001f)
+    assertEquals(5f / 6f, last.xFraction, 0.001f)
+    assertEquals(1f, last.yFraction, 0.001f)
+
+    // Protección ante índices y conteos fuera de rango
+    val clamped = CircularRevealPolicy.resolveTabOrigin(tabIndex = 99, tabCount = 0, yFraction = 2f)
+    assertEquals(0.5f, clamped.xFraction, 0.001f)
+    assertEquals(1f, clamped.yFraction, 0.001f)
+
+    // Triángulo 3-4-5 desde esquina superior izquierda: radio máximo exacto = 500 px
+    val cornerOrigin = CircularRevealOrigin(xFraction = 0f, yFraction = 0f)
+    assertEquals(500f, CircularRevealPolicy.computeMaxRadius(300f, 400f, cornerOrigin), 0.01f)
+    assertEquals(0f, CircularRevealPolicy.computeMaxRadius(0f, 400f, cornerOrigin), 0.001f)
+    assertEquals(0f, CircularRevealPolicy.resolveRadius(300f, 400f, cornerOrigin, 0f), 0.001f)
+    assertEquals(250f, CircularRevealPolicy.resolveRadius(300f, 400f, cornerOrigin, 0.5f), 0.01f)
+    assertEquals(500f, CircularRevealPolicy.resolveRadius(300f, 400f, cornerOrigin, 1f), 0.01f)
+
+    // Halo de borde apagado en los extremos y visible a mitad de la onda
+    assertEquals(0f, CircularRevealPolicy.resolveWaveRingAlpha(0f), 0.001f)
+    assertEquals(0f, CircularRevealPolicy.resolveWaveRingAlpha(1f), 0.001f)
+    assertTrue(CircularRevealPolicy.resolveWaveRingAlpha(0.5f) > 0.25f)
+
+    // Cadencia fija a 60 FPS: constantes y cuantización determinista monotónica
+    assertEquals(60, CircularRevealPolicy.TARGET_FPS)
+    assertEquals(350, CircularRevealPolicy.DEFAULT_DURATION_MS)
+    assertEquals(300, CircularRevealPolicy.SECTION_DURATION_MS)
+    assertEquals(250, CircularRevealPolicy.SUBTAB_DURATION_MS)
+    assertEquals(0f, CircularRevealPolicy.quantizeProgressTo60Fps(-0.4f, 300), 0.0001f)
+    assertEquals(0f, CircularRevealPolicy.quantizeProgressTo60Fps(0f, 300), 0.0001f)
+    assertEquals(1f, CircularRevealPolicy.quantizeProgressTo60Fps(1f, 300), 0.0001f)
+    assertEquals(1f, CircularRevealPolicy.quantizeProgressTo60Fps(1.8f, 300), 0.0001f)
+
+    // 300 ms a 60 FPS produce exactamente 18 escalones (19 valores distintos en 0..1) y nunca retrocede
+    var previous = 0f
+    val distinctSteps = mutableSetOf<Float>()
+    for (i in 0..360) {
+      val q = CircularRevealPolicy.quantizeProgressTo60Fps(i / 360f, durationMs = 300)
+      assertTrue("La cuantización a 60 FPS debe ser monotónica", q >= previous)
+      previous = q
+      distinctSteps.add(q)
+    }
+    assertEquals(19, distinctSteps.size)
+  }
+
+  @Test
   fun cableadoDialogoTresPestanasYAccesoPermanenteEstaConectado() {
     val root = locateProjectRoot()
+    val reveal = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/CircularRevealContainer.kt").readText()
     val dialog = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewChangelogDialog.kt").readText()
     val tabs = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewTabsContent.kt").readText()
+    val history = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewHistoryTab.kt").readText()
     val about = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/AboutAndLegalSection.kt").readText()
     val main = File(root, "app/src/main/kotlin/com/nexttools/app/MainActivity.kt").readText()
 
@@ -89,8 +143,21 @@ class WhatsNewChangelogTest {
     assertTrue(dialog.contains("WhatsNewHighlightsTabContent("))
     assertTrue(dialog.contains("WhatsNewFeaturesIndexTabContent("))
     assertTrue(dialog.contains("WhatsNewHistoryTabContent("))
+    assertTrue("El diálogo debe usar CircularRevealContainer", dialog.contains("CircularRevealContainer("))
+    assertTrue("El diálogo debe calcular el origen táctil por pestaña", dialog.contains("CircularRevealPolicy.resolveTabOrigin("))
+    assertTrue(
+      "Abrir herramientas desde Funciones debe registrarlas en recientes",
+      dialog.contains("QuickToolUsageStore.recordRecentAccess("),
+    )
+    assertTrue("El índice de funciones debe filtrar secciones con revelado circular", tabs.contains("CircularRevealContainer("))
+    assertTrue("El índice de funciones debe usar TactileFilterChip", tabs.contains("TactileFilterChip("))
+    assertTrue("El historial debe desplegar tarjetas con CircularRevealSection", history.contains("CircularRevealSection("))
+    assertTrue("El recorte circular debe usar drawWithContent sin recomponer", reveal.contains("drawWithContent"))
+    assertTrue("El recorte circular debe cuantizar a 60 FPS", reveal.contains("quantizeProgressTo60Fps("))
+    assertFalse("No debe usar RoundedCornerShape directo", reveal.contains("RoundedCornerShape("))
     assertFalse("No debe usar RoundedCornerShape directo", dialog.contains("RoundedCornerShape("))
     assertFalse("No debe usar RoundedCornerShape directo", tabs.contains("RoundedCornerShape("))
+    assertFalse("No debe usar RoundedCornerShape directo", history.contains("RoundedCornerShape("))
     assertTrue("Índice debe reutilizar QuickToolSearchCatalog", tabs.contains("QuickToolSearchCatalog.items"))
     assertTrue("Acerca de debe ofrecer reapertura permanente", about.contains("Novedades e índice de funciones"))
     assertTrue("MainActivity debe usar entriesSince", main.contains("WhatsNewChangelogCatalog.entriesSince("))

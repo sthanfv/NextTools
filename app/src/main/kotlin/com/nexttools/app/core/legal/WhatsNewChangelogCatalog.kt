@@ -3,15 +3,6 @@ package com.nexttools.app.core.legal
 import androidx.compose.runtime.Immutable
 
 /**
- * Pestañas disponibles dentro del diálogo de novedades e índice de funciones.
- */
-enum class WhatsNewDialogTab(val label: String) {
-  ESTA_VERSION("Actual"),
-  FUNCIONES("Funciones"),
-  HISTORIAL("Historial"),
-}
-
-/**
  * Categoría semántica según la convención Keep a Changelog para etiquetas visuales claras.
  */
 enum class WhatsNewCategory(val label: String) {
@@ -54,15 +45,23 @@ object WhatsNewChangelogCatalog {
       WhatsNewEntry(
         versionCode = 38,
         versionName = "2.9.8",
-        headline = "Índice completo de funciones, auditoría Wi-Fi en app y más orden interno",
+        headline = "Chequeo Rápido, favoritas en buscador, revelado a 60 FPS y auditoría Wi-Fi",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Novedades",
-              title = "Cartelera con pestañas e índice de herramientas",
+              title = "Cartelera con pestañas, índice y revelado a 60 FPS",
               detail =
-                "Explora «Esta versión», el catálogo completo «Funciones» con acceso directo " +
-                  "a cada herramienta y el «Historial» de versiones; reábrelo cuando quieras desde Acerca de.",
+                "Explora «Actual», el catálogo completo «Funciones» con acceso directo " +
+                  "y el «Historial» con transiciones circulares fijadas a 60 FPS estables.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Experiencia",
+              title = "Chequeo Rápido en 1 toque, favoritas y guías iniciales",
+              detail =
+                "Resumen inmediato de batería, espacio y red en Inicio, herramientas favoritas " +
+                  "y recientes en el buscador rápido, y estados iniciales claros en cada escáner.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(

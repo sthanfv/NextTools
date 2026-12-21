@@ -53,6 +53,7 @@ internal fun HardwareTabPage(
   hardwareVm: HardwareMaintenanceViewModel,
   storageSecVm: StorageAndSecurityViewModel,
   toolsVm: ToolsSensorsViewModel,
+  networkVm: NetworkDiagnosticsViewModel,
   recordsVm: RecordsHistoryViewModel,
   hardwareCheckModalOpen: Boolean,
   subTabRequest: SubTabRequest?,
@@ -97,6 +98,20 @@ internal fun HardwareTabPage(
       else flowOf(true to null)
     }
   val (hasProximitySensor, proximityCm) = proximityFlow.collectAsStateWithLifecycle(initialValue = true to null).value
+  val quickNetworkFlow =
+    remember(networkVm) {
+      networkVm.networkState.distinctUntilChanged { a, b ->
+        val keyA = listOf(a.isConnected, a.wifiFrequencyMhz, a.wifiRssiDbm, a.wifiLinkSpeedMbps, a.transportType, a.mobileGeneration)
+        val keyB = listOf(b.isConnected, b.wifiFrequencyMhz, b.wifiRssiDbm, b.wifiLinkSpeedMbps, b.transportType, b.mobileGeneration)
+        keyA == keyB
+      }
+    }
+  val quickNetworkSnapshot by quickNetworkFlow.collectAsStateWithLifecycle(initialValue = networkVm.networkState.value)
+  LaunchedEffect(Unit) {
+    if (!networkVm.networkState.value.isConnected) {
+      networkVm.refreshNetworkSnapshotOnce()
+    }
+  }
 
   val effectiveGovernance = remember(governance, isStereoTesting) { governance.copy(isStereoTesting = isStereoTesting) }
   val pendingSharePayload by viewModel.pendingSharePayload.collectAsStateWithLifecycle()
@@ -202,6 +217,8 @@ internal fun HardwareTabPage(
           onRunRootDeepTelemetry = { privilegeVm.runRootDeepTelemetry(notify) },
         )
       },
+    networkSnapshot = quickNetworkSnapshot,
+    onOpenNetworkStatus = { viewModel.navigateToTool(NextToolsTab.RED, subTab = 0) },
     onNavigateToTool = { tool ->
       viewModel.navigateToTool(tool.targetTab, tool.targetSubTab, tool.opensHardwareCheck, tool.opensPowerMonitor)
     },

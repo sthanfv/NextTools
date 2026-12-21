@@ -38,7 +38,9 @@ import com.nexttools.app.ui.components.BleRadarCard
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.GuidedEmptyStateCard
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.performTactileFeedback
@@ -164,6 +166,29 @@ internal fun LazyListScope.networkLanTabItems(
       LanHostItemCard(context = context, host = host, onNotify = onNotify)
     }
   } else {
+    if (!isScanningLan) {
+      item(key = "lan_guided_empty", contentType = "empty_card") {
+        GuidedEmptyStateCard(
+          icon = NextToolsIcons.RouterDevice,
+          title = "Descubre quién comparte tu Wi-Fi",
+          description =
+            if (subnetPrefix == null) {
+              "Conéctate a una red Wi-Fi privada para detectar teléfonos, televisores, computadoras o intrusos cercanos."
+            } else {
+              "Pulsa escanear para ver todos los equipos conectados a tu router ahora mismo, sin salir de tu teléfono."
+            },
+          hints =
+            listOf(
+              "Identifica marcas, nombres de equipo y dirección IP local",
+              "Detecta Smart TVs, consolas, computadoras y routers",
+              "Toca cualquier dispositivo para copiar su ficha completa",
+            ),
+          actionLabel = if (subnetPrefix != null) "Escanear mi Wi-Fi ahora" else null,
+          actionEnabled = !offlineModeEnabled && subnetPrefix != null,
+          onAction = if (subnetPrefix != null) onRunLanScan else null,
+        )
+      }
+    }
     item(key = "lan_protocols_card", contentType = "collapsible_card") {
       CollapsibleGlassCard(
         title = "Protocolos de descubrimiento",

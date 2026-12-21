@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Contenedor flotante Material Design 3 para avisos breves (`Snackbar`) con esquinas redondeadas,
- * lectura cómoda y botón táctil `X` para cerrarlos inmediatamente cuando el usuario lo desee.
+ * Contenedor flotante Material Design 3 para avisos breves (`Snackbar`) con icono semántico,
+ * borde de contraste nítido en tema oscuro, lectura cómoda y botón táctil `X` para cerrar al instante.
  */
 @Composable
 fun NextToolsFloatingSnackbarHost(
@@ -32,18 +34,26 @@ fun NextToolsFloatingSnackbarHost(
     hostState = hostState,
     modifier = modifier.padding(horizontal = 16.dp),
   ) { data ->
+    val toneIcon = resolveSnackbarIcon(data.visuals.message)
     Surface(
       modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
       shape = MaterialTheme.shapes.medium,
       color = MaterialTheme.colorScheme.inverseSurface,
       contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-      shadowElevation = 6.dp,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.14f)),
+      shadowElevation = 8.dp,
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        Icon(
+          imageVector = toneIcon,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.inversePrimary,
+          modifier = Modifier.size(18.dp),
+        )
         Text(
           text = data.visuals.message,
           style = MaterialTheme.typography.bodyMedium,
@@ -65,5 +75,20 @@ fun NextToolsFloatingSnackbarHost(
         }
       }
     }
+  }
+}
+
+private val SNACKBAR_WARNING_TOKENS =
+  listOf("error", "fall", "no se pudo", "sin conexión", "offline", "alerta")
+
+private val SNACKBAR_SUCCESS_TOKENS =
+  listOf("listo", "guardad", "limpi", "copiad", "instalad", "activ", "completad", "optimiz")
+
+private fun resolveSnackbarIcon(message: String): ImageVector {
+  val lower = message.lowercase()
+  return when {
+    SNACKBAR_WARNING_TOKENS.any { lower.contains(it) } -> NextToolsIcons.Warning
+    SNACKBAR_SUCCESS_TOKENS.any { lower.contains(it) } -> NextToolsIcons.Verified
+    else -> NextToolsIcons.Shield
   }
 }

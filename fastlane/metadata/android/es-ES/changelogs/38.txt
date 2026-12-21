@@ -1,7 +1,6 @@
-v2.9.8 — Índice completo de funciones, auditoría Wi-Fi en app y más orden interno
+v2.9.8 — Chequeo Rápido, favoritas, revelado a 60 FPS y auditoría Wi-Fi
 
-- Nuevo: cartelera «¿Qué hay de nuevo?» ampliada con 3 pestañas (Actual, Funciones e Historial) y acceso permanente desde Acerca de NextTools.
-- Nuevo: índice «Funciones» conectado directamente al catálogo maestro con apertura en un toque.
-- Seguridad: diálogo de auditoría Wi-Fi en redes nuevas con nivel de riesgo, recomendación práctica y lista de redes confiables (SHA-256).
-- Mejora: barra dinámica de estado Shizuku/Root y pulido del instalador de APK con limpieza de temporales.
-- Corrección: cancelación cooperativa y blindaje de contexto en tareas de telemetría y recursos.
+- Nuevo: cartelera con pestañas Actual, Funciones e Historial y revelado circular estable a 60 FPS.
+- Nuevo: Chequeo Rápido (batería, espacio y red), favoritas/recientes en buscador y guías iniciales.
+- Seguridad: auditoría Wi-Fi en redes nuevas con riesgo y redes confiables (SHA-256).
+- Mejora: barra Shizuku/Root, instalador APK más limpio y cancelación cooperativa en tareas locales.

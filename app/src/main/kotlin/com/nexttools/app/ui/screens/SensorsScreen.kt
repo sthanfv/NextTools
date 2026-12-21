@@ -20,10 +20,12 @@ import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.CircularRevealPolicy
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.QrHistoryBindings
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 
@@ -84,7 +86,13 @@ fun SensorsScreen(
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxSize(),
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .circularRevealOnKeyChange(
+            revealKey = subTab,
+            origin = CircularRevealPolicy.resolveTabOrigin(subTab, SensorsSubTabs.size, yFraction = 0.04f),
+          ),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {

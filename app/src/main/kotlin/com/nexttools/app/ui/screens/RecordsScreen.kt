@@ -40,8 +40,10 @@ import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.DiagnosticRecordCard
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
+import com.nexttools.app.ui.components.GuidedEmptyStateCard
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.RecordDateGroupHeader
 import com.nexttools.app.ui.components.RecordsDatePresetRow
 import com.nexttools.app.ui.components.RecordsSafeDatePickerDialog
@@ -334,30 +336,30 @@ fun RecordsScreen(
 
       if (dateGroups.isEmpty()) {
         item(key = "records_empty", contentType = "empty_card") {
-          GlassCard(
-            title = if (records.isEmpty()) "Sin revisiones todavía" else "Sin registros que coincidan",
-            subtitle = "Tus datos permanecen siempre en este dispositivo",
-          ) {
-            Text(
-              text =
-                if (records.isEmpty()) {
-                  "Guarda una captura de tu equipo, un chequeo técnico, un punto GPS o una prueba de red para iniciar tu bitácora."
-                } else {
-                  "Prueba otra fecha, cambia la categoría o limpia la búsqueda para ver tus registros guardados."
-                },
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (hasActiveFilter) {
-              Spacer(modifier = Modifier.height(8.dp))
-              TactileTextButton(
-                onClick = {
+          GuidedEmptyStateCard(
+            icon = NextToolsIcons.HistoryRecords,
+            title = if (records.isEmpty()) "Tu bitácora privada está lista" else "Sin registros que coincidan",
+            description =
+              if (records.isEmpty()) {
+                "Guarda tu primera revisión para comparar batería, temperatura, espacio y pruebas de red a lo largo del tiempo."
+              } else {
+                "Prueba otra fecha, cambia la categoría o limpia la búsqueda para ver tus registros guardados."
+              },
+            hints =
+              if (records.isEmpty()) {
+                listOf("Todo se guarda 100 % en tu teléfono", "Permite comparar antes vs. después y exportar a PDF o Excel")
+              } else emptyList(),
+            actionLabel = if (records.isEmpty()) "Guardar primera revisión" else if (hasActiveFilter) "Quitar filtros" else null,
+            onAction =
+              if (records.isEmpty()) {
+                onCaptureNewSnapshot
+              } else if (hasActiveFilter) {
+                {
                   selectedCategory = "TODAS"; selectedDatePresetName = RecordDatePreset.TODAS.name
                   exactEpochDay = null; searchQuery = ""
-                },
-              ) { Text("Quitar filtros", style = MaterialTheme.typography.labelLarge) }
-            }
-          }
+                }
+              } else null,
+          )
         }
       } else {
         dateGroups.forEach { group ->

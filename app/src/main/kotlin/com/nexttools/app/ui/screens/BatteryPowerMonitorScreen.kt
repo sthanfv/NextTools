@@ -40,11 +40,13 @@ import com.nexttools.app.domain.model.PowerConsumptionReport
 import com.nexttools.app.domain.model.PowerDrainSeverity
 import com.nexttools.app.domain.model.WakeupSourceKind
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.CircularRevealPolicy
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileIconButton
+import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 
@@ -189,7 +191,13 @@ fun BatteryPowerMonitorScreen(
     AdaptiveScreenContainer(modifier = Modifier.padding(top = innerPadding.calculateTopPadding())) { isTablet ->
       LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .circularRevealOnKeyChange(
+              revealKey = selectedSection,
+              origin = CircularRevealPolicy.resolveTabOrigin(selectedSection, PowerMonitorSections.size, yFraction = 0.04f),
+            ),
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
       ) {

@@ -37,6 +37,7 @@ import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CircularRevealPolicy
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
@@ -48,6 +49,7 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.Locale
 
@@ -108,7 +110,13 @@ fun NetworkScreen(
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxSize(),
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .circularRevealOnKeyChange(
+            revealKey = subTab,
+            origin = CircularRevealPolicy.resolveTabOrigin(subTab, NetworkSubTabs.size, yFraction = 0.04f),
+          ),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {

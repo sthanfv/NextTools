@@ -1,11 +1,13 @@
 package com.nexttools.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,16 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.legal.WhatsNewCategory
-import com.nexttools.app.core.legal.WhatsNewDialogTab
 import com.nexttools.app.core.legal.WhatsNewEntry
 import com.nexttools.app.core.legal.WhatsNewHighlight
 import com.nexttools.app.ui.NextToolsTab
-import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
-import com.nexttools.app.ui.theme.NextToolsMotion
 
 internal val WhatsNewTabLabels: List<String> = WhatsNewDialogTab.entries.map { it.label }
 
@@ -53,7 +55,7 @@ internal fun WhatsNewHighlightsTabContent(
   val hasMultipleVersions = pendingEntries.size > 1
   Column(
     modifier = Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     if (hasMultipleVersions) {
       Surface(
@@ -103,8 +105,10 @@ internal fun WhatsNewHighlightsTabContent(
 
 /**
  * Contenido de la pestaña «Funciones»: índice tipo libro alimentado directamente desde
- * [QuickToolSearchCatalog] (fuente única de verdad) y agrupado por las 4 secciones de la app.
+ * [QuickToolSearchCatalog] (fuente única de verdad) con filtro por sección animado mediante
+ * revelado circular (Circular Reveal) que irradia desde la opción elegida.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WhatsNewFeaturesIndexTabContent(
   onSelectTool: ((QuickToolCatalogItem) -> Unit)?,
@@ -115,10 +119,16 @@ internal fun WhatsNewFeaturesIndexTabContent(
       if (tabTools.isEmpty()) null else tab to tabTools
     }
   }
+  val filterOptionsCount = grouped.size + 1
+  // 0 = Todas; 1..N = índice dentro de `grouped`
+  var selectedSectionIndex by rememberSaveable { mutableIntStateOf(0) }
+  var sectionRevealOrigin by remember {
+    mutableStateOf(CircularRevealPolicy.resolveTabOrigin(0, filterOptionsCount))
+  }
 
   Column(
     modifier = Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Text(
       text =
@@ -131,140 +141,81 @@ internal fun WhatsNewFeaturesIndexTabContent(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    grouped.forEach { (tab, tools) ->
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      TactileFilterChip(
+        selected = selectedSectionIndex == 0,
+        onClick = {
+          sectionRevealOrigin = CircularRevealPolicy.resolveTabOrigin(0, filterOptionsCount)
+          selectedSectionIndex = 0
+        },
+        shape = MaterialTheme.shapes.small,
+        label = { Text("Todas (${QuickToolSearchCatalog.items.size})", style = MaterialTheme.typography.labelSmall) },
+      )
+      grouped.forEachIndexed { idx, (tab, tools) ->
+        val optionIndex = idx + 1
+        TactileFilterChip(
+          selected = selectedSectionIndex == optionIndex,
+          onClick = {
+            sectionRevealOrigin = CircularRevealPolicy.resolveTabOrigin(optionIndex, filterOptionsCount)
+            selectedSectionIndex = optionIndex
+          },
+          shape = MaterialTheme.shapes.small,
+          label = { Text("${tab.label} (${tools.size})", style = MaterialTheme.typography.labelSmall) },
+        )
+      }
+    }
+
+    CircularRevealContainer(
+      targetState = selectedSectionIndex,
+      origin = sectionRevealOrigin,
+      durationMs = CircularRevealPolicy.SECTION_DURATION_MS,
+      backdropColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.fillMaxWidth(),
+    ) { targetIndex ->
+      val visibleGroups =
+        if (targetIndex == 0) grouped
+        else listOfNotNull(grouped.getOrNull(targetIndex - 1))
+
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = tab.label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-          )
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        visibleGroups.forEach { (tab, tools) ->
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Text(
-              text = "${tools.size}",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-          }
-        }
-
-        tools.forEach { tool ->
-          WhatsNewToolIndexRow(tool = tool, onSelectTool = onSelectTool)
-        }
-      }
-    }
-  }
-}
-
-/**
- * Contenido de la pestaña «Historial»: todas las versiones registradas en acordeón desplegable
- * (la más reciente abierta por defecto para mantener la lectura ordenada).
- */
-@Composable
-internal fun WhatsNewHistoryTabContent(
-  entries: List<WhatsNewEntry>,
-  currentVersionCode: Int,
-) {
-  val animatorsEnabled = LocalSystemAnimatorsEnabled.current
-  var expandedVersionCode by rememberSaveable(entries.firstOrNull()?.versionCode) {
-    mutableIntStateOf(entries.firstOrNull()?.versionCode ?: -1)
-  }
-
-  Column(
-    modifier = Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    entries.forEach { versionEntry ->
-      val isExpanded = expandedVersionCode == versionEntry.versionCode
-      val isCurrent = versionEntry.versionCode == currentVersionCode
-      Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clickable {
-                  expandedVersionCode = if (isExpanded) -1 else versionEntry.versionCode
-                }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = tab.label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
               ) {
                 Text(
-                  text = "v${versionEntry.versionName} (Comp. ${versionEntry.versionCode})",
-                  style = MaterialTheme.typography.titleSmall,
-                  fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.onSurface,
+                  text = "${tools.size}",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
-                if (isCurrent) {
-                  Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                  ) {
-                    Text(
-                      text = "Instalada",
-                      style = MaterialTheme.typography.labelSmall,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
-                  }
-                }
               }
-              Text(
-                text = versionEntry.headline,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (isExpanded) 3 else 1,
-                overflow = TextOverflow.Ellipsis,
-              )
             }
-            Icon(
-              imageVector = NextToolsIcons.ExpandMore,
-              contentDescription = if (isExpanded) "Contraer versión" else "Expandir versión",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier =
-                Modifier
-                  .size(20.dp)
-                  .graphicsLayer { rotationZ = if (isExpanded) 180f else 0f },
-            )
-          }
 
-          AnimatedVisibility(
-            visible = isExpanded,
-            enter = NextToolsMotion.accordionExpandTransition(animatorsEnabled),
-            exit = NextToolsMotion.accordionCollapseTransition(animatorsEnabled),
-          ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              HorizontalDivider()
-              versionEntry.highlights.forEach { item ->
-                WhatsNewHighlightRow(item = item)
-              }
+            tools.forEach { tool ->
+              WhatsNewToolIndexRow(tool = tool, onSelectTool = onSelectTool)
             }
           }
         }
@@ -273,29 +224,51 @@ internal fun WhatsNewHistoryTabContent(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WhatsNewHighlightRow(item: WhatsNewHighlight) {
   val (containerColor, contentColor) = resolveCategoryColors(item.category)
-  Row(
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
     modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalAlignment = Alignment.Top,
   ) {
-    Surface(
-      shape = MaterialTheme.shapes.small,
-      color = containerColor,
-      contentColor = contentColor,
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Surface(
+          shape = MaterialTheme.shapes.small,
+          color = containerColor,
+          contentColor = contentColor,
+        ) {
+          Text(
+            text = item.category.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+        Surface(
+          shape = MaterialTheme.shapes.small,
+          color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+          contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+          Text(
+            text = item.badge,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
       Text(
-        text = item.category.label,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-      )
-    }
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = "${item.title} · ${item.badge}",
+        text = item.title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface,
         fontWeight = FontWeight.SemiBold,
@@ -314,33 +287,50 @@ private fun WhatsNewToolIndexRow(
   tool: QuickToolCatalogItem,
   onSelectTool: ((QuickToolCatalogItem) -> Unit)?,
 ) {
+  val view = LocalView.current
   val rowShape = MaterialTheme.shapes.small
+  val interactionSource = remember(tool.id) { MutableInteractionSource() }
   val clickableModifier =
     if (onSelectTool != null) {
-      Modifier.clip(rowShape).clickable { onSelectTool(tool) }
+      Modifier
+        .tactilePressScale(interactionSource, pressedScale = 0.985f)
+        .clip(rowShape)
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          role = Role.Button,
+        ) {
+          view.performTactileFeedback(TactileFeedbackType.CLICK)
+          onSelectTool(tool)
+        }
     } else {
       Modifier
     }
   Surface(
     shape = rowShape,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
     modifier = Modifier.fillMaxWidth().then(clickableModifier),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(
-        modifier = Modifier.size(32.dp),
-        contentAlignment = Alignment.Center,
+      Surface(
+        shape = rowShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+        contentColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(36.dp),
       ) {
-        Icon(
-          imageVector = QuickToolSearchCatalog.iconFor(tool),
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(20.dp),
-        )
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = QuickToolSearchCatalog.iconFor(tool),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+          )
+        }
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(
@@ -360,11 +350,11 @@ private fun WhatsNewToolIndexRow(
         )
       }
       if (onSelectTool != null) {
-        Text(
-          text = "Abrir",
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.primary,
+        Icon(
+          imageVector = NextToolsIcons.ExpandMore,
+          contentDescription = "Abrir ${tool.title}",
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f },
         )
       }
     }

@@ -2,6 +2,7 @@ package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -62,8 +64,8 @@ import java.util.Locale
 val CompactButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
 
 /**
- * Barra segmentada limpia estilo iOS / Material 3 que adapta su tipografía ante escalas de fuente grandes
- * y usa formas unificadas (`MaterialTheme.shapes.medium` / `small`) con cambio de tema atómico.
+ * Barra segmentada limpia estilo iOS / Material 3 que adapta su tipografía ante escalas de fuente grandes,
+ * suaviza la transición cromática de la pestaña activa y respeta animaciones reducidas.
  */
 @Composable
 fun GlassSegmentedControl(
@@ -74,6 +76,7 @@ fun GlassSegmentedControl(
 ) {
   val view = LocalView.current
   val surfaces = nextToolsSurfaceColors()
+  val animatorsOn = LocalSystemAnimatorsEnabled.current
   val border = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
   val fontScale = LocalDensity.current.fontScale
   val textStyle =
@@ -83,11 +86,18 @@ fun GlassSegmentedControl(
   val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
   val unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
   val segmentShape = MaterialTheme.shapes.small
+  val colorSpec =
+    remember(animatorsOn) {
+      tween<Color>(
+        durationMillis = if (animatorsOn) 180 else 0,
+        easing = NextToolsMotion.StandardEasing,
+      )
+    }
 
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.medium,
-    color = surfaces.cardSurface,
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor = MaterialTheme.colorScheme.onSurface,
     border = border,
   ) {
@@ -98,13 +108,26 @@ fun GlassSegmentedControl(
       options.forEachIndexed { index, label ->
         val selected = index == selectedIndex
         val interactionSource = remember { MutableInteractionSource() }
+        val pillBg by
+          animateColorAsState(
+            targetValue = if (selected) primaryColor else Color.Transparent,
+            animationSpec = colorSpec,
+            label = "FondoPestanaSegmentada",
+          )
+        val labelColor by
+          animateColorAsState(
+            targetValue = if (selected) onPrimaryColor else unselectedTextColor,
+            animationSpec = colorSpec,
+            label = "TextoPestanaSegmentada",
+          )
         Box(
           modifier =
             Modifier
               .weight(1f)
               .tactilePressScale(interactionSource, NextToolsMotion.TACTILE_PRESSED_SCALE_CHIP)
               .clip(segmentShape)
-              .background(if (selected) primaryColor else Color.Transparent)
+              .background(pillBg)
+              .semantics { semanticSelected = selected }
               .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -120,7 +143,7 @@ fun GlassSegmentedControl(
             text = label,
             style = textStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) onPrimaryColor else unselectedTextColor,
+            color = labelColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

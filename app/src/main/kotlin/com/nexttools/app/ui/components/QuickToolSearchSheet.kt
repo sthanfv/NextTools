@@ -1,7 +1,5 @@
 package com.nexttools.app.ui.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,12 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -26,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,9 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +38,8 @@ import com.nexttools.app.domain.model.RecordsHistoryFilter
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.theme.NextToolsSheetShape
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Entrada indexada de una utilidad o herramienta de NextTools para el buscador rápido superior.
@@ -99,64 +96,56 @@ object QuickToolSearchCatalog {
         title = "Modo Juegos (Wi-Fi Rápido y Fluidez)",
         subtitle = "Mi Equipo → Limpieza • Menos retraso en partidas y No Molestar",
         keywords = "juegos gamer wifi gaming baja latencia no molestar aot adb",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "saf_cleaner",
         title = "Limpiador de Carpetas y Archivos Duplicados",
         subtitle = "Mi Equipo → Limpieza • Instaladores sobrantes, temporales y copias repetidas",
         keywords = "limpiador limpieza duplicados saf carpetas espacio basura",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "app_manager",
         title = "Gestor de Apps y Limpieza Segura",
         subtitle = "Mi Equipo → Limpieza • Espacio real, apps que no usas y pausa reversible",
         keywords = "apps aplicaciones desinstalar bloatware uad adb",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "specs_drm",
         title = "Ficha del Teléfono, GPU, Almacenamiento y Cámaras",
         subtitle = "Mi Equipo → Ficha • GPU/Vulkan, velocidad de disco, audio/USB, NFC y cámaras",
         keywords = "ficha pantalla hz hdr codecs widevine drm camaras gpu vulkan almacenamiento velocidad usb audio bluetooth nfc esim strongbox",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 3,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 3,
       ),
       QuickToolCatalogItem(
         id = "deep_processes_root",
         title = "Procesos Reales (RAM/CPU) y Sensores Internos",
         subtitle = "Mi Equipo → Salud • Auditoría Shizuku y desgaste UFS/BMS/GPU con Root",
         keywords = "procesos ram pss cpu pantalla sot shizuku root ufs desgaste flash bms termico selinux",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "flashlight",
         title = "Linterna LED (Fija, SOS y Estrobo)",
         subtitle = "Herramientas → Utilidades • Señal luminosa trasera",
         keywords = "linterna flash sos estrobo luz",
-        targetTab = NextToolsTab.SENSORES,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.SENSORES, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "speaker_eject",
         title = "Limpiador Acústico de Altavoz (165 Hz)",
         subtitle = "Herramientas → Utilidades • Expulsión de polvo y humedad por onda",
         keywords = "altavoz bocina agua polvo limpiar 165 hz sonido",
-        targetTab = NextToolsTab.SENSORES,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.SENSORES, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "sound_meter",
         title = "Medidor de Ruido Ambiental (dB)",
         subtitle = "Herramientas → Utilidades • Nivel de sonido en vivo sin grabar audio",
         keywords = "sonometro decibelios microfono ruido db audio",
-        targetTab = NextToolsTab.SENSORES,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.SENSORES, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "photo_exif",
@@ -191,72 +180,63 @@ object QuickToolSearchCatalog {
         title = "Brújula 3D, Nivel y Detector de Metales",
         subtitle = "Herramientas → Sensores • Imán calibrable, medidor de luz y presión",
         keywords = "sensores brujula nivel burbuja metales iman luxometro luz barometro altitud",
-        targetTab = NextToolsTab.SENSORES,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.SENSORES, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "gps_weather",
         title = "GPS Satelital y Clima Local",
         subtitle = "Herramientas → GPS • Ubicación exacta, satélites y clima cercano",
         keywords = "gps gnss satelites mapa coordenadas clima altitud",
-        targetTab = NextToolsTab.SENSORES,
-        targetSubTab = 3,
+        targetTab = NextToolsTab.SENSORES, targetSubTab = 3,
       ),
       QuickToolCatalogItem(
         id = "wifi_state",
         title = "Estado de Wi-Fi, Señal Móvil y Consumo de Datos",
         subtitle = "Internet → Estado • Mejor canal Wi-Fi, 4G/5G y gasto de megas por app",
         keywords = "wifi bssid ssid rssi ip publica dns router consumo datos megas gb apps",
-        targetTab = NextToolsTab.RED,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.RED, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "net_probes",
         title = "Pruebas de Velocidad, Estabilidad y Sitio Seguro",
         subtitle = "Internet → Pruebas • Descarga real, tiempo de respuesta y seguridad web",
         keywords = "velocidad mbps ping latencia jitter dns https tls certificado",
-        targetTab = NextToolsTab.RED,
-        targetSubTab = 1,
+        targetTab = NextToolsTab.RED, targetSubTab = 1,
       ),
       QuickToolCatalogItem(
         id = "lan_scanner",
         title = "Radar de Red Local (LAN)",
         subtitle = "Internet → Red Local • Equipos conectados en tu Wi-Fi y sus marcas",
         keywords = "lan red local dispositivos mac oui router puertos netbios upnp mdns",
-        targetTab = NextToolsTab.RED,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.RED, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "ble_radar",
         title = "Radar Bluetooth Cercano (BLE)",
         subtitle = "Internet → Red Local • Accesorios, relojes y posibles rastreadores cerca",
         keywords = "bluetooth ble radar cercano airtag smarttag tile rastreador baliza audifonos reloj",
-        targetTab = NextToolsTab.RED,
-        targetSubTab = 2,
+        targetTab = NextToolsTab.RED, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
         id = "local_firewall",
         title = "Cortafuegos Local (Bloquear Internet por App)",
         subtitle = "Internet → Bloqueo • Bloquea salida a red por app con VPN local sin Root",
         keywords = "cortafuegos firewall bloqueo bloquear apps internet vpn local privacidad datos",
-        targetTab = NextToolsTab.RED,
-        targetSubTab = 3,
+        targetTab = NextToolsTab.RED, targetSubTab = 3,
       ),
       QuickToolCatalogItem(
         id = "history_export",
         title = "Historial SQLite, Comparador y Exportar PDF/CSV",
         subtitle = "Historial • Guardados, Antes vs. Después y reporte técnico A4",
         keywords = "historial sqlite pdf csv json exportar reporte comparar",
-        targetTab = NextToolsTab.ARCHIVOS,
-        targetSubTab = 0,
+        targetTab = NextToolsTab.ARCHIVOS, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
         id = "about_legal",
         title = "Acerca de, Versión y Legal",
         subtitle = "Mi Equipo → Ficha • Versión, privacidad, términos y licencias",
         keywords = "version compilacion acerca legal privacidad terminos condiciones licencias soporte",
-        targetTab = NextToolsTab.HARDWARE,
-        targetSubTab = 3,
+        targetTab = NextToolsTab.HARDWARE, targetSubTab = 3,
       ),
     )
 
@@ -318,10 +298,31 @@ fun QuickToolSearchSheet(
   onDismiss: () -> Unit,
   onSelectTool: (QuickToolCatalogItem) -> Unit,
 ) {
-  val view = LocalView.current
+  val context = LocalContext.current
+  val catalogById = remember { QuickToolSearchCatalog.items.associateBy { it.id } }
   var query by rememberSaveable { mutableStateOf("") }
+  var favoriteIds by remember { mutableStateOf<List<String>>(emptyList()) }
+  var recentIds by remember { mutableStateOf<List<String>>(emptyList()) }
+  LaunchedEffect(Unit) {
+    val (loadedFavorites, loadedRecents) =
+      withContext(Dispatchers.IO) { QuickToolUsageStore.load(context, catalogById.keys) }
+    favoriteIds = loadedFavorites
+    recentIds = loadedRecents
+  }
+
   val filtered = remember(query) { QuickToolSearchCatalog.filter(query) }
+  val favoriteSet = remember(favoriteIds) { favoriteIds.toSet() }
+  val favoriteTools = remember(favoriteIds, catalogById) { QuickToolUsagePolicy.resolveItemsByIds(favoriteIds, catalogById) }
+  val recentTools = remember(recentIds, catalogById) { QuickToolUsagePolicy.resolveItemsByIds(recentIds, catalogById) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+  val openAndRememberTool: (QuickToolCatalogItem) -> Unit = { tool ->
+    val nextRecents = QuickToolUsagePolicy.recordRecent(recentIds, tool.id)
+    recentIds = nextRecents
+    QuickToolUsageStore.saveRecents(context, nextRecents)
+    onSelectTool(tool)
+    onDismiss()
+  }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -332,12 +333,24 @@ fun QuickToolSearchSheet(
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = NextToolsSpacing.screenHorizontal).padding(bottom = 24.dp),
     ) {
-      Text(
-        text = "Buscar herramienta o utilidad",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Buscar herramienta o utilidad",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = "${filtered.size}/${QuickToolSearchCatalog.items.size}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       OutlinedTextField(
         value = query,
@@ -346,9 +359,7 @@ fun QuickToolSearchSheet(
         leadingIcon = { Icon(NextToolsIcons.Search, contentDescription = null) },
         trailingIcon = {
           if (query.isNotEmpty()) {
-            TactileIconButton(onClick = { query = "" }) {
-              Icon(NextToolsIcons.Close, contentDescription = "Limpiar búsqueda")
-            }
+            TactileIconButton(onClick = { query = "" }) { Icon(NextToolsIcons.Close, contentDescription = "Limpiar búsqueda") }
           }
         },
         singleLine = true,
@@ -356,66 +367,59 @@ fun QuickToolSearchSheet(
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(modifier = Modifier.height(10.dp))
-
-      LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-        contentPadding = PaddingValues(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        items(items = filtered, key = { it.id }, contentType = { "search_tool_row" }) { tool ->
-          val rowInteraction = remember { MutableInteractionSource() }
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .tactilePressScale(rowInteraction, pressedScale = 0.985f)
-                .clip(itemShape)
-                .clickable(interactionSource = rowInteraction, indication = null) {
-                  view.performTactileFeedback(TactileFeedbackType.CLICK)
-                  onSelectTool(tool)
-                  onDismiss()
-                }
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+      if (query.isBlank()) {
+        QuickToolShortcutsSection(
+          favoriteTools = favoriteTools,
+          recentTools = recentTools,
+          onOpenTool = openAndRememberTool,
+        )
+      }
+      if (filtered.isEmpty()) {
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Surface(
-              shape = itemShape,
-              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-              contentColor = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(38.dp),
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(
-                  imageVector = QuickToolSearchCatalog.iconFor(tool),
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = tool.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = tool.subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
+            Text(
+              text = "Sin coincidencias para «${query.trim()}»",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = "Prueba con: batería, QR, Wi-Fi, PDF, fotos o limpieza.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TactileTextButton(onClick = { query = "" }) { Text("Ver todas") }
           }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        }
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
+          contentPadding = PaddingValues(vertical = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          items(items = filtered, key = { it.id }, contentType = { "search_tool_row" }) { tool ->
+            QuickToolSearchRow(
+              tool = tool,
+              isFavorite = tool.id in favoriteSet,
+              itemShape = itemShape,
+              onOpenTool = { openAndRememberTool(tool) },
+              onToggleFavorite = {
+                val updated = QuickToolUsagePolicy.toggleFavorite(favoriteIds, tool.id)
+                favoriteIds = updated
+                QuickToolUsageStore.saveFavorites(context, updated)
+              },
+            )
+          }
         }
       }
-
       Spacer(modifier = Modifier.height(10.dp))
       val version = remember { resolveRuntimeAppVersion() }
       Text(

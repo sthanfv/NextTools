@@ -35,6 +35,7 @@ import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
+import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.domain.model.SecurityAuditReport
@@ -43,10 +44,12 @@ import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanReport
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
+import com.nexttools.app.ui.components.CircularRevealPolicy
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.HardwareCheckDialog
 import com.nexttools.app.ui.components.LiquidGlassBackground
 import com.nexttools.app.ui.components.adaptiveListContentPadding
+import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 
@@ -125,6 +128,8 @@ fun HardwareScreen(
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  networkSnapshot: NetworkSnapshot = NetworkSnapshot(),
+  onOpenNetworkStatus: () -> Unit = {},
   onNavigateToTool: ((com.nexttools.app.ui.components.QuickToolCatalogItem) -> Unit)? = null,
   onSubTabChanged: (Int) -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
@@ -244,7 +249,13 @@ fun HardwareScreen(
   AdaptiveScreenContainer(modifier = modifier) { isTablet ->
     LazyColumn(
       state = listState,
-      modifier = Modifier.fillMaxSize(),
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .circularRevealOnKeyChange(
+            revealKey = subTab,
+            origin = CircularRevealPolicy.resolveTabOrigin(subTab, HardwareSubTabs.size, yFraction = 0.04f),
+          ),
       contentPadding = adaptiveListContentPadding(),
       verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.sectionGap),
     ) {
@@ -292,6 +303,9 @@ fun HardwareScreen(
             onOpenPowerMonitor = onOpenPowerMonitor,
             deepTelemetry = deepTelemetry,
             healthCurePlan = healthCurePlan,
+            networkSnapshot = networkSnapshot,
+            securityFindingsCount = securityFindings.size,
+            onOpenNetworkStatus = onOpenNetworkStatus,
             onExecuteCureAction = { action ->
               when (action) {
                 HealthCureAction.OPTIMIZE_MEMORY -> onOptimizeMemoryClick()

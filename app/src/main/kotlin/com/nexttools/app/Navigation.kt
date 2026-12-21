@@ -359,8 +359,9 @@ fun MainNavigation(
                   NextToolsTab.HARDWARE ->
                     HardwareTabPage(
                       viewModel = viewModel, hardwareVm = hardwareVm, storageSecVm = storageSecVm,
-                      toolsVm = toolsVm, recordsVm = recordsVm, hardwareCheckModalOpen = hardwareCheckModalOpen,
-                      subTabRequest = subTabRequest, onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
+                      toolsVm = toolsVm, networkVm = networkVm, recordsVm = recordsVm,
+                      hardwareCheckModalOpen = hardwareCheckModalOpen, subTabRequest = subTabRequest,
+                      onToggleAudioMeterOrRequestPermission = onToggleAudioMeterOrRequestPermission,
                       haptic = haptic, notify = notify, privilegeVm = privilegeVm,
                       onSubTabChanged = { activeHardwareSubTab = it },
                     )

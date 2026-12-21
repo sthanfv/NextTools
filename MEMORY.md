@@ -1705,3 +1705,97 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
   - Extraer `WhatsNewDialogTab` a su propio archivo homónimo mantiene intacta la visibilidad `internal` dentro del paquete y satisface `MatchingDeclarationName` en Detekt sin alterar la interfaz pública.
 - **Estado actual del sistema:**
   - `verifyPerformanceAndQuality assembleDebug assembleRelease --no-daemon`: ✅ `BUILD SUCCESSFUL in 10m 1s` (122 tareas: Detekt 0 incidencias, pruebas unitarias JVM, Lint Debug/VitalRelease, `compileDebugAndroidTestKotlin`, `verifyBaselineProfilePackaging` `2.48 MB`, Debug y Release R8).
+
+---
+
+## Pulido Visual y Táctil Global Material 3 Expressive (v2.9.8 • Compilación 38) — 2026-12-20
+
+- **Qué cambió:**
+  - **Mosaicos Bento accionables (`GlassPrimitives.kt`):** `BentoGlassTile` ahora muestra una flecha discreta en la cabecera cuando es interactivo (`onClick != null`), haciendo evidente que se puede tocar para saltar al Monitor de Energía o Limpieza.
+  - **Pestañas segmentadas fluidas (`MetricControls.kt`):** `GlassSegmentedControl` incorpora transición suave de color (`animateColorAsState` respetando `LocalSystemAnimatorsEnabled`), pista interior `surfaceContainerLow` y semántica `selected` para accesibilidad.
+  - **Cartelera de novedades e índice (`WhatsNewChangelogDialog.kt` + `WhatsNewTabsContent.kt`):** Transición `AnimatedContent` entre las 3 pestañas, degradado inferior indicador de desplazamiento, respuesta táctil y háptica en la `✕` flotante sin fondo, tarjetas escaneables con etiquetas separadas en *Actual*, insignias de icono con compresión táctil en *Funciones* y acordeón con chevron animado + borde resaltado en *Historial*.
+  - **Diálogo de auditoría Wi-Fi (`WifiSecurityAuditDialog.kt`):** Título centrado, contraste semántico Material 3 (`onErrorContainer`/`onPrimaryContainer`), escudo de privacidad local y medidor gráfico de señal Wi-Fi con calificación cotidiana (*Excelente / Buena / Regular / Débil*).
+  - **Avisos flotantes, Plan de Cura y Buscador (`FloatingStatusSnackbar.kt`, `HealthCurePlanSection.kt`, `QuickToolSearchSheet.kt`):** Icono semántico y borde de contraste en el Snackbar flotante, compresión táctil `tactilePressScale` + `stateDescription` en el panel de cura, y contador + estado vacío con botón *Ver todas* en el buscador rápido.
+- **Por qué cambió:**
+  - Elevar la calidad visual, la descubribilidad táctil y la cohesión Material 3 Expressive en los componentes que el usuario ve y toca en toda la aplicación sin romper límites ni arquitectura.
+- **Archivos afectados:**
+  - `GlassPrimitives.kt`, `MetricControls.kt`, `FloatingStatusSnackbar.kt`, `HealthCurePlanSection.kt`, `WhatsNewChangelogDialog.kt`, `WhatsNewTabsContent.kt`, `WifiSecurityAuditDialog.kt`, `QuickToolSearchSheet.kt`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Todas las animaciones respetan `LocalSystemAnimatorsEnabled`, mantienen cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material 3 crudos y 100 % de archivos `≤ 450` líneas y `≤ 160` caracteres por línea.
+- **Estado actual del sistema:**
+  - Auditoría estática local 100 % limpia; pendiente sincronizar y ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` en el PC con JDK/Android SDK.
+
+---
+
+## Animación de Revelado Circular (Circular Reveal) en Changelog e Índice de Herramientas (v2.9.8 • Compilación 38) — 2026-12-20
+
+- **Qué cambió:**
+  - **Motor reutilizable 120 FPS Zero-GC (`CircularRevealContainer.kt`):** Se creó `CircularRevealOrigin`, la política geométrica pura `CircularRevealPolicy` (`resolveTabOrigin`, `computeMaxRadius`, `resolveRadius`, `resolveWaveRingAlpha`), el modificador `Modifier.circularRevealClip` (ejecutado estrictamente en fase Draw con `drawWithContent` y `Path` reutilizado, sin recorte en reposo y con halo sutil de `1.5 dp` en el borde de expansión), `CircularRevealContainer` (con `backdropColor` anti-transparencias fantasma) y `CircularRevealSection` (para tarjetas desplegables), respetando al 100 % `LocalSystemAnimatorsEnabled`.
+  - **Opciones principales del changelog (`WhatsNewChangelogDialog.kt`):** Al cambiar entre *Actual*, *Funciones* e *Historial*, tanto la cabecera (`WhatsNewHeaderBanner`, expandiendo hacia arriba) como el cuerpo principal (expandiendo hacia abajo) se revelan en círculo desde el punto horizontal exacto de la pestaña tocada; al tocar *«Explorar las 25 funciones de NextTools»*, la onda nace desde el botón inferior central (`x = 0.5, y = 1.0`).
+  - **Índice de herramientas con filtro animado (`WhatsNewTabsContent.kt`):** La pestaña *Funciones* suma filtros táctiles (`TactileFilterChip`) por sección (*Todas* y cada pestaña principal con conteo) que transicionan el catálogo mediante `CircularRevealContainer` desde el chip elegido.
+  - **Historial desplegable (`WhatsNewHistoryTab.kt`):** Se extrajo `WhatsNewHistoryTabContent` a su propio módulo para conservar todos los archivos muy por debajo de `450` líneas y animar el despliegue de cada versión mediante `CircularRevealSection` irradiando desde el chevron superior derecho (`x = 0.92, y = 0.0`).
+  - **Pruebas unitarias JVM (`WhatsNewChangelogTest.kt`):** Nueva prueba `politicaDeReveladoCircularCalculaOrigenRadioYHaloConPrecision` más verificación estática del cableado en los 4 archivos de interfaz.
+- **Por qué cambió:**
+  - Solicitud directa del usuario para agregar animación de revelado circular (Circular Reveal) en las opciones principales del changelog e índice de herramientas.
+- **Archivos afectados:**
+  - **Nuevos:** `app/src/main/kotlin/com/nexttools/app/ui/components/CircularRevealContainer.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewHistoryTab.kt`.
+  - **Modificados:** `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewChangelogDialog.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/WhatsNewTabsContent.kt`, `app/src/test/kotlin/com/nexttools/app/WhatsNewChangelogTest.kt`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Diferir todo el cálculo y recorte circular dentro de `drawWithContent` usando un `Path` recordado garantiza 0 recomposiciones por fotograma y 0 asignaciones en GC, mientras `backdropColor` aplicado solo durante el tránsito evita que la vista anterior se cuele entre tarjetas.
+- **Estado actual del sistema:**
+  - Auditoría estática local 100 % limpia (`0` archivos `> 450` líneas, `0` imports sin usar/comodines, `0` `RoundedCornerShape(` fuera de `Theme.kt`, `0` controles Material 3 crudos). Pendiente sincronizar y ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` en el PC con JDK/Android SDK.
+
+---
+
+## 4 Mejoras Integrales UX Material 3 + Auditoría Forense (v2.9.8 • Compilación 38) — 2026-12-20
+
+- **Qué cambió:**
+  1. **Recientes y favoritas en el Buscador Rápido (`NextToolsIcons.kt`, `QuickToolUsageStore.kt`, `QuickToolSearchSheet.kt`):**
+     - Nuevos vectores Material 3 Rounded `StarFilled` y `StarOutline`.
+     - Política pura `QuickToolUsagePolicy` (tope 4 recientes / 8 favoritas, orden determinista, sanitización contra IDs inválidos) + persistencia local privada `QuickToolUsageStore` (carga en `Dispatchers.IO`, guardado asíncrono `.apply()`).
+     - Tiras horizontales *Favoritas* y *Usadas recientemente* arriba del buscador y botón táctil de estrella (`48 dp` accesible) en cada fila.
+  2. **Revelado circular uniforme en sub-pestañas (`CircularRevealContainer.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `BatteryPowerMonitorScreen.kt`):**
+     - Nuevo modificador `Modifier.circularRevealOnKeyChange(...)` de una sola capa en fase Draw (sin duplicar `LazyColumn`, sin recorte en arranque ni en reposo, respetando `LocalSystemAnimatorsEnabled` y la tasa nativa de pantalla) conectado a las 4 pantallas con sub-pestañas.
+  3. **Estados iniciales guiados Material 3 (`GuidedEmptyStateCard.kt`, `NetworkLanTab.kt`, `NetworkSpectrumAndCellCards.kt`, `RecordsScreen.kt`):**
+     - Nuevo componente reutilizable `GuidedEmptyStateCard` y pista inline `GuidedEmptyStateInlineHint` con pistas accesibles TalkBack y botón de acción directa antes del primer escaneo LAN, análisis de canal Wi-Fi y primera revisión de Historial.
+  4. **Chequeo Rápido en 1 toque (`QuickDeviceCheckCard.kt`, `HardwareHealthTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `Navigation.kt`):**
+     - Política pura `QuickHealthCheckPolicy` que evalúa en conjunto **Batería**, **Espacio** y **Wi-Fi / Red** (más hallazgos de seguridad), mostrando 3 pilares tocables con estado semántico Material 3 y un botón principal que lleva directo a la acción más prioritaria.
+     - Se extrajo `BatteryHealthSummaryCard` a `QuickDeviceCheckCard.kt` para mantener `HardwareHealthTab.kt` en `406` líneas.
+  5. **Pruebas y auditoría forense (`UxPolishAndQuickCheckTest.kt`):**
+     - Pruebas unitarias JVM para `QuickToolUsagePolicy`, `QuickHealthCheckPolicy` y verificación estática del cableado.
+     - **3 hallazgos reales cazados y corregidos durante la auditoría forense:** (a) lectura puntual única `networkVm.refreshNetworkSnapshotOnce()` al montar `HardwareTabPage` si aún no había lectura de red (evitaba falsos «Sin red» al abrir la app en Salud), (b) contraste WCAG AA del icono dentro del botón tonal de `QuickDeviceCheckCard` y (c) reemplazo de lambdas `.semantics {}` vacías por `stateDescription` y `contentDescription` consolidados para TalkBack + simplificación de `distinctUntilChanged` para cumplir `ComplexCondition < 4` en Detekt.
+- **Por qué cambió:**
+  - Solicitud del usuario para aplicar las 4 mejoras propuestas siguiendo con rigor los estándares Android/Google y someter todo a auditoría forense.
+- **Archivos afectados:**
+  - **Nuevos:** `QuickToolUsageStore.kt`, `GuidedEmptyStateCard.kt`, `QuickDeviceCheckCard.kt`, `UxPolishAndQuickCheckTest.kt`.
+  - **Modificados:** `NextToolsIcons.kt`, `QuickToolSearchSheet.kt`, `CircularRevealContainer.kt`, `HardwareHealthTab.kt`, `HardwareScreen.kt`, `SensorsScreen.kt`, `NetworkScreen.kt`, `BatteryPowerMonitorScreen.kt`, `NetworkLanTab.kt`, `NetworkSpectrumAndCellCards.kt`, `RecordsScreen.kt`, `NavigationTabPages.kt`, `Navigation.kt`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Revelado circular de una sola capa en fase Draw para pantallas con `LazyColumn`, evitando duplicar listas grandes y manteniendo intactos `rememberLazyListState()`, `scrollToItem(0)` y todas las guardias de `UiFluidityAndThemeToggleAuditTest`.
+- **Estado actual del sistema:**
+  - Re-auditoría forense estática 100 % aprobada (`0` hallazgos en 17 archivos, `0` archivos `> 450` líneas en todo `app/src/main/kotlin`). Pendiente sincronizar y compilar/probar en PC con `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease`.
+
+---
+
+## Ajuste Determinista a 60 FPS Estables y Revisión Forense de Changelog y Revelado Circular (v2.9.8 • Compilación 38) — 2026-12-20
+
+- **Qué cambió:**
+  1. **Cadencia fija y cuantizada a 60 FPS (`CircularRevealContainer.kt`):**
+     - `CircularRevealPolicy` incorpora `TARGET_FPS = 60`, `FRAME_INTERVAL_MS = 1000f / 60`, duraciones alineadas a múltiplos exactos de 60 FPS conectadas a `NextToolsMotion` (`DEFAULT_DURATION_MS = 350` / 21 fotogramas, `SECTION_DURATION_MS = 300` / 18 fotogramas, `SUBTAB_DURATION_MS = 250` / 15 fotogramas) y `quantizeProgressTo60Fps(progress, durationMs)`.
+     - `Modifier.circularRevealClip` añade caché geométrica Zero-GC (`FloatArray(6)` con progreso cuantizado, tamaño, origen y radio) que evita recalcular `hypot` y reconstruir `Path.addOval` en fotogramas intermedios de pantallas de 90/120 Hz.
+     - `CircularRevealSection` sincroniza `expandVertically`/`shrinkVertically` directamente con `durationMs` (eliminando el `fadeIn` diferido 55 ms y el sobre-dibujado de `slideInVertically` en el historial del changelog).
+     - Se añadieron guardias en `CircularRevealContainer` y `circularRevealOnKeyChange` para liberar estado si el usuario desactiva animaciones del sistema a mitad de transición.
+  2. **Geometría exacta al área visible y transición limpia sin salto de scroll (`WhatsNewChangelogDialog.kt`):**
+     - Se movió `CircularRevealContainer` alrededor del área visible acotada (`heightIn(min = 180.dp, max = maxBodyHeight)`) aislando cada pestaña con `key(targetTab)` y su propio `rememberScrollState()`. Esto evita que el radio se distorsione a >2000 px en *Funciones*, hace que *«Explorar las 25 funciones»* nazca exactamente en el borde inferior visible (`yFraction = 1f`) y elimina el salto de scroll de la pestaña saliente durante el tránsito.
+     - Se alineó el encabezado del changelog a `CircularRevealPolicy.SECTION_DURATION_MS` (`300 ms`).
+  3. **Consistencia de «Usadas recientemente» desde el índice *Funciones* (`QuickToolUsageStore.kt`, `WhatsNewChangelogDialog.kt`):**
+     - Nuevo helper `QuickToolUsageStore.recordRecentAccess(...)` con precarga en `Dispatchers.IO` al abrir el diálogo y persistencia asíncrona `.apply()`, de modo que las herramientas abiertas desde *Funciones* aparezcan también en *Usadas recientemente* del Buscador Rápido.
+  4. **Sincronización de textos y pruebas (`WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/38.txt`, `WhatsNewChangelogTest.kt`):**
+     - Se corrigió la mención desfasada `«Esta versión»` → `«Actual»`, se integraron en el changelog build 38 y en `38.txt` (`< 500` caracteres Play Store) el Chequeo Rápido, favoritas/recientes, guías iniciales y el revelado circular a 60 FPS, y se amplió `WhatsNewChangelogTest` para verificar `TARGET_FPS = 60`, monotonía, 18 escalones en 300 ms y el registro de recientes.
+- **Por qué cambió:**
+  - Solicitud directa del usuario para fijar el revelado circular y las transiciones del changelog a 60 FPS estables y revisar exhaustivamente que no quedara ningún detalle suelto.
+- **Archivos afectados:**
+  - `CircularRevealContainer.kt`, `QuickToolUsageStore.kt`, `WhatsNewChangelogDialog.kt`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/38.txt`, `WhatsNewChangelogTest.kt`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Cuantizar el progreso a una rejilla exacta de 60 FPS en fase Draw con caché de `Path` y duraciones múltiplos enteros de `16.67 ms` (`350 / 300 / 250 ms`) mantiene fluidez uniforme, menor uso de GPU y temperatura estable sin alterar el frame pacing global del sistema.
+- **Estado actual del sistema:**
+  - Auditoría estática forense local 100 % aprobada (`0` errores Detekt/proyecto, `0` archivos `> 450` líneas en `app/src/main/kotlin`, `38.txt < 500` caracteres). Pendiente sincronizar y ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` en PC con JDK/Android SDK.

@@ -37,7 +37,9 @@ import com.nexttools.app.domain.model.WifiAccessPointInfo
 import com.nexttools.app.domain.model.WifiSpectrumReport
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.GuidedEmptyStateInlineHint
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -163,6 +165,14 @@ internal fun WifiSpectrumCard(
           overflow = TextOverflow.Ellipsis,
         )
       }
+    }
+
+    if (report.accessPoints.isEmpty() && !isScanning) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      GuidedEmptyStateInlineHint(
+        icon = NextToolsIcons.NetworkRadar,
+        text = "Verás qué tan saturado está tu Wi-Fi frente a redes vecinas y cuál es el canal más libre para mejorar la velocidad.",
+      )
     }
 
     if (report.recommendations.isNotEmpty()) {
