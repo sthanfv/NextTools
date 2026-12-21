@@ -1798,4 +1798,23 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Decisiones técnicas tomadas:**
   - Cuantizar el progreso a una rejilla exacta de 60 FPS en fase Draw con caché de `Path` y duraciones múltiplos enteros de `16.67 ms` (`350 / 300 / 250 ms`) mantiene fluidez uniforme, menor uso de GPU y temperatura estable sin alterar el frame pacing global del sistema.
 - **Estado actual del sistema:**
-  - Auditoría estática forense local 100 % aprobada (`0` errores Detekt/proyecto, `0` archivos `> 450` líneas en `app/src/main/kotlin`, `38.txt < 500` caracteres). Pendiente sincronizar y ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` en PC con JDK/Android SDK.
+  - Auditoría estática forense local 100 % aprobada (`0` errores Detekt/proyecto, `0` archivos `> 450` líneas en `app/src/main/kotlin`, `38.txt < 500` caracteres).
+
+---
+
+## Validación Final en PC, Corrección de Lint/Test y Compilación Release (v2.9.8 • Compilación 38) — 2026-12-21
+
+- **Qué cambió:**
+  - Se sincronizó `HealthCurePlanV290Test.kt` (`cableadoUiConectaPlanDeCuraYMosaicosBentoAccionables`) para verificar `"Capacidad"` y `"Ritmo de carga"` en `QuickDeviceCheckCard.kt` (donde se extrajo `BatteryHealthSummaryCard`).
+  - Se corrigió el error de Android Lint `StateFlowValueCalledInComposition` en `NavigationTabPages.kt` (`collectAsStateWithLifecycle(initialValue = remember { NetworkSnapshot() })`).
+- **Por qué cambió:**
+  - Garantizar que toda la puerta `verifyPerformanceAndQuality`, Detekt, 192/192 pruebas unitarias, Lint Debug/VitalRelease, Baseline Profile y compilación Release R8 pasen al 100 %.
+- **Archivos afectados:**
+  - `app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationTabPages.kt`, `app/src/test/kotlin/com/nexttools/app/HealthCurePlanV290Test.kt`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Usar `remember { NetworkSnapshot() }` como `initialValue` en `collectAsStateWithLifecycle` evita leer `.value` de un `StateFlow` durante la composición y recibe inmediatamente la emisión inicial del flujo subyacente en `ON_START`.
+- **Estado actual del sistema:**
+  - `verifyPerformanceAndQuality assembleDebug assembleRelease --no-daemon`: ✅ `BUILD SUCCESSFUL in 4m 13s` (122 tareas: Detekt `0` incidencias, `192/192` pruebas unitarias JVM, `lintDebug` + `lintVitalRelease` limpios, `verifyBaselineProfilePackaging` `2.49 MB`).
+  - Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):
+    - `app-release.apk`: `2,644,979` bytes | SHA-256 `F976C895DECE7A237C8A1ED1B737B2FA9979B12626AC56ED36CB6A8BB2E5E635`
+    - `app-debug.apk`: `16,877,878` bytes | SHA-256 `4404B4A4848BBCBA3C165635E626E25D24FBDE9CE32EE41658AB3022FE102037`

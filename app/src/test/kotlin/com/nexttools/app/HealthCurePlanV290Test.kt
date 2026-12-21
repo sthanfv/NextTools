@@ -149,8 +149,10 @@ class HealthCurePlanV290Test {
     assertTrue("Aviso Preventivo debe ofrecer acción directa al Monitor", healthTab.contains("Revisar carga y temperatura"))
     assertTrue("Mosaico RAM debe abrir Limpieza → Apps", healthTab.contains("HealthCureAction.OPEN_CLEANER_APPS"))
     assertTrue("Mosaico Espacio debe abrir Limpieza → Caché", healthTab.contains("HealthCureAction.OPEN_CLEANER_STORAGE"))
-    assertTrue("Etiqueta corta Capacidad presente", healthTab.contains("\"Capacidad\""))
-    assertTrue("Etiqueta corta Ritmo de carga presente", healthTab.contains("\"Ritmo de carga\""))
+    assertTrue("HardwareHealthTab debe renderizar BatteryHealthSummaryCard", healthTab.contains("BatteryHealthSummaryCard("))
+    val quickCheck = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/QuickDeviceCheckCard.kt").readText()
+    assertTrue("Etiqueta corta Capacidad presente", quickCheck.contains("\"Capacidad\""))
+    assertTrue("Etiqueta corta Ritmo de carga presente", quickCheck.contains("\"Ritmo de carga\""))
 
     val hwScreen = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareScreen.kt").readText()
     assertTrue("HardwareScreen debe construir el plan con DeviceHealthRemediationEngine", hwScreen.contains("DeviceHealthRemediationEngine.buildPlan("))

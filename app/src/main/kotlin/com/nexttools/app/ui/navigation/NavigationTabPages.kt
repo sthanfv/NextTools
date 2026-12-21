@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.domain.model.FlashlightMode
+import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
@@ -106,7 +107,7 @@ internal fun HardwareTabPage(
         keyA == keyB
       }
     }
-  val quickNetworkSnapshot by quickNetworkFlow.collectAsStateWithLifecycle(initialValue = networkVm.networkState.value)
+  val quickNetworkSnapshot by quickNetworkFlow.collectAsStateWithLifecycle(initialValue = remember { NetworkSnapshot() })
   LaunchedEffect(Unit) {
     if (!networkVm.networkState.value.isConnected) {
       networkVm.refreshNetworkSnapshotOnce()
