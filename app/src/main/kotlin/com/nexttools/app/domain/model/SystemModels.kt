@@ -76,7 +76,7 @@ enum class ThemePreference(val label: String) {
 
 /**
  * Preferencias locales y seguras de alertas térmicas, cargador lento, cortafuegos 100 % Offline,
- * Material You y modo de tema Claro / Oscuro / Sistema.
+ * Material You, modo negro puro AMOLED y tema Claro / Oscuro / Sistema.
  */
 @Immutable
 data class LocalAlertConfig(
@@ -89,6 +89,7 @@ data class LocalAlertConfig(
   val proactiveWifiCheckEnabled: Boolean = false,
   val proactiveWifiPromptKnownNetworks: Boolean = false,
   val proactiveHealthCheckEnabled: Boolean = false,
+  val amoledBlackEnabled: Boolean = false,
 )
 
 /**

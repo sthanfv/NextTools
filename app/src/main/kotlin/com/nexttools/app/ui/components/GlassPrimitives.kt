@@ -106,13 +106,15 @@ fun LiquidGlassBackground(
 @Composable
 fun adaptiveListContentPadding(): PaddingValues {
   val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val useNavigationRail = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp).useNavigationRail
+  val config = LocalConfiguration.current
+  val spec = AdaptiveLayoutPolicy.resolve(config.screenWidthDp, config.screenHeightDp)
+  val topPadding = if (spec.isCompactHeight) NextToolsSpacing.controlGap else NextToolsSpacing.screenTop
   val bottomClearance =
-    if (useNavigationRail) NextToolsSpacing.sectionGap else NextToolsSpacing.bottomDockClearance
-  return remember(navBarBottom, bottomClearance) {
+    if (spec.useNavigationRail) NextToolsSpacing.sectionGap else NextToolsSpacing.bottomDockClearance
+  return remember(navBarBottom, topPadding, bottomClearance) {
     PaddingValues(
       start = NextToolsSpacing.screenHorizontal,
-      top = NextToolsSpacing.screenTop,
+      top = topPadding,
       end = NextToolsSpacing.screenHorizontal,
       bottom = navBarBottom + bottomClearance,
     )
@@ -120,15 +122,16 @@ fun adaptiveListContentPadding(): PaddingValues {
 }
 
 /**
- * Contenedor adaptativo Android 16 (teléfono, plegable, tablet y ventana libre)
- * que escala el ancho máximo a 920/1120 dp sin `SubcomposeLayout` (cero jank a 120 FPS).
+ * Contenedor adaptativo Android 16 (teléfono, plegable, tablet y ventana libre de escritorio)
+ * que escala el ancho máximo hasta 1240 dp sin `SubcomposeLayout` (cero jank a 120 FPS).
  */
 @Composable
 fun AdaptiveScreenContainer(
   modifier: Modifier = Modifier,
   content: @Composable (isTablet: Boolean) -> Unit,
 ) {
-  val spec = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp)
+  val config = LocalConfiguration.current
+  val spec = AdaptiveLayoutPolicy.resolve(config.screenWidthDp, config.screenHeightDp)
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,

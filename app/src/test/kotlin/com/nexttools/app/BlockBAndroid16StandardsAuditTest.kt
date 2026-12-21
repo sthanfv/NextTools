@@ -1,10 +1,23 @@
 package com.nexttools.app
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import com.nexttools.app.core.notification.Android16ProgressNotificationBuilder
+import com.nexttools.app.core.notification.NotificationGroupCategory
+import com.nexttools.app.core.notification.NotificationGroupCoordinator
 import com.nexttools.app.data.hardware.Android16PerformanceTelemetry
+import com.nexttools.app.domain.model.ThemePreference
 import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
+import com.nexttools.app.ui.navigation.NextToolsWindowHeightClass
 import com.nexttools.app.ui.navigation.NextToolsWindowWidthClass
 import com.nexttools.app.ui.navigation.PredictiveBackTransform
+import com.nexttools.app.ui.theme.AmoledSurfaceColors
+import com.nexttools.app.ui.theme.DarkSurfaceColors
+import com.nexttools.app.ui.theme.LightSurfaceColors
+import com.nexttools.app.ui.theme.ThemeStateHolder
+import com.nexttools.app.ui.theme.resolveDarkColorSchemeForAmoled
+import com.nexttools.app.ui.theme.resolveEffectiveSurfaces
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,18 +27,20 @@ import org.junit.Test
 
 /**
  * Pruebas unitarias JVM rigurosas para el Bloque B (Estándares Android 16 / API 36):
- * Diseño adaptativo con NavigationRail y 2 columnas (≥ 600 dp), PredictiveBackHandler,
- * ADPF CPU/GPU Headroom + ARR y Notificaciones centradas en progreso (ProgressStyle).
+ * Diseño adaptativo con NavigationRail, ventanas redimensionables Modo Escritorio, PredictiveBackHandler,
+ * ADPF CPU/GPU Headroom + ARR, Modo Negro Puro AMOLED, Agrupación Inteligente de Notificaciones
+ * y Píldoras en Vivo (Live Updates / ProgressStyle).
  */
 class BlockBAndroid16StandardsAuditTest {
 
   @Test
-  fun adaptiveLayoutPolicyClassifiesCompactMediumAndExpandedBreakpoints() {
+  fun adaptiveLayoutPolicyClassifiesCompactMediumExpandedAndDesktopWindows() {
     val phone = AdaptiveLayoutPolicy.resolve(screenWidthDp = 411)
     assertEquals(NextToolsWindowWidthClass.COMPACT, phone.widthClass)
     assertFalse(phone.useNavigationRail)
     assertFalse(phone.useTwoColumns)
     assertEquals(920, phone.maxContentWidthDp)
+    assertFalse(phone.isDesktopLikeWindow)
 
     val foldableOrMedium = AdaptiveLayoutPolicy.resolve(screenWidthDp = 600)
     assertEquals(NextToolsWindowWidthClass.MEDIUM, foldableOrMedium.widthClass)
@@ -38,6 +53,19 @@ class BlockBAndroid16StandardsAuditTest {
     assertTrue(tabletExpanded.useNavigationRail)
     assertTrue(tabletExpanded.useTwoColumns)
     assertEquals(1120, tabletExpanded.maxContentWidthDp)
+    assertTrue(tabletExpanded.isDesktopLikeWindow)
+
+    val desktopWide = AdaptiveLayoutPolicy.resolve(screenWidthDp = 1280, screenHeightDp = 820)
+    assertEquals(NextToolsWindowWidthClass.EXPANDED, desktopWide.widthClass)
+    assertEquals(NextToolsWindowHeightClass.MEDIUM, desktopWide.heightClass)
+    assertEquals(1240, desktopWide.maxContentWidthDp)
+    assertFalse(desktopWide.isCompactHeight)
+    assertTrue(desktopWide.isDesktopLikeWindow)
+
+    val shortDesktopWindow = AdaptiveLayoutPolicy.resolve(screenWidthDp = 880, screenHeightDp = 420)
+    assertEquals(NextToolsWindowHeightClass.COMPACT, shortDesktopWindow.heightClass)
+    assertTrue(shortDesktopWindow.isCompactHeight)
+    assertFalse(shortDesktopWindow.isDesktopLikeWindow)
   }
 
   @Test
@@ -98,18 +126,110 @@ class BlockBAndroid16StandardsAuditTest {
   }
 
   @Test
-  fun android16ProgressNotificationPlanComputesSegmentedStagesAndBounds() {
-    val indeterminate = Android16ProgressNotificationBuilder.buildPlan(progressCurrent = 0, progressMax = 0)
+  fun android16ProgressAndLiveUpdatePlanComputesSegmentsShortCriticalTextAndFallback() {
+    val indeterminate =
+      Android16ProgressNotificationBuilder.buildPlan(
+        progressCurrent = 0,
+        progressMax = 0,
+        subText = "Equipos en tu Wi-Fi",
+        canPostPromotedLiveUpdates = true,
+      )
     assertTrue(indeterminate.indeterminate)
     assertEquals(100, indeterminate.segmentLengths.sum())
     assertEquals(indeterminate.segmentLengths.size, indeterminate.segmentColors.size)
+    assertEquals("Red LAN", indeterminate.shortCriticalText)
+    assertTrue(indeterminate.shortCriticalText.length <= 7)
+    assertTrue(indeterminate.requestPromotedLiveUpdate)
 
-    val half = Android16ProgressNotificationBuilder.buildPlan(progressCurrent = 25, progressMax = 50)
+    val half =
+      Android16ProgressNotificationBuilder.buildPlan(
+        progressCurrent = 25,
+        progressMax = 50,
+        subText = "Seguridad de apps",
+        canPostPromotedLiveUpdates = false,
+      )
     assertFalse(half.indeterminate)
     assertEquals(50, half.normalizedProgress)
+    assertEquals("50%", half.shortCriticalText)
+    assertFalse(half.requestPromotedLiveUpdate)
 
     val clamped = Android16ProgressNotificationBuilder.buildPlan(progressCurrent = 999, progressMax = 100)
     assertEquals(100, clamped.normalizedProgress)
+    assertEquals("100%", clamped.shortCriticalText)
+    assertEquals("Escudo", Android16ProgressNotificationBuilder.buildShortCriticalText(0, 0, "Seguridad de apps"))
+    assertEquals("Espacio", Android16ProgressNotificationBuilder.buildShortCriticalText(0, 0, "Espacio libre"))
+  }
+
+  @Test
+  fun amoledBlackModePreservesPureBlackCanvasAndVibrantDynamicAccents() {
+    val dynamicDark = darkColorScheme(primary = Color(0xFF00E5FF), secondary = Color(0xFF69F0AE))
+    val amoledScheme = resolveDarkColorSchemeForAmoled(dynamicDark, isDarkTheme = true, amoledBlackEnabled = true)
+    assertEquals(Color.Black, amoledScheme.background)
+    assertEquals(Color.Black, amoledScheme.surfaceContainerLowest)
+    assertEquals(dynamicDark.primary, amoledScheme.primary)
+    assertEquals(dynamicDark.secondary, amoledScheme.secondary)
+
+    // En modo claro nunca altera el esquema
+    val light = lightColorScheme()
+    assertEquals(light, resolveDarkColorSchemeForAmoled(light, isDarkTheme = false, amoledBlackEnabled = true))
+
+    val effectiveAmoled =
+      resolveEffectiveSurfaces(
+        base = AmoledSurfaceColors,
+        colorScheme = amoledScheme,
+        dynamicColorEnabled = true,
+        isDarkTheme = true,
+        amoledBlackEnabled = true,
+      )
+    assertEquals(Color.Black, effectiveAmoled.canvasBase)
+
+    var persistedAmoled: Boolean? = null
+    val holder =
+      ThemeStateHolder(
+        initialPreference = ThemePreference.OSCURO,
+        initialDynamicColorEnabled = true,
+        initialAmoledBlackEnabled = false,
+        onPersistAmoledChange = { persistedAmoled = it },
+      )
+    assertEquals(DarkSurfaceColors, holder.uiState.surfaces)
+    assertTrue(holder.setAmoledBlackEnabled(true))
+    assertEquals(AmoledSurfaceColors, holder.uiState.surfaces)
+    assertEquals(true, persistedAmoled)
+    assertFalse(holder.setAmoledBlackEnabled(true))
+
+    holder.selectThemePreference(ThemePreference.CLARO)
+    assertEquals(LightSurfaceColors, holder.uiState.surfaces)
+  }
+
+  @Test
+  fun notificationGroupCoordinatorBuildsInboxSummariesAndCleansOrphans() {
+    val singleAlert =
+      NotificationGroupCoordinator.evaluateSummaryPlan(
+        category = NotificationGroupCategory.ALERTS,
+        activeChildTitles = listOf("Temperatura alta"),
+      )
+    assertFalse(singleAlert.shouldPost)
+    assertTrue(singleAlert.shouldCancelSummary)
+    assertEquals(NotificationGroupCoordinator.GROUP_KEY_ALERTS, singleAlert.groupKey)
+
+    val multipleAlerts =
+      NotificationGroupCoordinator.evaluateSummaryPlan(
+        category = NotificationGroupCategory.ALERTS,
+        activeChildTitles = listOf("Temperatura alta", "Cargador lento", "Red pública abierta"),
+      )
+    assertTrue(multipleAlerts.shouldPost)
+    assertFalse(multipleAlerts.shouldCancelSummary)
+    assertEquals("Alertas de NextTools", multipleAlerts.title)
+    assertEquals(3, multipleAlerts.inboxLines.size)
+
+    val manyResults =
+      NotificationGroupCoordinator.evaluateSummaryPlan(
+        category = NotificationGroupCategory.RESULTS,
+        activeChildTitles = listOf("1", "2", "3", "4", "5", "6", "7"),
+      )
+    assertTrue(manyResults.shouldPost)
+    assertEquals(5, manyResults.inboxLines.size)
+    assertEquals(NotificationGroupCoordinator.GROUP_KEY_RESULTS, manyResults.groupKey)
   }
 
   @Test
@@ -120,6 +240,19 @@ class BlockBAndroid16StandardsAuditTest {
       "AndroidManifest debe habilitar gesto Atrás Predictivo",
       manifest.contains("android:enableOnBackInvokedCallback=\"true\""),
     )
+    assertTrue(
+      "AndroidManifest debe declarar permiso Android 16 POST_PROMOTED_NOTIFICATIONS",
+      manifest.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"),
+    )
+    assertTrue(
+      "MainActivity debe habilitar ventanas redimensionables para Modo Escritorio",
+      manifest.contains("android:resizeableActivity=\"true\"") &&
+        manifest.contains("screenSize|smallestScreenSize|screenLayout|orientation"),
+    )
+
+    val mainActivityCode = File(root, "app/src/main/kotlin/com/nexttools/app/MainActivity.kt").readText()
+    assertTrue(mainActivityCode.contains("override fun onConfigurationChanged("))
+    assertTrue(mainActivityCode.contains("initialAmoledBlackEnabled"))
 
     val navigationCode = File(root, "app/src/main/kotlin/com/nexttools/app/Navigation.kt").readText()
     assertTrue(navigationCode.contains("PredictiveBackHandler"))
@@ -160,6 +293,19 @@ class BlockBAndroid16StandardsAuditTest {
       File(root, "app/src/main/kotlin/com/nexttools/app/core/notification/Android16ProgressNotificationBuilder.kt").readText()
     assertTrue(progressCode.contains("Notification.ProgressStyle"))
     assertTrue(progressCode.contains("addProgressSegment"))
+    assertTrue(progressCode.contains("canPostPromotedNotifications()"))
+    assertTrue(progressCode.contains("Notification.EXTRA_REQUEST_PROMOTED_ONGOING"))
+    assertTrue(progressCode.contains("setShortCriticalText("))
+
+    val notifHelperCode =
+      File(root, "app/src/main/kotlin/com/nexttools/app/core/notification/SystemNotificationHelper.kt").readText()
+    assertTrue(notifHelperCode.contains("NotificationGroupCoordinator.GROUP_KEY_ALERTS"))
+    assertTrue(notifHelperCode.contains("NotificationGroupCoordinator.syncAllGroupSummaries("))
+    assertTrue(notifHelperCode.contains("GROUP_ALERT_CHILDREN"))
+
+    val proactiveCode =
+      File(root, "app/src/main/kotlin/com/nexttools/app/core/notification/ProactiveNotificationPublisher.kt").readText()
+    assertTrue(proactiveCode.contains("NotificationGroupCoordinator.syncGroupSummary("))
   }
 
   private fun locateProjectRoot(): File {

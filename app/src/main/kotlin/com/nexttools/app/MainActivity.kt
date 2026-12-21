@@ -4,6 +4,7 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
@@ -70,19 +71,22 @@ class MainActivity : ComponentActivity() {
         rememberThemeStateHolder(
           initialPreference = initialConfig.themePreference,
           initialDynamicColorEnabled = initialConfig.dynamicColorEnabled,
+          initialAmoledBlackEnabled = initialConfig.amoledBlackEnabled,
           systemInDarkTheme = isSystemInDarkTheme(),
           onPersistThemeChange = rootViewModel::persistThemeSettings,
+          onPersistAmoledChange = rootViewModel::persistAmoledBlackEnabled,
         )
 
       // Hidrata el state holder al finalizar la carga inicial en Dispatchers.IO sin sobrescribir toques del usuario
       LaunchedEffect(rootViewModel, themeStateHolder) {
         rootViewModel.alertConfig
-          .map { it.themePreference to it.dynamicColorEnabled }
+          .map { Triple(it.themePreference, it.dynamicColorEnabled, it.amoledBlackEnabled) }
           .distinctUntilChanged()
-          .collect { (preference, dynamicColor) ->
+          .collect { (preference, dynamicColor, amoledBlack) ->
             themeStateHolder.syncFromPersistedConfig(
               preference = preference,
               dynamicColorEnabled = dynamicColor,
+              amoledBlackEnabled = amoledBlack,
             )
           }
       }
@@ -161,6 +165,14 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     handleIncomingIntent(intent)
+  }
+
+  /**
+   * Mantiene el estado activo de Jetpack Compose al redimensionar ventanas libres en Modo Escritorio
+   * (Android 16), pantalla dividida o plegables sin destruir ni reiniciar la actividad.
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
   }
 
   /**

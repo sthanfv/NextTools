@@ -162,6 +162,15 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(sanitized) }
   }
 
+  /** Persiste el interruptor de negro puro AMOLED (#000000) actualizando RAM al instante y disco en IO. */
+  fun persistAmoledBlackEnabled(enabled: Boolean) {
+    val sanitized =
+      container.alertPreferencesRepository.updateInMemory {
+        it.copy(amoledBlackEnabled = enabled)
+      }
+    viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(sanitized) }
+  }
+
   fun setThemePreference(preference: ThemePreference) {
     persistThemeSettings(preference, alertConfig.value.dynamicColorEnabled)
   }

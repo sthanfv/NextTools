@@ -67,6 +67,17 @@ object NextToolsMotion {
       spring(dampingRatio = 0.62f, stiffness = 920f)
     }
 
+  /**
+   * Resorte espacial Material 3 Expressive (Android 16) para transiciones físicas interrumpibles
+   * en controles táctiles y reacomodo fluido de ventanas adaptativas sin rigidez artificial.
+   */
+  fun expressiveSpatialSpec(animatorsEnabled: Boolean): FiniteAnimationSpec<Float> =
+    if (!animatorsEnabled) {
+      tween(durationMillis = 0)
+    } else {
+      spring(dampingRatio = 0.78f, stiffness = 540f)
+    }
+
   /** Giro completo exacto en grados para garantizar que el icono de tema descanse siempre recto (0° mod 360°). */
   const val THEME_TOGGLE_FULL_TURN_DEGREES = 360f
 

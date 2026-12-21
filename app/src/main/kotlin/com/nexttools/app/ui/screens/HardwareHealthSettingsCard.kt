@@ -216,6 +216,33 @@ internal fun HealthAlertsAndAppearanceSection(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+      Text(
+        "Negro puro AMOLED",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        "Usa negro real (#000000) en modo oscuro para mayor contraste y ahorro en pantallas OLED/AMOLED",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    TactileSwitch(
+      checked = themeState.amoledBlackEnabled,
+      onCheckedChange = { enabled ->
+        themeStateHolder.setAmoledBlackEnabled(enabled)
+        onUpdateAlertConfig(alertConfig.copy(amoledBlackEnabled = enabled))
+      },
+    )
+  }
+  Spacer(modifier = Modifier.height(10.dp))
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     Text(
       "Avisos preventivos locales",
       style = MaterialTheme.typography.bodyMedium,

@@ -265,10 +265,16 @@ fun LazyListScope.hardwareHealthItems(
 
   // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
   item(key = "health_appearance_alerts", contentType = "collapsible_card") {
-    val activeThemeLabel = LocalThemeStateHolder.current.uiState.preference.label
+    val activeThemeUi = LocalThemeStateHolder.current.uiState
+    val activeThemeLabel =
+      if (activeThemeUi.isDarkTheme && activeThemeUi.amoledBlackEnabled) {
+        "${activeThemeUi.preference.label} • AMOLED"
+      } else {
+        activeThemeUi.preference.label
+      }
     CollapsibleGlassCard(
       title = "Apariencia y alertas",
-      subtitle = "Tema Claro/Oscuro, colores Material 3 y avisos",
+      subtitle = "Tema Claro/Oscuro, AMOLED, Material 3 y avisos",
       summaryBadge = activeThemeLabel,
       initialExpanded = false,
     ) {

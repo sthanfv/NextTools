@@ -94,6 +94,25 @@ val DarkSurfaceColors =
     dockShadowElevation = 0.dp,
   )
 
+/**
+ * Superficies negro puro AMOLED (`#000000`) para pantallas OLED/AMOLED en modo oscuro:
+ * apaga píxeles en el lienzo base y conserva contraste nítido y acentos Material 3 Expressive.
+ */
+val AmoledSurfaceColors =
+  NextToolsSurfaceColors(
+    canvasBase = Color.Black,
+    cardSurface = Color(0xFF0A0A0D),
+    cardSurfaceExpanded = Color(0xFF111116),
+    cardBorder = Color(0x30FFFFFF),
+    cardDivider = Color(0x22FFFFFF),
+    dockSurface = Color(0xFF050507),
+    dockBorder = Color(0x33FFFFFF),
+    primaryOrbAlpha = 0.08f,
+    secondaryOrbAlpha = 0.05f,
+    cardShadowElevation = 0.dp,
+    dockShadowElevation = 0.dp,
+  )
+
 val LightSurfaceColors =
   NextToolsSurfaceColors(
     canvasBase = Color(0xFFF4F6FA),
@@ -166,16 +185,48 @@ fun resolveDarkTheme(preference: ThemePreference, systemInDarkTheme: Boolean): B
   }
 
 /**
+ * Aplica fondos negro puro AMOLED (`#000000`) al [ColorScheme] oscuro activo sin alterar los
+ * acentos dinámicos vibrantes de Material You (`primary`, `secondary`, `tertiary` y contenedores).
+ */
+fun resolveDarkColorSchemeForAmoled(
+  baseScheme: ColorScheme,
+  isDarkTheme: Boolean,
+  amoledBlackEnabled: Boolean,
+): ColorScheme {
+  if (!isDarkTheme || !amoledBlackEnabled) return baseScheme
+  return baseScheme.copy(
+    background = Color.Black,
+    surface = Color(0xFF0A0A0D),
+    surfaceVariant = Color(0xFF13131A),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF07070A),
+    surfaceContainer = Color(0xFF0D0D12),
+    surfaceContainerHigh = Color(0xFF13131A),
+    surfaceContainerHighest = Color(0xFF1A1A22),
+  )
+}
+
+/**
  * Mezcla un tinte suave del esquema Material You (Android 12+) sobre las superficies Liquid Glass
  * cuando los colores dinámicos están activos, preservando siempre el relieve, contraste y lectura.
+ * En modo negro puro AMOLED mantiene `canvasBase` estrictamente en `#000000` para ahorro OLED real.
  */
 fun resolveEffectiveSurfaces(
   base: NextToolsSurfaceColors,
   colorScheme: ColorScheme,
   dynamicColorEnabled: Boolean,
   isDarkTheme: Boolean,
+  amoledBlackEnabled: Boolean = false,
 ): NextToolsSurfaceColors {
   if (!dynamicColorEnabled) return base
+  if (isDarkTheme && amoledBlackEnabled) {
+    return base.copy(
+      canvasBase = Color.Black,
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.38f), 0.36f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.30f), 0.30f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.36f), 0.36f),
+    )
+  }
   return if (isDarkTheme) {
     base.copy(
       canvasBase = lerp(base.canvasBase, colorScheme.background, 0.34f),
@@ -238,6 +289,7 @@ fun NextToolsTheme(
         colorScheme = colorScheme,
         dynamicColorEnabled = themeState.dynamicColorEnabled,
         isDarkTheme = themeState.isDarkTheme,
+        amoledBlackEnabled = themeState.amoledBlackEnabled,
       )
     }
 

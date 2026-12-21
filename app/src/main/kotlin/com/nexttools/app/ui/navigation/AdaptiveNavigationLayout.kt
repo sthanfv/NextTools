@@ -49,7 +49,7 @@ import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
  * Clasificación oficial de tamaño de ventana Material 3 / Android 16 para diseño adaptativo
- * en teléfonos, plegables desplegados, tablets y ventanas de escritorio.
+ * en teléfonos, plegables desplegados, tablets y ventanas de escritorio redimensionables.
  */
 enum class NextToolsWindowWidthClass {
   COMPACT,
@@ -58,7 +58,16 @@ enum class NextToolsWindowWidthClass {
 }
 
 /**
- * Especificación inmutable del layout adaptativo calculada a partir del ancho útil de la ventana.
+ * Clasificación de altura útil de ventana para ventanas libres bajas y pantalla dividida horizontal.
+ */
+enum class NextToolsWindowHeightClass {
+  COMPACT,
+  MEDIUM,
+  EXPANDED,
+}
+
+/**
+ * Especificación inmutable del layout adaptativo calculada a partir del ancho y alto útil de la ventana.
  */
 @Immutable
 data class AdaptiveLayoutSpec(
@@ -66,23 +75,47 @@ data class AdaptiveLayoutSpec(
   val useNavigationRail: Boolean,
   val useTwoColumns: Boolean,
   val maxContentWidthDp: Int,
+  val heightClass: NextToolsWindowHeightClass = NextToolsWindowHeightClass.MEDIUM,
+  val isCompactHeight: Boolean = false,
+  val isDesktopLikeWindow: Boolean = false,
 )
 
 /**
- * Política pura de diseño adaptativo Android 16 (100 % verificable en pruebas unitarias JVM).
+ * Política pura de diseño adaptativo Android 16 (100 % verificable en pruebas unitarias JVM),
+ * optimizada para teléfonos, plegables, tablets y ventanas redimensionables en Modo Escritorio.
  */
 object AdaptiveLayoutPolicy {
   const val MEDIUM_BREAKPOINT_DP = 600
   const val EXPANDED_BREAKPOINT_DP = 840
+  const val DESKTOP_WIDE_BREAKPOINT_DP = 1200
+  const val COMPACT_HEIGHT_BREAKPOINT_DP = 480
+  const val EXPANDED_HEIGHT_BREAKPOINT_DP = 900
+  private const val DEFAULT_HEIGHT_DP = 800
 
-  fun resolve(screenWidthDp: Int): AdaptiveLayoutSpec =
-    when {
+  fun resolve(
+    screenWidthDp: Int,
+    screenHeightDp: Int = DEFAULT_HEIGHT_DP,
+  ): AdaptiveLayoutSpec {
+    val heightClass =
+      when {
+        screenHeightDp < COMPACT_HEIGHT_BREAKPOINT_DP -> NextToolsWindowHeightClass.COMPACT
+        screenHeightDp >= EXPANDED_HEIGHT_BREAKPOINT_DP -> NextToolsWindowHeightClass.EXPANDED
+        else -> NextToolsWindowHeightClass.MEDIUM
+      }
+    val compactHeight = heightClass == NextToolsWindowHeightClass.COMPACT
+    val desktopWide = screenWidthDp >= DESKTOP_WIDE_BREAKPOINT_DP
+    val desktopLike = screenWidthDp >= EXPANDED_BREAKPOINT_DP && !compactHeight
+
+    return when {
       screenWidthDp >= EXPANDED_BREAKPOINT_DP ->
         AdaptiveLayoutSpec(
           widthClass = NextToolsWindowWidthClass.EXPANDED,
           useNavigationRail = true,
           useTwoColumns = true,
-          maxContentWidthDp = 1120,
+          maxContentWidthDp = if (desktopWide) 1240 else 1120,
+          heightClass = heightClass,
+          isCompactHeight = compactHeight,
+          isDesktopLikeWindow = desktopLike,
         )
       screenWidthDp >= MEDIUM_BREAKPOINT_DP ->
         AdaptiveLayoutSpec(
@@ -90,6 +123,9 @@ object AdaptiveLayoutPolicy {
           useNavigationRail = true,
           useTwoColumns = true,
           maxContentWidthDp = 920,
+          heightClass = heightClass,
+          isCompactHeight = compactHeight,
+          isDesktopLikeWindow = false,
         )
       else ->
         AdaptiveLayoutSpec(
@@ -97,8 +133,12 @@ object AdaptiveLayoutPolicy {
           useNavigationRail = false,
           useTwoColumns = false,
           maxContentWidthDp = 920,
+          heightClass = heightClass,
+          isCompactHeight = compactHeight,
+          isDesktopLikeWindow = false,
         )
     }
+  }
 }
 
 /**
@@ -145,6 +185,7 @@ fun NextToolsNavigationRail(
   pagerState: PagerState,
   onSelectTab: (Int, NextToolsTab) -> Unit,
   modifier: Modifier = Modifier,
+  isCompactHeight: Boolean = false,
 ) {
   val view = LocalView.current
   val animatorsOn = LocalSystemAnimatorsEnabled.current
@@ -152,6 +193,8 @@ fun NextToolsNavigationRail(
   val railBorder = remember(surfaces.dockBorder) { BorderStroke(1.dp, surfaces.dockBorder) }
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+  val itemGap = if (isCompactHeight) 2.dp else 6.dp
+  val verticalPadding = if (isCompactHeight) 4.dp else 8.dp
 
   Surface(
     modifier = modifier.fillMaxHeight(),
@@ -165,12 +208,12 @@ fun NextToolsNavigationRail(
       modifier =
         Modifier
           .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-          .padding(vertical = 8.dp),
+          .padding(vertical = verticalPadding),
       containerColor = Color.Transparent,
     ) {
       Column(
         modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(itemGap, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         tabs.forEachIndexed { index, tab ->

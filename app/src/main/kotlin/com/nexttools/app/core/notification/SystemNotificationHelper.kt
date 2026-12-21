@@ -57,7 +57,10 @@ class SystemNotificationHelper(private val context: Context) {
   }
 
   fun cancelNotification(notificationId: Int) {
-    runCatching { NotificationManagerCompat.from(context).cancel(notificationId) }
+    runCatching {
+      NotificationManagerCompat.from(context).cancel(notificationId)
+      NotificationGroupCoordinator.syncAllGroupSummaries(context)
+    }
   }
 
   private fun ensureChannelsCreated() {
@@ -114,10 +117,13 @@ class SystemNotificationHelper(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setSilent(appInForeground.get())
             .setAutoCancel(true)
+            .setGroup(NotificationGroupCoordinator.GROUP_KEY_ALERTS)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .addAction(0, destination.actionLabelEs, openPending)
             .addAction(0, "Silenciar 1 h", snoozePending)
             .build()
         NotificationManagerCompat.from(context).notify(notificationId, notification)
+        NotificationGroupCoordinator.syncGroupSummary(context, NotificationGroupCategory.ALERTS)
         lastAlertTimestampByKey[alertKey] = now
         true
       }
@@ -215,7 +221,8 @@ class SystemNotificationHelper(private val context: Context) {
             .setSilent(decision == NotificationDeliveryDecision.EMIT_SILENT)
             .setPriority(if (hasHighRiskAlerts) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setTimeoutAfter(if (hasHighRiskAlerts) 0L else RESULT_TIMEOUT_MS)
-            .setGroup(GROUP_KEY_RESULTS)
+            .setGroup(NotificationGroupCoordinator.GROUP_KEY_RESULTS)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .addAction(0, destination.actionLabelEs, openPending)
 
         if (inboxLines.isNotEmpty()) {
@@ -227,7 +234,7 @@ class SystemNotificationHelper(private val context: Context) {
         }
 
         NotificationManagerCompat.from(context).notify(notificationId, builder.build())
-        postGroupSummaryIfNeeded()
+        NotificationGroupCoordinator.syncGroupSummary(context, NotificationGroupCategory.RESULTS)
         true
       }
       .getOrDefault(false)
@@ -266,7 +273,8 @@ class SystemNotificationHelper(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setTimeoutAfter(RESULT_TIMEOUT_MS)
-            .setGroup(GROUP_KEY_RESULTS)
+            .setGroup(NotificationGroupCoordinator.GROUP_KEY_RESULTS)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .addAction(
               0,
               "Abrir",
@@ -283,7 +291,7 @@ class SystemNotificationHelper(private val context: Context) {
             )
             .build()
         NotificationManagerCompat.from(context).notify(ID_REPORT_EXPORT, notification)
-        postGroupSummaryIfNeeded()
+        NotificationGroupCoordinator.syncGroupSummary(context, NotificationGroupCategory.RESULTS)
         true
       }
       .getOrDefault(false)
@@ -317,9 +325,12 @@ class SystemNotificationHelper(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setTimeoutAfter(RESULT_TIMEOUT_MS)
+            .setGroup(NotificationGroupCoordinator.GROUP_KEY_RESULTS)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .addAction(0, NotificationDestination.SALUD.actionLabelEs, openPending)
             .build()
         NotificationManagerCompat.from(context).notify(ID_TEST_ALERT, notification)
+        NotificationGroupCoordinator.syncGroupSummary(context, NotificationGroupCategory.RESULTS)
         true
       }
       .getOrDefault(false)
@@ -354,38 +365,10 @@ class SystemNotificationHelper(private val context: Context) {
       .setContentIntent(contentIntent)
   }
 
-  @SuppressLint("MissingPermission")
-  private fun postGroupSummaryIfNeeded() {
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-    val activeGrouped =
-      manager.activeNotifications.count { it.notification.group == GROUP_KEY_RESULTS && it.id != ID_RESULTS_GROUP_SUMMARY }
-    if (activeGrouped < 2) return
-    val summary =
-      NotificationCompat.Builder(context, CHANNEL_SCAN_REPORTS)
-        .setSmallIcon(R.drawable.ic_stat_nexttools)
-        .setColor(COLOR_BRAND_CYAN)
-        .setContentTitle("Resultados de NextTools")
-        .setContentText("$activeGrouped resúmenes recientes listos para revisar")
-        .setGroup(GROUP_KEY_RESULTS)
-        .setGroupSummary(true)
-        .setAutoCancel(true)
-        .setSilent(true)
-        .setContentIntent(
-          NotificationPendingIntentFactory.buildDeepLinkPendingIntent(
-            context, ID_RESULTS_GROUP_SUMMARY, NotificationDestination.HISTORIAL,
-          ),
-        )
-        .build()
-    NotificationManagerCompat.from(context).notify(ID_RESULTS_GROUP_SUMMARY, summary)
-  }
-
   companion object {
     const val CHANNEL_HEALTH_ALERTS = "nexttools_health_alerts"
     const val CHANNEL_ONGOING_PROGRESS = "nexttools_ongoing_progress"
     const val CHANNEL_SCAN_REPORTS = "nexttools_scan_reports"
-
-    private const val GROUP_KEY_RESULTS = "com.nexttools.app.GROUP_RESULTS"
-    private const val ID_RESULTS_GROUP_SUMMARY = 1199
 
     const val ID_SECURITY_SCAN = 1101
     const val ID_LAN_SCAN = 1102

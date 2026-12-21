@@ -1827,3 +1827,37 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - Auditoría estática forense local aprobada; pendiente compilar y validar en PC con `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease`.
 
+---
+
+## Compilación 39 (v2.9.8): 4 Estándares Oficiales de Android 16 (API 36) y Auditoría Estática Completa — 2026-12-20
+
+- **Qué cambió:**
+  1. **Material 3 Expressive + Modo Negro Puro AMOLED (`SystemModels.kt`, `AlertPreferencesRepository.kt`, `Theme.kt`, `ThemeStateHolder.kt`, `NextToolsMotion.kt`, `NextToolsViewModel.kt`, `MainActivity.kt`, `HardwareHealthSettingsCard.kt`, `HardwareHealthTab.kt`):**
+     - Se añadió `amoledBlackEnabled: Boolean = false` a `LocalAlertConfig` y su persistencia asíncrona (`amoled_black_enabled`) en `AlertPreferencesRepository`.
+     - Se incorporaron `AmoledSurfaceColors` (`canvasBase = Color.Black`), `resolveDarkColorSchemeForAmoled(...)` (preserva acentos Material You `primary`/`secondary`/`tertiary` y no altera el modo claro), integración en `resolveEffectiveSurfaces(..., amoledBlackEnabled)` y token físico `NextToolsMotion.expressiveSpatialSpec(...)` (`dampingRatio = 0.78f, stiffness = 540f`).
+     - Nuevo interruptor táctil **«Negro puro AMOLED»** en *Equipo → Salud → Apariencia* (`TactileSwitch`) e indicador `• AMOLED` en la insignia del acordeón.
+  2. **Agrupación inteligente completa de notificaciones (`NotificationGroupCoordinator.kt`, `SystemNotificationHelper.kt`, `ProactiveNotificationPublisher.kt`):**
+     - Nuevo módulo dedicado `NotificationGroupCoordinator` con evaluación pura JVM (`evaluateSummaryPlan`), dos grupos independientes (`GROUP_KEY_ALERTS` / ID `1198` y `GROUP_KEY_RESULTS` / ID `1199`), `InboxStyle` (hasta 5 líneas), `NotificationCompat.GROUP_ALERT_CHILDREN` (sin doble timbre), creación idempotente de canales para ejecuciones en segundo plano de `JobScheduler` y limpieza automática de resúmenes huérfanos cuando quedan menos de 2 notificaciones hijas activas (`syncGroupSummary` y `syncAllGroupSummaries`).
+     - Se conectaron alertas preventivas, proactivas, resultados, reportes exportados y pruebas en `SystemNotificationHelper` y `ProactiveNotificationPublisher`, retirando el método legado `postGroupSummaryIfNeeded`.
+  3. **Modo Escritorio Android 16 con ventanas redimensionables (`AndroidManifest.xml`, `MainActivity.kt`, `AdaptiveNavigationLayout.kt`, `GlassPrimitives.kt`, `Navigation.kt`):**
+     - `MainActivity` declara `android:resizeableActivity="true"`, `android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"` y `override fun onConfigurationChanged(newConfig: Configuration)` para redimensionar sin perder el estado activo de Compose.
+     - `AdaptiveLayoutPolicy` añade `NextToolsWindowHeightClass` (`COMPACT < 480 dp`, `MEDIUM 480..899 dp`, `EXPANDED >= 900 dp`), `DESKTOP_WIDE_BREAKPOINT_DP = 1200` (`maxContentWidthDp = 1240` en escritorio ancho, manteniendo `1120` en `960 dp`), `isCompactHeight` y `isDesktopLikeWindow`; `NextToolsNavigationRail` compacta su espaciado vertical en ventanas bajas y `Navigation.kt` restaura `bottomDockVisibleState.value = true` al cambiar entre dock inferior y riel lateral.
+  4. **Píldoras en Vivo / Live Updates Android 16 (`AndroidManifest.xml`, `Android16ProgressNotificationBuilder.kt`):**
+     - Permiso oficial `<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />` en el manifiesto.
+     - `Android16ProgressNotificationBuilder` incorpora `buildShortCriticalText(...)` (etiquetas `≤ 7` caracteres como `"50%"`, `"Escudo"`, `"Red LAN"`, `"Espacio"`, `"Escaneo"`), `canPostPromotedLiveUpdates(context)` consultando `NotificationManager.canPostPromotedNotifications()`, `.setColorized(false)` y promoción oficial mediante `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` + `builder.setShortCriticalText(...)`, degradando automáticamente a `Notification.ProgressStyle` estándar si el usuario o el sistema no autorizan Live Updates.
+  5. **Pruebas, changelogs y documentación sincronizada (`BlockBAndroid16StandardsAuditTest.kt`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/39.txt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):**
+     - `BlockBAndroid16StandardsAuditTest` ampliado con pruebas unitarias JVM de Modo Escritorio (ventanas anchas y bajas), Píldoras en Vivo (`shortCriticalText` + respaldo), Negro Puro AMOLED + acentos dinámicos + `ThemeStateHolder`, `NotificationGroupCoordinator` (agrupación y limpieza de huérfanos) y verificación estática del cableado en Manifiesto/código.
+- **Por qué cambió:**
+  - Solicitud directa del usuario para llevar al 100 % los 4 estándares oficiales de Android 16 (Material 3 Expressive + AMOLED, agrupación inteligente de notificaciones, modo escritorio redimensionable y píldoras en vivo) de forma responsiva, fluida y auditada.
+- **Archivos afectados:**
+  - **Nuevo:** `app/src/main/kotlin/com/nexttools/app/core/notification/NotificationGroupCoordinator.kt`.
+  - **Modificados:** `AndroidManifest.xml`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `Theme.kt`, `ThemeStateHolder.kt`, `NextToolsMotion.kt`, `NextToolsViewModel.kt`, `MainActivity.kt`, `HardwareHealthSettingsCard.kt`, `HardwareHealthTab.kt`, `SystemNotificationHelper.kt`, `ProactiveNotificationPublisher.kt`, `Android16ProgressNotificationBuilder.kt`, `AdaptiveNavigationLayout.kt`, `GlassPrimitives.kt`, `Navigation.kt`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/39.txt`, `BlockBAndroid16StandardsAuditTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Extraer `NotificationGroupCoordinator` como objeto independiente mantiene `SystemNotificationHelper.kt` (`404` líneas) y `ProactiveNotificationPublisher.kt` (`194` líneas) muy por debajo del tope de `450` líneas y permite cubrir la política de agrupación y limpieza de huérfanos con pruebas unitarias JVM puras.
+  - En la auditoría estática final se eliminó la comprobación redundante `Build.VERSION.SDK_INT < Build.VERSION_CODES.O` en `NotificationGroupCoordinator` (`minSdk = 26`) para prevenir advertencias `ObsoleteSdkInt` de Android Lint.
+  - Para Live Updates sobre `android.app.Notification.Builder` nativo (API 36) se utilizó el extra oficial `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` junto con `setShortCriticalText(...)` y `canPostPromotedNotifications()`, garantizando compatibilidad exacta con el SDK Android 16 sin depender de métodos exclusivos de `NotificationCompat`.
+- **Estado actual del sistema:**
+  - **Auditoría estática local 100 % aprobada:** `0` archivos `> 450` líneas en `app/src/main/kotlin`, `0` líneas `> 160` caracteres, `0` imports sin usar/comodines, `0` `RoundedCornerShape(` fuera de `Theme.kt`, `0` controles M3 crudos, `AndroidManifest.xml` XML válido, `39.txt` en `461` caracteres (`< 500`), todas las aserciones estáticas verificadas.
+  - **Pendiente en el PC del usuario (sin JDK/Android SDK en este contenedor):** ejecutar `./gradlew verifyPerformanceAndQuality assembleDebug assembleRelease` y validar visualmente en dispositivo Android 16.
+
+

@@ -110,6 +110,7 @@ class AlertPreferencesRepository(context: Context) {
     val proactiveWifi = prefs.getBoolean(KEY_PROACTIVE_WIFI, false)
     val proactiveWifiKnown = prefs.getBoolean(KEY_PROACTIVE_WIFI_KNOWN, false)
     val proactiveHealth = prefs.getBoolean(KEY_PROACTIVE_HEALTH, false)
+    val amoledBlack = prefs.getBoolean(KEY_AMOLED_BLACK, false)
     return LocalAlertConfig(
       alertsEnabled = enabled,
       thermalThresholdCelsius = thermal,
@@ -120,6 +121,7 @@ class AlertPreferencesRepository(context: Context) {
       proactiveWifiCheckEnabled = proactiveWifi,
       proactiveWifiPromptKnownNetworks = proactiveWifiKnown,
       proactiveHealthCheckEnabled = proactiveHealth,
+      amoledBlackEnabled = amoledBlack,
     )
   }
 
@@ -136,6 +138,7 @@ class AlertPreferencesRepository(context: Context) {
       .putBoolean(KEY_PROACTIVE_WIFI, sanitized.proactiveWifiCheckEnabled)
       .putBoolean(KEY_PROACTIVE_WIFI_KNOWN, sanitized.proactiveWifiPromptKnownNetworks)
       .putBoolean(KEY_PROACTIVE_HEALTH, sanitized.proactiveHealthCheckEnabled)
+      .putBoolean(KEY_AMOLED_BLACK, sanitized.amoledBlackEnabled)
       .apply()
     return sanitized
   }
@@ -151,6 +154,7 @@ class AlertPreferencesRepository(context: Context) {
     private const val KEY_PROACTIVE_WIFI = "proactive_wifi_check_enabled"
     private const val KEY_PROACTIVE_WIFI_KNOWN = "proactive_wifi_prompt_known_networks"
     private const val KEY_PROACTIVE_HEALTH = "proactive_health_check_enabled"
+    private const val KEY_AMOLED_BLACK = "amoled_black_enabled"
 
     const val MIN_THERMAL_C = 36.0f
     const val MAX_THERMAL_C = 50.0f

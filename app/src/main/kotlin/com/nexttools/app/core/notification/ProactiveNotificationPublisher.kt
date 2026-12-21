@@ -85,6 +85,8 @@ object ProactiveNotificationPublisher {
           )
           .setOnlyAlertOnce(true)
           .setAutoCancel(true)
+          .setGroup(NotificationGroupCoordinator.GROUP_KEY_ALERTS)
+          .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
           .addAction(0, alert.destination.actionLabelEs, openPending)
 
       val wifiFp = alert.networkFingerprint
@@ -104,6 +106,7 @@ object ProactiveNotificationPublisher {
       }
 
       NotificationManagerCompat.from(appCtx).notify(notificationId, builder.build())
+      NotificationGroupCoordinator.syncGroupSummary(appCtx, NotificationGroupCategory.ALERTS)
       true
     }.getOrDefault(false)
   }
@@ -125,8 +128,11 @@ object ProactiveNotificationPublisher {
           .setColor(COLOR_BRAND_CYAN)
           .setContentIntent(openPending)
           .setAutoCancel(true)
+          .setGroup(NotificationGroupCoordinator.GROUP_KEY_RESULTS)
+          .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
           .build()
       NotificationManagerCompat.from(appCtx).notify(4899, notif)
+      NotificationGroupCoordinator.syncGroupSummary(appCtx, NotificationGroupCategory.RESULTS)
     }
   }
 

@@ -32,10 +32,16 @@ data class ThemeUiState(
   val preference: ThemePreference = ThemePreference.SISTEMA,
   val dynamicColorEnabled: Boolean = true,
   val systemInDarkTheme: Boolean = false,
+  val amoledBlackEnabled: Boolean = false,
 ) {
   val isDarkTheme: Boolean = resolveDarkTheme(preference, systemInDarkTheme)
 
-  val surfaces: NextToolsSurfaceColors = if (isDarkTheme) DarkSurfaceColors else LightSurfaceColors
+  val surfaces: NextToolsSurfaceColors =
+    when {
+      !isDarkTheme -> LightSurfaceColors
+      amoledBlackEnabled -> AmoledSurfaceColors
+      else -> DarkSurfaceColors
+    }
 }
 
 /**
@@ -53,10 +59,12 @@ class ThemeStateHolder(
   initialPreference: ThemePreference = ThemePreference.SISTEMA,
   initialDynamicColorEnabled: Boolean = true,
   initialSystemInDarkTheme: Boolean = false,
+  initialAmoledBlackEnabled: Boolean = false,
   private val lightFallbackScheme: ColorScheme = LightColorScheme,
   private val darkFallbackScheme: ColorScheme = DarkColorScheme,
   private val dynamicColorSchemeProvider: ((Boolean) -> ColorScheme)? = null,
   private val onPersistThemeChange: (ThemePreference, Boolean) -> Unit = { _, _ -> },
+  private val onPersistAmoledChange: (Boolean) -> Unit = {},
 ) {
 
   private var cachedDynamicLight: ColorScheme? = null
@@ -71,6 +79,7 @@ class ThemeStateHolder(
         preference = initialPreference,
         dynamicColorEnabled = initialDynamicColorEnabled,
         systemInDarkTheme = initialSystemInDarkTheme,
+        amoledBlackEnabled = initialAmoledBlackEnabled,
       )
     )
     private set
@@ -102,20 +111,23 @@ class ThemeStateHolder(
    */
   fun resolveColorScheme(state: ThemeUiState = uiState): ColorScheme {
     val provider = dynamicColorSchemeProvider
-    if (state.dynamicColorEnabled && provider != null) {
-      return if (state.isDarkTheme) {
-        cachedDynamicDark ?: runCatching { provider(true) }
-          .getOrNull()
-          ?.also { cachedDynamicDark = it }
-          ?: darkFallbackScheme
+    val baseScheme =
+      if (state.dynamicColorEnabled && provider != null) {
+        if (state.isDarkTheme) {
+          cachedDynamicDark ?: runCatching { provider(true) }
+            .getOrNull()
+            ?.also { cachedDynamicDark = it }
+            ?: darkFallbackScheme
+        } else {
+          cachedDynamicLight ?: runCatching { provider(false) }
+            .getOrNull()
+            ?.also { cachedDynamicLight = it }
+            ?: lightFallbackScheme
+        }
       } else {
-        cachedDynamicLight ?: runCatching { provider(false) }
-          .getOrNull()
-          ?.also { cachedDynamicLight = it }
-          ?: lightFallbackScheme
+        if (state.isDarkTheme) darkFallbackScheme else lightFallbackScheme
       }
-    }
-    return if (state.isDarkTheme) darkFallbackScheme else lightFallbackScheme
+    return resolveDarkColorSchemeForAmoled(baseScheme, state.isDarkTheme, state.amoledBlackEnabled)
   }
 
   /**
@@ -161,6 +173,22 @@ class ThemeStateHolder(
     return true
   }
 
+  /**
+   * Activa o desactiva el modo negro puro AMOLED (`#000000`) en un único fotograma sin tirones.
+   */
+  fun setAmoledBlackEnabled(enabled: Boolean): Boolean {
+    val current = uiState
+    if (current.amoledBlackEnabled == enabled) return false
+    traceThemeSection(TRACE_THEME_STATE_MUTATION) {
+      beginPendingFrameTrace()
+      userMutatedLocally = true
+      val updated = current.copy(amoledBlackEnabled = enabled)
+      uiState = updated
+      onPersistAmoledChange(enabled)
+    }
+    return true
+  }
+
   /** Indica si existe una traza asíncrona de fotograma de cambio de tema pendiente de confirmación. */
   fun hasPendingFrameTrace(): Boolean = pendingFrameTraceCookie.get() != NO_PENDING_TRACE_COOKIE
 
@@ -202,12 +230,23 @@ class ThemeStateHolder(
   fun syncFromPersistedConfig(
     preference: ThemePreference,
     dynamicColorEnabled: Boolean,
+    amoledBlackEnabled: Boolean? = null,
     forceOverride: Boolean = false,
   ) {
     if (userMutatedLocally && !forceOverride) return
     val current = uiState
-    if (current.preference != preference || current.dynamicColorEnabled != dynamicColorEnabled) {
-      uiState = current.copy(preference = preference, dynamicColorEnabled = dynamicColorEnabled)
+    val nextAmoled = amoledBlackEnabled ?: current.amoledBlackEnabled
+    val changed =
+      current.preference != preference ||
+        current.dynamicColorEnabled != dynamicColorEnabled ||
+        current.amoledBlackEnabled != nextAmoled
+    if (changed) {
+      uiState =
+        current.copy(
+          preference = preference,
+          dynamicColorEnabled = dynamicColorEnabled,
+          amoledBlackEnabled = nextAmoled,
+        )
     }
   }
 
@@ -264,13 +303,16 @@ val LocalThemeStateHolder =
 fun rememberThemeStateHolder(
   initialPreference: ThemePreference = ThemePreference.SISTEMA,
   initialDynamicColorEnabled: Boolean = true,
+  initialAmoledBlackEnabled: Boolean = false,
   systemInDarkTheme: Boolean,
   onPersistThemeChange: (ThemePreference, Boolean) -> Unit = { _, _ -> },
+  onPersistAmoledChange: (Boolean) -> Unit = {},
 ): ThemeStateHolder {
   val context = LocalContext.current
   val configuration = LocalConfiguration.current
   val appContext = context.applicationContext ?: context
   val currentPersistCallback by rememberUpdatedState(onPersistThemeChange)
+  val currentAmoledCallback by rememberUpdatedState(onPersistAmoledChange)
   val holder =
     remember(appContext) {
       val dynamicProvider: ((Boolean) -> ColorScheme)? =
@@ -283,8 +325,10 @@ fun rememberThemeStateHolder(
         initialPreference = initialPreference,
         initialDynamicColorEnabled = initialDynamicColorEnabled,
         initialSystemInDarkTheme = systemInDarkTheme,
+        initialAmoledBlackEnabled = initialAmoledBlackEnabled,
         dynamicColorSchemeProvider = dynamicProvider,
         onPersistThemeChange = { pref, dynamic -> currentPersistCallback(pref, dynamic) },
+        onPersistAmoledChange = { amoled -> currentAmoledCallback(amoled) },
       ).also { it.prewarmColorSchemes() }
     }
   SideEffect { holder.updateSystemInDarkTheme(systemInDarkTheme) }

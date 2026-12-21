@@ -1,6 +1,5 @@
-v2.9.8 (Comp. 39) — Ping real al router, velocidad en MB/s y 60 FPS exactos
-
-- Mejora: Chequeo Rápido mide latencia real al router (ms) en vez de mostrar el enlace teórico Wi-Fi y muestra la velocidad real medida en MB/s y Mbps.
-- Corrección: en Internet ahora se aclara «Enlace al router» y el test HTTPS excluye el tiempo de conexión inicial.
-- Fluidez: cartelera de novedades, índice y revelado circular bloqueados a 60 FPS exactos.
-- Nuevo: favoritas, recientes y guías iniciales en escáneres.
+Novedades de NextTools v2.9.8 (Compilación 39):
+• Modo Negro Puro AMOLED (#000000) con acentos vibrantes Material 3 Expressive.
+• Android 16 completo: píldoras en vivo (Live Updates) en escaneos activos, agrupación inteligente de notificaciones sin resúmenes huérfanos y ventanas redimensionables en Modo Escritorio.
+• Chequeo Rápido con ping real al router (ms) y velocidad real en MB/s y Mbps.
+• Changelog y revelado circular bloqueados exactamente a 60 FPS.

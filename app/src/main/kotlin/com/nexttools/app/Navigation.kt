@@ -150,10 +150,15 @@ fun MainNavigation(
 
   val notify = viewModel::showBannerMessage
   val haptic = viewModel::triggerSoftHaptic
-  val adaptiveSpec = AdaptiveLayoutPolicy.resolve(LocalConfiguration.current.screenWidthDp)
+  val windowConfig = LocalConfiguration.current
+  val adaptiveSpec = AdaptiveLayoutPolicy.resolve(windowConfig.screenWidthDp, windowConfig.screenHeightDp)
   val animatorsEnabled = LocalSystemAnimatorsEnabled.current
   val predictiveBackProgressState = remember { mutableFloatStateOf(0f) }
   val predictiveBackEdgeState = remember { mutableIntStateOf(PredictiveBackTransform.EDGE_LEFT) }
+
+  LaunchedEffect(adaptiveSpec.useNavigationRail) {
+    bottomDockVisibleState.value = true
+  }
 
   LaunchedEffect(powerMonitorOpen) {
     if (!powerMonitorOpen) predictiveBackProgressState.floatValue = 0f
@@ -316,6 +321,7 @@ fun MainNavigation(
           if (adaptiveSpec.useNavigationRail) {
             NextToolsNavigationRail(
               pagerState = pagerState,
+              isCompactHeight = adaptiveSpec.isCompactHeight,
               onSelectTab = { _, tab ->
                 bottomDockVisibleState.value = true
                 viewModel.selectTab(tab)

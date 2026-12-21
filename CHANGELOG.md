@@ -11,7 +11,23 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.8] — Compilación `38` (Actual)
+## [2.9.8] — Compilación `39` (Actual)
+
+### Estándares Android 16 (AMOLED Expressive, Agrupación Inteligente, Modo Escritorio y Píldoras en Vivo) + Red Real y 60 FPS
+- **Material 3 Expressive + Modo Negro Puro AMOLED (`Theme.kt`, `ThemeStateHolder.kt`, `NextToolsMotion.kt`, `HardwareHealthSettingsCard.kt`):**
+  - Nuevo ajuste persistente **«Negro puro AMOLED»** en *Equipo → Salud → Apariencia* con lienzo `#000000` en modo oscuro (conservando acentos vivos Material You y contraste nítido, sin afectar el modo claro) y curva física expresiva `expressiveSpatialSpec`.
+- **Agrupación inteligente completa de notificaciones (`NotificationGroupCoordinator`, `SystemNotificationHelper`, `ProactiveNotificationPublisher`):**
+  - Separa alertas preventivas/proactivas (`GROUP_KEY_ALERTS`) de resultados y reportes (`GROUP_KEY_RESULTS`) con resúmenes `InboxStyle` (hasta 5 líneas), `GROUP_ALERT_CHILDREN` para evitar doble sonido y limpieza automática de resúmenes huérfanos al quedar menos de 2 avisos activos.
+- **Modo Escritorio Android 16 con ventanas redimensionables (`AndroidManifest.xml`, `MainActivity.kt`, `AdaptiveNavigationLayout.kt`, `GlassPrimitives.kt`, `Navigation.kt`):**
+  - Habilitación de `android:resizeableActivity="true"` y `configChanges` sin destruir la actividad al redimensionar ventanas libres o plegables, incorporando clases de altura (`NextToolsWindowHeightClass`) y adaptación de escritorio hasta `1240 dp` en pantallas `≥ 1200 dp`.
+- **Píldoras en vivo Android 16 (`Android16ProgressNotificationBuilder`, `AndroidManifest.xml`):**
+  - Declaración de `POST_PROMOTED_NOTIFICATIONS`, consulta en vivo `canPostPromotedNotifications()`, promoción con `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` y texto ultracorto `setShortCriticalText` (`≤ 7` caracteres) para escaneos activos, con respaldo automático a `Notification.ProgressStyle` sin interrupciones.
+- **Diagnóstico real de red y bloqueo exacto a 60 FPS (`NetworkDiagnosticsProbes`, `QuickDeviceCheckCard`, `CircularRevealContainer`, `WhatsNewChangelogDialog`):**
+  - Ping real al router (`ms`) en lugar de mostrar solo el enlace teórico Wi-Fi, velocidad real en `MB/s` + `Mbps` en la prueba de descarga y bloqueo exacto a 60 FPS (`withFrameNanos`) en el diálogo de novedades e índice de funciones.
+
+---
+
+## [2.9.8] — Compilación `38`
 
 ### Índice Completo de Funciones, Auditoría Wi-Fi en App y Limpieza Interna
 - **Cartelera de novedades ampliada (`WhatsNewChangelogCatalog`, `WhatsNewChangelogDialog`, `WhatsNewTabsContent`, `AboutAndLegalSection`):**
