@@ -2192,3 +2192,8 @@ El usuario aprobó el plan para validar el empaquetado binario real de R8 + Base
 - **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL`.
 - **Compilación de Applet (`compile_applet`):** ✅ `Build succeeded`.
 - **Documentación (`CHANGELOG.md`, `fastlane/.../40.txt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+- **Compilación oficial firmada en PC (`Android SDK Platform 37.0` instalado automáticamente):**
+  - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL` (Detekt `0` incidencias, compilación y pruebas unitarias en verde).
+  - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 8m 53s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
+  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+    - `app-release.apk`: `3,021,055` bytes (`2.88 MB`) | SHA-256 `9DC6D066565925CE358B9B6651FDC1944CF2FE00D90B6F04BB78D0770AFF5743`
