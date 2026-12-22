@@ -98,29 +98,29 @@ class QrScanHistoryRepository(
       val latest = database.getRecordsByCategory(CATEGORY_QR_SCANNER, limit = 1).firstOrNull()
       val latestEntry = latest?.let { parseHistoryEntry(it, thumbsDir) }
       val redactedValue = redactRawValue(audit)
-      val isImmediateDuplicate =
+      val matchesRecentDuplicate =
         latestEntry != null &&
           latestEntry.audit.rawValue == redactedValue &&
           latestEntry.sourceLabel == sourceLabel &&
           kotlin.math.abs(System.currentTimeMillis() - latestEntry.createdAtMs) < DEDUP_WINDOW_MS
+      val duplicatePair = if (latest != null && latestEntry != null && matchesRecentDuplicate) latest to latestEntry else null
 
       val recordId =
-        if (isImmediateDuplicate && latest != null) {
+        if (duplicatePair != null) {
           if (effectiveThumbName != null) {
             deleteThumbnailFileName(effectiveThumbName)
           }
-          latest.id
+          duplicatePair.first.id
         } else {
           database.insertRecord(CATEGORY_QR_SCANNER, title, safeSummary, payloadJson)
         }
 
       val resolvedPath =
-        if (isImmediateDuplicate && latestEntry != null) latestEntry.thumbnailPath
-        else resolveSafeThumbnailPath(thumbsDir, effectiveThumbName)
+        duplicatePair?.second?.thumbnailPath ?: resolveSafeThumbnailPath(thumbsDir, effectiveThumbName)
 
       QrHistoryEntry(
         recordId = recordId,
-        createdAtMs = if (isImmediateDuplicate && latestEntry != null) latestEntry.createdAtMs else audit.timestampMs,
+        createdAtMs = duplicatePair?.second?.createdAtMs ?: audit.timestampMs,
         sourceLabel = sourceLabel,
         thumbnailPath = resolvedPath,
         audit = audit.copy(rawValue = redactedValue, wifiPassword = null),

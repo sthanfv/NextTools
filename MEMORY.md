@@ -2197,3 +2197,7 @@ El usuario aprobó el plan para validar el empaquetado binario real de R8 + Base
   - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 8m 53s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
   - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
     - `app-release.apk`: `3,021,055` bytes (`2.88 MB`) | SHA-256 `9DC6D066565925CE358B9B6651FDC1944CF2FE00D90B6F04BB78D0770AFF5743`
+- **Limpieza rápida de warnings en `v3.0.0` (sin recompilar Release por ser cambio sin efecto en runtime):**
+  - `QrScanHistoryRepository.kt`: reemplazadas condiciones redundantes (`Condition is always 'true'`) por `matchesRecentDuplicate` + `duplicatePair` (cumpliendo `ComplexCondition` de Detekt).
+  - `AppNetworkUsageRepository.kt`: `@Suppress("DEPRECATION")` documentado en `unsafeCheckOpNoThrow` (verificado en `android-37.0.jar`).
+  - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 1m 7s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
