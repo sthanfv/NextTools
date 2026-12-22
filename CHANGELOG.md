@@ -11,7 +11,17 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.0.0] — Compilación `40` (Actual)
+## [3.1.0] — Compilación `41` (Actual)
+
+### Diseño Calmo Material 3, Radares de Seguridad/Almacenamiento, Perfiles Rápidos y Visor PDF Avanzado
+- **Interfaz calma Material 3 (`CalmGroupedSection` + secciones dedicadas):** agrupación limpia en *Salud*, *Limpieza*, *Red* y *Utilidades* con detección pasiva de Root sin saltos visuales.
+- **Perfiles rápidos y carga inteligente (`QuickOptimizationProfilePolicy`, `SmartChargeNotificationPolicy`):** perfiles *Ahorro / Equilibrado / Juego* en 1 toque y aviso opt-in de carga `80/85/90 %` con `ProgressStyle` / píldora en vivo.
+- **Radares de privacidad y almacenamiento (`SafHeavyFilesAnalyzer`, `AutostartAndHiddenPermsAuditor`, `AutostartBatchRestrictionPolicy`):** clasificación de archivos pesados `≥ 20 MB` y auditoría de inicio automático / 2º plano con restricción por lote seguro (`≤ 8` apps).
+- **Herramientas locales ampliadas:** zoom HD `3.5×`, modos *Normal / Nocturno / Sepia* e *Ir a página* en el visor PDF, unión de PDF, compresión de fotos, comparador DNS DoH y mosaicos rápidos *Bloqueo Red* y *Monitor Salud*.
+
+---
+
+## [3.0.0] — Compilación `40`
 
 ### Generación Android 17 (API 37), Auditoría Forense 0 Errores Lint, Blindaje de Seguridad y Empaquetado R8 Certificado
 - **Plataforma Android 17 (API 37) completa (`AndroidManifest.xml`, `LocalNetworkPermissionPolicy`, `NetworkScreen`, `HardwareActuatorController`):**

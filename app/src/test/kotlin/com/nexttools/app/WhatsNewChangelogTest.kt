@@ -28,6 +28,10 @@ class WhatsNewChangelogTest {
 
   @Test
   fun resuelveEntradaExactaConFallbackALaMasReciente() {
+    val comp41 = WhatsNewChangelogCatalog.resolveForVersion(41)
+    assertEquals("3.1.0", comp41.versionName)
+    assertTrue(comp41.highlights.size >= 4)
+
     val comp40 = WhatsNewChangelogCatalog.resolveForVersion(40)
     assertEquals("3.0.0", comp40.versionName)
     assertTrue(comp40.highlights.size >= 4)

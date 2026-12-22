@@ -43,6 +43,46 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 41,
+        versionName = "3.1.0",
+        headline = "Diseño Calmo Material 3, Radar de Archivos/2º Plano y Perfiles Rápidos",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Diseño",
+              title = "Interfaz calma Material 3 agrupada",
+              detail =
+                "Secciones más limpias y descansadas en Salud, Limpieza, Red y Utilidades, " +
+                  "con detección pasiva de Root y mosaicos rápidos del sistema.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Energía",
+              title = "Perfiles rápidos y carga inteligente 80 %",
+              detail =
+                "Cambia en un toque entre Ahorro, Equilibrado y Juego, y recibe aviso " +
+                  "silencioso con píldora en vivo al alcanzar tu meta de carga.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Radar de inicio automático y archivos pesados",
+              detail =
+                "Detecta apps con inicio automático o permisos en 2º plano (con lote seguro), " +
+                  "y clasifica archivos SAF grandes (≥ 20 MB) por categoría.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "PDF/Fotos",
+              title = "Zoom HD, modos de lectura y compresión local",
+              detail =
+                "El visor PDF suma zoom hasta 3.5×, modos Nocturno/Sepia e Ir a página, " +
+                  "junto a unión de PDF, compresión de fotos y comparador DNS DoH.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 40,
         versionName = "3.0.0",
         headline = "NextTools 3.0: Android 17 (API 37), blindaje forense y fluidez R8 verificada",
