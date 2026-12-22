@@ -354,7 +354,7 @@ private suspend fun shareGeneratedQrPng(context: Context, bitmap: Bitmap): Boole
         }
       val chooser =
         Intent.createChooser(shareIntent, "Compartir código QR").apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
       context.startActivity(chooser)
       true

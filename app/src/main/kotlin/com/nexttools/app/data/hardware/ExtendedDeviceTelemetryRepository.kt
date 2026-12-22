@@ -1,5 +1,6 @@
 package com.nexttools.app.data.hardware
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -326,6 +327,7 @@ class ExtendedDeviceTelemetryRepository(
     )
   }
 
+  @SuppressLint("InlinedApi")
   private fun inspectSecurityAndHardware(): SystemSecurityHardwareInfo {
     val pm = context.packageManager
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager

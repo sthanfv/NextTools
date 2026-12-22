@@ -29,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +42,7 @@ import com.nexttools.app.core.legal.LegalDocumentTab
 import com.nexttools.app.core.legal.LegalSectionEntry
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 private val LegalTabLabels = LegalDocumentTab.entries.map { it.label }
 
@@ -92,7 +92,7 @@ fun AboutAndLegalCard(
 
   CollapsibleGlassCard(
     title = "Acerca de NextTools y Legal",
-    subtitle = "Versión, privacidad 100 % local, términos de uso y licencias",
+    subtitle = "Versión, compatibilidad Android 8–17, privacidad 100 % local y licencias",
     summaryBadge = version.formatCompact(),
     initialExpanded = true,
     modifier = modifier,
@@ -100,6 +100,7 @@ fun AboutAndLegalCard(
     MetricKeyValueRow("Versión instalada", "v${version.versionName} (Compilación ${version.versionCode})")
     MetricKeyValueRow("Edición", version.editionLabel)
     MetricKeyValueRow("Paquete", version.applicationId)
+    MetricKeyValueRow("Compatibilidad", "Android 8–17 (API 26–37)")
     MetricKeyValueRow("Documentos legales", "Rev. ${version.legalRevision} (${AppLegalAndVersionCatalog.LEGAL_UPDATED_DATE})")
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -195,7 +196,7 @@ fun LegalDocumentViewerDialog(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color(0xB8000000))
+          .background(nextToolsSemanticColors().scrimStrong)
           .padding(NextToolsSpacing.screenHorizontal),
       contentAlignment = Alignment.Center,
     ) {
@@ -286,7 +287,7 @@ fun VpnProminentDisclosureDialog(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color(0xB8000000))
+          .background(nextToolsSemanticColors().scrimStrong)
           .padding(NextToolsSpacing.screenHorizontal),
       contentAlignment = Alignment.Center,
     ) {

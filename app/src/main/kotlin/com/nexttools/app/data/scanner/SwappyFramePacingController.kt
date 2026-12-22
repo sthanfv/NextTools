@@ -98,7 +98,7 @@ class SwappyFramePacingController(private val context: Context) {
    * Activa la sincronización de fotogramas de 120 FPS para el visor de cámara en vivo.
    */
   fun acquireForViewfinder(window: Window?, previewView: PreviewView) {
-    runCatching { Trace.beginSection(TRACE_SWAPPY_CAMERA_PACING) }
+    Trace.beginSection(TRACE_SWAPPY_CAMERA_PACING)
     try {
       previewView.implementationMode = PreviewView.ImplementationMode.PERFORMANCE
 
@@ -147,7 +147,7 @@ class SwappyFramePacingController(private val context: Context) {
       attachSurfaceFrameRatePacing(previewView, activeTargetRefreshHz)
       startChoreographerPacing()
     } finally {
-      runCatching { Trace.endSection() }
+      Trace.endSection()
     }
   }
 
@@ -160,6 +160,7 @@ class SwappyFramePacingController(private val context: Context) {
     runCatching {
       val ranges = cachedCameraFpsRanges ?: queryBackCameraFpsRanges().also { cachedCameraFpsRanges = it }
       val selected = selectOptimalCameraFpsRange(ranges, activeTargetRefreshHz) ?: return
+      @Suppress("DEPRECATION")
       Camera2Interop.Extender(previewBuilder)
         .setCaptureRequestOption(
           CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,

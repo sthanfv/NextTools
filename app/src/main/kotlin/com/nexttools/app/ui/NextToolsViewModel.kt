@@ -260,7 +260,6 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
   override fun onCleared() {
     container.releaseActiveHardwareResources(preserveStorageWrites = true)
-    super.onCleared()
   }
 
   companion object {

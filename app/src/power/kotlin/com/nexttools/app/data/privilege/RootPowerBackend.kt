@@ -268,7 +268,10 @@ class RootPowerBackend(private val context: Context) {
       if (!_status.value.rootGranted && !refreshRootStatus().rootGranted) {
         return@withContext false to "Se requiere acceso Root verificado para esta acción."
       }
-      val commandLine = args.joinToString(" ") { token -> "'${token.replace("'", "")}'" }
+      if (args.any { it.contains('\'') || it.contains('"') }) {
+        return@withContext false to "Comando bloqueado por contener comillas no permitidas."
+      }
+      val commandLine = args.joinToString(" ") { token -> "'$token'" }
       val result = runRootCommand(commandLine)
       if (result.succeeded) true to result.output.ifBlank { "OK" }
       else false to result.diagnosticMessage

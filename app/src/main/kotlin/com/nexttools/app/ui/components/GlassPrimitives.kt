@@ -42,9 +42,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,7 +53,7 @@ import com.nexttools.app.ui.navigation.AdaptiveLayoutPolicy
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
 /**
@@ -67,15 +67,15 @@ fun LiquidGlassBackground(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  val isDark = isNextToolsDarkTheme()
+  val semantic = nextToolsSemanticColors()
   val surfaces = nextToolsSurfaceColors()
   val scheme = MaterialTheme.colorScheme
 
   val primaryOrb =
     when (mood) {
       HealthMood.OPTIMO -> scheme.primary.copy(alpha = surfaces.primaryOrbAlpha)
-      HealthMood.ATENCION -> if (isDark) Color(0x34F59E0B) else Color(0x1AF59E0B)
-      HealthMood.ALERTA -> if (isDark) Color(0x34EF4444) else Color(0x1AEF4444)
+      HealthMood.ATENCION -> semantic.moodWarningGlow
+      HealthMood.ALERTA -> semantic.moodAlertGlow
     }
   val secondaryOrb = scheme.tertiary.copy(alpha = surfaces.secondaryOrbAlpha)
 
@@ -110,8 +110,13 @@ fun LiquidGlassBackground(
 @Composable
 fun adaptiveListContentPadding(): PaddingValues {
   val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val config = LocalConfiguration.current
-  val spec = AdaptiveLayoutPolicy.resolve(config.screenWidthDp, config.screenHeightDp)
+  val density = LocalDensity.current
+  val windowPx = LocalWindowInfo.current.containerSize
+  val spec =
+    AdaptiveLayoutPolicy.resolve(
+      with(density) { windowPx.width.toDp().value.toInt() },
+      with(density) { windowPx.height.toDp().value.toInt() },
+    )
   val topPadding = if (spec.isCompactHeight) NextToolsSpacing.controlGap else NextToolsSpacing.screenTop
   val bottomClearance =
     if (spec.useNavigationRail) NextToolsSpacing.sectionGap else NextToolsSpacing.bottomDockClearance
@@ -134,8 +139,13 @@ fun AdaptiveScreenContainer(
   modifier: Modifier = Modifier,
   content: @Composable (isTablet: Boolean) -> Unit,
 ) {
-  val config = LocalConfiguration.current
-  val spec = AdaptiveLayoutPolicy.resolve(config.screenWidthDp, config.screenHeightDp)
+  val density = LocalDensity.current
+  val windowPx = LocalWindowInfo.current.containerSize
+  val spec =
+    AdaptiveLayoutPolicy.resolve(
+      with(density) { windowPx.width.toDp().value.toInt() },
+      with(density) { windowPx.height.toDp().value.toInt() },
+    )
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter,

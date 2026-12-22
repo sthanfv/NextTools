@@ -222,8 +222,8 @@ private fun NetworkFirewallControlCard(
     val ctx = LocalContext.current
     Text(
       text =
-        "Tus reglas se guardan en el teléfono y se restauran tras actualizar o reiniciar. " +
-          "Para bloqueo permanente a nivel sistema, activa «VPN siempre activa» en Ajustes.",
+        "El filtro VPN es 100 % local (no envía tráfico fuera ni sustituye el permiso Red local de Android 17+). " +
+          "Tus reglas se guardan y se restauran tras actualizar o reiniciar; para bloqueo permanente activa «VPN siempre activa» en Ajustes.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

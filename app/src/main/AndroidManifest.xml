@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Permiso no intrusivo de Android 16 (API 36+) para píldoras en vivo (Live Updates) durante escaneos activos -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Permiso oficial de Android 17 (API 37+) para descubrir dispositivos en la red local Wi-Fi y medir latencia del router -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
@@ -216,7 +218,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Proveedor oficial de enlace IPC para Shizuku (Nivel 2 opcional, compatible con Android 8–16) -->
+        <!-- Proveedor oficial de enlace IPC para Shizuku (Nivel 2 opcional, compatible con Android 8–17) -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

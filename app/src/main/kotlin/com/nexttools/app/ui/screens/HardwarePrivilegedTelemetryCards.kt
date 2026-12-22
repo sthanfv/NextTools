@@ -23,8 +23,8 @@ import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
 
 /**
  * Monta en Mi Equipo → Salud las tarjetas de telemetría profunda:
@@ -88,6 +88,7 @@ private fun ShizukuDeepSystemCard(
     }
 
     if (report.availableViaShizuku) {
+      val locale = LocalLocale.current.platformLocale
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       report.screenOnTimeMinutes?.let { mins ->
         MetricKeyValueRow("Pantalla encendida acumulada", ShizukuDeepInspectorEngine.formatMinutesHuman(mins))
@@ -96,7 +97,7 @@ private fun ShizukuDeepSystemCard(
         MetricKeyValueRow("Memoria libre / total (sistema)", "${report.freeRamMb} / ${report.totalRamMb} MB")
       }
       report.cpuLoadTotalPercent?.let { cpu ->
-        MetricKeyValueRow("Carga total reciente de CPU", String.format(Locale.getDefault(), "%.1f %%", cpu))
+        MetricKeyValueRow("Carga total reciente de CPU", String.format(locale, "%.1f %%", cpu))
       }
 
       if (report.topRamProcesses.isNotEmpty()) {
@@ -104,7 +105,7 @@ private fun ShizukuDeepSystemCard(
         report.topRamProcesses.take(6).forEach { proc ->
           TelemetryPairRow(
             left = cleanProcessLabel(proc.processName),
-            right = String.format(Locale.getDefault(), "%.0f MB", proc.pssMb),
+            right = String.format(locale, "%.0f MB", proc.pssMb),
           )
         }
       }
@@ -114,7 +115,7 @@ private fun ShizukuDeepSystemCard(
         report.topCpuProcesses.take(5).forEach { proc ->
           TelemetryPairRow(
             left = cleanProcessLabel(proc.processName),
-            right = String.format(Locale.getDefault(), "%.1f %%", proc.cpuPercent),
+            right = String.format(locale, "%.1f %%", proc.cpuPercent),
           )
         }
       }
@@ -124,7 +125,7 @@ private fun ShizukuDeepSystemCard(
         report.topBatteryApps.take(5).forEach { app ->
           TelemetryPairRow(
             left = cleanProcessLabel(app.appLabel),
-            right = String.format(Locale.getDefault(), "%.0f mAh", app.estimatedMah),
+            right = String.format(locale, "%.0f mAh", app.estimatedMah),
           )
         }
       }
@@ -138,6 +139,7 @@ private fun RootDeepTelemetryCard(
   isRunning: Boolean,
   onRunAudit: () -> Unit,
 ) {
+  val locale = LocalLocale.current.platformLocale
   val badge =
     report.storageWear.estimatedWearPercent?.let { "Flash $it%" }
       ?: if (report.thermalZones.isNotEmpty()) "${report.thermalZones.size} sensores" else "Root"
@@ -186,7 +188,7 @@ private fun RootDeepTelemetryCard(
         MetricKeyValueRow(
           "Máximo negociado del cargador",
           String.format(
-            Locale.getDefault(),
+            locale,
             "%.1f V • %d mA",
             report.bmsElectrical.maxVoltageMv / 1000f,
             report.bmsElectrical.maxCurrentMa,
@@ -211,7 +213,7 @@ private fun RootDeepTelemetryCard(
       report.thermalZones.take(8).forEach { zone ->
         TelemetryPairRow(
           left = zone.friendlyLabel,
-          right = String.format(Locale.getDefault(), "%.1f °C • %s", zone.tempCelsius, zone.verdictLabel),
+          right = String.format(locale, "%.1f °C • %s", zone.tempCelsius, zone.verdictLabel),
         )
       }
     }

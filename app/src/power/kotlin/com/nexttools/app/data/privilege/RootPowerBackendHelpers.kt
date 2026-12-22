@@ -91,19 +91,31 @@ internal object RootPowerBackendHelpers {
         Triple(false, false, "No se pudo eliminar el residuo: ${result.diagnosticMessage}")
     }
 
-  fun buildAtomicDeleteScript(path: String): String =
-    "TARGET='$path'; " +
-      "[ -e \"\$TARGET\" ] || [ -L \"\$TARGET\" ] || exit $EXIT_NOT_FOUND; " +
-      "[ ! -L \"\$TARGET\" ] || exit $EXIT_SYMLINK; " +
-      "CANON=\$(readlink -f -- \"\$TARGET\" 2>/dev/null) || exit $EXIT_CANONICAL_FAIL; " +
-      "case \"\$CANON\" in /data/anr/*|/data/local/tmp/*|/data/media/0/Android/data/*) ;; *) exit $EXIT_OUTSIDE_ALLOWLIST ;; esac; " +
-      "[ ! -L \"\$CANON\" ] || exit $EXIT_SYMLINK; " +
-      "rm -rf -- \"\$CANON\""
+  fun buildAtomicDeleteScript(path: String): String {
+    require(path.none { it == '\'' || it == '"' || it == '\n' || it == '\r' || it == '\u0000' }) {
+      "Ruta rechazada por contener caracteres prohibidos."
+    }
+    val body =
+      "TARGET=\"\$1\"; " +
+        "[ -e \"\$TARGET\" ] || [ -L \"\$TARGET\" ] || exit $EXIT_NOT_FOUND; " +
+        "[ ! -L \"\$TARGET\" ] || exit $EXIT_SYMLINK; " +
+        "CANON=\$(readlink -f -- \"\$TARGET\" 2>/dev/null) || exit $EXIT_CANONICAL_FAIL; " +
+        "case \"\$CANON\" in /data/anr/*|/data/local/tmp/*|/data/media/0/Android/data/*) ;; *) exit $EXIT_OUTSIDE_ALLOWLIST ;; esac; " +
+        "[ ! -L \"\$CANON\" ] || exit $EXIT_SYMLINK; " +
+        "rm -rf -- \"\$CANON\""
+    return "sh -c '$body' _ '$path'"
+  }
 
-  fun buildCpuGovernorScript(governor: String): String =
-    "written=0; for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do " +
-      "if [ -w \"\$f\" ] && printf '%s' '$governor' > \"\$f\"; then written=\$((written+1)); fi; " +
-      "done; echo \"\$written\"; [ \"\$written\" -gt 0 ]"
+  fun buildCpuGovernorScript(governor: String): String {
+    require(governor.none { it == '\'' || it == '"' || it == '\n' || it == '\r' || it == '\u0000' }) {
+      "Gobernador rechazado por contener caracteres prohibidos."
+    }
+    val body =
+      "written=0; for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do " +
+        "if [ -w \"\$f\" ] && printf '%s' \"\$1\" > \"\$f\"; then written=\$((written+1)); fi; " +
+        "done; echo \"\$written\"; [ \"\$written\" -gt 0 ]"
+    return "sh -c '$body' _ '$governor'"
+  }
 
   fun parseInstalledPackagesOutput(output: String): Set<String>? {
     val parsed =

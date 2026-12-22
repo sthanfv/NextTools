@@ -13,8 +13,8 @@ Para que **todas** las optimizaciones de NextTools (120 FPS, Swappy JNI, R8 Full
 | Herramienta / Paquete SDK | Versión / Requisito | Obligatorio para |
 | :--- | :--- | :--- |
 | **Java Development Kit (JDK)** | **JDK 21** (Temurin / OpenJDK; genera bytecode `JVM 17`) | Gradle `9.3.1`, AGP `9.1.1` y Kotlin `2.3.20` |
-| **Android SDK Platform** | **`platforms;android-36`** (`compileSdk = 36`, `targetSdk = 36`) | Compilación Debug y Release |
-| **Android SDK Build-Tools** | **`build-tools;35.0.0`** o **`36.0.0`** (incluye `apksigner` y `zipalign`) | Empaquetado, alineación y verificación criptográfica |
+| **Android SDK Platform** | **`platforms;android-37`** (`compileSdk = 37`, `targetSdk = 37`) | Compilación Debug y Release (Android 17) |
+| **Android SDK Build-Tools** | **`build-tools;37.0.0`** (incluye `apksigner` y `zipalign`) | Empaquetado, alineación y verificación criptográfica |
 | **Android NDK (Side by side)** | **NDK r26+ / r27+** (`ndk;<versión>`) | Compilar el puente nativo **`libnexttools_swappy.so`** (Swappy `2.1.3` vía Prefab) |
 | **CMake** | **`cmake;3.22.1`** o superior | Compilar `app/src/main/cpp/CMakeLists.txt` |
 | **RAM libre recomendada** | **≥ 6 GB** (`gradle.properties` reserva `-Xmx4096m`) | Dexing paralelo, R8 Full Mode y Lint |
@@ -29,7 +29,7 @@ En `app/build.gradle.kts`, la compilación de `libnexttools_swappy.so` se activa
   3. Aplicar cambios y sincronizar Gradle.
 - **Opción B — Desde terminal con `sdkmanager` (Windows PowerShell / Linux / macOS):**
   ```bash
-  sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+  sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
   ```
 - **Comportamiento si faltan NDK/CMake:** La compilación **no se bloquea** por defecto y NextTools usa su motor Android Frame Pacing nativo (`PreviewView.ImplementationMode.PERFORMANCE` + bloqueo `120 Hz` + `Surface.setFrameRate` + `Camera2Interop` + `Choreographer` Zero-GC), mostrando un aviso explícito en el log de Gradle.
 - **Modo estricto para compilación de producción (exigir `libnexttools_swappy.so`):** Añade `-PrequireSwappyNative=true` al comando Gradle; si faltan NDK o CMake, el build se detendrá con error para evitar publicar un Release sin la librería nativa de Swappy.

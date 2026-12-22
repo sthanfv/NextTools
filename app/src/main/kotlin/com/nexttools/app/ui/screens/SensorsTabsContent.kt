@@ -14,8 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.share.PendingSharePayload
@@ -50,6 +50,7 @@ import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.UnresponsiveSensorsBanner
 import com.nexttools.app.ui.components.UtilitiesPdfAndVaultCardPair
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 import kotlin.math.abs
 
@@ -105,20 +106,22 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
         }
         if (governance.flashlightMode == FlashlightMode.SOS || governance.flashlightMode == FlashlightMode.ESTROBO) {
           Spacer(modifier = Modifier.height(6.dp))
-          val modeTip = if (governance.flashlightMode == FlashlightMode.SOS) {
-            "SOS emite auxilio en clave Morse con el flash trasero."
-          } else {
-            "Estrobo parpadea rápido (evita mirarlo si hay fotosensibilidad)."
-          }
+          val modeTip =
+            if (governance.flashlightMode == FlashlightMode.SOS) "SOS emite auxilio en clave Morse con el flash trasero."
+            else "Estrobo parpadea rápido (evita mirarlo si hay fotosensibilidad)."
           Text(modeTip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-      if (governance.isSpeakerCleaning) {
-        Spacer(modifier = Modifier.height(10.dp))
-        AcousticWaveCanvas()
-      }
       Spacer(modifier = Modifier.height(10.dp))
       if (governance.isSpeakerCleaning) {
+        AcousticWaveCanvas()
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          "Mantén NextTools en pantalla: Android 17 pausa el audio al pasar a segundo plano.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         TactileButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_OFF) {
           Text("Detener expulsión", maxLines = 1)
         }
@@ -176,7 +179,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 
   item(key = "util_sound_and_exif_pair", contentType = "adaptive_pair") {
     val soundBadge =
-      if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.0f dB", soundMeter.currentDb)
+      if (soundMeter.isRunning) String.format(LocalLocale.current.platformLocale, "%.0f dB", soundMeter.currentDb)
       else "En pausa"
     AdaptiveTwoColumnCardPair(
       isTablet = isTablet,
@@ -191,7 +194,7 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
 
           if (soundDbHistory.size >= 2) {
             Spacer(modifier = Modifier.height(8.dp))
-            LiveSparklineCanvas("Curva Acústica", soundDbHistory, "dB", Color(0xFF818CF8), minBound = 25f, maxBound = 105f)
+            LiveSparklineCanvas("Curva Acústica", soundDbHistory, "dB", nextToolsSemanticColors().accentIndigo, minBound = 25f, maxBound = 105f)
           }
 
           SoundMeterResilientNotice(soundMeter.hasMicrophoneHardware, soundMeter.isSilentWarning, soundMeter.statusAdvice)
@@ -277,7 +280,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
       } else {
         MetricKeyValueRow(
           label = "Intensidad magnética",
-          value = String.format(Locale.getDefault(), "%.1f µT (cambio +%.1f)", rawUt, deltaUt),
+          value = String.format(LocalLocale.current.platformLocale, "%.1f µT (cambio +%.1f)", rawUt, deltaUt),
         )
         MetricKeyValueRow("Veredicto", alertText)
         Spacer(modifier = Modifier.height(6.dp))
@@ -285,7 +288,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
           progress = { progress },
           modifier = Modifier.fillMaxWidth().height(8.dp),
           strokeCap = StrokeCap.Round,
-          color = if (deltaUt >= 45f) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+          color = if (deltaUt >= 45f) nextToolsSemanticColors().danger else MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.height(10.dp))
         if (magneticBaselineMicroTesla != null) {
@@ -376,7 +379,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     item(key = "sensors_reset_vibration", contentType = "action_row") {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TactileTextButton(onClick = onResetVibrationPeak) {
-          Text("Reiniciar pico (${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)})")
+          Text("Reiniciar pico (${String.format(LocalLocale.current.platformLocale, "%.1f", sensors.peakVibrationMs2)})")
         }
       }
     }
@@ -405,7 +408,7 @@ internal fun LazyListScope.sensorsHardwareTabItems(
               Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(sensors.cardinalDirection, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                  text = String.format(Locale.getDefault(), "%.0f°", sensors.azimuthDegrees),
+                  text = String.format(LocalLocale.current.platformLocale, "%.0f°", sensors.azimuthDegrees),
                   style = MaterialTheme.typography.titleLarge,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -429,8 +432,9 @@ internal fun LazyListScope.sensorsHardwareTabItems(
               BubbleLevelCanvas(sensors.pitchDegrees, sensors.rollDegrees, sensors.isSurfaceLevel)
               Spacer(modifier = Modifier.width(16.dp))
               Column(modifier = Modifier.weight(1f)) {
-                MetricKeyValueRow("Vertical", String.format(Locale.getDefault(), "%.1f°", sensors.pitchDegrees))
-                MetricKeyValueRow("Lateral", String.format(Locale.getDefault(), "%.1f°", sensors.rollDegrees))
+                val locale = LocalLocale.current.platformLocale
+                MetricKeyValueRow("Vertical", String.format(locale, "%.1f°", sensors.pitchDegrees))
+                MetricKeyValueRow("Lateral", String.format(locale, "%.1f°", sensors.rollDegrees))
               }
             }
           }

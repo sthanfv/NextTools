@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.governance.UadSafetyCatalog
@@ -29,8 +28,9 @@ import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.UsageAccessRestrictedGuideCard
 import com.nexttools.app.ui.components.formatBytesReadable
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Tarjeta de Capa 1: desglose real de caché y almacenamiento total por aplicaciones (StorageStatsManager).
@@ -141,10 +141,11 @@ internal fun ManagedAppItemCard(
   val specificNote = remember(app.packageName, app.isSystemApp) {
     UadSafetyCatalog.describeSpecificBloatNote(app.packageName, app.isSystemApp)
   }
+  val semantic = nextToolsSemanticColors()
   val tierColor =
     when (uadTier) {
-      UadSafetyTier.RECOMENDADO -> Color(0xFF059669)
-      UadSafetyTier.PRECAUCION -> Color(0xFFD97706)
+      UadSafetyTier.RECOMENDADO -> semantic.success
+      UadSafetyTier.PRECAUCION -> semantic.warning
       UadSafetyTier.CRITICO -> MaterialTheme.colorScheme.error
     }
 
@@ -162,8 +163,9 @@ internal fun ManagedAppItemCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).padding(end = 10.dp),
       )
+      val locale = LocalLocale.current.platformLocale
       Text(
-        text = String.format(Locale.getDefault(), "%.1f MB", app.sizeMb),
+        text = String.format(locale, "%.1f MB", app.sizeMb),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,

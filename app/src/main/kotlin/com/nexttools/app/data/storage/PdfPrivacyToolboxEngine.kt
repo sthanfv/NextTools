@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -105,14 +106,14 @@ object PdfPrivacyToolboxEngine {
     if (!isPdfHeader(bytes)) {
       return PdfMetadataAuditReport(false, safeName, bytes.size.toLong(), summaryLabel = "El archivo no es un PDF válido.")
     }
-    val latin = String(bytes, StandardCharsets.ISO_8859_1)
+    val latin: CharSequence = Latin1ByteCharSequence(bytes)
     val values = HashMap<String, String?>()
     INFO_KEYS.forEach { key -> values[key] = extractInfoKeyValue(latin, key) }
     val xmpRange = findXmpPayloadRange(latin)
-    val hasXmp = xmpRange != null && latin.substring(xmpRange.first, xmpRange.second).any { it > ' ' }
+    val hasXmp = xmpRange != null && (xmpRange.first until xmpRange.second).any { idx -> latin[idx] > ' ' }
     val report = PdfMetadataAuditReport(
       isValidPdf = true, fileName = safeName, fileSizeBytes = bytes.size.toLong(),
-      isPasswordProtected = latin.contains("/Encrypt"), pdfVersion = extractPdfVersion(latin),
+      isPasswordProtected = latin.indexOf("/Encrypt") >= 0, pdfVersion = extractPdfVersion(latin),
       title = values["/Title"], author = values["/Author"], subject = values["/Subject"],
       keywords = values["/Keywords"], creator = values["/Creator"], producer = values["/Producer"],
       creationDate = values["/CreationDate"]?.let(::formatPdfDateReadable),
@@ -134,29 +135,19 @@ object PdfPrivacyToolboxEngine {
     if (!isPdfHeader(rawBytes)) return null
     val before = inspectBytes(rawBytes, fileName)
     val cleaned = rawBytes.copyOf()
-    val latin = String(cleaned, StandardCharsets.ISO_8859_1)
+    val latin: CharSequence = Latin1ByteCharSequence(cleaned)
 
     var wipedCount = 0
-    INFO_KEYS.forEach { key ->
-      wipedCount += wipeInfoKeyOccurrences(cleaned, latin, key)
-    }
+    INFO_KEYS.forEach { key -> wipedCount += wipeInfoKeyOccurrences(cleaned, latin, key) }
     val xmpWiped = wipeXmpPacketsInPlace(cleaned, latin)
 
     val after = inspectBytes(cleaned, fileName)
-    val summary =
-      when {
-        !before.hasAnyMetadata -> "El PDF ya estaba libre de metadatos ocultos detectables."
-        !after.hasAnyMetadata -> "Verificado localmente: ${before.detectedFieldsCount} metadato(s) borrados sin alterar las páginas."
-        else -> "Verificado localmente: metadatos en texto claro eliminados (pueden existir flujos comprimidos internos)."
-      }
-    return PdfCleanVerificationResult(
-      cleanedBytes = cleaned,
-      beforeReport = before,
-      afterReport = after,
-      wipedFieldsCount = wipedCount,
-      xmpWiped = xmpWiped,
-      verificationSummary = summary,
-    )
+    val summary = when {
+      !before.hasAnyMetadata -> "El PDF ya estaba libre de metadatos ocultos detectables."
+      !after.hasAnyMetadata -> "Verificado localmente: ${before.detectedFieldsCount} metadato(s) borrados sin alterar las páginas."
+      else -> "Verificado localmente: metadatos en texto claro eliminados (pueden existir flujos comprimidos internos)."
+    }
+    return PdfCleanVerificationResult(cleaned, before, after, wipedCount, xmpWiped, summary)
   }
 
   /**
@@ -180,7 +171,7 @@ object PdfPrivacyToolboxEngine {
             val scale = desiredW.toFloat() / srcW.toFloat()
             val outW = desiredW
             val outH = (srcH * scale).toInt().coerceIn(320, MAX_PREVIEW_DIM_PX * 2)
-            val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -191,20 +182,10 @@ object PdfPrivacyToolboxEngine {
     }.getOrNull()
 
   /** Limpia el PDF seleccionado y lo guarda en [outputStream] devolviendo la verificación local. */
-  fun writeCleanPdfToStream(
-    context: Context,
-    sourceUri: Uri,
-    fileName: String,
-    outputStream: OutputStream,
-  ): PdfCleanVerificationResult? {
+  fun writeCleanPdfToStream(context: Context, sourceUri: Uri, fileName: String, outputStream: OutputStream): PdfCleanVerificationResult? {
     val rawBytes = readBoundedBytes(context, sourceUri) ?: return null
     val verified = cleanAndVerifyBytes(rawBytes, fileName) ?: return null
-    val ok =
-      runCatching {
-        outputStream.write(verified.cleanedBytes)
-        outputStream.flush()
-        true
-      }.getOrDefault(false)
+    val ok = runCatching { outputStream.write(verified.cleanedBytes); outputStream.flush(); true }.getOrDefault(false)
     return if (ok) verified else null
   }
 
@@ -253,14 +234,14 @@ object PdfPrivacyToolboxEngine {
     return head.contains("%PDF-")
   }
 
-  private fun extractPdfVersion(latin: String): String? {
+  private fun extractPdfVersion(latin: CharSequence): String? {
     val idx = latin.indexOf("%PDF-")
     if (idx < 0 || idx + 8 > latin.length) return null
-    val ver = latin.substring(idx + 5, idx + 8)
+    val ver = latin.subSequence(idx + 5, idx + 8).toString()
     return if (Regex("\\d\\.\\d").matches(ver)) "PDF $ver" else null
   }
 
-  private fun extractInfoKeyValue(latin: String, key: String): String? {
+  private fun extractInfoKeyValue(latin: CharSequence, key: String): String? {
     var searchPos = 0
     while (searchPos < latin.length) {
       val keyIdx = latin.indexOf(key, searchPos)
@@ -278,7 +259,7 @@ object PdfPrivacyToolboxEngine {
     return null
   }
 
-  private fun wipeInfoKeyOccurrences(target: ByteArray, latin: String, key: String): Int {
+  private fun wipeInfoKeyOccurrences(target: ByteArray, latin: CharSequence, key: String): Int {
     var wiped = 0
     var searchPos = 0
     while (searchPos < latin.length) {
@@ -302,7 +283,7 @@ object PdfPrivacyToolboxEngine {
     return wiped
   }
 
-  private fun wipeXmpPacketsInPlace(target: ByteArray, latin: String): Boolean {
+  private fun wipeXmpPacketsInPlace(target: ByteArray, latin: CharSequence): Boolean {
     var wipedAny = false
     var searchPos = 0
     while (searchPos < latin.length) {
@@ -316,7 +297,7 @@ object PdfPrivacyToolboxEngine {
     return wipedAny
   }
 
-  private fun findXmpPayloadRange(latin: String, fromIndex: Int = 0): Pair<Int, Int>? {
+  private fun findXmpPayloadRange(latin: CharSequence, fromIndex: Int = 0): Pair<Int, Int>? {
     val startTag = latin.indexOf("<x:xmpmeta", fromIndex)
     if (startTag < 0) return null
     val openEnd = latin.indexOf('>', startTag)
@@ -328,7 +309,7 @@ object PdfPrivacyToolboxEngine {
 
   private data class PdfValueSpan(val innerStart: Int, val innerEnd: Int, val outerEnd: Int, val isHex: Boolean)
 
-  private fun locatePdfValueSpan(latin: String, startOffset: Int): PdfValueSpan? {
+  private fun locatePdfValueSpan(latin: CharSequence, startOffset: Int): PdfValueSpan? {
     var i = startOffset
     while (i < latin.length && latin[i].isWhitespace()) i++
     if (i >= latin.length) return null
@@ -339,7 +320,7 @@ object PdfPrivacyToolboxEngine {
     }
   }
 
-  private fun locateLiteralStringSpan(latin: String, openParen: Int): PdfValueSpan? {
+  private fun locateLiteralStringSpan(latin: CharSequence, openParen: Int): PdfValueSpan? {
     var depth = 1
     var i = openParen + 1
     val maxEnd = (openParen + 2048).coerceAtMost(latin.length)
@@ -357,15 +338,15 @@ object PdfPrivacyToolboxEngine {
     return PdfValueSpan(innerStart = openParen + 1, innerEnd = i - 1, outerEnd = i, isHex = false)
   }
 
-  private fun locateHexStringSpan(latin: String, openAngle: Int): PdfValueSpan? {
+  private fun locateHexStringSpan(latin: CharSequence, openAngle: Int): PdfValueSpan? {
     if (openAngle + 1 < latin.length && latin[openAngle + 1] == '<') return null
     val close = latin.indexOf('>', openAngle + 1)
     if (close < 0 || close - openAngle > 2048) return null
     return PdfValueSpan(innerStart = openAngle + 1, innerEnd = close, outerEnd = close + 1, isHex = true)
   }
 
-  private fun decodePdfString(latin: String, span: PdfValueSpan): String? {
-    val raw = latin.substring(span.innerStart, span.innerEnd)
+  private fun decodePdfString(latin: CharSequence, span: PdfValueSpan): String? {
+    val raw = latin.subSequence(span.innerStart, span.innerEnd).toString()
     val text =
       if (span.isHex) decodePdfHex(raw)
       else raw.replace("\\(", "(").replace("\\)", ")").replace("\\\\", "\\")
@@ -427,4 +408,23 @@ object PdfPrivacyToolboxEngine {
         out.toByteArray()
       }
     }.getOrNull()
+
+  /** Vista `CharSequence` ISO-8859-1 de copia cero sobre [bytes] para PDFs grandes sin duplicar memoria. */
+  private class Latin1ByteCharSequence(
+    private val bytes: ByteArray,
+    private val start: Int = 0,
+    override val length: Int = bytes.size - start,
+  ) : CharSequence {
+    override fun get(index: Int): Char {
+      if (index !in 0 until length) throw IndexOutOfBoundsException("Índice fuera de rango: $index")
+      return (bytes[start + index].toInt() and 0xFF).toChar()
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+      if (startIndex < 0 || endIndex > length || startIndex > endIndex) throw IndexOutOfBoundsException("Rango inválido")
+      return Latin1ByteCharSequence(bytes, start + startIndex, endIndex - startIndex)
+    }
+
+    override fun toString(): String = String(bytes, start, length, StandardCharsets.ISO_8859_1)
+  }
 }

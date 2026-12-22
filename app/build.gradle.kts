@@ -19,7 +19,7 @@ val releaseKeystoreProps =
 
 android {
   namespace = "com.nexttools.app"
-  compileSdk = 36
+  compileSdk = 37
 
   val enablePowerRoot =
     providers.gradleProperty("enablePowerRoot").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
@@ -31,9 +31,9 @@ android {
   defaultConfig {
     applicationId = "com.nexttools.app"
     minSdk = 26
-    targetSdk = 36
-    versionCode = 39
-    versionName = "2.9.8"
+    targetSdk = 37
+    versionCode = 40
+    versionName = "3.0.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())
@@ -56,8 +56,8 @@ android {
   }
 
   androidResources {
-    // Reduce recursos innecesarios de decenas de idiomas de librerías AndroidX/Material 3
-    localeFilters += listOf("es", "en")
+    // Reduce recursos innecesarios de otros idiomas de librerías AndroidX/Material 3 (app 100 % en español)
+    localeFilters += listOf("es")
   }
 
   val customDebugKeystore = file("${rootDir}/debug.keystore")
@@ -210,7 +210,7 @@ dependencies {
   implementation(composeBom)
   androidTestImplementation(composeBom)
 
-  // Dependencias principales del sistema Android y Splash Screen oficial (Android 8–16)
+  // Dependencias principales del sistema Android y Splash Screen oficial (Android 8–17)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.lifecycle.runtime.ktx)

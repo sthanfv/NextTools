@@ -50,6 +50,7 @@ internal object MultiLayerVaultCipher {
 
   private const val SALT_V1_BYTES = 16
   private const val MAX_PLAINTEXT_CHARS = 32_768
+  private const val MAX_ENCODED_PAYLOAD_CHARS = 120_000
   private const val MIN_PASSPHRASE_CHARS = 6
 
   private val secureRandom = SecureRandom()
@@ -168,6 +169,9 @@ internal object MultiLayerVaultCipher {
     var paddedPlain: ByteArray? = null
 
     return try {
+      if (base64Body.length > MAX_ENCODED_PAYLOAD_CHARS) {
+        return LocalCryptoResult(false, message = "El mensaje protegido excede el tamaño máximo permitido.")
+      }
       val packed = Base64.getUrlDecoder().decode(base64Body)
       val minSize = HEADER_V2_BYTES + (GCM_TAG_BITS / 8) + COMMIT_TAG_BYTES + 16
       if (packed.size < minSize) {
@@ -185,6 +189,12 @@ internal object MultiLayerVaultCipher {
       val requiresExtra = (flags.toInt() and FLAG_HAS_EXTRA_KEY.toInt()) != 0
       if (requiresExtra && extraBytes.isEmpty()) {
         return LocalCryptoResult(false, message = "Este mensaje requiere también la llave extra para abrirse.")
+      }
+      if (!requiresExtra && extraBytes.isNotEmpty()) {
+        return LocalCryptoResult(
+          false,
+          message = "Este mensaje no usa llave extra. Deja vacío el campo de llave extra e inténtalo de nuevo.",
+        )
       }
 
       val salt = header.copyOfRange(6, 6 + SALT_V2_BYTES)
@@ -231,6 +241,9 @@ internal object MultiLayerVaultCipher {
     val passChars = masterPassword.toCharArray()
     var keyBytes: ByteArray? = null
     return try {
+      if (base64Body.length > MAX_ENCODED_PAYLOAD_CHARS) {
+        return LocalCryptoResult(false, message = "El mensaje protegido excede el tamaño máximo permitido.")
+      }
       val packed = Base64.getUrlDecoder().decode(base64Body)
       if (packed.size < SALT_V1_BYTES + IV_GCM_BYTES + (GCM_TAG_BITS / 8)) {
         return LocalCryptoResult(false, message = "El mensaje protegido está incompleto.")

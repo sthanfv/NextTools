@@ -11,14 +11,17 @@ import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.ProactiveNotificationPublisher
 import com.nexttools.app.data.security.ApkPreInstallVerifier
 import com.nexttools.app.data.security.ApkSessionInstallerEngine
+import com.nexttools.app.data.security.ExternalApkArchiveInspector
+import java.util.concurrent.Executors
 
 /**
  * Receptor explícito no exportado (`android:exported="false"`) que procesa el resultado asíncrono
  * de `PackageInstaller.Session.commit` cumpliendo las restricciones de `PendingIntent.FLAG_MUTABLE`
- * de Android 14–16 (`targetSdk = 36`):
+ * de Android 14–17 (`targetSdk = 37`):
  * - Valida que `Intent.EXTRA_INTENT` en `STATUS_PENDING_USER_ACTION` pertenezca exclusivamente a una
  *   actividad del sistema Android antes de abrir el diálogo oficial de confirmación.
- * - Actualiza el estado reactivo de la pantalla y notifica si la operación concluyó en segundo plano.
+ * - Actualiza el estado reactivo de la pantalla, purga temporales en hilo IO (`goAsync`) y notifica
+ *   si la operación concluyó en segundo plano.
  */
 class ApkInstallStatusReceiver : BroadcastReceiver() {
 
@@ -52,6 +55,7 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
           packageName = targetPkg,
           succeeded = false,
           spanishMessage = "Se bloqueó una solicitud de confirmación no reconocida por seguridad.",
+          purgeSynchronously = false,
         )
       }
       return
@@ -65,7 +69,22 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
       packageName = targetPkg,
       succeeded = succeeded,
       spanishMessage = spanishMessage,
+      purgeSynchronously = false,
     )
+
+    if (succeeded) {
+      val appCtx = context.applicationContext
+      val pendingResult = goAsync()
+      runCatching {
+        cleanupExecutor.execute {
+          try {
+            ExternalApkArchiveInspector.purgeStagedApks(appCtx)
+          } finally {
+            pendingResult.finish()
+          }
+        }
+      }.onFailure { pendingResult.finish() }
+    }
 
     val container = (context.applicationContext as? NextToolsApplication)?.container
     if (container != null) {
@@ -110,5 +129,9 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
     const val ACTION_INSTALL_STATUS = "com.nexttools.app.action.PACKAGE_INSTALL_STATUS"
     const val EXTRA_TARGET_PACKAGE = "extra_target_package"
     const val EXTRA_TARGET_LABEL = "extra_target_label"
+    private val cleanupExecutor =
+      Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NextTools-ApkStageCleanup").apply { isDaemon = true }
+      }
   }
 }

@@ -43,6 +43,7 @@ import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Contenedor de archivo para las tarjetas avanzadas de espectro Wi-Fi y señal celular.
@@ -246,9 +247,10 @@ private fun WifiChannelSpectrumChart(accessPoints: List<WifiAccessPointInfo>) {
   val primary = MaterialTheme.colorScheme.primary
   val secondary = MaterialTheme.colorScheme.secondary
   val tertiary = MaterialTheme.colorScheme.tertiary
+  val semantic = nextToolsSemanticColors()
   val palette =
-    remember(primary, secondary, tertiary) {
-      listOf(primary, secondary, tertiary, Color(0xFF059669), Color(0xFFD97706))
+    remember(primary, secondary, tertiary, semantic) {
+      listOf(primary, secondary, tertiary, semantic.success, semantic.warning)
     }
 
   Box(
@@ -429,10 +431,12 @@ private fun NeighborCellRow(cell: CellularCellSnapshot) {
 }
 
 @Composable
-private fun signalColorForRssi(dbm: Int): Color =
-  when {
-    dbm >= -70 -> Color(0xFF059669)
+private fun signalColorForRssi(dbm: Int): Color {
+  val semantic = nextToolsSemanticColors()
+  return when {
+    dbm >= -70 -> semantic.success
     dbm >= -90 -> MaterialTheme.colorScheme.primary
-    dbm >= -105 -> Color(0xFFD97706)
+    dbm >= -105 -> semantic.warning
     else -> MaterialTheme.colorScheme.error
   }
+}

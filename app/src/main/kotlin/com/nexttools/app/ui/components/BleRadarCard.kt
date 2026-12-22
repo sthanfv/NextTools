@@ -33,9 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.network.BleDeviceItem
 import com.nexttools.app.data.network.BleRadarEngine
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 
@@ -64,6 +64,7 @@ fun BleRadarCard(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val locale = LocalLocale.current.platformLocale
   val view = LocalView.current
   val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -302,7 +303,7 @@ fun BleRadarCard(
             view.performTactileFeedback(TactileFeedbackType.CLICK)
             val summary =
               "${device.displayName} (${device.deviceCategory}) | MAC: ${device.address} | " +
-                "${device.rssiDbm} dBm (~${String.format(Locale.getDefault(), "%.1f m", device.estimatedDistanceMeters)})"
+                "${device.rssiDbm} dBm (~${String.format(locale, "%.1f m", device.estimatedDistanceMeters)})"
             runCatching {
               val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
               cb.setPrimaryClip(ClipData.newPlainText("Dispositivo BLE", summary))
@@ -322,8 +323,9 @@ private fun BleDeviceRow(
   device: BleDeviceItem,
   onCopy: () -> Unit,
 ) {
+  val semantic = nextToolsSemanticColors()
   val isTracker = device.possibleTrackerHint != null
-  val badgeColor = if (isTracker) Color(0xFFF59E0B) else MaterialTheme.colorScheme.primary
+  val badgeColor = if (isTracker) semantic.warning else MaterialTheme.colorScheme.primary
   Column(
     modifier =
       Modifier
@@ -351,8 +353,9 @@ private fun BleDeviceRow(
         color = badgeColor.copy(alpha = 0.14f),
         contentColor = badgeColor,
       ) {
+        val locale = LocalLocale.current.platformLocale
         Text(
-          text = String.format(Locale.getDefault(), "~%.1f m", device.estimatedDistanceMeters),
+          text = String.format(locale, "~%.1f m", device.estimatedDistanceMeters),
           style = MaterialTheme.typography.labelMedium,
           color = badgeColor,
           fontWeight = FontWeight.SemiBold,
@@ -376,7 +379,7 @@ private fun BleDeviceRow(
         },
       style = MaterialTheme.typography.labelSmall,
       fontFamily = FontFamily.Monospace,
-      color = Color(0xFF059669),
+      color = semantic.success,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
     )
@@ -385,7 +388,7 @@ private fun BleDeviceRow(
       Text(
         text = "Aviso: $hint (verifica si te pertenece)",
         style = MaterialTheme.typography.labelSmall,
-        color = Color(0xFFF59E0B),
+        color = semantic.warning,
         fontWeight = FontWeight.SemiBold,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,

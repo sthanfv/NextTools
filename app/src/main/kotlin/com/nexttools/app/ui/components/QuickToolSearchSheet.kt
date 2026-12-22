@@ -66,8 +66,8 @@ object QuickToolSearchCatalog {
       QuickToolCatalogItem(
         id = "health",
         title = "Salud de Equipo, Batería y Asistente Proactivo",
-        subtitle = "Mi Equipo → Salud • Watts, °C, avisos automáticos de Wi-Fi nueva y tema Material 3",
-        keywords = "salud bateria temperatura ram watts material you dinamico alertas proactivo asistente wifi nueva avisos",
+        subtitle = "Mi Equipo → Salud • Watts, °C, Plan de Cura, AMOLED Negro Puro y avisos automáticos",
+        keywords = "salud bateria temperatura ram watts amoled negro puro plan cura material you dinamico alertas proactivo asistente wifi nueva avisos",
         targetTab = NextToolsTab.HARDWARE, targetSubTab = 0,
       ),
       QuickToolCatalogItem(
@@ -199,15 +199,15 @@ object QuickToolSearchCatalog {
       QuickToolCatalogItem(
         id = "net_probes",
         title = "Pruebas de Velocidad, Estabilidad y Sitio Seguro",
-        subtitle = "Internet → Pruebas • Descarga real, tiempo de respuesta y seguridad web",
-        keywords = "velocidad mbps ping latencia jitter dns https tls certificado",
+        subtitle = "Internet → Pruebas • Descarga real en MB/s, ping, DNS y guía local Android 17",
+        keywords = "velocidad mbps mb/s ping latencia jitter dns https tls certificado red local android 17 ip privada",
         targetTab = NextToolsTab.RED, targetSubTab = 1,
       ),
       QuickToolCatalogItem(
         id = "lan_scanner",
         title = "Radar de Red Local (LAN)",
-        subtitle = "Internet → Red Local • Equipos conectados en tu Wi-Fi y sus marcas",
-        keywords = "lan red local dispositivos mac oui router puertos netbios upnp mdns",
+        subtitle = "Internet → Red Local • Equipos en tu Wi-Fi y permiso de Red local (Android 17)",
+        keywords = "lan red local dispositivos cercanos android 17 mac oui router puertos netbios upnp mdns",
         targetTab = NextToolsTab.RED, targetSubTab = 2,
       ),
       QuickToolCatalogItem(
@@ -234,8 +234,8 @@ object QuickToolSearchCatalog {
       QuickToolCatalogItem(
         id = "about_legal",
         title = "Acerca de, Versión y Legal",
-        subtitle = "Mi Equipo → Ficha • Versión, privacidad, términos y licencias",
-        keywords = "version compilacion acerca legal privacidad terminos condiciones licencias soporte",
+        subtitle = "Mi Equipo → Ficha • Android 8–17, permisos transparentes, novedades y licencias",
+        keywords = "version compilacion acerca legal privacidad permisos novedades android 17 terminos condiciones licencias soporte",
         targetTab = NextToolsTab.HARDWARE, targetSubTab = 3,
       ),
     )

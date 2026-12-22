@@ -65,7 +65,6 @@ fun NextToolsFloatingSnackbarHost(
         TactileIconButton(
           onClick = { data.dismiss() },
           colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.inverseOnSurface),
-          modifier = Modifier.size(36.dp),
         ) {
           Icon(
             imageVector = NextToolsIcons.Close,

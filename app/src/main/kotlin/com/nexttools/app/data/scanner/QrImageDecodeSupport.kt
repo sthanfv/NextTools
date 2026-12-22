@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import androidx.core.graphics.scale
 
 /**
  * Utilidades seguras de decodificación de imágenes y planos YUV para el escáner QR/Barras:
@@ -120,6 +121,6 @@ object QrImageDecodeSupport {
     val ratio = maxSide.toFloat() / maxCurrent.toFloat()
     val newW = (bitmap.width * ratio).toInt().coerceAtLeast(1)
     val newH = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-    return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
+    return bitmap.scale(newW, newH)
   }
 }

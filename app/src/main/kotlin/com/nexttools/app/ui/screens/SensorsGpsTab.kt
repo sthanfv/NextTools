@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,10 +137,11 @@ internal fun LazyListScope.sensorsGpsTabItems(
           MetricKeyValueRow("Coordenadas", String.format(Locale.US, "%.5f, %.5f", lat, lon))
         }
         if (gps.weatherSummary != null) {
-          val windTxt = gps.weatherWindKmh?.let { String.format(Locale.getDefault(), " • %.0f km/h", it) }.orEmpty()
+          val locale = LocalLocale.current.platformLocale
+          val windTxt = gps.weatherWindKmh?.let { String.format(locale, " • %.0f km/h", it) }.orEmpty()
           MetricKeyValueRow(
             "Clima",
-            "${gps.weatherSummary} (${String.format(Locale.getDefault(), "%.1f °C", gps.weatherTempCelsius ?: 0.0)})$windTxt",
+            "${gps.weatherSummary} (${String.format(locale, "%.1f °C", gps.weatherTempCelsius ?: 0.0)})$windTxt",
           )
         }
 

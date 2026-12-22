@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Immutable
+import androidx.core.graphics.createBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
@@ -199,7 +200,7 @@ object QrCodeGeneratorEngine {
           pixels[offset + x] = if (matrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
         }
       }
-      Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+      createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
         setPixels(pixels, 0, width, 0, 0, width, height)
       }
     }.getOrNull()

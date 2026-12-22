@@ -25,14 +25,17 @@ Todos los permisos son **opcionales** y solo se solicitan cuando decides usar la
 | Permiso / API | Uso exclusivamente local | ¿Sale de tu dispositivo? |
 | :--- | :--- | :--- |
 | **Cámara (`CAMERA`)** | Escanear códigos QR y de barras en vivo sin conexión (ZXing local). | **No.** Las imágenes nunca se suben. |
+| **Selector de Fotos nativo (`PickVisualMedia`, sin permiso de galería)** | Elegir una foto puntual para decodificar QR o limpiar metadatos EXIF sin solicitar permiso de galería ni almacenamiento masivo. | **No.** Solo accede a la foto elegida y se procesa 100 % en el equipo. |
 | **Micrófono (`RECORD_AUDIO`)** | Medir ruido ambiental en decibelios (dB) en memoria RAM en tiempo real. | **No.** Nunca se graba ni guarda audio. |
 | **Ubicación (`ACCESS_FINE_LOCATION` / `COARSE`)** | Mostrar coordenadas GPS/GNSS, calidad de señal celular y canales Wi-Fi saturados. | **No por defecto.** Solo si pulsas manualmente *Consultar clima* (con Modo Offline apagado) se envían coordenadas redondeadas (~1.1 km) a Open-Meteo. |
 | **Bluetooth Cercano (`BLUETOOTH_SCAN` `neverForLocation`)** | Detectar dispositivos BLE cercanos y estimar proximidad sin usar tu ubicación. | **No.** Análisis 100 % local. |
+| **Red Local (`ACCESS_LOCAL_NETWORK`, Android 17+)** | Autorizar el escáner de subred LAN, el ping al router y pruebas manuales a IPs locales (`192.168.x.x` / `.local`) dentro del grupo *Dispositivos cercanos* (compartido con BLE). | **No.** El tráfico permanece 100 % dentro de tu Wi-Fi. |
 | **Acceso de Uso (`PACKAGE_USAGE_STATS`)** | Calcular espacio/caché por aplicación (`StorageStatsManager`), consumo de datos (`NetworkStatsManager`) y actividad reciente de batería. | **No.** Solo lectura local. |
-| **Lista de Aplicaciones (`QUERY_ALL_PACKAGES`)** | Auditar permisos/firmas APK sin conexión, gestionar almacenamiento y elegir qué apps bloquear en el cortafuegos local. | **No.** Todo el análisis APK corre 100 % offline. |
+| **Consultas acotadas de aplicaciones (`<queries>`, sin `QUERY_ALL_PACKAGES`)** | Auditar permisos/firmas APK sin conexión, gestionar almacenamiento y elegir qué apps bloquear en el cortafuegos local respetando la visibilidad acotada de Android. | **No.** Todo el análisis APK corre 100 % offline. |
+| **Instalador directo opcional (`REQUEST_INSTALL_PACKAGES`)** | Iniciar la instalación guiada de un APK/APKS/XAPK inspeccionado por ti (excluido automáticamente en compilaciones estrictas de Play Store `-PplayStoreStrict=true`). | **No.** Requiere tu confirmación en el diálogo del sistema. |
 | **Servicio VPN Local (`BIND_VPN_SERVICE`)** | Crear un túnel sumidero **100 % local** en tu teléfono para impedir que las apps que elijas usen Internet. | **No.** No usa servidores externos ni registra tu tráfico. |
 | **Carpetas elegidas (SAF)** | Buscar instaladores sobrantes o archivos duplicados solo dentro de las carpetas que selecciones manualmente. | **No.** Tú autorizas cada carpeta y cada borrado. |
-| **Notificaciones (`POST_NOTIFICATIONS`)** | Mostrar alertas preventivas de batería/temperatura y progreso de tareas activas. | **No.** Generadas localmente. |
+| **Notificaciones (`POST_NOTIFICATIONS`)** | Mostrar alertas preventivas de batería/temperatura y progreso en vivo (Live Updates en Android 16–17) de tareas activas. | **No.** Generadas localmente. |
 
 ---
 

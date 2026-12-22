@@ -4,7 +4,6 @@ package com.nexttools.app.ui.screens
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.style.TextOverflow
 import com.nexttools.app.domain.model.ExtendedDeviceTelemetrySnapshot
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
@@ -27,7 +27,6 @@ import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
 
 /**
  * Contenedor inmutable de estado y acciones para la suite de telemetría profunda
@@ -84,9 +83,10 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
         }
       },
       second = {
+        val locale = LocalLocale.current.platformLocale
         val speed = ext.storageSpeed
         val badge =
-          if (speed.tested) String.format(Locale.getDefault(), "%.0f MB/s", speed.readSpeedMbPerSec)
+          if (speed.tested) String.format(locale, "%.0f MB/s", speed.readSpeedMbPerSec)
           else "${ext.storageVolumes.size.coerceAtLeast(1)} unidad"
         CollapsibleGlassCard(
           title = "Almacenamiento y velocidad",
@@ -108,8 +108,8 @@ internal fun LazyListScope.hardwareExtendedSpecsItems(
           Text(text = speed.statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           if (speed.tested) {
             Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-            MetricKeyValueRow("Velocidad de guardado", String.format(Locale.getDefault(), "%.0f MB/s (ideal > 100 MB/s)", speed.writeSpeedMbPerSec))
-            MetricKeyValueRow("Velocidad de lectura", String.format(Locale.getDefault(), "%.0f MB/s (ideal > 200 MB/s)", speed.readSpeedMbPerSec))
+            MetricKeyValueRow("Velocidad de guardado", String.format(locale, "%.0f MB/s (ideal > 100 MB/s)", speed.writeSpeedMbPerSec))
+            MetricKeyValueRow("Velocidad de lectura", String.format(locale, "%.0f MB/s (ideal > 200 MB/s)", speed.readSpeedMbPerSec))
             MetricKeyValueRow("Estándar estimado", estimateStorageStandardLabel(speed.readSpeedMbPerSec, speed.writeSpeedMbPerSec))
             MetricKeyValueRow("Evaluación", speed.verdictLabel)
           }
@@ -250,11 +250,9 @@ internal fun describeBluetoothStandardEstimate(
 ): String {
   if (!btSupported) return "No disponible"
   val adapter = runCatching { (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter }.getOrNull()
-  val has2mPhy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching { adapter?.isLe2MPhySupported == true }.getOrDefault(false)
-  val hasCodedPhy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && runCatching { adapter?.isLeCodedPhySupported == true }.getOrDefault(false)
-  val hasExtAdv =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-      runCatching { adapter?.isLeExtendedAdvertisingSupported == true }.getOrDefault(false)
+  val has2mPhy = runCatching { adapter?.isLe2MPhySupported == true }.getOrDefault(false)
+  val hasCodedPhy = runCatching { adapter?.isLeCodedPhySupported == true }.getOrDefault(false)
+  val hasExtAdv = runCatching { adapter?.isLeExtendedAdvertisingSupported == true }.getOrDefault(false)
   return formatBluetoothCapabilitiesLabel(leSupported, leAudioSupported, has2mPhy, hasCodedPhy, hasExtAdv)
 }
 

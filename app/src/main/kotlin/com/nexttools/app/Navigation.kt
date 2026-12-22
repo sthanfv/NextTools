@@ -36,8 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -150,8 +151,13 @@ fun MainNavigation(
 
   val notify = viewModel::showBannerMessage
   val haptic = viewModel::triggerSoftHaptic
-  val windowConfig = LocalConfiguration.current
-  val adaptiveSpec = AdaptiveLayoutPolicy.resolve(windowConfig.screenWidthDp, windowConfig.screenHeightDp)
+  val density = LocalDensity.current
+  val windowPx = LocalWindowInfo.current.containerSize
+  val adaptiveSpec =
+    AdaptiveLayoutPolicy.resolve(
+      with(density) { windowPx.width.toDp().value.toInt() },
+      with(density) { windowPx.height.toDp().value.toInt() },
+    )
   val animatorsEnabled = LocalSystemAnimatorsEnabled.current
   val predictiveBackProgressState = remember { mutableFloatStateOf(0f) }
   val predictiveBackEdgeState = remember { mutableIntStateOf(PredictiveBackTransform.EDGE_LEFT) }

@@ -2,9 +2,9 @@ package com.nexttools.app.ui.components
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +102,7 @@ object UsageAccessVisualGuideCatalog {
 
 /**
  * Guía visual paso a paso para desbloquear «Ajustes restringidos» y habilitar «Acceso a datos de uso»
- * en la configuración especial de Android 13–16 (incl. Xiaomi MIUI/HyperOS, Poco, Redmi y Samsung).
+ * en la configuración especial de Android 13–17 (incl. Xiaomi MIUI/HyperOS, Poco, Redmi y Samsung).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -147,7 +147,7 @@ fun UsageAccessRestrictedGuideCard(
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
-            text = "Android 13–16 bloquea permisos especiales en apps fuera de Play Store hasta desbloquearlos 1 vez.",
+            text = "Android 13–17 bloquea permisos especiales en apps fuera de Play Store hasta desbloquearlos 1 vez.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -276,7 +276,7 @@ private fun openNextToolsAppInfo(context: Context) {
   runCatching {
     val intent =
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.parse("package:${context.packageName}")
+        data = "package:${context.packageName}".toUri()
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     context.startActivity(intent)

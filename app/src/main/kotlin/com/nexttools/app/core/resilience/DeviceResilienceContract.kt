@@ -4,9 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
+import androidx.core.net.toUri
 import java.util.Locale
 
 /**
@@ -196,13 +196,13 @@ object ResilientFallbackIntents {
       return MapOpenOutcome.BLOCKED_OFFLINE
     }
 
-    val geoUri = Uri.parse(String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon))
+    val geoUri = String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(Mi%%20Ubicacion)", lat, lon, lat, lon).toUri()
     val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (geoIntent.resolveActivity(context.packageManager) != null && runCatching { context.startActivity(geoIntent) }.isSuccess) {
       return MapOpenOutcome.OPENED_MAP_APP
     }
 
-    val webUri = Uri.parse(String.format(Locale.US, "https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=16/%.6f/%.6f", lat, lon, lat, lon))
+    val webUri = String.format(Locale.US, "https://www.openstreetmap.org/?mlat=%.6f&mlon=%.6f#map=16/%.6f/%.6f", lat, lon, lat, lon).toUri()
     val webIntent = Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (webIntent.resolveActivity(context.packageManager) != null && runCatching { context.startActivity(webIntent) }.isSuccess) {
       return MapOpenOutcome.OPENED_WEB_MAP

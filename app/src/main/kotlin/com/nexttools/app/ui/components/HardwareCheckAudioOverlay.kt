@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
@@ -34,8 +33,9 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.HardwareCheckState
 import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.SoundMeterSnapshot
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Prueba interactiva y honesta de Audio (Altavoces Estéreo + Auricular de Llamada):
@@ -56,13 +56,13 @@ internal fun AudioAndEarpieceCheckOverlay(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(Color(0xCC080D16))
+        .background(nextToolsSemanticColors().scrimOverlay)
         .padding(NextToolsSpacing.screenHorizontal),
     contentAlignment = Alignment.Center,
   ) {
     GlassCard(
       title = "Prueba de Audio y Auricular",
-      subtitle = "Comprueba los altavoces y el auricular superior de llamadas",
+      subtitle = "Mantén NextTools en primer plano (Android 17 silencia el audio en segundo plano)",
       modifier = Modifier.widthIn(max = 520.dp),
     ) {
       Column(
@@ -193,12 +193,13 @@ internal fun ProximityMicButtonsCheckOverlay(
 ) {
   val focusRequester = remember { FocusRequester() }
   val scrollState = rememberScrollState()
+  val locale = LocalLocale.current.platformLocale
   LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
   Box(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(Color(0xCC080D16))
+        .background(nextToolsSemanticColors().scrimOverlay)
         .padding(NextToolsSpacing.screenHorizontal)
         .focusRequester(focusRequester)
         .focusable()
@@ -231,8 +232,8 @@ internal fun ProximityMicButtonsCheckOverlay(
           when {
             !hasProximitySensor -> "No incluido en este equipo"
             proximityCm == null -> "Esperando respuesta..."
-            proximityCm < 2.5f -> "¡Cubierto! (${String.format(Locale.getDefault(), "%.1f cm", proximityCm)})"
-            else -> "Libre (${String.format(Locale.getDefault(), "%.1f cm", proximityCm)})"
+            proximityCm < 2.5f -> "¡Cubierto! (${String.format(locale, "%.1f cm", proximityCm)})"
+            else -> "Libre (${String.format(locale, "%.1f cm", proximityCm)})"
           },
         )
         if (!hasProximitySensor) {
@@ -260,7 +261,7 @@ internal fun ProximityMicButtonsCheckOverlay(
           "Nivel Micrófono",
           when {
             !soundMeter.hasMicrophoneHardware -> "No incluido"
-            soundMeter.isRunning -> String.format(Locale.getDefault(), "%.0f dB (Pico %.0f dB)", soundMeter.currentDb, soundMeter.peakDb)
+            soundMeter.isRunning -> String.format(locale, "%.0f dB (Pico %.0f dB)", soundMeter.currentDb, soundMeter.peakDb)
             checklist.items["Micrófono"] == HardwareCheckState.APROBADO -> "Aprobado ✓"
             else -> "En pausa"
           },

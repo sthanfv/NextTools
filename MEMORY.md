@@ -1980,5 +1980,215 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - Repositorio público con 19 *topics*, galería 4×2, badges en vivo y guía de descarga/Obtainium listos.
 
+---
 
+## Remediación Integral de Auditoría Técnica (Bloques A, B, C y D) — v2.9.8
 
+- **Qué cambió:**
+  1. **Bloque A (Seguridad en red, privilegios y receptores):**
+     - `QrUrlReputationSupport.kt`: promoción obligatoria `http://` → `https://` (`upgradeHttpUriToHttps`) y `SSLSocketFactory` fijado a la IP ya validada (`createPinnedSslSocketFactory`) para eliminar doble resolución DNS (*DNS rebinding*) preservando SNI y verificación X.509.
+     - `PrivilegeCommandPolicy.kt` + `RootPowerBackend.kt` + `RootPowerBackendHelpers.kt`: bloqueo estricto de comillas `'` y `"` en argumentos (rechazo explícito en vez de saneamiento parcial) y uso de argumentos posicionales `sh -c '... "$1"' _` en scripts Root atómicos.
+     - `ApkSessionInstallerEngine.kt` + `ApkInstallStatusReceiver.kt` + `FirewallPersistenceReceiver.kt`: purga de staging APK movida fuera del hilo principal con `goAsync()` + ejecutor daemon acotado, y vigilancia con timeout de 4 s más notificación visible de estado en el receptor del cortafuegos ante restricciones de arranque en segundo plano Android 12–16.
+  2. **Bloque B (Tokens semánticos WCAG y accesibilidad táctil ≥ 48 dp):**
+     - Nuevo `ui/theme/SemanticColors.kt` (`NextToolsSemanticColors`, `LightSemanticColors`, `DarkSemanticColors`, `AmoledSemanticColors`, `ScreenTestCalibrationColors`, `LocalNextToolsSemanticColors`, `resolveSemanticColors`, `nextToolsSemanticColors`) inyectado en `NextToolsTheme` (`Theme.kt`).
+     - Migración completa del 100 % de los literales `Color(0x...)` en 27 archivos de `ui/components/` y `ui/screens/` hacia `nextToolsSemanticColors()` / `DarkSemanticColors` / `ScreenTestCalibrationColors` (**0** literales `Color(0x...)` fuera de `ui/theme/`).
+     - Corrección de las 3 áreas táctiles inferiores a `48 dp` (`FloatingStatusSnackbar.kt`, `QrCameraPreviewBox.kt`, `QrHistorySectionCard.kt`), manteniendo la superficie táctil ≥ `48 dp` y dimensionando solo el ícono interior.
+  3. **Bloque C (Bóveda NX2, limpiador PDF sin copia, WebP y SQLite v3):**
+     - `MultiLayerVaultCipher.kt`: límite previo a Base64 (`MAX_ENCODED_PAYLOAD_CHARS = 120_000`) en `decryptV2` y `decryptV1Legacy` y detección explícita de llave extra sobrante cuando el mensaje `NX2:` no la requiere.
+     - `PdfPrivacyToolboxEngine.kt`: vista `Latin1ByteCharSequence` de copia cero sobre `ByteArray` que elimina duplicaciones de `String` de 32–64 MB en el heap durante auditoría y limpieza en el lugar.
+     - `PhotoExifPrivacyEngine.kt`: `inspectWebp` informa de forma explícita en el veredicto que la copia limpia se exportará en formato JPEG sin metadatos.
+     - `DiagnosticDatabase.kt` + nuevo `DiagnosticExportFormatters.kt`: esquema SQLite `v3` con índice `idx_diagnostic_created_at (created_at DESC)`, poda condicional de retención usando `DatabaseUtils.queryNumEntries` solo al superar `MAX_RETAINED_RECORDS`, y extracción de formateadores JSON/CSV reduciendo `DiagnosticDatabase.kt` de `447` a `~230` líneas.
+  4. **Bloque D (Mantenibilidad, recursos, `testTag` y guardias automáticas):**
+     - `app/build.gradle.kts`: `localeFilters += listOf("es")` alineado con app 100 % en español.
+     - `NavigationBars.kt` y `AdaptiveNavigationLayout.kt`: `Modifier.testTag(...)` en búsqueda rápida, chip Offline, pestañas del dock inferior y pestañas del riel lateral.
+     - `ArchitectureStandardsTest.kt` + nuevo `AuditRemediationV298Test.kt`: guardias automáticas que bloquean `Color(0x...)` fuera de `ui/theme/` y `TactileIconButton` con `.size(< 48.dp)`, más pruebas unitarias JVM de todos los bloques A–D.
+- **Por qué cambió:**
+  - El usuario solicitó una auditoría técnica integral de NextTools v2.9.8 y aprobó la ejecución completa del plan de remediación en 4 bloques para elevar seguridad, contraste WCAG AA, eficiencia de memoria/SQLite y mantenibilidad a largo plazo.
+- **Archivos afectados:**
+  - **Nuevos:** `SemanticColors.kt`, `DiagnosticExportFormatters.kt`, `AuditRemediationV298Test.kt`.
+  - **Modificados:** `QrUrlReputationSupport.kt`, `PrivilegeCommandPolicy.kt`, `RootPowerBackend.kt`, `RootPowerBackendHelpers.kt`, `ApkSessionInstallerEngine.kt`, `ApkInstallStatusReceiver.kt`, `FirewallPersistenceReceiver.kt`, `Theme.kt`, 27 componentes y pantallas en `ui/`, `MultiLayerVaultCipher.kt`, `PdfPrivacyToolboxEngine.kt`, `PhotoExifPrivacyEngine.kt`, `DiagnosticDatabase.kt`, `app/build.gradle.kts`, `NavigationBars.kt`, `AdaptiveNavigationLayout.kt`, `ArchitectureStandardsTest.kt`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Delegar la exportación JSON/CSV de `DiagnosticDatabase` a `DiagnosticExportFormatters` manteniendo intactos los métodos públicos en `DiagnosticDatabase.companion` garantiza 100 % compatibilidad binaria y holgura estructural bajo `450` líneas.
+  - Implementar `Latin1ByteCharSequence` evita picos > 160 MB en PDFs de hasta 32 MB sin añadir dependencias externas ni alterar los offsets `xref`.
+- **Estado actual del sistema:**
+  - **Arquitectura (`≤ 450` líneas `.kt`, `0` `Color(0x...)` fuera de `ui/theme/`, `0` `TactileIconButton` `< 48 dp`):** ✅ Verificado automáticamente (`ArchitectureStandardsTest` + `AuditRemediationV298Test`).
+  - **Compilación Estándar + Pruebas Unitarias JVM + Detekt (`./gradlew :app:testDebugUnitTest :app:detekt --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
+  - **Compilación Power Root (`./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
+  - **Documentación (`UI_DESIGN_STANDARDS.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Auditoría de `gradle/libs.versions.toml` (Android 16 / SDK 36) y Auto-Auditoría Técnica — v2.9.8
+
+- **Qué cambió:**
+  1. **Revisión y actualización verificada de `gradle/libs.versions.toml` para `compileSdk = 36` / `targetSdk = 36` (Android 16):**
+     - `androidxComposeBom`: `2026.03.01` → `2026.06.01` (último BOM estable compatible con `compileSdk = 36`; a partir de `2026.08.00` y `2026.12.00` las AAR exigen `compileSdk = 37` / `37.1`).
+     - `androidxActivity`: `1.13.0` → `1.13.1` (verificado en `:app:checkDebugAarMetadata` para SDK 36).
+     - `camerax` (`core`, `camera2`, `lifecycle`, `view`): `1.4.2` → `1.7.0` (verificado en SDK 36).
+     - `zxing`: `3.5.3` → `3.6.0`.
+     - `orgJson`: `20240303` → `20261213`.
+     - **Techos oficiales confirmados para SDK 36 + toolchain estable (mantenidos deliberadamente):** `androidxCore = "1.18.0"` (`1.19.0+` y `1.20.0` exigen `compileSdk = 37`), `androidxLifecycle = "2.10.0"` (`2.11.x` exige `compileSdk = 37` y AGP `9.2.0+`), `androidGradlePlugin = "9.1.1"` + `kotlin = "2.3.20"` + `detekt = "2.0.0-alpha.8"` + Gradle `9.3.1` (grupo verificado; actualizar Kotlin/AGP rompe Detekt `2.0.0-alpha.8`), `shizuku = "13.1.5"` (último artefacto Maven Central), `gamesFramePacing = "2.1.3"`, `profileinstaller = "1.4.1"`, `androidxCoreSplashscreen = "1.2.0"`, `androidxBaselineProfile / androidxBenchmark = "1.5.0"`, `androidxUiautomator = "2.4.1"`, `androidxTestExt = "1.3.0"`, `androidxTestRunner = "1.7.0"`, `androidxTestEspresso = "3.7.0"`, `junit = "4.13.2"`.
+  2. **Auto-auditoría técnica de los Bloques A–D (4 fallas/brechas detectadas y cerradas):**
+     - **Brecha alta anti-DNS-rebinding en `QrUrlReputationSupport.kt`:** en Android (`com.android.okhttp`), `HttpsURLConnection` abre un `Socket` TCP resolviendo de nuevo el host antes de llamar a `sslSocketFactory.createSocket(s, host, port, autoClose)`. Se incorporó `buildPinnedHttpsUrl` para reescribir el destino a la IP literal ya validada (`[ipv6]` en IPv6) con cabecera `Host` + `HostnameVerifier` contra `expectedHost`, más validación estricta en `createPinnedSslSocketFactory.createSocket(s, ...)` que cierra el socket y lanza `SecurityException` si `s?.inetAddress` es nulo, distinto a `pinnedAddress` o pertenece a un rango SSRF privado.
+     - **Posible fuga de `PendingResult` / `restoreInFlight` en receptores (`FirewallPersistenceReceiver.kt`, `ApkInstallStatusReceiver.kt`):** se protegieron los envíos a ejecutores con `try/catch` (`runCatching`) para garantizar `pendingResult.finish()` y la liberación de `restoreInFlight` incluso ante `RejectedExecutionException`.
+     - **Contraste WCAG AA en modo Claro sobre `canvasBase` (`#F4F6FA`) (`SemanticColors.kt`):** se oscurecieron los 7 tokens de `LightSemanticColors` (`danger = 0xFFB91C1C`, `success = 0xFF046C4E`, `warning = 0xFF92400E`, `info = 0xFF075985`, `accentCyan = 0xFF0E647C`, `accentIndigo = 0xFF3730A3`, `accentViolet = 0xFF6D28D9`) para superar `≥ 4.5:1` tanto sobre `#FFFFFF` como sobre `#F4F6FA` (el rojo `#DC2626` previo daba `4.45:1` sobre `#F4F6FA`).
+     - **Import limpio en `QrCameraPreviewBox.kt`:** se sustituyó la llamada totalmente calificada `com.nexttools.app.ui.theme.nextToolsSemanticColors()` por un `import` limpio.
+  3. **Ampliación de pruebas (`AuditRemediationV298Test.kt`):** se agregaron verificaciones de `buildPinnedHttpsUrl` (IPv4/IPv6/puerto/rechazo HTTP), rechazo con `SecurityException` ante sockets desviados o sin dirección remota, y contraste WCAG AA sobre `LightSurfaceColors.canvasBase`, `DarkSurfaceColors.cardSurface` y `AmoledSurfaceColors.cardSurface`.
+- **Por qué cambió:**
+  - El usuario solicitó auditar detalladamente `gradle/libs.versions.toml` contra Android 16 / SDK 36 y realizar una auto-auditoría estricta de todo el trabajo implementado en los Bloques A–D.
+- **Archivos afectados:**
+  - `gradle/libs.versions.toml`, `QrUrlReputationSupport.kt`, `FirewallPersistenceReceiver.kt`, `ApkInstallStatusReceiver.kt`, `SemanticColors.kt`, `QrCameraPreviewBox.kt`, `AuditRemediationV298Test.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Se comprobó empíricamente con `:app:checkDebugAarMetadata` el límite real entre librerías compatibles con Android 16 (`compileSdk = 36`) y las que ya exigen Android 17 (`compileSdk = 37`), aplicando solo subidas 100 % verificadas en SDK 36 sin alterar `compileSdk`, `targetSdk`, ni el toolchain Kotlin/AGP/Detekt.
+- **Estado actual del sistema:**
+  - **Validación AAR SDK 36 + Pruebas Unitarias + Detekt (`:app` y `:baselineprofile`) + AndroidTest + Benchmark + Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
+  - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Migración Integral en 2 Fases a Android 17 (API 37 — `compileSdk = 37`, `targetSdk = 37`)
+
+- **Qué cambió:**
+  1. **Fase 1 (`compileSdk = 37` + actualización completa de librerías SDK 37):**
+     - Actualización verificada de `compileSdk = 37` en `:app` y `:baselineprofile` (manteniendo `minSdk = 26`).
+     - Actualización en `gradle/libs.versions.toml`: `androidxCore` `1.18.0` → `1.20.0`, `androidxLifecycle` `2.10.0` → `2.11.1` y `androidxComposeBom` `2026.06.01` → `2026.12.00` (Compose `1.13.1` + Material 3 `1.5.0`), conservando AGP `9.1.1` + Kotlin `2.3.20` + Detekt `2.0.0-alpha.8` 100 % estables.
+     - Validación intermedia completa (`:app:checkDebugAarMetadata`, tests, Detekt y compilación UI/Benchmark) en verde antes de pasar a Fase 2.
+  2. **Adaptaciones oficiales Android 17 previas a `targetSdk = 37`:**
+     - **Permiso oficial de Red Local (`ACCESS_LOCAL_NETWORK`):**
+       - Nuevo `LocalNetworkPermissionPolicy.kt`: controla estrictamente que `ACCESS_LOCAL_NETWORK` solo se exija en `API >= 37` (jamás en API 26–36) y expone `hasPermission`, mensajes claros en español y acceso directo a Ajustes.
+       - Declaración `<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />` en `AndroidManifest.xml`.
+       - Flujo reactivo oficial `rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission())` + resincronización `ON_RESUME` en `NetworkLanTab.kt` y `NetworkScreen.kt`, con botón de respaldo a Ajustes ante denegación.
+       - Guardas preventivas en `NetworkDiagnosticsViewModel.kt` (antes de iniciar escaneo LAN) y `NetworkRepository.kt` (antes del ping local al router para evitar timeouts silenciosos).
+     - **Endurecimiento de permisos explícitos de URI (`ACTION_SEND`):**
+       - Agregado `Intent.FLAG_GRANT_READ_URI_PERMISSION` explícito en los choosers de `QrGeneratorCard.kt` y `PhotoExifPrivacyCard.kt`, más `ClipData.newRawUri` en `SystemNotificationHelper.kt`.
+     - **Endurecimiento de audio en segundo plano (`HardwareActuatorController.kt`):**
+       - Validación `AudioTrack.STATE_INITIALIZED` previa a `track.play()` y mensajes honestos en español si el sistema interrumpe la salida de audio al pasar a segundo plano (complementando `ToolsSensorsViewModel.onAppBackgrounded()` en `ON_STOP`).
+     - **Compatibilidad CameraX `1.7.0` (`SwappyFramePacingController.kt`):**
+       - Se preservó `Camera2Interop.Extender` con supresión documentada porque `setCaptureRequestOption` requiere `SessionConfig.Builder` en CameraX 1.7.0 (mientras `QrCameraPreviewBox` enlaza `Preview` directamente).
+     - **Auditoría de cambios de plataforma API 37 verificados sin incidencias:** Widget `RemoteViews` sin bitmaps (`widget_nexttools.xml` + `runCatching`), `resizeableActivity="true"` sin `screenOrientation` bloqueado, cero `System.load()`, cero `setContentCaptureEnabled()`, cero reflexión sobre `static final`.
+  3. **Fase 2 (`targetSdk = 37`) y nueva suite de pruebas (`Android17Sdk37ComplianceTest.kt`):**
+     - Activación de `targetSdk = 37` en `app/build.gradle.kts` y `baselineprofile/build.gradle.kts`.
+     - Nueva suite JVM `Android17Sdk37ComplianceTest.kt` (6 pruebas automatizadas cubriendo política `ACCESS_LOCAL_NETWORK` API 26–38, alineación Gradle 37/37/26, manifiesto sin *opt-outs*, widget `RemoteViews` sin bitmaps, `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData` y ausencia de APIs bloqueadas en Android 17).
+- **Por qué cambió:**
+  - El usuario aprobó ejecutar secuencialmente la Fase 1 (`compileSdk = 37`) y la Fase 2 (`targetSdk = 37`) siguiendo estrictamente los manuales oficiales de Android 17 y Google, adaptando primero código y pruebas para evitar regresiones.
+- **Archivos afectados:**
+  - **Nuevos:** `app/src/main/kotlin/com/nexttools/app/data/network/LocalNetworkPermissionPolicy.kt`, `app/src/test/kotlin/com/nexttools/app/Android17Sdk37ComplianceTest.kt`.
+  - **Modificados:** `gradle/libs.versions.toml`, `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `NetworkRepository.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkLanTab.kt`, `NetworkScreen.kt`, `QrGeneratorCard.kt`, `PhotoExifPrivacyCard.kt`, `SystemNotificationHelper.kt`, `HardwareActuatorController.kt`, `SwappyFramePacingController.kt`, `BlockAUtilitiesAndPrivacyAuditTest.kt`, `README.md`, `ARCHITECTURE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Mantener `versionName = "2.9.8"` y `versionCode = 39` intactos (evitando desincronizar catálogos legales/Fastlane hasta el corte formal de release) mientras se completa la migración técnica total a Android 17 (`compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`).
+  - Mantener AGP `9.1.1` + Kotlin `2.3.20` + Detekt `2.0.0-alpha.8` al comprobarse empíricamente que compilan sin errores junto a `androidxCore 1.20.0`, `androidxLifecycle 2.11.1` y `compose-bom 2026.12.00` sobre `platforms;android-37`.
+- **Estado actual del sistema:**
+  - **Validación completa Estándar (`checkDebugAarMetadata`, `testDebugUnitTest`, `:app:detekt`, `:baselineprofile:detekt`, `compileDebugAndroidTestKotlin`, `compileBenchmarkReleaseKotlin`, `verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL` (`0` errores, `0` incidencias Detekt).
+  - **Validación Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL`.
+  - **Compilación APK (`compile_applet`):** ✅ Aprobada.
+  - **Documentación (`README.md`, `ARCHITECTURE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Auto-Auditoría Estricta Android 17 (API 37) y Sincronización de Textos Informativos/Legales — v2.9.8
+
+- **Qué cambió:**
+  1. **Brechas técnicas detectadas y cerradas frente a los manuales oficiales de Android 17 / Google (`behavior-changes-17`, `behavior-changes-all`, `bg-audio`, `local-network-permission`):**
+     - **Sondas manuales a IPs locales sin `ACCESS_LOCAL_NETWORK` (`LocalNetworkPermissionPolicy.kt` + `NetworkDiagnosticsViewModel.kt`):** se agregó `isLocalNetworkHost(...)` (RFC 1918 `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `.local`, `fe80:`/`fc`/`fd`, excluyendo Internet público y loopback) y `buildBlockedLocalProbeResult(...)`, bloqueando con mensaje instantáneo `runLatencyTest` y `runHttpsTest` cuando faltan permisos de red local en Android 17 en lugar de colgar 12.5 s por timeout TCP.
+     - **Estrategia oficial `shouldShowRequestPermissionRationale` (`LocalNetworkPermissionPolicy.kt` + `NetworkLanTab.kt`):** se incorporó `shouldShowRationale` en `UiState` y en el flujo reactivo de `NetworkLanTab` para diferenciar entre explicación previa (reintento en sistema) y denegación persistente (acceso directo a Ajustes), respetando el contador de permisos y grupo compartido *Dispositivos cercanos* (BLE + Red local).
+     - **Falsos positivos en audio de segundo plano (`HardwareActuatorController.kt`):** se propagó `writeFailed` en los 3 modos (`playSpeakerWaterEjection`, `runStereoSpeakerTest`, `runEarpieceCallTest`, corrigiendo los 2 últimos donde `write() < 0` salía temprano reportando éxito falso) y en `ensureAudibleVolume()` se verificó `am.getStreamVolume(STREAM_MUSIC) > original` tras `setStreamVolume(...)` porque Android 17 ignora cambios de volumen en segundo plano.
+     - **Detectores oficiales `StrictMode` de Android 17 (`NextToolsApplication.kt`):** se activaron `detectNonSdkApiUsage()` (API 28+) y `detectImplicitUriPermissionGrant()` (API 37+) en `StrictMode.VmPolicy` de depuración.
+     - **Verificación de cumplimiento sin cambios pendientes:** `network_security_config.xml` ya bloquea texto plano sin `android:usesCleartextTraffic` obsoleto y los 4 flujos `FileProvider` `ACTION_SEND` ya propagan `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData.newRawUri`.
+  2. **Actualización y incorporación de textos informativos y legales en la app:**
+     - `AppLegalAndVersionCatalog.kt` y `PRIVACY_POLICY.md`: sección dedicada **`Red Local (Android 17+)`** en Transparencia de Permisos y actualización de Política de Privacidad documentando `ACCESS_LOCAL_NETWORK` (grupo *Dispositivos cercanos*, compartido con BLE, 100 % dentro del Wi-Fi del usuario).
+     - `WhatsNewChangelogCatalog.kt`: entrada `versionCode = 39` (`2.9.8`) actualizada a **Estándar Android 17 (API 37)** con destaque específico de permiso Red local, audio blindado en primer plano, permisos explícitos de URI y Live Updates API 36–37.
+     - `NetworkScreen.kt`: en *Estado → Enlace al router*, si falta permiso en Android 17 muestra `"Ping router: permiso Red Local"` y al tocar salta a *Internet → Red Local* en lugar de ocultar silenciosamente el ping.
+     - `NetworkLanTab.kt` y `NetworkProbesHelpers.kt`: guías y estados iniciales actualizados explicando *Dispositivos cercanos / Red local*, pruebas a `192.168.x.x`/`.local` y transparencia de certificados.
+     - `SensorsTabsContent.kt` y `HardwareCheckAudioOverlay.kt`: avisos visibles al usuario recordando mantener NextTools en primer plano durante la expulsión 165 Hz y pruebas de altavoz/auricular (Android 17 silencia el audio en segundo plano).
+     - `RestrictedPermissionGuideCard.kt` y `ApkInstallStatusReceiver.kt`: rangos actualizados a **Android 13–17** y **`targetSdk = 37`**.
+  3. **Suite de pruebas ampliada (`Android17Sdk37ComplianceTest.kt`):**
+     - Ampliada de 6 a **9 pruebas JVM** cubriendo `isLocalNetworkHost`, `buildBlockedLocalProbeResult`, `StrictMode` API 37, `writeFailed` + verificación de volumen en `HardwareActuatorController`, `shouldShowRationale`, guarda de sondas manuales LAN, `networkSecurityConfig` y sincronización de todos los textos informativos/legales en código y `PRIVACY_POLICY.md`.
+- **Por qué cambió:**
+  - El usuario exigió auditar críticamente todo el trabajo previo de migración a Android 17 contra las guías oficiales de Android/Google y actualizar/agregar todos los textos informativos en la app donde el comportamiento cambió.
+- **Archivos afectados:**
+  - `LocalNetworkPermissionPolicy.kt`, `NextToolsApplication.kt`, `HardwareActuatorController.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkLanTab.kt`, `NetworkScreen.kt`, `NetworkProbesHelpers.kt`, `AppLegalAndVersionCatalog.kt`, `WhatsNewChangelogCatalog.kt`, `RestrictedPermissionGuideCard.kt`, `SensorsTabsContent.kt`, `HardwareCheckAudioOverlay.kt`, `ApkInstallStatusReceiver.kt`, `Android17Sdk37ComplianceTest.kt`, `PRIVACY_POLICY.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Bloquear preventivamente sondas TCP/HTTPS hacia direcciones locales en `NetworkDiagnosticsViewModel` cuando falta `ACCESS_LOCAL_NETWORK` en API 37+, preservando intactas las pruebas hacia Internet público (`1.1.1.1`, `cloudflare.com`) y loopback (`127.0.0.1`).
+  - Compactar el bloque de expulsión de altavoz en `SensorsTabsContent.kt` para añadir el aviso Android 17 manteniéndolo estrictamente por debajo del tope arquitectónico de `450` líneas.
+- **Estado actual del sistema:**
+  - **Validación completa Estándar (`checkDebugAarMetadata`, 211/211 `testDebugUnitTest` incl. 9 pruebas API 37 + guardia `≤ 450` líneas, `:app:detekt` y `:baselineprofile:detekt` con 0 incidencias, `compileDebugAndroidTestKotlin`, `compileBenchmarkReleaseKotlin`, `verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL`.
+  - **Validación Power Root (`-PenablePowerRoot=true`) y `compile_applet`:** ✅ `BUILD SUCCESSFUL` / APK compilado sin errores.
+  - **Documentación (`PRIVACY_POLICY.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Auditoría Forense Integral, Remediación Android Lint (0 errores), Blindaje de Seguridad y Textos Informativos Android 17 (v2.9.8)
+
+### Qué cambió
+1. **Erradicación total de 39 errores críticos `NonObservableLocale` de Android Lint (17 archivos Compose):**
+   - Se sustituyó `Locale.getDefault()` por `LocalLocale.current.platformLocale` dentro de todos los composables en `BatteryHistoryTrendCard.kt`, `BatteryPowerMonitorTabs.kt`, `BleRadarCard.kt`, `ChartsAndWaves.kt`, `ExternalApkAuditCard.kt`, `HardwareCheckAudioOverlay.kt`, `HardwareCheckExtraModes.kt`, `HardwareDeepTelemetryCards.kt`, `HardwareMaintenanceCards.kt`, `HardwarePrivilegedTelemetryCards.kt`, `HardwareSecurityTab.kt`, `HardwareSpecsTab.kt`, `PhotoExifPrivacyCard.kt`, `QuickDeviceCheckCard.kt`, `RecordsScreen.kt`, `SensorsGpsTab.kt` y `SensorsTabsContent.kt`.
+2. **Blindaje de seguridad, concurrencia, trazas y ventanas (OWASP MASVS-PLATFORM + Android 17):**
+   - `IncomingShareIntentResolver.kt`: endurecimiento de `isSafeShareUri(uriString, ownPackageName)` bloqueando reflexión hacia proveedores propios (`com.nexttools.app` / `com.nexttools.app.*`), caracteres de control (`< 0x20`, `0x7F`), autoridad vacía/`@`/`\`, esquemas distintos a `content://` y path traversal (`..`, `%2e%2e`, `.%2e`, `%2e.`, `\`).
+   - `QuickToolUsageStore.kt`: escritura asíncrona en `CoroutineScope(SupervisorJob() + Dispatchers.IO)` conservando `.apply()` no bloqueante fuera del hilo principal.
+   - `SwappyFramePacingController.kt`: eliminación de `UnclosedTrace` invocando `Trace.beginSection(TRACE_SWAPPY_CAMERA_PACING)` directamente antes de `try { ... } finally { Trace.endSection() }`.
+   - `Navigation.kt`, `GlassPrimitives.kt`, `MetricControls.kt` y `WhatsNewChangelogDialog.kt`: migración de `LocalConfiguration.current.screenWidthDp`/`screenHeightDp` a `LocalWindowInfo.current.containerSize` + `LocalDensity.current` para soporte real de ventanas redimensionables/multi-ventana en Android 16–17.
+3. **Depuración masiva de advertencias Android Lint (119 → 25 informativas, 0 errores):**
+   - Eliminación de 4 `EmptySuperCall` en ViewModels, 14 `InlinedApi` con anotación explícita, `ObsoleteSdkInt` (migración de `mipmap-anydpi-v26/` a `mipmap-anydpi/` y eliminación de ramas muertas API < 26), 8 recursos `subtab_*` huérfanos (`UnusedResources`), y refactorización `UseKtx` (`toUri()`, `createBitmap()`, `scale()`, `edit { }`) en 20 archivos.
+4. **Actualización de textos informativos y transparencia real de permisos:**
+   - `strings.xml`: corrección de `shortcut_check_long` (`7 pruebas` → `10 pruebas`).
+   - `QuickToolSearchSheet.kt`: subtítulos y palabras clave actualizadas para Salud (AMOLED Negro Puro + Plan de Cura), Pruebas (MB/s reales + Android 17), Escáner LAN (permiso Red local / Dispositivos cercanos Android 17) y Acerca de (Android 8–17).
+   - `AppLegalAndVersionCatalog.kt`, `AboutAndLegalSection.kt`, `HardwareHealthSettingsCard.kt`, `NetworkFirewallTab.kt` y `PRIVACY_POLICY.md`: fila explícita de compatibilidad `Android 8–17 (API 26–37)`, explicación de Live Updates (Android 16–17), aclaración de que el filtro VPN local no sustituye el permiso *Red local*, transparencia honesta de `PickVisualMedia` (sin permiso de galería), consultas acotadas `<queries>` (sin `QUERY_ALL_PACKAGES`) e instalador opcional `REQUEST_INSTALL_PACKAGES` (excluido en `-PplayStoreStrict=true`).
+5. **Catálogo `gradle/libs.versions.toml` verificado y nueva suite forense (`ForensicAuditV298ComplianceTest.kt`):**
+   - Se documentó la auditoría verificada en `gradle/libs.versions.toml` manteniendo las versiones estables compatibles con SDK 37 (`compileSdk/targetSdk = 37`), `AGP 9.1.1`, `Kotlin 2.3.20` y `Detekt 2.0.0-alpha.8`.
+   - Se añadieron 4 pruebas JVM de regresión en `ForensicAuditV298ComplianceTest.kt` (total: `215/215` pruebas unitarias aprobadas).
+
+### Por qué cambió
+El usuario solicitó una auditoría forense completa de toda la aplicación, la revisión verificada de `gradle/libs.versions.toml` para Android 17 (API 37) y Detekt, y la actualización de textos informativos claros en la interfaz de usuario para reflejar las funciones recientes manteniendo la versión `v2.9.8` (`versionCode = 39`).
+
+### Archivos afectados
+- **Nuevo:** `app/src/test/kotlin/com/nexttools/app/ForensicAuditV298ComplianceTest.kt`.
+- **Migrados/eliminados:** `app/src/main/res/mipmap-anydpi/{ic_launcher,ic_launcher_round}.xml` (reemplazando `mipmap-anydpi-v26/`).
+- **Modificados:** `IncomingShareIntentResolver.kt`, `QuickToolUsageStore.kt`, `SwappyFramePacingController.kt`, `Navigation.kt`, `GlassPrimitives.kt`, `MetricControls.kt`, `WhatsNewChangelogDialog.kt`, `QuickToolSearchSheet.kt`, `AppLegalAndVersionCatalog.kt`, `AboutAndLegalSection.kt`, `HardwareHealthSettingsCard.kt`, `NetworkFirewallTab.kt`, 17 archivos Compose (`NonObservableLocale`), 4 ViewModels (`EmptySuperCall`), 20 archivos (`UseKtx` / `InlinedApi` / `ObsoleteSdkInt`), `app/src/main/res/values/strings.xml`, `gradle/libs.versions.toml`, `PRIVACY_POLICY.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Anclaje verificado en `gradle/libs.versions.toml`:** Se preservaron `AGP 9.1.1`, `Kotlin 2.3.20`, `Gradle 9.3.1` y `Detekt 2.0.0-alpha.8` porque todas las librerías AndroidX/terceros ya están en versiones estables compatibles con `compileSdk = 37` y subir Kotlin/AGP rompería la compatibilidad actual con Detekt 2.0 alpha sin beneficio funcional.
+- **Preservación de contratos de pruebas existentes:** Se mantuvo `.apply()` dentro de `Dispatchers.IO` en `QuickToolUsageStore.kt` y la expresión `screenWidthDp < 360` en `MetricControls.kt`, garantizando 0 regresiones en las 211 pruebas previas y 4 nuevas pruebas forenses.
+
+### Estado actual del sistema
+- **Android Lint (`:app:lintDebug`):** ✅ `BUILD SUCCESSFUL` (**0 errores**, 25 advertencias informativas; antes: 39 errores, 119 advertencias).
+- **Pruebas Unitarias + Detekt + Baseline Profile (`:app:checkDebugAarMetadata :app:lintDebug :app:testDebugUnitTest :app:detekt :baselineprofile:detekt :app:verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL` (**215/215 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`compileDebugKotlin`, `testDebugUnitTest`, `detekt`).
+- **Compilación de Applet (`compile_applet`):** ✅ `Build succeeded`.
+- **Documentación (`PRIVACY_POLICY.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Lanzamiento NextTools v3.0.0 (Compilación 40) y Certificación Binaria Release R8 + Baseline Profile
+
+### Qué cambió
+1. **Promoción oficial a NextTools `v3.0.0` (`versionCode = 40`):**
+   - `app/build.gradle.kts`: `versionCode = 40`, `versionName = "3.0.0"`.
+   - `gradle/libs.versions.toml`: cabecera actualizada a `v3.0.0` preservando las versiones verificadas para Android 17 (API 37) y Detekt `2.0.0-alpha.8`.
+2. **Modularización del catálogo de novedades in-app (`≤ 450` líneas):**
+   - Se creó `app/src/main/kotlin/com/nexttools/app/core/legal/WhatsNewHistoricalEntries.kt` con las entradas históricas `29–36`.
+   - Se añadió la entrada oficial `versionCode = 40` (`"3.0.0"`) en `WhatsNewChangelogCatalog.kt` destacando Android 17 (API 37), permiso Red local, blindaje forense, 0 errores Lint y guías actualizadas.
+3. **Changelog, Fastlane y pruebas sincronizadas:**
+   - `CHANGELOG.md`: añadida sección `[3.0.0] — Compilación 40 (Actual)`.
+   - `fastlane/metadata/android/es-ES/changelogs/40.txt`: notas de tienda en español (`≤ 500` caracteres).
+   - `WhatsNewChangelogTest.kt`: cobertura explícita para `versionCode = 40` (`"3.0.0"`) y salto `39 → 40`.
+   - `FieldPolishV270AuditTest.kt`: ampliada la expresión regular de `versionName` (`2.7.x` o superior) para aceptar versiones mayores `>= 3.0.0`.
+4. **Certificación binaria real de Release R8 + Baseline Profile:**
+   - Ejecutado `./gradlew :app:assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`: compiló `app-release-unsigned.apk` (**`2.88 MB`**, `< 3.5 MB`), verificó `assets/dexopt/baseline.prof`, `assets/dexopt/baseline.profm`, ausencia de `DebugProbesKt.bin`, librerías nativas `.so` esenciales y superó `:app:lintVitalRelease`.
+
+### Por qué cambió
+El usuario aprobó el plan para validar el empaquetado binario real de R8 + Baseline Profile y promover NextTools a `v3.0.0` (`versionCode = 40`) actualizando Changelog, WhatsNew y Fastlane.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/core/legal/WhatsNewHistoricalEntries.kt`, `fastlane/metadata/android/es-ES/changelogs/40.txt`.
+- **Modificados:** `app/build.gradle.kts`, `gradle/libs.versions.toml`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `FieldPolishV270AuditTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Separación `WhatsNewChangelogCatalog` + `WhatsNewHistoricalEntries`:** Mantiene la regla inmutable `≤ 450` líneas por archivo `.kt` sin perder ninguna versión histórica del diálogo «¿Qué hay de nuevo?».
+- **Validación binaria real de `app-release-unsigned.apk` con `-PallowUnsignedReleaseCheck=true`:** Verifica R8 Full Mode, `ShrinkResources`, `lintVitalRelease` y `baseline.prof` empaquetado sin requerir ni exponer un keystore privado en el entorno.
+
+### Estado actual del sistema
+- **APK Release R8 + LintVital + Baseline Profile (`:app:assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true`):** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.88 MB < 3.5 MB`, `assets/dexopt/baseline.prof` + `baseline.profm` + `.so` certificados).
+- **Puerta Estándar (`checkDebugAarMetadata`, `lintDebug`, `testDebugUnitTest`, `:app:detekt`, `:baselineprofile:detekt`, `verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL` (**215/215 pruebas**, **0 errores Lint**, **0 incidencias Detekt**).
+- **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL`.
+- **Compilación de Applet (`compile_applet`):** ✅ `Build succeeded`.
+- **Documentación (`CHANGELOG.md`, `fastlane/.../40.txt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

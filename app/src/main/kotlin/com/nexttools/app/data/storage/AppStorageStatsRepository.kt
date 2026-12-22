@@ -4,11 +4,11 @@ import android.app.AppOpsManager
 import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.os.storage.StorageManager
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.nexttools.app.domain.model.AppStorageBreakdown
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.ManagedAppItem
@@ -53,7 +53,7 @@ class AppStorageStatsRepository(private val context: Context) {
   fun createUsageAccessSettingsIntent(): Intent =
     Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        data = Uri.parse("package:${context.packageName}")
+        data = "package:${context.packageName}".toUri()
       }
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }

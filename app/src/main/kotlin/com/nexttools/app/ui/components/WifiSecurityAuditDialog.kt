@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.core.proactive.WifiSecurityAuditPrompt
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Diálogo modal interno de auditoría de seguridad Wi-Fi que aparece cuando el dispositivo se conecta
@@ -39,22 +40,23 @@ fun WifiSecurityAuditDialog(
   onTrustNetwork: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val warningColor = nextToolsSemanticColors().warning
   val accentColor =
     when {
       prompt.isOpenNetwork -> MaterialTheme.colorScheme.error
-      prompt.isWeakSignal -> PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER
+      prompt.isWeakSignal -> warningColor
       else -> MaterialTheme.colorScheme.primary
     }
   val containerTint =
     when {
       prompt.isOpenNetwork -> MaterialTheme.colorScheme.errorContainer
-      prompt.isWeakSignal -> PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER.copy(alpha = 0.16f)
+      prompt.isWeakSignal -> warningColor.copy(alpha = 0.16f)
       else -> MaterialTheme.colorScheme.primaryContainer
     }
   val onContainerTint =
     when {
       prompt.isOpenNetwork -> MaterialTheme.colorScheme.onErrorContainer
-      prompt.isWeakSignal -> PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER
+      prompt.isWeakSignal -> warningColor
       else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
   val statusLabel =
@@ -158,7 +160,7 @@ fun WifiSecurityAuditDialog(
             text = "Modo Sin Conexión activo: desactívalo para ejecutar el escaneo de dispositivos locales.",
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = PrivilegeVisualPolicy.COLOR_SHIZUKU_STOPPED_AMBER,
+            color = warningColor,
           )
         }
         if (trustFingerprint != null) {

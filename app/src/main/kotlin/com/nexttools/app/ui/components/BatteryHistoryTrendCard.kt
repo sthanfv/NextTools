@@ -12,13 +12,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.data.hardware.BatteryHistoryRepository
 import com.nexttools.app.data.hardware.BatteryHistorySample
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 private val BatteryWindowOptions = listOf("7 días", "30 días")
 
@@ -56,11 +56,12 @@ fun BatteryHistoryTrendCard(
       if (summary.sampleCount > 0) "${summary.sampleCount} lecturas (${summary.coveredDays} día(s))"
       else "Sin muestras aún",
     )
+    val locale = LocalLocale.current.platformLocale
     summary.avgTempCelsius?.let { avg ->
-      val peakLabel = summary.peakTempCelsius?.let { String.format(Locale.getDefault(), " • Pico %.1f °C", it) }.orEmpty()
+      val peakLabel = summary.peakTempCelsius?.let { String.format(locale, " • Pico %.1f °C", it) }.orEmpty()
       MetricKeyValueRow(
         "Temperatura histórica",
-        String.format(Locale.getDefault(), "%.1f °C media%s", avg, peakLabel),
+        String.format(locale, "%.1f °C media%s", avg, peakLabel),
       )
     }
     if (summary.sampleCount > 0) {
@@ -77,13 +78,14 @@ fun BatteryHistoryTrendCard(
       }
     }
 
+    val semantic = nextToolsSemanticColors()
     if (summary.tempSeries.size >= 2) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       LiveSparklineCanvas(
         label = "Temperatura histórica ($windowDays d)",
         samples = summary.tempSeries,
         unit = "°C",
-        lineColor = Color(0xFFF59E0B),
+        lineColor = semantic.warning,
         minBound = 20f,
         maxBound = 48f,
       )
@@ -94,7 +96,7 @@ fun BatteryHistoryTrendCard(
         label = "Nivel de batería ($windowDays d)",
         samples = summary.levelSeries,
         unit = "%",
-        lineColor = Color(0xFF10B981),
+        lineColor = semantic.success,
         minBound = 0f,
         maxBound = 100f,
       )

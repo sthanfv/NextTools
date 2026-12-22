@@ -1,9 +1,9 @@
 package com.nexttools.app.data.storage
 
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import androidx.core.graphics.toColorInt
 import com.nexttools.app.BuildConfig
 import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.DiagnosticRecord
@@ -125,31 +125,31 @@ object PdfReportGenerator {
     try {
       val titlePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.parseColor("#0F172A")
+          color = "#0F172A".toColorInt()
           textSize = 18f
           typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
       val sectionPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.parseColor("#0284C7")
+          color = "#0284C7".toColorInt()
           textSize = 13f
           typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
       val bodyPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.parseColor("#1E293B")
+          color = "#1E293B".toColorInt()
           textSize = 10.5f
           typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
       val mutedPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-          color = Color.parseColor("#64748B")
+          color = "#64748B".toColorInt()
           textSize = 9.5f
           typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
       val dividerPaint =
         Paint().apply {
-          color = Color.parseColor("#CBD5E1")
+          color = "#CBD5E1".toColorInt()
           strokeWidth = 1f
         }
 

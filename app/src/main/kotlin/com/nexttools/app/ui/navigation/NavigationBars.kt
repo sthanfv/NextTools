@@ -139,7 +139,10 @@ fun NextToolsTopBar(
             )
           }
         }
-        TactileIconButton(onClick = onOpenQuickSearch) {
+        TactileIconButton(
+          onClick = onOpenQuickSearch,
+          modifier = Modifier.testTag("top_bar_search_button"),
+        ) {
           Icon(NextToolsIcons.Search, contentDescription = stringResource(R.string.action_search_tools))
         }
         TactileFilterChip(
@@ -152,7 +155,7 @@ fun NextToolsTopBar(
               style = MaterialTheme.typography.labelMedium,
             )
           },
-          modifier = Modifier.padding(end = 12.dp),
+          modifier = Modifier.padding(end = 12.dp).testTag("top_bar_offline_chip"),
         )
       },
       colors =
@@ -265,6 +268,7 @@ fun NextToolsBottomDock(
               view.performTactileFeedback(TactileFeedbackType.SEGMENT)
               onSelectTab(index, tab)
             },
+            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
             interactionSource = interactionSource,
             icon = {
               Icon(

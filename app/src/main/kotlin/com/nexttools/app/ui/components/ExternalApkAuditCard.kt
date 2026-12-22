@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,8 +28,9 @@ import com.nexttools.app.data.security.AppSecurityScannerRepository
 import com.nexttools.app.data.security.SignatureTrustStatus
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
 import com.nexttools.app.domain.model.SecurityRiskLevel
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Tarjeta dedicada del Instalador y Auditor Pre-Vuelo en *Mi Equipo → Escudo*:
@@ -68,11 +68,12 @@ fun ExternalApkAuditResultCard(
 
     val current = summary ?: return@GlassCard
     val app = current.auditItem
+    val semantic = nextToolsSemanticColors()
     val riskColor =
       when (app.riskLevel) {
         SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-        SecurityRiskLevel.REVISION -> Color(0xFFD97706)
-        SecurityRiskLevel.SEGURO -> Color(0xFF059669)
+        SecurityRiskLevel.REVISION -> semantic.warning
+        SecurityRiskLevel.SEGURO -> semantic.success
       }
 
     Row(
@@ -105,8 +106,9 @@ fun ExternalApkAuditResultCard(
     }
 
     Spacer(modifier = Modifier.height(6.dp))
+    val locale = LocalLocale.current.platformLocale
     val pkgType = if (current.isSplitBundle) "Split APK (${current.splitCount} partes)" else "APK único"
-    val sizeText = String.format(Locale.getDefault(), "%.1f MB", app.totalApkSizeMb)
+    val sizeText = String.format(locale, "%.1f MB", app.totalApkSizeMb)
     val versionLine =
       if (current.alreadyInstalledOnDevice && !current.installedVersionName.isNullOrBlank()) {
         "${current.versionTransition.label}: v${current.installedVersionName} → v${current.versionName}"
@@ -127,7 +129,7 @@ fun ExternalApkAuditResultCard(
         text = "Permisos nuevos en esta versión: ${current.newlyAddedPermissions.joinToString(", ")}",
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFFD97706),
+        color = semantic.warning,
       )
     }
 
@@ -188,7 +190,7 @@ fun ExternalApkAuditResultCard(
               onClick = {
                 val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
                 if (url != null) {
-                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                   runCatching { context.startActivity(intent) }.onFailure {
                     onNotify("No se encontró un navegador disponible.")
                   }

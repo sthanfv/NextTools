@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -51,8 +51,6 @@ private val CompassCardinalVectors =
 private val CompassRingStroke = Stroke(width = 4.5f)
 private val LevelOuterStroke = Stroke(width = 4f)
 private val LevelInnerStroke = Stroke(width = 2.5f)
-private val LevelMatchedGreen = Color(0xFF10B981)
-private val CompassNorthRed = Color(0xFFEF4444)
 
 /**
  * Brújula Liquid Glass con interpolación angular continua (sin salto 359°→0°),
@@ -65,6 +63,7 @@ fun CompassDialCanvas(
   modifier: Modifier = Modifier,
 ) {
   val animatorsOn = LocalSystemAnimatorsEnabled.current
+  val northColor = nextToolsSemanticColors().danger
   val ringColor = MaterialTheme.colorScheme.outlineVariant
   val southColor = MaterialTheme.colorScheme.primary
   val textColor = MaterialTheme.colorScheme.onSurface
@@ -100,7 +99,7 @@ fun CompassDialCanvas(
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       }
     }
-  val northArgb = remember { CompassNorthRed.toArgb() }
+  val northArgb = remember(northColor) { northColor.toArgb() }
   val textArgb = remember(textColor) { textColor.toArgb() }
   val outerRingColor = ringColor.copy(alpha = 0.55f)
 
@@ -128,7 +127,7 @@ fun CompassDialCanvas(
 
           onDrawBehind {
             drawLine(
-              color = CompassNorthRed,
+              color = northColor,
               start = Offset(center.x, 2f),
               end = Offset(center.x, 15f),
               strokeWidth = 6f,
@@ -147,7 +146,7 @@ fun CompassDialCanvas(
                   val isCardinal = angle % 90 == 0
                   val tickLength = if (isCardinal) 14f else 8f
                   drawLine(
-                    color = if (angle == 0) CompassNorthRed else ringColor,
+                    color = if (angle == 0) northColor else ringColor,
                     start = Offset(center.x, center.y - radius + 14f),
                     end = Offset(center.x, center.y - radius + 14f + tickLength),
                     strokeWidth = if (isCardinal) 5f else 2.2f,
@@ -164,7 +163,7 @@ fun CompassDialCanvas(
               }
 
               drawLine(
-                color = CompassNorthRed,
+                color = northColor,
                 start = center,
                 end = northNeedleEnd,
                 strokeWidth = 8.5f,
@@ -221,9 +220,10 @@ fun BubbleLevelCanvas(
       label = "BurbujaPitch",
     )
 
-  val ringColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.outlineVariant
+  val matchedGreen = nextToolsSemanticColors().success
+  val ringColor = if (isLevel) matchedGreen else MaterialTheme.colorScheme.outlineVariant
   val innerRingColor = ringColor.copy(alpha = 0.4f)
-  val bubbleColor = if (isLevel) LevelMatchedGreen else MaterialTheme.colorScheme.primary
+  val bubbleColor = if (isLevel) matchedGreen else MaterialTheme.colorScheme.primary
 
   Box(
     modifier =

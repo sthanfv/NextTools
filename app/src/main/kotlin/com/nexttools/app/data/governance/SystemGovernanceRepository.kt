@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.nexttools.app.core.privilege.PrivilegeCommandPolicy
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
 import com.nexttools.app.data.privilege.RootPowerBackend
@@ -152,7 +152,7 @@ class SystemGovernanceRepository(
       }
       val intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-          data = Uri.parse("package:$packageName")
+          data = "package:$packageName".toUri()
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
       false to intent
@@ -238,7 +238,7 @@ class SystemGovernanceRepository(
   fun createAppDetailsIntent(packageName: String): Intent? {
     if (!PrivilegeCommandPolicy.isValidPackageSyntax(packageName)) return null
     return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-      data = Uri.parse("package:$packageName")
+      data = "package:$packageName".toUri()
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
   }
@@ -246,7 +246,7 @@ class SystemGovernanceRepository(
   fun createUninstallIntent(packageName: String): Intent? {
     if (!isPackageSafeToTrim(packageName, context.packageName)) return null
     return Intent(Intent.ACTION_DELETE).apply {
-      data = Uri.parse("package:$packageName")
+      data = "package:$packageName".toUri()
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
   }

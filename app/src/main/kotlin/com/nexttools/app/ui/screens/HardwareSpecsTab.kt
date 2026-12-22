@@ -18,8 +18,8 @@ import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.components.QuickToolCatalogItem
-import java.util.Locale
 
 /**
  * Sub-pestaña 3 de Equipo: Ficha Técnica organizada en resumen Bento 2×2
@@ -148,10 +148,11 @@ fun LazyListScope.hardwareSpecsItems(
         summaryBadge = "${deviceCapabilities.cameraLenses.size} lentes",
         initialExpanded = false,
       ) {
+        val locale = LocalLocale.current.platformLocale
         deviceCapabilities.cameraLenses.forEachIndexed { idx, lens ->
           if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
           val mpText =
-            if (lens.megapixels >= 1f) String.format(Locale.getDefault(), "%.1f MP", lens.megapixels)
+            if (lens.megapixels >= 1f) String.format(locale, "%.1f MP", lens.megapixels)
             else "Auxiliar"
           val oisText = if (lens.hasOpticalStabilization) " • OIS" else ""
           MetricKeyValueRow(

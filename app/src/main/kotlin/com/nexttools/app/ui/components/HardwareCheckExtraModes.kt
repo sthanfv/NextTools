@@ -42,11 +42,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.ui.theme.DarkSemanticColors
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -91,6 +93,7 @@ internal fun TouchGridCheckOverlay(
   onClose: () -> Unit,
 ) {
   val view = LocalView.current
+  val semantic = nextToolsSemanticColors()
   var touchedCells by remember { mutableStateOf(emptySet<Int>()) }
   var alreadyNotifiedPass by remember { mutableStateOf(false) }
 
@@ -105,7 +108,7 @@ internal fun TouchGridCheckOverlay(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(Color(0xFF090F1D))
+        .background(semantic.diagnosticCanvasDeep)
         .pointerInput(Unit) {
           awaitPointerEventScope {
             while (true) {
@@ -141,10 +144,10 @@ internal fun TouchGridCheckOverlay(
           val cellSize = Size(cellW, cellH)
           val active = index in touchedCells
           if (active) {
-            drawRect(color = Color(0x5534D399), topLeft = topLeft, size = cellSize)
+            drawRect(color = DarkSemanticColors.success.copy(alpha = 0.34f), topLeft = topLeft, size = cellSize)
           }
           drawRect(
-            color = if (active) Color(0xFF34D399) else Color(0x4494A3B8),
+            color = if (active) DarkSemanticColors.success else semantic.diagnosticGridMuted,
             topLeft = topLeft,
             size = cellSize,
             style = Stroke(width = 2.dp.toPx()),
@@ -168,7 +171,7 @@ internal fun TouchGridCheckOverlay(
           if (alreadyNotifiedPass) "¡Cobertura táctil aprobada sin zonas muertas!"
           else "Desliza tu dedo por bordes y esquinas para pintar los cuadros",
         style = MaterialTheme.typography.bodyMedium,
-        color = if (alreadyNotifiedPass) Color(0xFF34D399) else Color(0xFFCBD5E1),
+        color = if (alreadyNotifiedPass) DarkSemanticColors.success else semantic.diagnosticOnDarkText,
       )
     }
 
@@ -192,6 +195,7 @@ internal fun SensorsAndFlashCheckOverlay(
   onClose: () -> Unit,
 ) {
   val context = LocalContext.current
+  val locale = LocalLocale.current.platformLocale
   var torchOn by remember { mutableStateOf(false) }
   var torchAvailable by remember { mutableStateOf(true) }
   var maxAccelDelta by remember { mutableFloatStateOf(0f) }
@@ -262,7 +266,7 @@ internal fun SensorsAndFlashCheckOverlay(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(Color(0xCC080D16))
+        .background(nextToolsSemanticColors().scrimOverlay)
         .padding(NextToolsSpacing.screenHorizontal),
     contentAlignment = Alignment.Center,
   ) {
@@ -295,13 +299,13 @@ internal fun SensorsAndFlashCheckOverlay(
         MetricKeyValueRow(
           "Acelerómetro (movimiento)",
           if (!hasAccelSensor) "No presente en este equipo"
-          else String.format(Locale.getDefault(), "Pico %.2f m/s²", maxAccelDelta),
+          else String.format(locale, "Pico %.2f m/s²", maxAccelDelta),
         )
         MetricKeyValueRow(
           "Sensor de luz ambiental",
           when {
             !hasLightSensor -> "No presente en este equipo"
-            currentLux != null -> String.format(Locale.getDefault(), "%.0f lux ✓", currentLux)
+            currentLux != null -> String.format(locale, "%.0f lux ✓", currentLux)
             else -> "Esperando lectura..."
           },
         )

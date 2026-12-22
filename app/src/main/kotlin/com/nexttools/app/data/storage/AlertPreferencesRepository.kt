@@ -1,6 +1,7 @@
 package com.nexttools.app.data.storage
 
 import android.content.Context
+import androidx.core.content.edit
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ThemePreference
 import java.util.concurrent.atomic.AtomicBoolean
@@ -127,19 +128,18 @@ class AlertPreferencesRepository(context: Context) {
 
   fun saveConfig(config: LocalAlertConfig): LocalAlertConfig {
     val sanitized = sanitizeConfig(config)
-    prefs
-      .edit()
-      .putBoolean(KEY_ENABLED, sanitized.alertsEnabled)
-      .putFloat(KEY_THERMAL_C, sanitized.thermalThresholdCelsius)
-      .putFloat(KEY_MIN_WATTS, sanitized.minChargerWattsThreshold)
-      .putBoolean(KEY_OFFLINE_MODE, sanitized.offlineModeEnabled)
-      .putBoolean(KEY_DYNAMIC_COLOR, sanitized.dynamicColorEnabled)
-      .putString(KEY_THEME_PREFERENCE, sanitized.themePreference.name)
-      .putBoolean(KEY_PROACTIVE_WIFI, sanitized.proactiveWifiCheckEnabled)
-      .putBoolean(KEY_PROACTIVE_WIFI_KNOWN, sanitized.proactiveWifiPromptKnownNetworks)
-      .putBoolean(KEY_PROACTIVE_HEALTH, sanitized.proactiveHealthCheckEnabled)
-      .putBoolean(KEY_AMOLED_BLACK, sanitized.amoledBlackEnabled)
-      .apply()
+    prefs.edit {
+      putBoolean(KEY_ENABLED, sanitized.alertsEnabled)
+      putFloat(KEY_THERMAL_C, sanitized.thermalThresholdCelsius)
+      putFloat(KEY_MIN_WATTS, sanitized.minChargerWattsThreshold)
+      putBoolean(KEY_OFFLINE_MODE, sanitized.offlineModeEnabled)
+      putBoolean(KEY_DYNAMIC_COLOR, sanitized.dynamicColorEnabled)
+      putString(KEY_THEME_PREFERENCE, sanitized.themePreference.name)
+      putBoolean(KEY_PROACTIVE_WIFI, sanitized.proactiveWifiCheckEnabled)
+      putBoolean(KEY_PROACTIVE_WIFI_KNOWN, sanitized.proactiveWifiPromptKnownNetworks)
+      putBoolean(KEY_PROACTIVE_HEALTH, sanitized.proactiveHealthCheckEnabled)
+      putBoolean(KEY_AMOLED_BLACK, sanitized.amoledBlackEnabled)
+    }
     return sanitized
   }
 

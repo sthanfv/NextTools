@@ -96,6 +96,10 @@ object IncomingShareIntentResolver {
     }
   }
 
+  const val DEFAULT_OWN_PACKAGE_NAME = "com.nexttools.app"
+  private const val CONTENT_SCHEME_PREFIX = "content://"
+  private const val MAX_SHARE_URI_LENGTH = 2_048
+
   /**
    * Construye una carga útil segura lista para precargar la herramienta destino, exigiendo esquema
    * `content://` en archivos externos y acotando la longitud de texto compartido.
@@ -108,7 +112,7 @@ object IncomingShareIntentResolver {
     nonce: Long = System.nanoTime(),
   ): PendingSharePayload? {
     val request = resolve(action = action, mimeType = mimeType, sharedText = sharedText) ?: return null
-    val safeUri = sharedUriString?.takeIf(::isSafeShareUri)
+    val safeUri = sharedUriString?.takeIf { isSafeShareUri(it) }
     val safeText = extractSafeSharedText(sharedText)
     val usesUriTarget =
       request.target == IncomingShareTarget.PHOTO_EXIF ||
@@ -123,10 +127,35 @@ object IncomingShareIntentResolver {
     )
   }
 
-  /** Permite únicamente URIs de proveedor (`content://`) para bloquear lecturas directas `file://`. */
-  fun isSafeShareUri(uriString: String?): Boolean {
+  /**
+   * Permite únicamente URIs de proveedor externo (`content://`) bloqueando `file://`,
+   * caracteres de control, saltos de directorio (`..`) y reflexión hacia proveedores internos de NextTools.
+   */
+  fun isSafeShareUri(uriString: String?): Boolean = isSafeShareUri(uriString, DEFAULT_OWN_PACKAGE_NAME)
+
+  /**
+   * Sobrecarga verificable que valida que la autoridad del proveedor no pertenezca a [ownPackageName]
+   * ni incluya segmentos de traversal o caracteres de control (OWASP MASVS-PLATFORM).
+   */
+  fun isSafeShareUri(uriString: String?, ownPackageName: String): Boolean {
     val trimmed = uriString?.trim().orEmpty()
-    return trimmed.startsWith("content://", ignoreCase = true) && trimmed.length <= 2_048
+    if (trimmed.length > MAX_SHARE_URI_LENGTH || !trimmed.startsWith(CONTENT_SCHEME_PREFIX, ignoreCase = true)) {
+      return false
+    }
+    if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return false
+    val remainder = trimmed.substring(CONTENT_SCHEME_PREFIX.length)
+    val authority = remainder.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
+    if (authority.isBlank() || authority.contains('@') || authority.contains('\\')) return false
+    val ownPkg = ownPackageName.trim().lowercase()
+    if (ownPkg.isNotEmpty() && (authority == ownPkg || authority.startsWith("$ownPkg."))) return false
+    val rawPath = remainder.substringAfter('/', missingDelimiterValue = "").substringBefore('?').substringBefore('#')
+    if (rawPath.contains('\\')) return false
+    val normalizedPath = rawPath.lowercase()
+    val hasTraversal =
+      normalizedPath.split('/').any { segment ->
+        segment == ".." || segment == "%2e%2e" || segment == ".%2e" || segment == "%2e."
+      }
+    return !hasTraversal
   }
 
   /** Limpia y limita la longitud del texto recibido desde otras aplicaciones o archivos `.txt`. */

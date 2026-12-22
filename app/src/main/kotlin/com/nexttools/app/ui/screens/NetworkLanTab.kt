@@ -3,6 +3,8 @@ package com.nexttools.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,17 +21,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.network.LanDeviceDiscoveryEngine
+import com.nexttools.app.data.network.LocalNetworkPermissionPolicy
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkSnapshot
@@ -43,7 +54,79 @@ import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
+import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.performTactileFeedback
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
+
+/**
+ * Coordina la solicitud en tiempo de ejecución de `ACCESS_LOCAL_NETWORK` únicamente en Android 17+
+ * y sincroniza automáticamente concesiones o revocaciones al volver de Ajustes (`ON_RESUME`).
+ */
+@Composable
+internal fun rememberLanPermissionUiState(
+  context: Context,
+  onRunLanScan: () -> Unit,
+  onNotify: (String) -> Unit,
+): LocalNetworkPermissionPolicy.UiState {
+  val requiresRuntime = remember { LocalNetworkPermissionPolicy.requiresRuntimePermission() }
+  var hasPermission by remember(context) { mutableStateOf(LocalNetworkPermissionPolicy.hasPermission(context)) }
+  var shouldShowRationale by remember(context) { mutableStateOf(LocalNetworkPermissionPolicy.shouldShowRationale(context)) }
+  var wasDenied by remember { mutableStateOf(false) }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        val grantedNow = LocalNetworkPermissionPolicy.hasPermission(context)
+        hasPermission = grantedNow
+        shouldShowRationale = !grantedNow && LocalNetworkPermissionPolicy.shouldShowRationale(context)
+        if (grantedNow) wasDenied = false
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  val permissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      hasPermission = granted
+      shouldShowRationale = !granted && LocalNetworkPermissionPolicy.shouldShowRationale(context)
+      if (granted) {
+        wasDenied = false
+        onRunLanScan()
+      } else {
+        wasDenied = true
+        onNotify(LocalNetworkPermissionPolicy.DENIED_MESSAGE_ES)
+      }
+    }
+
+  val triggerScan: () -> Unit = {
+    if (!requiresRuntime || LocalNetworkPermissionPolicy.hasPermission(context)) {
+      hasPermission = true
+      shouldShowRationale = false
+      onRunLanScan()
+    } else {
+      permissionLauncher.launch(LocalNetworkPermissionPolicy.PERMISSION_ACCESS_LOCAL_NETWORK)
+    }
+  }
+
+  val openSettings: () -> Unit = {
+    runCatching {
+      context.startActivity(LocalNetworkPermissionPolicy.createAppSettingsIntent(context.packageName))
+    }.onFailure {
+      onNotify("No se pudieron abrir los ajustes de la aplicación.")
+    }
+  }
+
+  return LocalNetworkPermissionPolicy.UiState(
+    requiresRuntimePermission = requiresRuntime,
+    hasPermission = hasPermission,
+    shouldShowRationale = shouldShowRationale,
+    wasDenied = wasDenied,
+    onRequestScanOrPermission = triggerScan,
+    onOpenAppSettings = openSettings,
+  )
+}
 
 /**
  * Sub-pestaña 2 de Red: Escáner LAN enriquecido con resumen Bento 2×2,
@@ -56,7 +139,7 @@ internal fun LazyListScope.networkLanTabItems(
   lanHosts: List<LanHostItem>,
   isScanningLan: Boolean,
   offlineModeEnabled: Boolean,
-  onRunLanScan: () -> Unit,
+  lanPermission: LocalNetworkPermissionPolicy.UiState,
   onNotify: (String) -> Unit,
 ) {
   val subnetPrefix = NetworkRepository.extractPrivateSubnetPrefix(network.localIpv4)
@@ -86,17 +169,40 @@ internal fun LazyListScope.networkLanTabItems(
           strokeCap = StrokeCap.Round,
         )
       } else {
+        if (lanPermission.requiresRuntimePermission && !lanPermission.hasPermission) {
+          Spacer(modifier = Modifier.height(10.dp))
+          Text(
+            text =
+              if (lanPermission.wasDenied) LocalNetworkPermissionPolicy.DENIED_MESSAGE_ES
+              else LocalNetworkPermissionPolicy.RATIONALE_MESSAGE_ES,
+            style = MaterialTheme.typography.bodySmall,
+            color =
+              if (lanPermission.wasDenied) nextToolsSemanticColors().warning
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         TactileButton(
-          onClick = onRunLanScan,
+          onClick = lanPermission.onRequestScanOrPermission,
           enabled = !offlineModeEnabled && subnetPrefix != null,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().testTag("lan_scan_action_button"),
         ) {
-          Text(
-            text = if (lanHosts.isEmpty()) "Escanear red local" else "Volver a escanear",
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-          )
+          val buttonLabel =
+            when {
+              lanPermission.requiresRuntimePermission && !lanPermission.hasPermission -> "Permitir y escanear red local"
+              lanHosts.isEmpty() -> "Escanear red local"
+              else -> "Volver a escanear"
+            }
+          Text(buttonLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        if (lanPermission.requiresRuntimePermission && !lanPermission.hasPermission && (lanPermission.wasDenied || lanPermission.shouldShowRationale)) {
+          Spacer(modifier = Modifier.height(8.dp))
+          TactileOutlinedButton(
+            onClick = lanPermission.onOpenAppSettings,
+            modifier = Modifier.fillMaxWidth().testTag("lan_open_settings_button"),
+          ) {
+            Text("Abrir ajustes de permisos", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+          }
         }
       }
     }
@@ -172,20 +278,32 @@ internal fun LazyListScope.networkLanTabItems(
           icon = NextToolsIcons.RouterDevice,
           title = "Descubre quién comparte tu Wi-Fi",
           description =
-            if (subnetPrefix == null) {
-              "Conéctate a una red Wi-Fi privada para detectar teléfonos, televisores, computadoras o intrusos cercanos."
-            } else {
-              "Pulsa escanear para ver todos los equipos conectados a tu router ahora mismo, sin salir de tu teléfono."
+            when {
+              subnetPrefix == null ->
+                "Conéctate a una red Wi-Fi privada para detectar teléfonos, televisores, computadoras o intrusos cercanos."
+              lanPermission.requiresRuntimePermission && !lanPermission.hasPermission ->
+                "En Android 17 debes autorizar «Dispositivos cercanos / Red local» para descubrir equipos en tu Wi-Fi y medir el ping al router."
+              else ->
+                "Pulsa escanear para ver todos los equipos conectados a tu router ahora mismo, sin salir de tu teléfono."
             },
           hints =
             listOf(
               "Identifica marcas, nombres de equipo y dirección IP local",
               "Detecta Smart TVs, consolas, computadoras y routers",
-              "Toca cualquier dispositivo para copiar su ficha completa",
+              if (lanPermission.requiresRuntimePermission) {
+                "Privacidad Android 17: el permiso Red local se usa solo en tu Wi-Fi y comparte grupo con Bluetooth BLE"
+              } else {
+                "Toca cualquier dispositivo para copiar su ficha completa"
+              },
             ),
-          actionLabel = if (subnetPrefix != null) "Escanear mi Wi-Fi ahora" else null,
+          actionLabel =
+            when {
+              subnetPrefix == null -> null
+              lanPermission.requiresRuntimePermission && !lanPermission.hasPermission -> "Permitir y escanear Wi-Fi"
+              else -> "Escanear mi Wi-Fi ahora"
+            },
           actionEnabled = !offlineModeEnabled && subnetPrefix != null,
-          onAction = if (subnetPrefix != null) onRunLanScan else null,
+          onAction = if (subnetPrefix != null) lanPermission.onRequestScanOrPermission else null,
         )
       }
     }
@@ -200,6 +318,7 @@ internal fun LazyListScope.networkLanTabItems(
         MetricKeyValueRow("TV y Router", "Identifica Smart TV, consolas y tu módem")
         MetricKeyValueRow("Apple e Impresoras", "Descubre Mac, iPhone, Linux e impresoras")
         MetricKeyValueRow("Servicios y Marca", "Reconoce fabricante y accesos activos")
+        MetricKeyValueRow("Privacidad Android 17+", "Requiere permiso Red local (Dispositivos cercanos)")
       }
     }
   }
@@ -282,7 +401,7 @@ private fun LanHostItemCard(
         text = macAndVendorLine,
         style = MaterialTheme.typography.bodySmall,
         fontFamily = FontFamily.Monospace,
-        color = Color(0xFF059669),
+        color = nextToolsSemanticColors().success,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )

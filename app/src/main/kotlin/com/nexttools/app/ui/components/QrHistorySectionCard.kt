@@ -51,6 +51,7 @@ import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -209,11 +210,12 @@ fun QrPersistentHistoryCard(
     entries.take(MAX_DISPLAYED_ENTRIES).forEachIndexed { idx, entry ->
       key(entry.recordId) {
         if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        val semantic = nextToolsSemanticColors()
         val riskColor =
           when (entry.audit.securityRisk) {
             SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-            SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
-            SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+            SecurityRiskLevel.REVISION -> semantic.warning
+            SecurityRiskLevel.SEGURO -> semantic.success
           }
         val riskLabel =
           when (entry.audit.securityRisk) {
@@ -267,13 +269,12 @@ fun QrPersistentHistoryCard(
           }
           TactileIconButton(
             onClick = { onDeleteEntry(entry) },
-            modifier = Modifier.size(34.dp),
           ) {
             Icon(
               imageVector = NextToolsIcons.Close,
               contentDescription = "Eliminar escaneo",
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(18.dp),
             )
           }
         }
@@ -369,9 +370,11 @@ internal fun QrRedirectInspectionSection(
 }
 
 @Composable
-internal fun resolveQrRiskColor(risk: SecurityRiskLevel): Color =
-  when (risk) {
+internal fun resolveQrRiskColor(risk: SecurityRiskLevel): Color {
+  val semantic = nextToolsSemanticColors()
+  return when (risk) {
     SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-    SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
-    SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+    SecurityRiskLevel.REVISION -> semantic.warning
+    SecurityRiskLevel.SEGURO -> semantic.success
   }
+}

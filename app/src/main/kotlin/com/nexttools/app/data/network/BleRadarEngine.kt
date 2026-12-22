@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
+import androidx.core.util.isNotEmpty
 import java.util.Locale
 import kotlin.math.pow
 
@@ -101,6 +102,7 @@ object BleRadarEngine {
   private val phoneTabletKeywords = listOf("iphone", "ipad", "galaxy", "pixel", "redmi", "poco", "xiaomi", "macbook", "laptop")
 
   /** Devuelve los permisos en tiempo de ejecución necesarios según la versión de Android. */
+  @SuppressLint("InlinedApi")
   fun requiredScanPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> =
     if (sdkInt >= Build.VERSION_CODES.S) {
       arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -209,7 +211,7 @@ object BleRadarEngine {
     val manufSparse = record?.manufacturerSpecificData
     var companyId: Int? = null
     var manufPayload: ByteArray? = null
-    if (manufSparse != null && manufSparse.size() > 0) {
+    if (manufSparse != null && manufSparse.isNotEmpty()) {
       companyId = manufSparse.keyAt(0)
       manufPayload = manufSparse.valueAt(0)
     }
@@ -225,15 +227,10 @@ object BleRadarEngine {
     val category = classifyDeviceKind(rawName, vendorName, uuid16s, trackerHint)
     val txPower =
       record?.txPowerLevel?.takeIf { it in -100..-20 }
-        ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT && it in -100..-20 }
-        } else {
-          null
-        }
+        ?: result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT && it in -100..-20 }
     val rssi = result.rssi.coerceIn(-120, 0)
     val distance = estimateDistanceMeters(rssi, txPower)
-    val connectable =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else true
+    val connectable = result.isConnectable
 
     return BleDeviceItem(
       address = address,

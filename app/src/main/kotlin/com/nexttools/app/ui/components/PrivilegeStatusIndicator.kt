@@ -41,9 +41,12 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.ActivePrivilegeTier
 import com.nexttools.app.domain.model.GovernanceTier
 import com.nexttools.app.domain.model.PrivilegeBridgeState
+import com.nexttools.app.ui.theme.LightSemanticColors
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsPrivilegeMotion
+import com.nexttools.app.ui.theme.NextToolsSemanticColors
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Estado visual semántico para los privilegios avanzados (Shizuku Nivel 2 y Root Nivel 3).
@@ -76,10 +79,10 @@ data class PrivilegeVisualSpec(
  */
 object PrivilegeVisualPolicy {
 
-  val COLOR_ROOT_VIOLET = Color(0xFF7C3AED)
-  val COLOR_SHIZUKU_EMERALD = Color(0xFF059669)
-  val COLOR_SHIZUKU_READY_BLUE = Color(0xFF0284C7)
-  val COLOR_SHIZUKU_STOPPED_AMBER = Color(0xFFD97706)
+  val COLOR_ROOT_VIOLET = LightSemanticColors.accentViolet
+  val COLOR_SHIZUKU_EMERALD = LightSemanticColors.success
+  val COLOR_SHIZUKU_READY_BLUE = LightSemanticColors.info
+  val COLOR_SHIZUKU_STOPPED_AMBER = LightSemanticColors.warning
 
   fun resolve(state: PrivilegeBridgeState): PrivilegeVisualSpec =
     when {
@@ -152,21 +155,29 @@ object PrivilegeVisualPolicy {
         "Modo normal activo. Puedes instalar Shizuku en Funciones avanzadas."
     }
 
-  /** Devuelve el color de acento semántico según el nivel visual actual. */
-  fun accentColorFor(status: PrivilegeVisualStatus, fallbackPrimary: Color): Color =
+  /** Devuelve el color de acento semántico según el nivel visual actual y el tema activo. */
+  fun accentColorFor(
+    status: PrivilegeVisualStatus,
+    fallbackPrimary: Color,
+    semantic: NextToolsSemanticColors = LightSemanticColors,
+  ): Color =
     when (status) {
-      PrivilegeVisualStatus.ROOT_ACTIVE -> COLOR_ROOT_VIOLET
-      PrivilegeVisualStatus.SHIZUKU_ACTIVE -> COLOR_SHIZUKU_EMERALD
-      PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE -> COLOR_SHIZUKU_READY_BLUE
-      PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED -> COLOR_SHIZUKU_STOPPED_AMBER
+      PrivilegeVisualStatus.ROOT_ACTIVE -> semantic.accentViolet
+      PrivilegeVisualStatus.SHIZUKU_ACTIVE -> semantic.success
+      PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE -> semantic.info
+      PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED -> semantic.warning
       PrivilegeVisualStatus.STANDARD_NORMAL -> fallbackPrimary
     }
 
   /** Devuelve el color de acento para la insignia del nivel de gobernanza en la tarjeta principal. */
-  fun accentColorForGovernanceTier(tier: GovernanceTier, fallbackPrimary: Color): Color =
+  fun accentColorForGovernanceTier(
+    tier: GovernanceTier,
+    fallbackPrimary: Color,
+    semantic: NextToolsSemanticColors = LightSemanticColors,
+  ): Color =
     when (tier) {
-      GovernanceTier.NIVEL_3_ROOT -> COLOR_ROOT_VIOLET
-      GovernanceTier.NIVEL_2_SHIZUKU -> COLOR_SHIZUKU_EMERALD
+      GovernanceTier.NIVEL_3_ROOT -> semantic.accentViolet
+      GovernanceTier.NIVEL_2_SHIZUKU -> semantic.success
       GovernanceTier.NIVEL_1_ESTANDAR -> fallbackPrimary
     }
 }
@@ -184,7 +195,8 @@ fun PrivilegeTopStatusStrip(
   val spec = PrivilegeVisualPolicy.resolve(privilegeState)
   val animatorsOn = LocalSystemAnimatorsEnabled.current
   val view = LocalView.current
-  val targetAccent = PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary)
+  val targetAccent =
+    PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary, nextToolsSemanticColors())
   val accentColor by
     animateColorAsState(
       targetValue = targetAccent,
@@ -331,7 +343,8 @@ fun PrivilegeStatusBanner(
 ) {
   val spec = PrivilegeVisualPolicy.resolve(privilegeState)
   val animatorsOn = LocalSystemAnimatorsEnabled.current
-  val targetAccent = PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary)
+  val targetAccent =
+    PrivilegeVisualPolicy.accentColorFor(spec.status, MaterialTheme.colorScheme.primary, nextToolsSemanticColors())
   val accentColor by
     animateColorAsState(
       targetValue = targetAccent,

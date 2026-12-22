@@ -91,10 +91,12 @@ internal fun NetworkProbesQualityGuideCard(
     MetricKeyValueRow("46 a 110 ms", "Fluido para videollamadas y web")
     MetricKeyValueRow("Velocidad (25+ Mbps)", "Recomendado para video 4K sin cortes")
     MetricKeyValueRow("Sitio seguro", "Verifica el candado HTTPS del dominio")
+    MetricKeyValueRow("IPs locales (Android 17+)", "Probar 192.168.x.x o .local pide permiso Red local")
     Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
     Text(
       text =
-        "«Sitio seguro» revisa que el certificado de seguridad del sitio web esté vigente y nadie intercepte tu conexión.",
+        "«Sitio seguro» revisa que el certificado HTTPS esté vigente (con transparencia de certificados activa en Android 17+). " +
+          "Las pruebas hacia servidores públicos de Internet no requieren permiso de Red local.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

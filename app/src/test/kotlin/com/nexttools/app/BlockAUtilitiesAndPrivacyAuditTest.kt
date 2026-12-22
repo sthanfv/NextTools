@@ -47,8 +47,9 @@ class BlockAUtilitiesAndPrivacyAuditTest {
 
     val vcard = QrCodeGeneratorEngine.buildContactPayload("Ana\r\nEMAIL:evil@x.com", "+52551234", "ana@ejemplo.com")
     assertNotNull(vcard.payload)
-    assertFalse("No debe permitir inyección de nueva línea en FN", vcard.payload!!.contains("FN:Ana\nEMAIL:evil@x.com"))
-    val auditedVcard = BarcodeSecurityAnalyzer.inspectAndClassify(vcard.payload!!, "Código QR")
+    val vcardPayload = vcard.payload!!
+    assertFalse("No debe permitir inyección de nueva línea en FN", vcardPayload.contains("FN:Ana\nEMAIL:evil@x.com"))
+    val auditedVcard = BarcodeSecurityAnalyzer.inspectAndClassify(vcardPayload, "Código QR")
     assertEquals(SecurityRiskLevel.SEGURO, auditedVcard.securityRisk)
 
     val matrix = QrCodeGeneratorEngine.encodeToBitMatrix("https://ejemplo.org", sizePx = 256)

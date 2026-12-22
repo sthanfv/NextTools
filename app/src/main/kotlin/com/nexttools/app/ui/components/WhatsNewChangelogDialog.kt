@@ -36,9 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +79,8 @@ fun WhatsNewChangelogDialog(
   val view = LocalView.current
   val totalToolsCount = remember { QuickToolSearchCatalog.items.size }
   val validToolIds = remember { QuickToolSearchCatalog.items.map { it.id }.toSet() }
-  val screenHeightDp = LocalConfiguration.current.screenHeightDp
+  val density = LocalDensity.current
+  val screenHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
   val maxBodyHeight = (screenHeightDp * 0.48f).dp.coerceIn(220.dp, 440.dp)
   val currentTab = WhatsNewDialogTab.entries[activeTab]
   val cardSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh

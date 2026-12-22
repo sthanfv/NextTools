@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +60,7 @@ import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.components.performTactileFeedback
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 
 /**
@@ -222,11 +222,12 @@ fun LazyListScope.hardwareHealthItems(
         summaryBadge = tempMain,
         initialExpanded = false,
       ) {
+        val semantic = nextToolsSemanticColors()
         LiveSparklineCanvas(
           label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
           samples = batteryPowerHistory,
           unit = "W",
-          lineColor = Color(0xFF22D3EE),
+          lineColor = semantic.accentCyan,
           minBound = 0f,
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -234,7 +235,7 @@ fun LazyListScope.hardwareHealthItems(
           label = "Temperatura Batería",
           samples = batteryTempHistory,
           unit = "°C",
-          lineColor = Color(0xFFF59E0B),
+          lineColor = semantic.warning,
           minBound = 20f,
           maxBound = 48f,
         )
@@ -360,7 +361,13 @@ private fun HardwareHealthHeroCard(
         Spacer(modifier = Modifier.height(8.dp))
         val tierColor =
           if (deviceCapabilities.thermalStatus.statusCode >= 2) MaterialTheme.colorScheme.error
-          else PrivilegeVisualPolicy.accentColorForGovernanceTier(governance.activeTier, MaterialTheme.colorScheme.primary)
+          else {
+            PrivilegeVisualPolicy.accentColorForGovernanceTier(
+              tier = governance.activeTier,
+              fallbackPrimary = MaterialTheme.colorScheme.primary,
+              semantic = nextToolsSemanticColors(),
+            )
+          }
         Surface(shape = MaterialTheme.shapes.small, color = tierColor.copy(alpha = 0.14f), contentColor = tierColor) {
           Text(
             text = "$tierShort • $thermalShort",

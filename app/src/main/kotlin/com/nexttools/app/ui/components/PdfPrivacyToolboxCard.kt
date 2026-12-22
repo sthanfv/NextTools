@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,6 +36,7 @@ import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.storage.PdfMetadataAuditReport
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,7 +107,7 @@ fun PdfPrivacyToolboxCard(
     onConsumeSharePayload(payload.nonce)
     externalExpandNonce = payload.nonce
     if (!uriStr.isNullOrBlank()) {
-      runCatching { Uri.parse(uriStr) }.getOrNull()?.let { inspectSelectedPdf(it, autoOpenViewer = true) }
+      runCatching { uriStr.toUri() }.getOrNull()?.let { inspectSelectedPdf(it, autoOpenViewer = true) }
     }
   }
 
@@ -259,10 +260,11 @@ fun PdfPrivacyToolboxCard(
       }
 
       lastVerification?.let { verifiedText ->
+        val successColor = nextToolsSemanticColors().success
         Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
         Surface(
           shape = MaterialTheme.shapes.small,
-          color = Color(0xFF10B981).copy(alpha = 0.14f),
+          color = successColor.copy(alpha = 0.14f),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Row(
@@ -270,7 +272,7 @@ fun PdfPrivacyToolboxCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Icon(imageVector = NextToolsIcons.Verified, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
+            Icon(imageVector = NextToolsIcons.Verified, contentDescription = null, tint = successColor, modifier = Modifier.size(18.dp))
             Text(text = verifiedText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
           }
         }
@@ -287,10 +289,11 @@ fun PdfPrivacyToolboxCard(
 
 @Composable
 private fun PdfAuditStatusBanner(report: PdfMetadataAuditReport) {
+  val semantic = nextToolsSemanticColors()
   val accent = when {
     !report.isValidPdf -> MaterialTheme.colorScheme.error
-    report.hasAnyMetadata -> Color(0xFFF59E0B)
-    else -> Color(0xFF10B981)
+    report.hasAnyMetadata -> semantic.warning
+    else -> semantic.success
   }
   Surface(shape = MaterialTheme.shapes.small, color = accent.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
     Text(report.summaryLabel, style = MaterialTheme.typography.bodySmall, color = accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))

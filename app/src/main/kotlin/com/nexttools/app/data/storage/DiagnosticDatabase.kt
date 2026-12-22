@@ -2,9 +2,9 @@ package com.nexttools.app.data.storage
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.nexttools.app.BuildConfig
 import com.nexttools.app.domain.model.ComparableSnapshotMetrics
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
@@ -13,17 +13,13 @@ import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.domain.model.SensorsSnapshot
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * Motor local de persistencia SQLite transaccional (v1.5.0) con migraciones no destructivas,
- * índices optimizados, consultas parametrizadas y exportación endurecida (.json / .csv).
+ * Motor local de persistencia SQLite transaccional (v3) con migraciones no destructivas,
+ * índices optimizados para consultas globales y por categoría, retención condicional acotada
+ * y delegación limpia de exportación (.json / .csv) hacia [DiagnosticExportFormatters].
  */
 class DiagnosticDatabase(context: Context) :
   SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -48,6 +44,9 @@ class DiagnosticDatabase(context: Context) :
     db.execSQL(
       "CREATE INDEX IF NOT EXISTS $INDEX_CATEGORY_CREATED ON $TABLE_RECORDS (category, created_at DESC)"
     )
+    db.execSQL(
+      "CREATE INDEX IF NOT EXISTS $INDEX_CREATED_AT ON $TABLE_RECORDS (created_at DESC)"
+    )
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -57,10 +56,16 @@ class DiagnosticDatabase(context: Context) :
         "CREATE INDEX IF NOT EXISTS $INDEX_CATEGORY_CREATED ON $TABLE_RECORDS (category, created_at DESC)"
       )
     }
+    if (oldVersion < 3) {
+      db.execSQL(
+        "CREATE INDEX IF NOT EXISTS $INDEX_CREATED_AT ON $TABLE_RECORDS (created_at DESC)"
+      )
+    }
   }
 
   /**
-   * Inserta un nuevo registro de auditoría o punto de campo en SQLite con tope de payload y retención acotada.
+   * Inserta un nuevo registro de auditoría o punto de campo en SQLite con tope de payload y
+   * poda condicional de retención únicamente cuando el volumen supera [MAX_RETAINED_RECORDS].
    */
   suspend fun insertRecord(
     category: String,
@@ -82,15 +87,18 @@ class DiagnosticDatabase(context: Context) :
       db.beginTransaction()
       try {
         val rowId = db.insert(TABLE_RECORDS, null, values)
-        // Retención automática: evita crecimiento infinito de SQLite y errores de CursorWindow
-        db.execSQL(
-          """
-          DELETE FROM $TABLE_RECORDS
-          WHERE id NOT IN (
-            SELECT id FROM $TABLE_RECORDS ORDER BY created_at DESC LIMIT $MAX_RETAINED_RECORDS
+        // Poda condicional: evita subconsultas innecesarias cuando la tabla está por debajo del tope
+        val totalRows = DatabaseUtils.queryNumEntries(db, TABLE_RECORDS)
+        if (totalRows > MAX_RETAINED_RECORDS) {
+          db.execSQL(
+            """
+            DELETE FROM $TABLE_RECORDS
+            WHERE id NOT IN (
+              SELECT id FROM $TABLE_RECORDS ORDER BY created_at DESC LIMIT $MAX_RETAINED_RECORDS
+            )
+            """.trimIndent()
           )
-          """.trimIndent()
-        )
+        }
         db.setTransactionSuccessful()
         rowId
       } finally {
@@ -152,295 +160,74 @@ class DiagnosticDatabase(context: Context) :
       list
     }
 
-  /**
-   * Recupera todos los registros retenidos (hasta MAX_RETAINED_RECORDS) para exportaciones completas.
-   */
+  /** Recupera todos los registros retenidos (hasta [MAX_RETAINED_RECORDS]) para exportaciones completas. */
   suspend fun getAllRecordsForExport(): List<DiagnosticRecord> = getAllRecords(limit = MAX_RETAINED_RECORDS)
 
-  /**
-   * Elimina un registro específico por identificador primario usando parámetros seguros.
-   */
+  /** Elimina un registro específico por identificador primario usando parámetros seguros. */
   suspend fun deleteRecord(id: Long) =
     withContext(Dispatchers.IO) {
       writableDatabase.delete(TABLE_RECORDS, "id = ?", arrayOf(id.toString()))
     }
 
-  /**
-   * Elimina únicamente los registros pertenecientes a una categoría específica (ej. historial QR).
-   */
+  /** Elimina únicamente los registros pertenecientes a una categoría específica (ej. historial QR). */
   suspend fun deleteRecordsByCategory(category: String) =
     withContext(Dispatchers.IO) {
       writableDatabase.delete(TABLE_RECORDS, "category = ?", arrayOf(category))
     }
 
-  /**
-   * Limpia todo el historial local bajo confirmación explícita del usuario.
-   */
+  /** Limpia todo el historial local bajo confirmación explícita del usuario. */
   suspend fun clearAllRecords() =
     withContext(Dispatchers.IO) { writableDatabase.delete(TABLE_RECORDS, null, null) }
 
   companion object {
     private const val DATABASE_NAME = "nexttools_diagnostics.db"
-    private const val DATABASE_VERSION = 2
+    private const val DATABASE_VERSION = 3
     private const val TABLE_RECORDS = "diagnostic_records"
     private const val INDEX_CATEGORY_CREATED = "idx_diagnostic_category_created"
+    private const val INDEX_CREATED_AT = "idx_diagnostic_created_at"
     const val DEFAULT_QUERY_LIMIT = 200
     const val MAX_RETAINED_RECORDS = 500
     const val MAX_PAYLOAD_CHARS = 128_000
 
-    /**
-     * Acota el tamaño máximo del payload almacenado garantizando que la salida JSON final
-     * (ya escapada) jamás supere [maxChars], evitando SQLiteBlobTooBigException.
-     */
-    fun sanitizePayloadForStorage(rawPayload: String, maxChars: Int = MAX_PAYLOAD_CHARS): String {
-      if (maxChars <= 0) return "{}"
-      if (rawPayload.length <= maxChars) return rawPayload
-      val prefix = "{\"truncadoPorSeguridad\":true,\"tamanoOriginalCaracteres\":${rawPayload.length},\"extracto\":\""
-      val suffix = "\"}"
-      val overhead = prefix.length + suffix.length
-      if (maxChars <= overhead) {
-        return "{\"truncado\":true}".take(maxChars)
-      }
-      val maxEscapedExcerptChars = maxChars - overhead
-      val escapedExcerpt =
-        buildString(minOf(maxEscapedExcerptChars, rawPayload.length)) {
-          for (ch in rawPayload) {
-            val encoded =
-              when (ch) {
-                '\\' -> "\\\\"
-                '"' -> "\\\""
-                '\n' -> "\\n"
-                '\r' -> "\\r"
-                '\t' -> "\\t"
-                else -> if (ch.code < 0x20) " " else ch.toString()
-              }
-            if (length + encoded.length > maxEscapedExcerptChars) break
-            append(encoded)
-          }
-        }
-      return "$prefix$escapedExcerpt$suffix"
-    }
+    /** Acota el tamaño máximo del payload JSON antes de persistirlo en SQLite. */
+    fun sanitizePayloadForStorage(rawPayload: String, maxChars: Int = MAX_PAYLOAD_CHARS): String =
+      DiagnosticExportFormatters.sanitizePayloadForStorage(rawPayload, maxChars)
 
-    /**
-     * Construye un documento JSON estructurado con la instantánea integral del dispositivo.
-     */
+    /** Construye un documento JSON estructurado con la instantánea integral del dispositivo. */
     fun buildFullSnapshotJson(
       hardware: HardwareSnapshot,
       sensors: SensorsSnapshot,
       gps: GpsWeatherSnapshot,
       network: NetworkSnapshot,
       redactSensitiveData: Boolean = false,
-    ): String {
-      val root = JSONObject()
-      root.put("aplicacion", "NextTools")
-      root.put("version", BuildConfig.VERSION_NAME)
-      root.put("marcaTemporalMs", System.currentTimeMillis())
+    ): String = DiagnosticExportFormatters.buildFullSnapshotJson(hardware, sensors, gps, network, redactSensitiveData)
 
-      root.put(
-        "hardware",
-        JSONObject().apply {
-          put("fabricante", hardware.deviceManufacturer)
-          put("nombreComercial", hardware.commercialName)
-          put("modelo", hardware.deviceModel)
-          put("android", hardware.androidVersion)
-          put("sdk", hardware.sdkInt)
-          put("soc", hardware.socHardware)
-          put("nucleosCpu", hardware.totalCores)
-          put("cargaCpuPorcentaje", hardware.estimatedCpuLoadPercent.finiteJsonDouble())
-          put("ramUsadaMb", hardware.usedRamMb)
-          put("ramTotalMb", hardware.totalRamMb)
-          put("ramUsoPorcentaje", hardware.ramUsagePercent.finiteJsonDouble())
-          put("almacenamientoLibreBytes", hardware.internalFreeBytes)
-          put("bateriaPorcentaje", hardware.batteryPercent)
-          put("bateriaTempC", hardware.batteryTempCelsius.finiteJsonDouble())
-          put("bateriaVoltajeMv", hardware.batteryVoltageMv)
-          put("bateriaCorrienteMa", hardware.batteryCurrentMa)
-          put("bateriaPotenciaW", hardware.batteryPowerWatts.finiteJsonDouble())
-          put("bateriaCapacidadEstimadaMah", hardware.batteryEstimatedFullMah)
-          put("bateriaCiclos", hardware.batteryCycleCount ?: JSONObject.NULL)
-        },
-      )
-
-      root.put(
-        "sensores",
-        JSONObject().apply {
-          put("acimutGrados", sensors.azimuthDegrees.finiteJsonDouble())
-          put("rumboCardinal", sensors.cardinalDirection)
-          put("inclinacionPitch", sensors.pitchDegrees.finiteJsonDouble())
-          put("inclinacionRoll", sensors.rollDegrees.finiteJsonDouble())
-          put("campoMagneticoUt", sensors.magneticFieldMicroTesla.finiteJsonDouble())
-          put("presionHpa", sensors.pressureHpa.finiteJsonOrNull())
-          put("luzLux", sensors.lightLux.finiteJsonOrNull())
-        },
-      )
-
-      root.put(
-        "gpsClima",
-        JSONObject().apply {
-          put("latitud", gps.latitude.finiteJsonOrNull())
-          put("longitud", gps.longitude.finiteJsonOrNull())
-          put("altitudM", gps.altitudeMeters.finiteJsonOrNull())
-          put("satelitesFijados", gps.fixedSatellites)
-          put("climaResumen", gps.weatherSummary ?: JSONObject.NULL)
-          put("climaTempC", gps.weatherTempCelsius.finiteJsonOrNull())
-        },
-      )
-
-      root.put(
-        "red",
-        JSONObject().apply {
-          put("transporte", network.transportType)
-          put("conectado", network.isConnected)
-          put("ipv4Local", network.localIpv4)
-          put("wifiRssiDbm", network.wifiRssiDbm)
-          put("wifiVelocidadMbps", network.wifiLinkSpeedMbps)
-          put("wifiEstandar", network.wifiStandard)
-          put("redMovil", network.mobileGeneration)
-          put("ipPublica", network.publicIp ?: "No consultada")
-        },
-      )
-
-      val output = if (redactSensitiveData) ExportPrivacyRedactor.redactJsonObject(root) else root
-      return output.toString(2)
-    }
-
-    /**
-     * Construye un JSON limpio para guardar diagnósticos de red (Ping, Velocidad, DNS, HTTPS TLS).
-     */
+    /** Construye un JSON limpio para guardar diagnósticos de red (Ping, Velocidad, DNS, HTTPS TLS). */
     fun buildNetworkDiagnosticJson(
       network: NetworkSnapshot,
       diagnostic: NetworkDiagnosticResult,
       redactSensitiveData: Boolean = false,
-    ): String {
-      val root =
-        JSONObject().apply {
-          put("aplicacion", "NextTools")
-          put("version", BuildConfig.VERSION_NAME)
-          put("marcaTemporalMs", diagnostic.timestampMs)
-          put("transporte", network.transportType)
-          put("wifiSsid", network.wifiSsid)
-          put("wifiRssiDbm", network.wifiRssiDbm)
-          put("herramienta", diagnostic.toolName)
-          put("destino", diagnostic.targetHost)
-          put("exito", diagnostic.success)
-          put("latenciaPromMs", diagnostic.averageLatencyMs)
-          put("jitterMs", diagnostic.jitterMs)
-          put("perdidaPaquetesPorcentaje", diagnostic.packetLossPercent)
-          put("velocidadDescargaMbps", diagnostic.downloadSpeedMbps.finiteJsonOrNull())
-          put("certificadoTlsDiasRestantes", diagnostic.tlsCertDaysRemaining ?: JSONObject.NULL)
-          put("certificadoTlsEmisor", diagnostic.tlsCertIssuer ?: JSONObject.NULL)
-          put("detalle", diagnostic.reportLog)
-        }
-      val output = if (redactSensitiveData) ExportPrivacyRedactor.redactJsonObject(root) else root
-      return output.toString(2)
-    }
+    ): String = DiagnosticExportFormatters.buildNetworkDiagnosticJson(network, diagnostic, redactSensitiveData)
 
-    /**
-     * Serializa la lista de verificación física de hardware (modo compra/venta o servicio técnico).
-     */
+    /** Serializa la lista de verificación física de hardware (modo compra/venta o servicio técnico). */
     fun buildHardwareChecklistJson(
       checklist: HardwareChecklistReport,
       hardware: HardwareSnapshot,
-    ): String {
-      val checksObj = JSONObject()
-      checklist.items.forEach { (name, state) -> checksObj.put(name, state.label) }
-      return JSONObject()
-        .apply {
-          put("aplicacion", "NextTools")
-          put("version", BuildConfig.VERSION_NAME)
-          put("marcaTemporalMs", System.currentTimeMillis())
-          put("equipo", hardware.commercialName.ifBlank { hardware.deviceModel })
-          put("modelo", hardware.deviceModel)
-          put("verificaciones", checksObj)
-        }
-        .toString(2)
-    }
+    ): String = DiagnosticExportFormatters.buildHardwareChecklistJson(checklist, hardware)
 
-    /**
-     * Extrae métricas comparables de una revisión guardada para el comparador Antes vs. Después.
-     */
+    /** Extrae métricas comparables de una revisión guardada para el comparador Antes vs. Después. */
     fun extractComparableMetrics(record: DiagnosticRecord): ComparableSnapshotMetrics? =
-      runCatching {
-          val root = JSONObject(record.payloadJson)
-          val hw = root.optJSONObject("hardware") ?: return null
-          val ramUsed = hw.optLong("ramUsadaMb", 0L)
-          val ramTotal = hw.optLong("ramTotalMb", 0L)
-          val ramPct =
-            if (hw.has("ramUsoPorcentaje")) {
-              hw.optDouble("ramUsoPorcentaje", 0.0).toFloat()
-            } else if (ramTotal > 0L) {
-              (ramUsed.toFloat() / ramTotal.toFloat()) * 100f
-            } else {
-              0f
-            }
-          val freeBytes = hw.optLong("almacenamientoLibreBytes", 0L)
-          ComparableSnapshotMetrics(
-            recordId = record.id,
-            createdAtMs = record.createdAtMs,
-            batteryPercent = hw.optInt("bateriaPorcentaje", 0),
-            batteryTempCelsius = hw.optDouble("bateriaTempC", 0.0).toFloat(),
-            ramUsagePercent = ramPct,
-            freeStorageGb = (freeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat(),
-          )
-        }
-        .getOrNull()
+      DiagnosticExportFormatters.extractComparableMetrics(record)
 
     /** Serializa registros SQLite a JSON aplicando redacción de privacidad opcional. */
-    fun exportRecordsAsJson(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String {
-      val array = JSONArray()
-      records.forEach { rawRec ->
-        val rec = if (redactSensitiveData) ExportPrivacyRedactor.redactRecord(rawRec) else rawRec
-        array.put(
-          JSONObject().apply {
-            put("id", rec.id)
-            put("fechaMs", rec.createdAtMs)
-            put("categoria", rec.category)
-            put("titulo", rec.title)
-            put("resumen", rec.summary)
-            put("datos", runCatching { JSONObject(rec.payloadJson) }.getOrElse { rec.payloadJson })
-          }
-        )
-      }
-      return JSONObject()
-        .apply {
-          put("exportadoPor", "NextTools v${BuildConfig.VERSION_NAME}")
-          put("privacidadAplicada", redactSensitiveData)
-          put("totalRegistros", records.size)
-          put("registros", array)
-        }
-        .toString(2)
-    }
+    fun exportRecordsAsJson(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String =
+      DiagnosticExportFormatters.exportRecordsAsJson(records, redactSensitiveData)
 
     /** Serializa registros SQLite a CSV compatible con hojas de cálculo (con redacción opcional). */
-    fun exportRecordsAsCsv(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String {
-      val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-      val sb = StringBuilder("ID,Fecha,Categoria,Titulo,Resumen\n")
-      records.forEach { rawRec ->
-        val rec = if (redactSensitiveData) ExportPrivacyRedactor.redactRecord(rawRec) else rawRec
-        sb.append(rec.id).append(',')
-          .append(escapeCsvField(formatter.format(Date(rec.createdAtMs)))).append(',')
-          .append(escapeCsvField(rec.category)).append(',')
-          .append(escapeCsvField(rec.title)).append(',')
-          .append(escapeCsvField(rec.summary)).append('\n')
-      }
-      return sb.toString()
-    }
+    fun exportRecordsAsCsv(records: List<DiagnosticRecord>, redactSensitiveData: Boolean = false): String =
+      DiagnosticExportFormatters.exportRecordsAsCsv(records, redactSensitiveData)
 
-    /** Escapa RFC 4180 y neutraliza fórmulas CSV (=, +, -, @, tabulador, retorno de carro). */
-    fun escapeCsvField(raw: String): String {
-      val trimmed = raw.trimStart(' ', '\t', '\r', '\n')
-      val trigger =
-        raw.startsWith("\t") || raw.startsWith("\r") ||
-          trimmed.startsWith("=") || trimmed.startsWith("+") || trimmed.startsWith("-") || trimmed.startsWith("@")
-      val safe = if (trigger) "'$raw" else raw
-      val escaped = safe.replace("\"", "\"\"").replace("\n", " ").replace("\r", " ").replace("\t", " ")
-      return "\"$escaped\""
-    }
-
-    private fun Float.finiteJsonDouble(): Double = if (isFinite()) toDouble() else 0.0
-
-    private fun Float?.finiteJsonOrNull(): Any = if (this != null && isFinite()) toDouble() else JSONObject.NULL
-
-    private fun Double?.finiteJsonOrNull(): Any = if (this != null && isFinite()) this else JSONObject.NULL
+    /** Escapa RFC 4180 y neutraliza fórmulas CSV (`=`, `+`, `-`, `@`, tabulador, retorno de carro). */
+    fun escapeCsvField(raw: String): String = DiagnosticExportFormatters.escapeCsvField(raw)
   }
 }

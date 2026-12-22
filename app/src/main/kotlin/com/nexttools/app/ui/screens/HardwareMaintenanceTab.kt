@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +40,7 @@ import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Sub-pestaña 2 de Equipo: Modo Juegos, Limpiador SAF + Duplicados SHA-256
@@ -305,7 +305,7 @@ private fun StorageCleanerAndDuplicatesCard(
 
     storageCleanReport.lastDeletedSummary?.let { msg ->
       Spacer(modifier = Modifier.height(6.dp))
-      Text(msg, style = MaterialTheme.typography.bodySmall, color = Color(0xFF16A34A))
+      Text(msg, style = MaterialTheme.typography.bodySmall, color = nextToolsSemanticColors().success)
     }
 
     if (duplicateScanReport.topFolders.isNotEmpty()) {
@@ -368,7 +368,7 @@ private fun StorageCleanerAndDuplicatesCard(
         storageCleanReport.candidates.take(10).forEach { item ->
           val categoryColor =
             if (item.category == StorageCleanCategory.APK_OBSOLETO || item.category == StorageCleanCategory.TEMPORAL) {
-              Color(0xFF16A34A)
+              nextToolsSemanticColors().success
             } else {
               MaterialTheme.colorScheme.onSurfaceVariant
             }

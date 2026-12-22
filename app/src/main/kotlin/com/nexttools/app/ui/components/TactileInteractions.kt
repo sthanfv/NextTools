@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -55,8 +56,9 @@ enum class TactileFeedbackType {
 }
 
 /**
- * Resuelve la constante nativa `HapticFeedbackConstants` óptima para cada nivel de API Android (26–36).
+ * Resuelve la constante nativa `HapticFeedbackConstants` óptima para cada nivel de API Android (26–37).
  */
+@SuppressLint("InlinedApi")
 fun resolveNativeHapticConstant(
   type: TactileFeedbackType,
   sdkInt: Int = Build.VERSION.SDK_INT,

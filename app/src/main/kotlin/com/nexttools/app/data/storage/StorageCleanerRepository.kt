@@ -3,6 +3,7 @@ package com.nexttools.app.data.storage
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.net.toUri
 import com.nexttools.app.core.execution.PathUnavailableException
 import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.core.execution.ResourceBudgetGovernor
@@ -195,7 +196,7 @@ class StorageCleanerRepository(
         ensureActive()
         val deleted =
           try {
-            val uri = Uri.parse(item.uriString)
+            val uri = item.uriString.toUri()
             DocumentsContract.deleteDocument(context.contentResolver, uri)
           } catch (cancelled: CancellationException) {
             throw cancelled

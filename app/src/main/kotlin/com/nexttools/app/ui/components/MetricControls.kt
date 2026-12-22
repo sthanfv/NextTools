@@ -40,9 +40,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.semantics.semantics
@@ -171,8 +171,9 @@ fun AdaptiveActionRow(
   primary: @Composable (Modifier) -> Unit,
   secondary: @Composable (Modifier) -> Unit,
 ) {
-  val fontScale = LocalDensity.current.fontScale
-  val screenWidthDp = LocalConfiguration.current.screenWidthDp
+  val density = LocalDensity.current
+  val fontScale = density.fontScale
+  val screenWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
   val stackVertically = fontScale >= 1.22f || screenWidthDp < 360
   if (stackVertically) {
     Column(
@@ -240,8 +241,9 @@ fun AnimatedMetricText(
  */
 @Composable
 fun MetricKeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
-  val fontScale = LocalDensity.current.fontScale
-  val screenWidthDp = LocalConfiguration.current.screenWidthDp
+  val density = LocalDensity.current
+  val fontScale = density.fontScale
+  val screenWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
   val shouldStack =
     fontScale >= 1.18f ||
       screenWidthDp < 350 ||

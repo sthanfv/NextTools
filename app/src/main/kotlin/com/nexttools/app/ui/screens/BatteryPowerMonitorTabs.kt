@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,7 @@ import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 import kotlin.math.abs
 
@@ -114,12 +116,13 @@ internal fun LazyListScope.powerMonitorOverviewItems(
         title = "Tendencia en tiempo real",
         subtitle = "Evolución reciente de potencia, procesador y temperatura",
       ) {
+        val semantic = nextToolsSemanticColors()
         if (batteryPowerHistory.size >= 2) {
           LiveSparklineCanvas(
             label = if (snapshot.batteryCharging) "Potencia de carga" else "Consumo eléctrico",
             samples = batteryPowerHistory,
             unit = "W",
-            lineColor = Color(0xFF22D3EE),
+            lineColor = semantic.accentCyan,
             minBound = 0f,
           )
           Spacer(modifier = Modifier.height(12.dp))
@@ -129,7 +132,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
             label = "Uso del procesador",
             samples = cpuLoadHistory,
             unit = "%",
-            lineColor = Color(0xFF6366F1),
+            lineColor = semantic.accentIndigo,
             minBound = 0f,
             maxBound = 100f,
           )
@@ -140,7 +143,7 @@ internal fun LazyListScope.powerMonitorOverviewItems(
             label = "Temperatura de batería",
             samples = batteryTempHistory,
             unit = "°C",
-            lineColor = Color(0xFFF59E0B),
+            lineColor = semantic.warning,
             minBound = 20f,
             maxBound = 48f,
           )
@@ -214,10 +217,11 @@ private fun PowerOverviewHeroCard(
           color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
+        val locale = LocalLocale.current.platformLocale
         Text(
           text =
             buildString {
-              append(String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius))
+              append(String.format(locale, "%.1f °C", snapshot.batteryTempCelsius))
               if (snapshot.batteryEtaLabel.isNotBlank()) append(" • ${snapshot.batteryEtaLabel}")
             },
           style = MaterialTheme.typography.bodyMedium,
@@ -282,6 +286,6 @@ private fun PowerOverviewHeroCard(
 internal fun powerSeverityColor(severity: PowerDrainSeverity): Color =
   when (severity) {
     PowerDrainSeverity.NORMAL -> MaterialTheme.colorScheme.primary
-    PowerDrainSeverity.MODERADO -> Color(0xFFF59E0B)
+    PowerDrainSeverity.MODERADO -> nextToolsSemanticColors().warning
     PowerDrainSeverity.ALTO -> MaterialTheme.colorScheme.error
   }

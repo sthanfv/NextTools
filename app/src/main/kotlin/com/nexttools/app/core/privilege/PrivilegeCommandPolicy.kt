@@ -13,7 +13,7 @@ import com.nexttools.app.data.governance.UadSafetyCatalog
 object PrivilegeCommandPolicy {
 
   private val SAFE_PACKAGE_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
-  private val FORBIDDEN_METACHARS = setOf(';', '|', '&', '$', '`', '\n', '\r', '>', '<', '\\')
+  private val FORBIDDEN_METACHARS = setOf(';', '|', '&', '$', '`', '\n', '\r', '>', '<', '\\', '\'', '"')
 
   /**
    * Valida que un nombre de paquete tenga formato estrictamente válido y no contenga inyección.

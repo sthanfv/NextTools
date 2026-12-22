@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.nexttools.app.data.governance.UadSafetyCatalog
 import com.nexttools.app.domain.model.LocalFirewallState
 import com.nexttools.app.service.LocalFirewallVpnService
@@ -99,7 +100,7 @@ class LocalFirewallRepository(private val context: Context) {
               mutable.add(packageName)
               true
             }
-          prefs.edit().putStringSet(KEY_BLOCKED_PACKAGES, mutable).apply()
+          prefs.edit { putStringSet(KEY_BLOCKED_PACKAGES, mutable) }
           val message =
             if (added) {
               "App agregada: quedará sin Internet cuando actives el bloqueo."
@@ -133,7 +134,7 @@ class LocalFirewallRepository(private val context: Context) {
       ioMutex.withLock {
         mutatedBeforeLoad = true
         loadedFromDisk = true
-        prefs.edit().remove(KEY_BLOCKED_PACKAGES).putBoolean(KEY_SHOULD_KEEP_ACTIVE, false).apply()
+        prefs.edit { remove(KEY_BLOCKED_PACKAGES).putBoolean(KEY_SHOULD_KEEP_ACTIVE, false) }
         sharedState.update {
           it.copy(
             blockedPackages = emptySet(),
@@ -253,9 +254,7 @@ class LocalFirewallRepository(private val context: Context) {
       runCatching {
         context
           .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-          .edit()
-          .putBoolean(KEY_SHOULD_KEEP_ACTIVE, desiredActive)
-          .apply()
+          .edit { putBoolean(KEY_SHOULD_KEEP_ACTIVE, desiredActive) }
       }
     }
 

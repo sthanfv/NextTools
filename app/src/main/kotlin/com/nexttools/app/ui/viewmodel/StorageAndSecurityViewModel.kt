@@ -399,6 +399,5 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
     _storageCleanReport.update { it.copy(isScanning = false) }
     _duplicateScanReport.update { it.copy(isScanning = false) }
     _securityAuditReport.update { it.copy(isScanning = false, isInspectingExternalApk = false, externalApkAudit = null) }
-    super.onCleared()
   }
 }

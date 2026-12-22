@@ -334,17 +334,35 @@ class ArchitectureStandardsTest {
     assertNotNull("No se encontró el directorio ui/ para auditar formas y espaciados.", uiDir)
 
     val strayRoundedShapes = mutableListOf<String>()
+    val strayHardcodedColors = mutableListOf<String>()
+    val undersizedIconButtons = mutableListOf<String>()
+    val undersizedIconButtonRegex = Regex("""TactileIconButton\([^)]*\.size\(\s*([1-3]?\d|4[0-7])\.dp\s*\)""")
     uiDir!!.walkTopDown()
-      .filter { it.isFile && it.extension == "kt" && it.name != "Theme.kt" }
+      .filter { it.isFile && it.extension == "kt" }
       .forEach { file ->
         val content = file.readText()
-        if (content.contains("RoundedCornerShape(")) {
+        if (file.name != "Theme.kt" && content.contains("RoundedCornerShape(")) {
           strayRoundedShapes.add(file.name)
+        }
+        val isThemeFile = file.parentFile?.name == "theme"
+        if (!isThemeFile && content.contains("Color(0x")) {
+          strayHardcodedColors.add(file.name)
+        }
+        if (undersizedIconButtonRegex.containsMatchIn(content)) {
+          undersizedIconButtons.add(file.name)
         }
       }
     assertTrue(
       "Se detectaron instancias locales de RoundedCornerShape fuera de Theme.kt: $strayRoundedShapes",
       strayRoundedShapes.isEmpty(),
+    )
+    assertTrue(
+      "Se detectaron colores hexadecimales Color(0x...) fuera de ui/theme/: $strayHardcodedColors",
+      strayHardcodedColors.isEmpty(),
+    )
+    assertTrue(
+      "Se detectaron TactileIconButton con área táctil inferior a 48.dp: $undersizedIconButtons",
+      undersizedIconButtons.isEmpty(),
     )
 
     val mainScreens = listOf("HardwareScreen.kt", "SensorsScreen.kt", "NetworkScreen.kt", "RecordsScreen.kt")

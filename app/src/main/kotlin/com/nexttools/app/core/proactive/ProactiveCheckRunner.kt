@@ -13,6 +13,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import androidx.core.content.edit
 import com.nexttools.app.core.notification.ProactiveNotificationPublisher
 import com.nexttools.app.data.storage.AlertPreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,7 +73,7 @@ object ProactiveCheckRunner {
     synchronized(checkLock) {
       val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
       val updated = ProactiveMonitorPolicy.appendTrustedFingerprint(prefs.getString(KEY_TRUSTED_WIFI_FPS, null), clean)
-      prefs.edit().putString(KEY_TRUSTED_WIFI_FPS, updated).apply()
+      prefs.edit { putString(KEY_TRUSTED_WIFI_FPS, updated) }
       _trustedWifiFingerprints.value = ProactiveMonitorPolicy.parseTrustedFingerprints(updated).toList().sorted()
       if (_pendingInAppPrompt.value?.networkFingerprint?.lowercase() == clean) {
         _pendingInAppPrompt.value = null
@@ -87,7 +88,7 @@ object ProactiveCheckRunner {
     synchronized(checkLock) {
       val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
       val updated = ProactiveMonitorPolicy.removeTrustedFingerprint(prefs.getString(KEY_TRUSTED_WIFI_FPS, null), clean)
-      prefs.edit().putString(KEY_TRUSTED_WIFI_FPS, updated).apply()
+      prefs.edit { putString(KEY_TRUSTED_WIFI_FPS, updated) }
       _trustedWifiFingerprints.value = ProactiveMonitorPolicy.parseTrustedFingerprints(updated).toList().sorted()
     }
   }
@@ -96,7 +97,7 @@ object ProactiveCheckRunner {
   fun clearAllTrustedWifiFingerprints(context: Context) {
     synchronized(checkLock) {
       val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
-      prefs.edit().remove(KEY_TRUSTED_WIFI_FPS).apply()
+      prefs.edit { remove(KEY_TRUSTED_WIFI_FPS) }
       _trustedWifiFingerprints.value = emptyList()
     }
   }
@@ -106,7 +107,7 @@ object ProactiveCheckRunner {
     synchronized(checkLock) {
       _pendingInAppPrompt.value = null
       val prefs = context.applicationContext.getSharedPreferences(PROACTIVE_PREFS, Context.MODE_PRIVATE)
-      prefs.edit().putBoolean(KEY_WIFI_WAS_DISCONNECTED, true).apply()
+      prefs.edit { putBoolean(KEY_WIFI_WAS_DISCONNECTED, true) }
     }
   }
 
@@ -142,24 +143,25 @@ object ProactiveCheckRunner {
           wasPreviouslyDisconnected = wasDisconnected,
         )
 
-      val editor = prefs.edit().putBoolean(KEY_WIFI_WAS_DISCONNECTED, false)
-      if (snapshot.fingerprint != null) {
-        editor.putString(KEY_LAST_WIFI_FP, snapshot.fingerprint)
-      }
-      if (alert != null) {
-        _pendingInAppPrompt.value =
-          ProactiveMonitorPolicy.buildInAppAuditPrompt(
-            alert = alert,
-            rssiDbm = snapshot.rssiDbm,
-            isOpenNetwork = snapshot.isOpenNetwork,
-            nowMs = now,
-          )
-        if (canPostNotification) {
-          ProactiveNotificationPublisher.publish(appCtx, alert)
+      prefs.edit {
+        putBoolean(KEY_WIFI_WAS_DISCONNECTED, false)
+        if (snapshot.fingerprint != null) {
+          putString(KEY_LAST_WIFI_FP, snapshot.fingerprint)
         }
-        editor.putLong(KEY_LAST_WIFI_ALERT_MS, now)
+        if (alert != null) {
+          _pendingInAppPrompt.value =
+            ProactiveMonitorPolicy.buildInAppAuditPrompt(
+              alert = alert,
+              rssiDbm = snapshot.rssiDbm,
+              isOpenNetwork = snapshot.isOpenNetwork,
+              nowMs = now,
+            )
+          if (canPostNotification) {
+            ProactiveNotificationPublisher.publish(appCtx, alert)
+          }
+          putLong(KEY_LAST_WIFI_ALERT_MS, now)
+        }
       }
-      editor.apply()
     }
   }
 
@@ -195,9 +197,9 @@ object ProactiveCheckRunner {
           lastAlertAtMs = lastAlert,
           nowMs = now,
         )
-      prefs.edit().putLong(KEY_LAST_HEALTH_CHECK_MS, now).apply()
+      prefs.edit { putLong(KEY_LAST_HEALTH_CHECK_MS, now) }
       if (alert != null && ProactiveNotificationPublisher.publish(appCtx, alert)) {
-        prefs.edit().putLong(KEY_LAST_HEALTH_ALERT_MS, now).apply()
+        prefs.edit { putLong(KEY_LAST_HEALTH_ALERT_MS, now) }
       }
     }
   }

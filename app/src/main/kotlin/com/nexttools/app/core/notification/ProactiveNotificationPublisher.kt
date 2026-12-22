@@ -137,7 +137,6 @@ object ProactiveNotificationPublisher {
   }
 
   private fun ensureChannels(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     val critical =
       NotificationChannel(CHANNEL_HEALTH_ALERTS, "Alertas de seguridad y batería", NotificationManager.IMPORTANCE_HIGH)

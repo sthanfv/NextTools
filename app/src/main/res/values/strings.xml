@@ -7,7 +7,7 @@
     <string name="widget_refresh_label">Actualizar</string>
     <string name="widget_default_metrics">Toca Actualizar para leer el estado del equipo</string>
     <string name="shortcut_check_short">Chequeo</string>
-    <string name="shortcut_check_long">Chequeo Técnico (7 pruebas)</string>
+    <string name="shortcut_check_long">Chequeo Técnico (10 pruebas)</string>
     <string name="shortcut_sos_short">Linterna SOS</string>
     <string name="shortcut_sos_long">Activar Linterna SOS</string>
     <string name="shortcut_sound_short">Sonómetro</string>
@@ -24,12 +24,4 @@
     <string name="action_switch_theme">Cambiar tema</string>
     <string name="mode_offline_chip">Offline</string>
     <string name="mode_online_chip">En línea</string>
-    <string name="subtab_health">Salud</string>
-    <string name="subtab_shield">Escudo</string>
-    <string name="subtab_clean">Limpieza</string>
-    <string name="subtab_specs">Ficha</string>
-    <string name="subtab_utilities">Utilidades</string>
-    <string name="subtab_qr_scanner">QR/Barras</string>
-    <string name="subtab_sensors">Sensores</string>
-    <string name="subtab_gps">GPS</string>
 </resources>

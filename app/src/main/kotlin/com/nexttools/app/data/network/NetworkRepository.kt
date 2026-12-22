@@ -211,8 +211,9 @@ class NetworkRepository(
   /** Captura estado de red y mide latencia real local al router Wi-Fi en IO sin tráfico externo. */
   suspend fun captureNetworkSnapshotWithRouterPing(): Pair<NetworkSnapshot, Long?> {
     val snap = captureNetworkSnapshot()
+    val canProbeLocalRouter = LocalNetworkPermissionPolicy.hasPermission(context)
     val rtt =
-      if (snap.isConnected && snap.wifiFrequencyMhz > 0 && snap.gatewayIp.isNotBlank()) {
+      if (canProbeLocalRouter && snap.isConnected && snap.wifiFrequencyMhz > 0 && snap.gatewayIp.isNotBlank()) {
         NetworkDiagnosticsProbes.probeRouterLatencyMs(snap.gatewayIp)
       } else {
         null

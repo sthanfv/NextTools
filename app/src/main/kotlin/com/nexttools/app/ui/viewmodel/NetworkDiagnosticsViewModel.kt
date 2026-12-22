@@ -10,6 +10,7 @@ import com.nexttools.app.core.execution.TaskOrchestrator
 import android.os.SystemClock
 import com.nexttools.app.core.notification.NotificationDestination
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.network.LocalNetworkPermissionPolicy
 import com.nexttools.app.data.network.NetworkRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import android.content.Intent
@@ -174,14 +175,25 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   fun runSpeedTest(offlineMode: Boolean, onNotify: (String) -> Unit) =
     runDiagnosticProbe("Prueba de Velocidad", offlineMode, onNotify, 0) { container.networkRepository.runDownloadSpeedTest() }
 
-  fun runLatencyTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
+  fun runLatencyTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) {
+    if (blockIfMissingLocalNetworkForHost("Latencia TCP", targetHost, onNotify)) return
     runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, 1) { container.networkRepository.runLatencyProbe(targetHost) }
+  }
 
   fun runDnsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
     runDiagnosticProbe("Resolución DNS", offlineMode, onNotify, 1) { container.networkRepository.runDnsLookup(targetHost) }
 
-  fun runHttpsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) =
+  fun runHttpsTest(targetHost: String, offlineMode: Boolean, onNotify: (String) -> Unit) {
+    if (blockIfMissingLocalNetworkForHost("Auditoría HTTPS", targetHost, onNotify)) return
     runDiagnosticProbe("Auditoría HTTPS", offlineMode, onNotify, 1) { container.networkRepository.runHttpsAudit(targetHost) }
+  }
+
+  private fun blockIfMissingLocalNetworkForHost(toolName: String, targetHost: String, onNotify: (String) -> Unit): Boolean {
+    if (!LocalNetworkPermissionPolicy.isLocalNetworkHost(targetHost) || LocalNetworkPermissionPolicy.hasPermission(getApplication())) return false
+    _lastNetworkDiagnostic.value = LocalNetworkPermissionPolicy.buildBlockedLocalProbeResult(toolName, targetHost)
+    onNotify(LocalNetworkPermissionPolicy.BLOCKED_LOCAL_PROBE_MESSAGE_ES)
+    return true
+  }
 
   private fun runDiagnosticProbe(
     taskTitle: String,
@@ -241,6 +253,10 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     if (_isScanningLan.value || blockIfOffline(offlineMode, onNotify)) return
     if (!net.isConnected || NetworkRepository.extractPrivateSubnetPrefix(net.localIpv4) == null) {
       onNotify("Conéctate a una red Wi-Fi privada para escanear dispositivos locales.")
+      return
+    }
+    if (!LocalNetworkPermissionPolicy.hasPermission(getApplication())) {
+      onNotify(LocalNetworkPermissionPolicy.BLOCKED_SCAN_MESSAGE_ES)
       return
     }
     val startedAtMs = SystemClock.elapsedRealtime()
@@ -385,11 +401,8 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun loadFirewallApps() {
     orchestrator.launchTracked(
-      scope = viewModelScope,
-      lane = TaskLane.GOVERNANCE,
-      replaceExisting = false,
-      timeoutMs = 12_000L,
-      operationLabel = "Cargar apps para cortafuegos",
+      scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false,
+      timeoutMs = 12_000L, operationLabel = "Cargar apps para cortafuegos",
     ) {
       container.localFirewallRepository.ensureLoaded()
       _firewallApps.value = container.governanceRepository.loadManageableApps()
@@ -430,6 +443,5 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     _isScanningSpectrum.value = false
     _isInspectingCellular.value = false
     _isLoadingDataUsage.value = false
-    super.onCleared()
   }
 }

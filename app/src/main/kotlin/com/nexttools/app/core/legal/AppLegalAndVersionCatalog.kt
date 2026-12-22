@@ -105,8 +105,11 @@ object AppLegalAndVersionCatalog {
         title = "2. Cómo se usan los permisos opcionales",
         body =
           "Cada permiso es opcional y solo se enciende mientras estás en su herramienta: Cámara (QR offline), " +
-            "Micrófono (medición dB en RAM sin grabar audio), Ubicación (GPS/Wi-Fi local), Bluetooth BLE " +
-            "(sin ubicación), Carpetas SAF (solo las que elijas) y VPN local (bloqueo sin servidores externos).",
+            "Selector de Fotos nativo (PickVisualMedia, sin pedir permiso de galería ni almacenamiento), " +
+            "Micrófono (medición dB en RAM sin grabar audio), Ubicación (GPS/Wi-Fi local), Red local " +
+            "(ACCESS_LOCAL_NETWORK en Android 17+, dentro de Dispositivos cercanos, para escáner LAN, ping al router " +
+            "y pruebas a IPs locales dentro de tu Wi-Fi), Bluetooth BLE (sin ubicación), consultas acotadas de apps " +
+            "(<queries>, sin QUERY_ALL_PACKAGES), Carpetas SAF y VPN local.",
       ),
       LegalSectionEntry(
         title = "3. Salidas a Internet únicamente bajo tu clic",
@@ -159,8 +162,10 @@ object AppLegalAndVersionCatalog {
   val permissionsTransparencySections: List<LegalSectionEntry> =
     listOf(
       LegalSectionEntry(
-        title = "Cámara y Galería",
-        body = "Lee códigos QR y de barras sin internet. Si prefieres no dar permiso de cámara, puedes elegir fotos de galería.",
+        title = "Cámara y Selector de Fotos (sin permiso de galería)",
+        body =
+          "La cámara lee códigos QR y de barras sin internet. Para fotos QR o limpiar metadatos EXIF usamos el " +
+            "Selector de Fotos nativo de Android (PickVisualMedia): solo entrega la imagen elegida, sin permiso de galería.",
       ),
       LegalSectionEntry(
         title = "Micrófono",
@@ -171,8 +176,19 @@ object AppLegalAndVersionCatalog {
         body = "Muestra satélites GPS, canales Wi-Fi y dispositivos BLE cercanos. Todos los radios se apagan al salir de la pestaña.",
       ),
       LegalSectionEntry(
-        title = "Acceso de Uso, Apps instaladas y VPN Local",
-        body = "Permiten calcular peso/caché real, auditar permisos APK offline y bloquear Internet por app localmente sin servidores externos.",
+        title = "Red Local (Android 17+)",
+        body =
+          "En Android 17 (API 37+), el permiso ACCESS_LOCAL_NETWORK (grupo Dispositivos cercanos, compartido con BLE) " +
+            "autoriza el escáner de subred LAN, el ping al router y las pruebas a IPs locales (192.168.x.x / .local). " +
+            "El tráfico nunca sale de tu Wi-Fi y el resto de NextTools funciona aunque no lo concedas.",
+      ),
+      LegalSectionEntry(
+        title = "Acceso de Uso, Consultas acotadas y VPN Local",
+        body =
+          "Calculan peso/caché real, auditan firmas y permisos APK offline mediante consultas acotadas (<queries>, " +
+            "sin QUERY_ALL_PACKAGES) y bloquean Internet por app localmente sin servidores externos. " +
+            "El instalador directo de APKs (REQUEST_INSTALL_PACKAGES) es opcional y se excluye en " +
+            "compilaciones estrictas de Play Store (-PplayStoreStrict=true).",
       ),
     )
 

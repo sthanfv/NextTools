@@ -50,6 +50,7 @@ import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
 import com.nexttools.app.data.scanner.SwappyFramePacingController
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -215,21 +216,22 @@ internal fun CameraLivePreviewBox(
         },
     )
 
+    val semantic = nextToolsSemanticColors()
     Surface(
       shape = MaterialTheme.shapes.small,
-      color = Color(0x99080D16),
+      color = semantic.cameraBadgeScrim,
       contentColor = Color.White,
       modifier = Modifier.align(Alignment.TopEnd).padding(NextToolsSpacing.controlGap),
     ) {
       TactileIconButton(
         onClick = onToggleTorch,
         hapticType = if (!torchEnabled) TactileFeedbackType.TOGGLE_ON else TactileFeedbackType.TOGGLE_OFF,
-        modifier = Modifier.size(40.dp),
       ) {
         Icon(
           imageVector = if (torchEnabled) NextToolsIcons.FlashlightOn else NextToolsIcons.FlashlightOff,
           contentDescription = "Linterna del escáner",
           tint = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.White,
+          modifier = Modifier.size(22.dp),
         )
       }
     }

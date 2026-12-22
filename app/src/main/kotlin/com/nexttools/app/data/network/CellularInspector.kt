@@ -121,6 +121,7 @@ class CellularInspector(private val context: Context) {
       )
     }
 
+  @SuppressLint("InlinedApi")
   private fun mapCellInfo(cell: CellInfo): CellularCellSnapshot? =
     when {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cell is CellInfoNr -> {
@@ -206,6 +207,7 @@ class CellularInspector(private val context: Context) {
       else -> null
     }
 
+  @SuppressLint("InlinedApi")
   private fun sanitizeMetric(value: Int?): Int? {
     if (value == null || value == CellInfo.UNAVAILABLE || value == Int.MAX_VALUE || value == Int.MIN_VALUE) {
       return null

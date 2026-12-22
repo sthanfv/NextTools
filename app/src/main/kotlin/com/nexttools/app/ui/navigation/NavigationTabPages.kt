@@ -2,8 +2,8 @@ package com.nexttools.app.ui.navigation
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -129,7 +129,7 @@ internal fun HardwareTabPage(
     val payload = pendingSharePayload ?: return@LaunchedEffect
     if (payload.target != IncomingShareTarget.APK_ARCHIVE) return@LaunchedEffect
     viewModel.consumePendingShare(payload.nonce)
-    payload.uriString?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }?.let {
+    payload.uriString?.takeIf { it.isNotBlank() }?.let { runCatching { it.toUri() }.getOrNull() }?.let {
       storageSecVm.inspectExternalApkUri(it, notify)
     }
   }

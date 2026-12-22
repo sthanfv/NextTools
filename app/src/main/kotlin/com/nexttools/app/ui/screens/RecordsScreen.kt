@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -60,7 +61,6 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
 import java.text.SimpleDateFormat
 import java.time.LocalDate
-import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val RecordFilterCategories =
@@ -94,7 +94,8 @@ fun RecordsScreen(
   onLoadMoreRecords: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • h:mm a", Locale.getDefault()) }
+  val locale = LocalLocale.current.platformLocale
+  val dateFormat = remember(locale) { SimpleDateFormat("dd/MM/yyyy • h:mm a", locale) }
   val listState = rememberLazyListState()
   val todayEpochDay = remember(records) { LocalDate.now().toEpochDay() }
   val validDateRange = remember(records, todayEpochDay) {
@@ -264,13 +265,13 @@ fun RecordsScreen(
               CollapsibleGlassCard(
                 title = "Comparador de revisiones",
                 subtitle = "Evolución entre tus dos últimas capturas",
-                summaryBadge = String.format(Locale.getDefault(), "%+d%% bat", batDelta),
+                summaryBadge = String.format(locale, "%+d%% bat", batDelta),
                 initialExpanded = isTablet,
               ) {
-                MetricKeyValueRow("Batería", String.format(Locale.getDefault(), "%d%% (%+d%%)", latest.batteryPercent, batDelta))
-                MetricKeyValueRow("Temperatura", String.format(Locale.getDefault(), "%.1f °C (%+.1f °C)", latest.batteryTempCelsius, tempDelta))
-                MetricKeyValueRow("Uso de RAM", String.format(Locale.getDefault(), "%.0f%% (%+.0f%%)", latest.ramUsagePercent, ramDelta))
-                MetricKeyValueRow("Espacio Libre", String.format(Locale.getDefault(), "%.1f GB (%+.2f GB)", latest.freeStorageGb, storageDelta))
+                MetricKeyValueRow("Batería", String.format(locale, "%d%% (%+d%%)", latest.batteryPercent, batDelta))
+                MetricKeyValueRow("Temperatura", String.format(locale, "%.1f °C (%+.1f °C)", latest.batteryTempCelsius, tempDelta))
+                MetricKeyValueRow("Uso de RAM", String.format(locale, "%.0f%% (%+.0f%%)", latest.ramUsagePercent, ramDelta))
+                MetricKeyValueRow("Espacio Libre", String.format(locale, "%.1f GB (%+.2f GB)", latest.freeStorageGb, storageDelta))
               }
             },
           )

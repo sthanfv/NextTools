@@ -357,7 +357,11 @@ object PhotoExifPrivacyEngine {
       }
       pos += 8 + chunkLen + (chunkLen and 1)
     }
-    return buildAuditReport("WebP", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff, parsedXmp, null, strippableBytes)
+    val baseReport =
+      buildAuditReport("WebP", "image/jpeg", "jpg", bytes.size.toLong(), segments.toList(), parsedTiff, parsedXmp, null, strippableBytes)
+    return baseReport.copy(
+      privacyVerdict = "${baseReport.privacyVerdict} Al guardar copia limpia se exportará en formato JPEG sin metadatos.",
+    )
   }
 
   private fun buildAuditReport(

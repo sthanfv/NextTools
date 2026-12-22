@@ -4,9 +4,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.nexttools.app.BuildConfig
 import com.nexttools.app.domain.model.ApkInstallSessionState
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
@@ -50,7 +50,7 @@ object ApkSessionInstallerEngine {
   fun createManageUnknownSourcesIntent(context: Context): Intent =
     Intent(
       Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-      Uri.parse("package:${context.packageName}"),
+      "package:${context.packageName}".toUri(),
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
   fun resetSessionState() {
@@ -222,8 +222,9 @@ object ApkSessionInstallerEngine {
     packageName: String?,
     succeeded: Boolean,
     spanishMessage: String,
+    purgeSynchronously: Boolean = false,
   ) {
-    if (succeeded) {
+    if (succeeded && purgeSynchronously) {
       ExternalApkArchiveInspector.purgeStagedApks(context)
     }
     _sessionState.value =

@@ -5,9 +5,9 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Parcelable
 import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +43,7 @@ import com.nexttools.app.data.security.ApkSessionInstallerEngine
 import com.nexttools.app.data.security.SignatureTrustStatus
 import com.nexttools.app.data.security.VersionTransitionStatus
 import com.nexttools.app.domain.model.ExternalApkAuditSummary
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Controles transaccionales del Instalador de Paquetes con Esteroides (`PackageInstaller.Session`):
@@ -94,7 +94,7 @@ internal fun ExternalApkInstallerActionBlock(
   if (matchesCurrentPkg && !sessionState.statusMessage.isNullOrBlank()) {
     val bannerColor =
       when {
-        sessionState.isSuccess -> Color(0xFF059669)
+        sessionState.isSuccess -> nextToolsSemanticColors().success
         sessionState.isError -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
       }
@@ -295,7 +295,7 @@ internal fun launchSystemApkInstaller(
       fileName = summary.fileName,
       isSplitBundle = summary.isSplitBundle,
     )
-  val uri = Uri.parse(rawUri)
+  val uri = rawUri.toUri()
   val viewIntent =
     Intent(Intent.ACTION_VIEW).apply {
       setDataAndType(uri, mimeType)
@@ -330,7 +330,7 @@ internal fun openNextToolsAppDetails(
   val detailsIntent =
     Intent(
       Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-      Uri.parse(ExternalApkSystemHandoffPolicy.buildAppDetailsPackageUri(context.packageName)),
+      ExternalApkSystemHandoffPolicy.buildAppDetailsPackageUri(context.packageName).toUri(),
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   runCatching { context.startActivity(detailsIntent) }.onFailure {
     onNotify("No se pudo abrir la pantalla de ajustes de la aplicación.")

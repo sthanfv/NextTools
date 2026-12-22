@@ -141,7 +141,11 @@ class HardwareActuatorController(private val context: Context) {
         val totalSamples = sampleRate.toLong() * durationSeconds.toLong()
 
         try {
+          if (track.state != AudioTrack.STATE_INITIALIZED) {
+            return@withLock "No se pudo iniciar la salida de audio; mantén NextTools en primer plano."
+          }
           track.play()
+          var writeFailed = false
           while (isActive && playbackGeneration.get() == myGen && sampleCursor < totalSamples) {
             for (i in 0 until chunkSamples) {
               val t = (sampleCursor + i).toDouble() / sampleRate.toDouble()
@@ -153,10 +157,17 @@ class HardwareActuatorController(private val context: Context) {
               chunk[i] = (composite * pulse * Short.MAX_VALUE * 0.92).toInt().toShort()
             }
             val written = runCatching { track.write(chunk, 0, chunkSamples) }.getOrDefault(-1)
-            if (written < 0) break
+            if (written < 0) {
+              writeFailed = true
+              break
+            }
             sampleCursor += chunkSamples
           }
-          "Limpieza acústica del altavoz finalizada."
+          when {
+            writeFailed -> "La salida de audio fue interrumpida por el sistema; mantén NextTools en primer plano."
+            playbackGeneration.get() != myGen || !isActive -> "Limpieza acústica detenida al cambiar de pantalla o cancelar."
+            else -> "Limpieza acústica del altavoz finalizada."
+          }
         } finally {
           releaseOwnedTrackSafely(track)
           if (adjusted) restoreVolume(originalVol)
@@ -185,10 +196,11 @@ class HardwareActuatorController(private val context: Context) {
         synchronized(audioStateLock) { activeAudioTrack = track }
         val stereoChunk = ShortArray(framesPerChunk * 2)
 
+        var writeFailed = false
         suspend fun playChannelTone(left: Boolean, right: Boolean, freqHz: Double, chunks: Int) {
           var cursor = 0L
           repeat(chunks) {
-            if (!isActive || playbackGeneration.get() != myGen) return
+            if (!isActive || playbackGeneration.get() != myGen || writeFailed) return
             for (i in 0 until framesPerChunk) {
               val t = (cursor + i).toDouble() / sampleRate.toDouble()
               val sample = (sin(2.0 * PI * freqHz * t) * Short.MAX_VALUE * 0.65).toInt().toShort()
@@ -196,19 +208,29 @@ class HardwareActuatorController(private val context: Context) {
               stereoChunk[i * 2 + 1] = if (right) sample else 0
             }
             val written = runCatching { track.write(stereoChunk, 0, stereoChunk.size) }.getOrDefault(-1)
-            if (written < 0) return
+            if (written < 0) {
+              writeFailed = true
+              return
+            }
             cursor += framesPerChunk
           }
         }
 
         try {
+          if (track.state != AudioTrack.STATE_INITIALIZED) {
+            return@withLock "No se pudo iniciar la prueba estéreo; mantén NextTools en primer plano."
+          }
           track.play()
           playChannelTone(left = true, right = false, freqHz = 440.0, chunks = 16)
-          if (isActive && playbackGeneration.get() == myGen) {
+          if (!writeFailed && isActive && playbackGeneration.get() == myGen) {
             delay(250L)
             playChannelTone(left = false, right = true, freqHz = 587.33, chunks = 16)
           }
-          "Prueba estéreo enviada (Izquierdo → Derecho). Confirma abajo si escuchaste ambos lados."
+          when {
+            writeFailed -> "La salida de audio fue restringida por el sistema; mantén NextTools en primer plano."
+            playbackGeneration.get() != myGen || !isActive -> "Prueba estéreo detenida al pasar a segundo plano o cancelar."
+            else -> "Prueba estéreo enviada (Izquierdo → Derecho). Confirma abajo si escuchaste ambos lados."
+          }
         } finally {
           releaseOwnedTrackSafely(track)
           if (adjusted) restoreVolume(originalVol)
@@ -263,6 +285,9 @@ class HardwareActuatorController(private val context: Context) {
         val chunk = ShortArray(chunkSamples)
 
         try {
+          if (track.state != AudioTrack.STATE_INITIALIZED) {
+            return@withLock "No se pudo iniciar la prueba del auricular; mantén NextTools en primer plano."
+          }
           runCatching { am.mode = AudioManager.MODE_IN_COMMUNICATION }
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
@@ -274,20 +299,29 @@ class HardwareActuatorController(private val context: Context) {
             runCatching { am.isSpeakerphoneOn = false }
           }
           track.play()
+          var writeFailed = false
           for ((freqHz, chunks) in listOf(523.25 to 12, 659.25 to 12)) {
+            if (writeFailed || !isActive || playbackGeneration.get() != myGen) break
             var cursor = 0L
             repeat(chunks) {
-              if (!isActive || playbackGeneration.get() != myGen) return@repeat
+              if (writeFailed || !isActive || playbackGeneration.get() != myGen) return@repeat
               for (i in 0 until chunkSamples) {
                 val t = (cursor + i).toDouble() / sampleRate.toDouble()
                 chunk[i] = (sin(2.0 * PI * freqHz * t) * Short.MAX_VALUE * 0.42).toInt().toShort()
               }
-              if (runCatching { track.write(chunk, 0, chunkSamples) }.getOrDefault(-1) < 0) return@repeat
+              if (runCatching { track.write(chunk, 0, chunkSamples) }.getOrDefault(-1) < 0) {
+                writeFailed = true
+                return@repeat
+              }
               cursor += chunkSamples
             }
-            delay(140L)
+            if (!writeFailed) delay(140L)
           }
-          "Prueba de auricular de llamada finalizada. Confirma abajo si escuchaste el tono al acercarlo al oído."
+          when {
+            writeFailed -> "La salida del auricular fue restringida por el sistema; mantén NextTools en primer plano."
+            playbackGeneration.get() != myGen || !isActive -> "Prueba de auricular detenida al pasar a segundo plano o cancelar."
+            else -> "Prueba de auricular de llamada finalizada. Confirma abajo si escuchaste el tono al acercarlo al oído."
+          }
         } finally {
           releaseOwnedTrackSafely(track)
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { am.clearCommunicationDevice() }
@@ -355,10 +389,12 @@ class HardwareActuatorController(private val context: Context) {
     val original = am.getStreamVolume(AudioManager.STREAM_MUSIC)
     val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     if (original > 0) return original to false
+    val target = (max * ratio).toInt().coerceAtLeast(1)
     val changed =
       runCatching {
-          am.setStreamVolume(AudioManager.STREAM_MUSIC, (max * ratio).toInt().coerceAtLeast(1), 0)
-          true
+          am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+          // Android 17 ignora silenciosamente cambios de volumen fuera de primer plano: verificar efecto real
+          am.getStreamVolume(AudioManager.STREAM_MUSIC) > original
         }
         .getOrDefault(false)
     return original to changed

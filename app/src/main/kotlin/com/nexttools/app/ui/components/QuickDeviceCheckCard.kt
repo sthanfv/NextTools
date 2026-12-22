@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -429,11 +430,11 @@ fun BatteryHealthSummaryCard(
       snapshot.batteryCycleCount?.let { "${snapshot.batteryHealth} • $it ciclos" } ?: snapshot.batteryHealth
     MetricKeyValueRow("Estado físico", healthAndCycles)
 
-    val electricalInfo =
-      buildString {
-        snapshot.batteryRatePercentPerHour?.let { append(String.format(Locale.getDefault(), "%+.1f %%/h • ", it)) }
-        append(String.format(Locale.getDefault(), "%.2f V", snapshot.batteryVoltageMv / 1000f))
-      }
+    val locale = LocalLocale.current.platformLocale
+    val electricalInfo = buildString {
+      snapshot.batteryRatePercentPerHour?.let { append(String.format(locale, "%+.1f %%/h • ", it)) }
+      append(String.format(locale, "%.2f V", snapshot.batteryVoltageMv / 1000f))
+    }
     MetricKeyValueRow("Ritmo de carga", electricalInfo)
 
     Spacer(modifier = Modifier.height(12.dp))

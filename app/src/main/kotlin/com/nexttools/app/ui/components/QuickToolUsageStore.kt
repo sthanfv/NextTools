@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +32,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Política pura (100 % verificable en JVM) para administrar herramientas recientes y favoritas
@@ -109,13 +114,14 @@ object QuickToolUsagePolicy {
 }
 
 /**
- * Almacenamiento local privado (100 % en el dispositivo, sin red y asíncrono con `apply()`)
- * para recordar herramientas favoritas y recientes del Buscador Rápido.
+ * Almacenamiento local privado (100 % en el dispositivo, sin red y despachado en `Dispatchers.IO` con `apply()`)
+ * para recordar herramientas favoritas y recientes del Buscador Rápido sin bloquear el hilo principal.
  */
 object QuickToolUsageStore {
   private const val PREFS_NAME = "nexttools_quick_tools_prefs"
   private const val KEY_RECENTS = "recent_tool_ids"
   private const val KEY_FAVORITES = "favorite_tool_ids"
+  private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   /** Carga listas sanitizadas de favoritas y recientes contra el catálogo vigente. */
   fun load(
@@ -139,41 +145,61 @@ object QuickToolUsageStore {
       favorites to recents
     }.getOrDefault(emptyList<String>() to emptyList())
 
-  /** Persiste la lista actualizada de recientes sin bloquear el hilo principal. */
+  /** Persiste la lista actualizada de recientes fuera del hilo principal (`Dispatchers.IO`). */
+  @SuppressLint("UseKtx")
   fun saveRecents(context: Context, recentIds: List<String>) {
-    runCatching {
-      context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .edit()
-        .putString(KEY_RECENTS, QuickToolUsagePolicy.serializeIds(recentIds))
-        .apply()
+    val appContext = context.applicationContext
+    val serialized = QuickToolUsagePolicy.serializeIds(recentIds)
+    ioScope.launch {
+      runCatching {
+        appContext
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .edit()
+          .putString(KEY_RECENTS, serialized)
+          .apply()
+      }
     }
   }
 
-  /** Persiste la lista actualizada de favoritas sin bloquear el hilo principal. */
+  /** Persiste la lista actualizada de favoritas fuera del hilo principal (`Dispatchers.IO`). */
+  @SuppressLint("UseKtx")
   fun saveFavorites(context: Context, favoriteIds: List<String>) {
-    runCatching {
-      context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        .edit()
-        .putString(KEY_FAVORITES, QuickToolUsagePolicy.serializeIds(favoriteIds))
-        .apply()
+    val appContext = context.applicationContext
+    val serialized = QuickToolUsagePolicy.serializeIds(favoriteIds)
+    ioScope.launch {
+      runCatching {
+        appContext
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .edit()
+          .putString(KEY_FAVORITES, serialized)
+          .apply()
+      }
     }
   }
 
   /**
    * Registra un acceso reciente (p. ej. desde el índice «Funciones» del changelog)
-   * reutilizando el historial existente y escribiendo en segundo plano con `apply()`.
+   * leyendo y escribiendo el historial en `Dispatchers.IO` sin bloquear la UI.
    */
+  @SuppressLint("UseKtx")
   fun recordRecentAccess(
     context: Context,
     toolId: String,
     validIds: Set<String>,
   ) {
     if (toolId.isBlank() || toolId !in validIds) return
-    val (_, currentRecents) = load(context, validIds)
-    val updated = QuickToolUsagePolicy.recordRecent(currentRecents, toolId)
-    saveRecents(context, updated)
+    val appContext = context.applicationContext
+    ioScope.launch {
+      runCatching {
+        val (_, currentRecents) = load(appContext, validIds)
+        val updated = QuickToolUsagePolicy.recordRecent(currentRecents, toolId)
+        appContext
+          .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+          .edit()
+          .putString(KEY_RECENTS, QuickToolUsagePolicy.serializeIds(updated))
+          .apply()
+      }
+    }
   }
 }
 

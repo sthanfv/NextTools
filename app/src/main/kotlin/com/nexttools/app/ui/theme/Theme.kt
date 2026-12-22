@@ -260,6 +260,13 @@ fun NextToolsTheme(
   }
 
   val animatorsEnabled = remember { NextToolsMotion.areSystemAnimatorsEnabled() }
+  val semanticColors =
+    remember(themeState.isDarkTheme, themeState.amoledBlackEnabled) {
+      resolveSemanticColors(
+        isDarkTheme = themeState.isDarkTheme,
+        amoledBlackEnabled = themeState.amoledBlackEnabled,
+      )
+    }
   val effectiveSurfaces =
     remember(themeState, colorScheme) {
       resolveEffectiveSurfaces(
@@ -275,6 +282,7 @@ fun NextToolsTheme(
     LocalThemeStateHolder provides stateHolder,
     LocalNextToolsDarkTheme provides themeState.isDarkTheme,
     LocalNextToolsSurfaces provides effectiveSurfaces,
+    LocalNextToolsSemanticColors provides semanticColors,
     LocalSystemAnimatorsEnabled provides animatorsEnabled,
   ) {
     MaterialTheme(

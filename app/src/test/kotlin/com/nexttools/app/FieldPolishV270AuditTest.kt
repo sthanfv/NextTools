@@ -146,7 +146,10 @@ class FieldPolishV270AuditTest {
     val gradle = File(root, "app/build.gradle.kts").readText()
     val versionCodeMatch = Regex("""versionCode\s*=\s*(\d+)""").find(gradle)
     val parsedCode = versionCodeMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-    assertTrue("versionName debe ser 2.7.x o superior", Regex("""versionName\s*=\s*"2\.(7|[89]|\d{2,})\.\d+"""").containsMatchIn(gradle))
+    assertTrue(
+      "versionName debe ser 2.7.x o superior",
+      Regex("""versionName\s*=\s*"(2\.(7|[89]|\d{2,})|([3-9]|\d{2,})\.\d+)\.\d+"""").containsMatchIn(gradle),
+    )
     assertTrue("versionCode debe ser >= 22", parsedCode >= 22)
 
     val nav = File(root, "app/src/main/kotlin/com/nexttools/app/Navigation.kt").readText()

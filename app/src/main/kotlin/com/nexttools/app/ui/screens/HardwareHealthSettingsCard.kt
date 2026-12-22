@@ -290,7 +290,7 @@ internal fun HealthAlertsAndAppearanceSection(
     color = MaterialTheme.colorScheme.onSurface,
   )
   Text(
-    "Despierta solo cuando hace falta, te ofrece analizar redes o necesidades reales y vuelve a reposo.",
+    "Despierta solo cuando hace falta, usa notificaciones con progreso en vivo (Live Updates en Android 16–17) y vuelve a reposo.",
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
@@ -307,7 +307,7 @@ internal fun HealthAlertsAndAppearanceSection(
         color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
-        "Al conectar a una red nueva o pública abierta, sugiere analizar vulnerabilidades y dispositivos cercanos",
+        "Al conectar a una red nueva o abierta sugiere revisar riesgos; en Android 17+ el escáner LAN usa el permiso Dispositivos cercanos (Red local y BLE)",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

@@ -64,7 +64,6 @@ class SystemNotificationHelper(private val context: Context) {
   }
 
   private fun ensureChannelsCreated() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     val critical =
       NotificationChannel(CHANNEL_HEALTH_ALERTS, "Alertas de seguridad y batería", NotificationManager.IMPORTANCE_HIGH)
@@ -257,6 +256,7 @@ class SystemNotificationHelper(private val context: Context) {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, fileUri)
             putExtra(Intent.EXTRA_SUBJECT, title)
+            clipData = android.content.ClipData.newRawUri(title, fileUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
           }
         val notification =

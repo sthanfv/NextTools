@@ -11,7 +11,23 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [2.9.8] — Compilación `39` (Actual)
+## [3.0.0] — Compilación `40` (Actual)
+
+### Generación Android 17 (API 37), Auditoría Forense 0 Errores Lint, Blindaje de Seguridad y Empaquetado R8 Certificado
+- **Plataforma Android 17 (API 37) completa (`AndroidManifest.xml`, `LocalNetworkPermissionPolicy`, `NetworkScreen`, `HardwareActuatorController`):**
+  - Soporte nativo para `compileSdk/targetSdk = 37`, permiso en tiempo de ejecución **`ACCESS_LOCAL_NETWORK`** (grupo *Dispositivos cercanos*) con flujo guiado para escáner LAN, ping al router y sondas a IPs locales, protección de audio en primer plano y concesión explícita de URIs compartidas (`FLAG_GRANT_READ_URI_PERMISSION` + `ClipData`).
+- **Remediación forense de calidad estática (`0` errores en Android Lint y `0` incidencias en Detekt):**
+  - Eliminados los **39 errores `NonObservableLocale`** en 17 componentes Compose migrando a `LocalLocale.current.platformLocale`, corregido `UnclosedTrace` en `SwappyFramePacingController`, migradas las medidas de ventana a `LocalWindowInfo.current.containerSize`, depuradas las advertencias `UseKtx`, `InlinedApi`, `ObsoleteSdkInt` (`mipmap-anydpi/`), `EmptySuperCall` y recursos huérfanos.
+- **Blindaje de seguridad y concurrencia (`IncomingShareIntentResolver`, `QuickToolUsageStore`):**
+  - Bloqueo estricto contra reflexión hacia proveedores propios (`com.nexttools.app.*`), path traversal (`..`, `%2e%2e`, `\`) y caracteres de control en URIs compartidas; persistencia de favoritos/recientes en `Dispatchers.IO` fuera del hilo principal.
+- **Textos informativos y transparencia de permisos (`strings.xml`, `QuickToolSearchSheet`, `AboutAndLegalSection`, `AppLegalAndVersionCatalog`, `HardwareHealthSettingsCard`, `NetworkFirewallTab`, `PRIVACY_POLICY.md`):**
+  - Sincronización integral reflejando compatibilidad **Android 8–17 (API 26–37)**, acceso directo **Chequeo Técnico (10 pruebas)**, Selector de Fotos nativo (`PickVisualMedia` sin permiso de galería), consultas acotadas (`<queries>`, sin `QUERY_ALL_PACKAGES`) e instalador opcional excluido con `-PplayStoreStrict=true`.
+- **Verificación binaria Release R8 + Baseline Profile:**
+  - Compilación real de APK Release R8 con `ShrinkResources` estricto y certificación binaria de `assets/dexopt/baseline.prof`, `baseline.profm`, librerías `.so` y presupuesto `< 3.5 MB`.
+
+---
+
+## [2.9.8] — Compilación `39`
 
 ### Estándares Android 16 (AMOLED Expressive, Agrupación Inteligente, Modo Escritorio y Píldoras en Vivo) + Red Real y 60 FPS
 - **Material 3 Expressive + Modo Negro Puro AMOLED (`Theme.kt`, `ThemeStateHolder.kt`, `NextToolsMotion.kt`, `HardwareHealthSettingsCard.kt`):**

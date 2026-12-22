@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -50,6 +49,7 @@ import com.nexttools.app.data.security.PasswordGeneratorConfig
 import com.nexttools.app.data.security.PasswordGeneratorMode
 import com.nexttools.app.data.security.PasswordStrengthReport
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -182,10 +182,11 @@ fun PasswordAndVaultCard(
 
 @Composable
 private fun GeneratedSecretDisplayBox(secret: String, strength: PasswordStrengthReport) {
+  val semantic = nextToolsSemanticColors()
   val strengthColor = when {
-    strength.entropyBits < 45 -> Color(0xFFEF4444)
-    strength.entropyBits < 65 -> Color(0xFFF59E0B)
-    else -> Color(0xFF10B981)
+    strength.entropyBits < 45 -> semantic.danger
+    strength.entropyBits < 65 -> semantic.warning
+    else -> semantic.success
   }
   Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

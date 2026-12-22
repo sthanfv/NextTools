@@ -32,12 +32,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.storage.PhotoCleanVerificationResult
@@ -46,6 +47,7 @@ import com.nexttools.app.data.storage.PhotoExifPrivacyEngine
 import com.nexttools.app.data.storage.PhotoExifTiffParser
 import com.nexttools.app.data.storage.PhotoMetadataCleanOptions
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -110,7 +112,7 @@ fun PhotoExifPrivacyCard(
     onConsumeSharePayload(payload.nonce)
     externalExpandNonce = payload.nonce
     if (!uriStr.isNullOrBlank()) {
-      runCatching { Uri.parse(uriStr) }.getOrNull()?.let(::inspectPhotoUri)
+      runCatching { uriStr.toUri() }.getOrNull()?.let(::inspectPhotoUri)
     }
   }
 
@@ -223,11 +225,12 @@ fun PhotoExifPrivacyCard(
       }
 
       lastVerificationSummary?.let { summary ->
+        val successColor = nextToolsSemanticColors().success
         Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = MaterialTheme.shapes.small,
-          color = Color(0xFF10B981).copy(alpha = 0.14f),
+          color = successColor.copy(alpha = 0.14f),
           contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
           Row(
@@ -235,7 +238,7 @@ fun PhotoExifPrivacyCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Icon(NextToolsIcons.Verified, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
+            Icon(NextToolsIcons.Verified, contentDescription = null, tint = successColor, modifier = Modifier.size(18.dp))
             Text(
               text = "Verificado localmente: $summary",
               style = MaterialTheme.typography.bodySmall,
@@ -301,11 +304,12 @@ fun PhotoExifPrivacyCard(
 
 @Composable
 private fun PhotoMetadataAuditDetails(report: PhotoExifAuditReport) {
+  val semantic = nextToolsSemanticColors()
   val verdictColor =
     when {
       report.hasGpsLocation -> MaterialTheme.colorScheme.error
-      report.hasSensitiveMetadata -> Color(0xFFF59E0B)
-      else -> Color(0xFF34D399)
+      report.hasSensitiveMetadata -> semantic.warning
+      else -> semantic.success
     }
   Column(modifier = Modifier.fillMaxWidth()) {
     Text(
@@ -325,8 +329,9 @@ private fun PhotoMetadataAuditDetails(report: PhotoExifAuditReport) {
         "Sin coordenadas GPS"
       }
     MetricKeyValueRow("Ubicación GPS", gpsLabel)
+    val locale = LocalLocale.current.platformLocale
     report.gpsAltitudeMeters?.let { alt ->
-      MetricKeyValueRow("Altitud GPS", String.format(Locale.getDefault(), "%.0f m s. n. m.", alt))
+      MetricKeyValueRow("Altitud GPS", String.format(locale, "%.0f m s. n. m.", alt))
     }
     report.gpsDateTimeUtc?.let { MetricKeyValueRow("Fecha/hora GPS", it) }
     report.cameraMakeModel?.let { MetricKeyValueRow("Cámara / Equipo", it) }
@@ -371,7 +376,7 @@ private suspend fun shareCleanPhotoFile(
           }
         val chooser =
           Intent.createChooser(shareIntent, "Compartir foto sin metadatos").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
           }
         context.startActivity(chooser)
         true

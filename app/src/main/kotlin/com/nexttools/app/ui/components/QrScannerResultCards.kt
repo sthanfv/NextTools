@@ -5,9 +5,9 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +52,7 @@ import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.net.URI
 import java.util.Locale
@@ -90,11 +90,12 @@ fun QrAuditResultCard(
   }
 
   val animatorsEnabled = LocalSystemAnimatorsEnabled.current
+  val semantic = nextToolsSemanticColors()
   val targetRiskColor =
     when (current.securityRisk) {
       SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-      SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
-      SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+      SecurityRiskLevel.REVISION -> semantic.warning
+      SecurityRiskLevel.SEGURO -> semantic.success
     }
   val riskColor by animateColorAsState(
     targetValue = targetRiskColor,
@@ -105,7 +106,7 @@ fun QrAuditResultCard(
   val openActionableUrl: (String) -> Unit = { targetUrl ->
     val strictUri = runCatching { URI(targetUrl) }.getOrNull()
     val scheme = strictUri?.scheme?.lowercase(Locale.ROOT)
-    val androidUri = if (strictUri != null) runCatching { Uri.parse(targetUrl) }.getOrNull() else null
+    val androidUri = if (strictUri != null) runCatching { targetUrl.toUri() }.getOrNull() else null
     if (strictUri == null || androidUri == null || scheme == null || scheme !in ALLOWED_EXTERNAL_SCHEMES) {
       onNotify("Esquema o URI inválido bloqueado por la política de seguridad de NextTools.")
     } else {
@@ -261,8 +262,8 @@ fun QrAuditResultCard(
       val destColor =
         when (destAudit?.securityRisk) {
           SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-          SecurityRiskLevel.REVISION -> Color(0xFFF59E0B)
-          SecurityRiskLevel.SEGURO -> Color(0xFF34D399)
+          SecurityRiskLevel.REVISION -> semantic.warning
+          SecurityRiskLevel.SEGURO -> semantic.success
           null -> MaterialTheme.colorScheme.onSurfaceVariant
         }
       Text(

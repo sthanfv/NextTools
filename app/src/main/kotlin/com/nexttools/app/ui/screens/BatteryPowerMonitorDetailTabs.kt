@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +38,7 @@ import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Pestaña 1 del Monitor de Energía: lista filtrable de aplicaciones que mantienen despierto el equipo
@@ -226,7 +226,7 @@ internal fun LazyListScope.powerMonitorCpuItems(
           label = "Historial reciente de carga",
           samples = cpuLoadHistory,
           unit = "%",
-          lineColor = Color(0xFF6366F1),
+          lineColor = nextToolsSemanticColors().accentIndigo,
           minBound = 0f,
           maxBound = 100f,
         )
@@ -279,7 +279,7 @@ private fun WakeupItemCard(
   onRestrictBackgroundClick: () -> Unit,
 ) {
   val isHandled = isStopped || isRestricted
-  val accent = if (isHandled) Color(0xFF059669) else powerSeverityColor(item.severity)
+  val accent = if (isHandled) nextToolsSemanticColors().success else powerSeverityColor(item.severity)
   val badgeText =
     when {
       isStopped && isRestricted -> "Optimizada"

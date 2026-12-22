@@ -45,16 +45,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-private val HealthOptimalColors = listOf(Color(0xFF00D2FF), Color(0xFF34D399))
-private val HealthAttentionColors = listOf(Color(0xFFFBBF24), Color(0xFFF97316))
-private val HealthAlertColors = listOf(Color(0xFFF87171), Color(0xFFEF4444))
 private val StaticZeroFloatState = object : State<Float> { override val value: Float = 0f }
 
 /**
@@ -75,11 +73,12 @@ fun HealthScoreRing(
       label = "AnimacionPuntajeSalud",
     )
 
+  val semantic = nextToolsSemanticColors()
   val arcColors =
     when (mood) {
-      HealthMood.OPTIMO -> HealthOptimalColors
-      HealthMood.ATENCION -> HealthAttentionColors
-      HealthMood.ALERTA -> HealthAlertColors
+      HealthMood.OPTIMO -> semantic.healthOptimalGradient
+      HealthMood.ATENCION -> semantic.healthAttentionGradient
+      HealthMood.ALERTA -> semantic.healthAlertGradient
     }
 
   val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -163,9 +162,10 @@ fun AudioSpectrumCanvas(
       animationSpec = if (animatorsOn) spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow) else snap(),
       label = "NivelEspectroAudio",
     )
+  val semantic = nextToolsSemanticColors()
   val primary = MaterialTheme.colorScheme.primary
-  val accent = Color(0xFFA78BFA)
-  val warn = Color(0xFFEF4444)
+  val accent = semantic.accentViolet
+  val warn = semantic.danger
   val barAlpha = if (isRunning) 0.9f else 0.35f
 
   Box(
@@ -235,7 +235,7 @@ fun AcousticWaveCanvas(modifier: Modifier = Modifier) {
       StaticZeroFloatState
     }
 
-  val waveColor = Color(0xFF00D2FF)
+  val waveColor = nextToolsSemanticColors().accentCyan
   Box(
     modifier =
       modifier
@@ -299,9 +299,10 @@ fun LiveSparklineCanvas(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).padding(end = 8.dp),
       )
+      val locale = LocalLocale.current.platformLocale
       Text(
         text =
-          if (latest != null) String.format(Locale.getDefault(), "%.1f %s", latest, unit)
+          if (latest != null) String.format(locale, "%.1f %s", latest, unit)
           else "Esperando lecturas...",
         style = MaterialTheme.typography.labelMedium,
         color = lineColor,

@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.core.graphics.createBitmap
 
 /**
  * Resultado del renderizado local de una página PDF con detalle diagnóstico opcional
@@ -113,7 +114,7 @@ class PdfPageViewerSession(
           activeRenderer.openPage(safeIndex).use { page ->
             val (outW, outH) = PdfPageCachePolicy.computeScaledDimensions(page.width, page.height, targetWidthPx)
             // Android exige ARGB_8888 en PdfRenderer.Page.render(); RGB_565 lanza IllegalArgumentException
-            val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

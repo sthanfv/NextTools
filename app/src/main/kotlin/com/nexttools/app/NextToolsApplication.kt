@@ -3,6 +3,7 @@ package com.nexttools.app
 import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import com.nexttools.app.core.di.AppContainer
@@ -13,7 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Inicializa el contenedor único de dependencias ([AppContainer]).
  * - Rastrea de forma ligera el estado primer plano / segundo plano para aplicar la regla de Google
  *   de no emitir notificaciones ruidosas cuando el usuario ya está mirando la pantalla.
- * - Activa [StrictMode] en compilaciones debug para detectar bloqueos de disco/red en el hilo principal.
+ * - Activa [StrictMode] en compilaciones debug (incl. APIs no-SDK y permisos implícitos de URI
+ *   recomendados por la guía oficial de migración Android 17).
  * - Responde a presión de memoria ([onTrimMemory] / [onLowMemory]) purgando cachés acotadas en RAM.
  */
 class NextToolsApplication : Application() {
@@ -38,13 +40,17 @@ class NextToolsApplication : Application() {
           .penaltyLog()
           .build()
       )
-      StrictMode.setVmPolicy(
+      val vmPolicyBuilder =
         StrictMode.VmPolicy.Builder()
           .detectLeakedClosableObjects()
           .detectActivityLeaks()
-          .penaltyLog()
-          .build()
-      )
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        vmPolicyBuilder.detectNonSdkApiUsage()
+      }
+      if (Build.VERSION.SDK_INT >= 37) {
+        runCatching { vmPolicyBuilder.detectImplicitUriPermissionGrant() }
+      }
+      StrictMode.setVmPolicy(vmPolicyBuilder.penaltyLog().build())
     }
   }
 

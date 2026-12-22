@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +50,7 @@ import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 
 private val NetworkSubTabs = listOf("Estado", "Pruebas", "Red Local", "Bloqueo")
@@ -85,6 +85,7 @@ fun NetworkScreen(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val lanPermissionState = rememberLanPermissionUiState(context = context, onRunLanScan = onRunLanScan, onNotify = onNotifyMessage)
   var subTab by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(requestedSubTabNonce) {
     if (requestedSubTab != null && requestedSubTabNonce > 0L) subTab = requestedSubTab.coerceIn(0, 3)
@@ -222,15 +223,20 @@ fun NetworkScreen(
           if (network.wifiFrequencyMhz > 0) {
             item(key = "net_wifi_bento", contentType = "bento_row") {
               EqualHeightBentoRow {
+                val needsLanPermForPing =
+                  lanPermissionState.requiresRuntimePermission && !lanPermissionState.hasPermission
                 val routerNote =
-                  network.routerLatencyMs?.let { "Ping router: $it ms" }
-                    ?: "${network.wifiStandard.ifBlank { "Wi-Fi" }} (local)"
+                  when {
+                    network.routerLatencyMs != null -> "Ping router: ${network.routerLatencyMs} ms"
+                    needsLanPermForPing -> "Ping router: permiso Red Local"
+                    else -> "${network.wifiStandard.ifBlank { "Wi-Fi" }} (local)"
+                  }
                 BentoGlassTile(
                   label = "Enlace al router",
                   mainValue = "${network.wifiLinkSpeedMbps} Mbps",
                   humanNote = routerNote,
                   modifier = Modifier.weight(1f),
-                  onClick = { subTab = 1 },
+                  onClick = { subTab = if (needsLanPermForPing) 2 else 1 },
                 )
                 BentoGlassTile(
                   label = "Tipo y canal Wi-Fi",
@@ -250,7 +256,7 @@ fun NetworkScreen(
                   label = "Estabilidad de señal",
                   samples = if (wifiRssiHistory.size >= 2) wifiRssiHistory else listOf(network.wifiRssiDbm.toFloat(), network.wifiRssiDbm.toFloat()),
                   unit = "",
-                  lineColor = Color(0xFF059669),
+                  lineColor = nextToolsSemanticColors().success,
                   minBound = -95f,
                   maxBound = -30f,
                 )
@@ -408,7 +414,7 @@ fun NetworkScreen(
             lanHosts = lanHosts,
             isScanningLan = isScanningLan,
             offlineModeEnabled = offlineModeEnabled,
-            onRunLanScan = onRunLanScan,
+            lanPermission = lanPermissionState,
             onNotify = onNotifyMessage,
           )
 

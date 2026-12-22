@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
+import androidx.core.content.edit
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -117,9 +118,7 @@ class MainActivity : ComponentActivity() {
           showWhatsNewDialog = false
           uiScope.launch(Dispatchers.IO) {
             getSharedPreferences(WHATS_NEW_PREFS, MODE_PRIVATE)
-              .edit()
-              .putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE)
-              .apply()
+              .edit { putInt(KEY_LAST_SEEN_VERSION, BuildConfig.VERSION_CODE) }
           }
         }
 

@@ -11,22 +11,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pruebas unitarias JVM del changelog integrado e índice de funciones (v2.9.8 / Compilación 39).
+ * Pruebas unitarias JVM del changelog integrado e índice de funciones (v3.0.0 / Compilación 40).
  */
 class WhatsNewChangelogTest {
 
   @Test
   fun muestraNovedadesSoloCuandoVersionActualEsMayorALaVista() {
-    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 39))
+    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 40))
+    assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 39, currentVersionCode = 40))
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 38, currentVersionCode = 39))
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 31, currentVersionCode = 32))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 39, currentVersionCode = 39))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 40, currentVersionCode = 39))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 40, currentVersionCode = 40))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 41, currentVersionCode = 40))
     assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
   }
 
   @Test
   fun resuelveEntradaExactaConFallbackALaMasReciente() {
+    val comp40 = WhatsNewChangelogCatalog.resolveForVersion(40)
+    assertEquals("3.0.0", comp40.versionName)
+    assertTrue(comp40.highlights.size >= 4)
+
     val comp39 = WhatsNewChangelogCatalog.resolveForVersion(39)
     assertEquals("2.9.8", comp39.versionName)
     assertTrue(comp39.highlights.size >= 4)
@@ -49,20 +54,20 @@ class WhatsNewChangelogTest {
   @Test
   fun entriesSinceAgrupaVersionesSaltadasYRespaldaInstalacionNuevaOReapertura() {
     // Instalación nueva: solo compilación actual
-    val fresh = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 0, currentVersionCode = 39)
-    assertEquals(listOf(39), fresh.map { it.versionCode })
+    val fresh = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 0, currentVersionCode = 40)
+    assertEquals(listOf(40), fresh.map { it.versionCode })
 
     // Reapertura manual: solo compilación actual
-    val reopened = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 39, currentVersionCode = 39)
-    assertEquals(listOf(39), reopened.map { it.versionCode })
+    val reopened = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 40, currentVersionCode = 40)
+    assertEquals(listOf(40), reopened.map { it.versionCode })
 
-    // Actualización desde compilación 38 instalada a compilación 39
-    val fromComp38 = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 38, currentVersionCode = 39)
-    assertEquals(listOf(39), fromComp38.map { it.versionCode })
+    // Actualización desde compilación 39 instalada a compilación 40 (v3.0.0)
+    val fromComp39 = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 39, currentVersionCode = 40)
+    assertEquals(listOf(40), fromComp39.map { it.versionCode })
 
-    // Salto multi-versión desde 34 hasta 39: devuelve 39, 38, 36, 35 en orden descendente
-    val missed = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 34, currentVersionCode = 39)
-    assertEquals(listOf(39, 38, 36, 35), missed.map { it.versionCode })
+    // Salto multi-versión desde 34 hasta 40: devuelve 40, 39, 38, 36, 35 en orden descendente
+    val missed = WhatsNewChangelogCatalog.entriesSince(lastSeenVersionCode = 34, currentVersionCode = 40)
+    assertEquals(listOf(40, 39, 38, 36, 35), missed.map { it.versionCode })
   }
 
   @Test

@@ -40,19 +40,19 @@ import androidx.compose.ui.window.DialogProperties
 import com.nexttools.app.domain.model.HardwareCheckState
 import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.SoundMeterSnapshot
+import com.nexttools.app.ui.theme.DarkSemanticColors
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.ScreenTestCalibrationColors
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 private val PixelCheckColors =
   listOf(
-    "Rojo (busca puntos oscuros)" to Color(0xFFFF0000),
-    "Verde (busca puntos atascados)" to Color(0xFF00FF00),
-    "Azul (busca subpíxeles muertos)" to Color(0xFF0000FF),
-    "Blanco puro (uniformidad)" to Color(0xFFFFFFFF),
-    "Negro puro (fugas de luz)" to Color(0xFF000000),
+    "Rojo (busca puntos oscuros)" to ScreenTestCalibrationColors.PureRed,
+    "Verde (busca puntos atascados)" to ScreenTestCalibrationColors.PureGreen,
+    "Azul (busca subpíxeles muertos)" to ScreenTestCalibrationColors.PureBlue,
+    "Blanco puro (uniformidad)" to ScreenTestCalibrationColors.PureWhite,
+    "Negro puro (fugas de luz)" to ScreenTestCalibrationColors.PureBlack,
   )
-
-private val MultiTouchColors =
-  listOf(Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFA78BFA))
 
 /**
  * Modal interactivo de Chequeo Técnico Completo (10 pruebas físicas con auto-verificación automática):
@@ -76,6 +76,7 @@ fun HardwareCheckDialog(
   onDismiss: () -> Unit,
 ) {
   val localView = LocalView.current
+  val semantic = nextToolsSemanticColors()
   var activeMode by rememberSaveable { mutableIntStateOf(0) }
   var pixelColorIndex by rememberSaveable { mutableIntStateOf(0) }
   var activeTouches by remember { mutableStateOf<Map<Long, Offset>>(emptyMap()) }
@@ -115,7 +116,12 @@ fun HardwareCheckDialog(
     when (activeMode) {
       1 -> {
         val (desc, bg) = PixelCheckColors[pixelColorIndex % PixelCheckColors.size]
-        val textCol = if (bg == Color.White || bg == Color(0xFF00FF00)) Color.Black else Color.White
+        val textCol =
+          if (bg == ScreenTestCalibrationColors.PureWhite || bg == ScreenTestCalibrationColors.PureGreen) {
+            Color.Black
+          } else {
+            Color.White
+          }
         Box(
           modifier =
             Modifier
@@ -147,7 +153,7 @@ fun HardwareCheckDialog(
           modifier =
             Modifier
               .fillMaxSize()
-              .background(Color(0xFF0B1220))
+              .background(semantic.diagnosticCanvasDark)
               .pointerInput(Unit) {
                 awaitPointerEventScope {
                   while (true) {
@@ -162,7 +168,7 @@ fun HardwareCheckDialog(
         ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
             activeTouches.values.forEachIndexed { idx, pos ->
-              val c = MultiTouchColors[idx % MultiTouchColors.size]
+              val c = semantic.multiTouchPalette[idx % semantic.multiTouchPalette.size]
               drawCircle(color = c.copy(alpha = 0.28f), radius = 48.dp.toPx(), center = pos)
               drawCircle(color = c, radius = 20.dp.toPx(), center = pos)
               drawLine(c.copy(alpha = 0.5f), Offset(0f, pos.y), Offset(size.width, pos.y), 2f)
@@ -177,7 +183,7 @@ fun HardwareCheckDialog(
             Text(
               "Apoya 2 o más dedos • Activos: ${activeTouches.size} • Máximo: $maxSimultaneousTouches",
               style = MaterialTheme.typography.bodyMedium,
-              color = if (maxSimultaneousTouches >= 2) Color(0xFF34D399) else Color(0xFF94A3B8),
+              color = if (maxSimultaneousTouches >= 2) DarkSemanticColors.success else semantic.diagnosticOnDarkMuted,
             )
           }
           TactileButton(
@@ -232,7 +238,7 @@ fun HardwareCheckDialog(
         val scrollState = rememberScrollState()
         val approvedCount = checklist.items.values.count { it == HardwareCheckState.APROBADO }
         Box(
-          modifier = Modifier.fillMaxSize().background(Color(0xB3000000)).padding(NextToolsSpacing.screenHorizontal),
+          modifier = Modifier.fillMaxSize().background(semantic.scrimStrong).padding(NextToolsSpacing.screenHorizontal),
           contentAlignment = Alignment.Center,
         ) {
           GlassCard(
@@ -317,8 +323,8 @@ fun HardwareCheckDialog(
                   }
                 val badgeColor =
                   when (state) {
-                    HardwareCheckState.APROBADO -> Color(0xFF34D399)
-                    HardwareCheckState.REVISAR -> Color(0xFFEF4444)
+                    HardwareCheckState.APROBADO -> semantic.success
+                    HardwareCheckState.REVISAR -> semantic.danger
                     HardwareCheckState.NO_COMPATIBLE -> MaterialTheme.colorScheme.outline
                     HardwareCheckState.PENDIENTE -> MaterialTheme.colorScheme.onSurfaceVariant
                   }

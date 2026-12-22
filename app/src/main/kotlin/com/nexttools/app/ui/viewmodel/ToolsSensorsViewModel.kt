@@ -428,6 +428,5 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   override fun onCleared() {
     onAppBackgrounded()
-    super.onCleared()
   }
 }

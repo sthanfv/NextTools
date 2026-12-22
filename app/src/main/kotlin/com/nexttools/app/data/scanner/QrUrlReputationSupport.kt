@@ -1,14 +1,20 @@
 package com.nexttools.app.data.scanner
 
 import androidx.compose.runtime.Immutable
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -149,8 +155,41 @@ object QrUrlReputationSupport {
   }
 
   /**
-   * Resuelve de forma segura las redirecciones HTTP (`HEAD` sin descargar HTML, máx. 5 saltos)
-   * y vuelve a auditar el enlace final con [BarcodeSecurityAnalyzer].
+   * Promueve una URI `http://` válida a `https://` preservando host, ruta y parámetros cuando
+   * el puerto es el estándar (`-1` u `80`), para respetar `cleartextTrafficPermitted="false"`.
+   */
+  internal fun upgradeHttpUriToHttps(uri: URI): String? {
+    if (!uri.scheme.equals("http", ignoreCase = true)) return null
+    val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+    val portPart = if (uri.port == -1 || uri.port == 80) "" else ":${uri.port}"
+    val rawPath = uri.rawPath.orEmpty().ifEmpty { "/" }
+    val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
+    val fragmentPart = uri.rawFragment?.let { "#$it" }.orEmpty()
+    return "https://$host$portPart$rawPath$queryPart$fragmentPart"
+  }
+
+  /**
+   * Reescribe una URL HTTPS hacia la dirección IP ya validada ([pinnedAddress]) para impedir
+   * una segunda resolución DNS interna dentro de `HttpsURLConnection`/OkHttp, conservando ruta,
+   * puerto y query y devolviendo el par `(pinnedUrl, hostHeader)`.
+   */
+  internal fun buildPinnedHttpsUrl(httpsUrl: String, pinnedAddress: InetAddress): Pair<String, String>? {
+    val uri = runCatching { URI(httpsUrl) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("https", ignoreCase = true)) return null
+    val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+    val rawIp = pinnedAddress.hostAddress?.substringBefore('%')?.takeIf { it.isNotBlank() } ?: return null
+    val ipHost = if (pinnedAddress is Inet6Address) "[$rawIp]" else rawIp
+    val portPart = if (uri.port == -1 || uri.port == 443) "" else ":${uri.port}"
+    val rawPath = uri.rawPath.orEmpty().ifEmpty { "/" }
+    val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
+    val hostHeader = if (uri.port == -1 || uri.port == 443) host else "$host:${uri.port}"
+    return "https://$ipHost$portPart$rawPath$queryPart" to hostHeader
+  }
+
+  /**
+   * Resuelve de forma segura las redirecciones HTTP (`HEAD` sin descargar HTML, máx. 5 saltos),
+   * fijando la conexión a la IP ya validada (defensa anti-DNS-rebinding) y volviendo a auditar
+   * el enlace final con [BarcodeSecurityAnalyzer].
    */
   suspend fun resolveShortenedUrlSafely(rawUrl: String): QrRedirectInspectionResult =
     withContext(Dispatchers.IO) {
@@ -193,8 +232,24 @@ object QrUrlReputationSupport {
             )
           }
 
+          val pinnedAddress = addresses.first()
+          val probeUrl =
+            if (uri.scheme.equals("http", ignoreCase = true)) {
+              upgradeHttpUriToHttps(uri)
+                ?: return@withContext QrRedirectInspectionResult(
+                  originalUrl = rawUrl,
+                  resolvedUrl = currentUrl,
+                  redirectHops = hops,
+                  resolvedAudit = BarcodeSecurityAnalyzer.inspectAndClassify(currentUrl, "Enlace resuelto"),
+                  statusMessage = "Bloqueado por privacidad: NextTools no realiza consultas HTTP sin cifrar.",
+                  blockedBySafety = true,
+                )
+            } else {
+              currentUrl
+            }
+
           visited.add(currentUrl)
-          val (code, locationHeader) = probeSingleHopLocation(currentUrl)
+          val (code, locationHeader) = probeSingleHopLocation(probeUrl, host, pinnedAddress)
           val isRedirect = code in REDIRECT_HTTP_CODES
           if (!isRedirect || locationHeader.isNullOrBlank()) {
             val audit = BarcodeSecurityAnalyzer.inspectAndClassify(currentUrl, "Enlace resuelto")
@@ -244,37 +299,57 @@ object QrUrlReputationSupport {
         )
       } catch (e: Exception) {
         if (e is CancellationException) throw e
+        val cleartextBlocked = e.message?.contains("cleartext", ignoreCase = true) == true
         QrRedirectInspectionResult(
           originalUrl = rawUrl,
           resolvedUrl = if (hops > 0) currentUrl else null,
           redirectHops = hops,
           resolvedAudit = if (hops > 0) BarcodeSecurityAnalyzer.inspectAndClassify(currentUrl, "Enlace resuelto") else null,
-          statusMessage = "No fue posible consultar el destino real sin conexión estable.",
+          statusMessage =
+            if (cleartextBlocked) "Bloqueado por seguridad: el servidor intentó usar HTTP sin cifrado TLS."
+            else "No fue posible consultar el destino real sin conexión estable.",
+          blockedBySafety = cleartextBlocked,
         )
       }
     }
 
-  private fun probeSingleHopLocation(urlText: String): Pair<Int, String?> {
-    val headResult = executeNoFollowProbe(urlText, method = "HEAD", addZeroByteRange = false)
+  private fun probeSingleHopLocation(
+    urlText: String,
+    expectedHost: String,
+    pinnedAddress: InetAddress,
+  ): Pair<Int, String?> {
+    val headResult = executeNoFollowProbe(urlText, expectedHost, pinnedAddress, method = "HEAD", addZeroByteRange = false)
     if (headResult.first == 405 || headResult.first == 501) {
-      return executeNoFollowProbe(urlText, method = "GET", addZeroByteRange = true)
+      return executeNoFollowProbe(urlText, expectedHost, pinnedAddress, method = "GET", addZeroByteRange = true)
     }
     return headResult
   }
 
   private fun executeNoFollowProbe(
     urlText: String,
+    expectedHost: String,
+    pinnedAddress: InetAddress,
     method: String,
     addZeroByteRange: Boolean,
   ): Pair<Int, String?> {
     var conn: HttpURLConnection? = null
     return try {
+      val (targetUrl, hostHeader) =
+        buildPinnedHttpsUrl(urlText, pinnedAddress)
+          ?: throw IOException("URL HTTPS inválida para conexión fijada.")
+      val opened = URL(targetUrl).openConnection() as HttpURLConnection
+      if (opened is HttpsURLConnection) {
+        opened.sslSocketFactory = createPinnedSslSocketFactory(pinnedAddress, expectedHost)
+        val defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        opened.hostnameVerifier = HostnameVerifier { _, session -> defaultVerifier.verify(expectedHost, session) }
+      }
       conn =
-        (URL(urlText).openConnection() as HttpURLConnection).apply {
+        opened.apply {
           requestMethod = method
           connectTimeout = CONNECT_TIMEOUT_MS
           readTimeout = READ_TIMEOUT_MS
           instanceFollowRedirects = false
+          setRequestProperty("Host", hostHeader)
           setRequestProperty("User-Agent", "NextTools-UrlInspector/1.0")
           setRequestProperty("Accept", "*/*")
           if (addZeroByteRange) setRequestProperty("Range", "bytes=0-0")
@@ -284,6 +359,47 @@ object QrUrlReputationSupport {
       code to location
     } finally {
       conn?.disconnect()
+    }
+  }
+
+  /**
+   * Crea un [SSLSocketFactory] que verifica que todo socket envuelto apunte estrictamente a
+   * [pinnedAddress] (nunca a una IP privada o re-resuelta por DNS rebinding) y delega el
+   * handshake TLS con SNI y validación X.509 contra [expectedHost].
+   */
+  internal fun createPinnedSslSocketFactory(
+    pinnedAddress: InetAddress,
+    expectedHost: String,
+  ): SSLSocketFactory {
+    val delegate = SSLSocketFactory.getDefault() as SSLSocketFactory
+    return object : SSLSocketFactory() {
+      override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+      override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+      override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket {
+        val remoteAddr = s?.inetAddress
+        if (remoteAddr == null || remoteAddr != pinnedAddress || isBlockedSsrfAddress(remoteAddr)) {
+          runCatching { s?.close() }
+          throw SecurityException("Bloqueado por seguridad: la IP del socket no coincide con el destino validado.")
+        }
+        return delegate.createSocket(s, expectedHost, port, autoClose)
+      }
+
+      override fun createSocket(host: String?, port: Int): Socket = openPinnedTlsSocket(port)
+
+      override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+        openPinnedTlsSocket(port)
+
+      override fun createSocket(host: InetAddress?, port: Int): Socket = openPinnedTlsSocket(port)
+
+      override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+        openPinnedTlsSocket(port)
+
+      private fun openPinnedTlsSocket(port: Int): Socket {
+        val tcp = Socket()
+        tcp.connect(InetSocketAddress(pinnedAddress, port), CONNECT_TIMEOUT_MS)
+        return delegate.createSocket(tcp, expectedHost, port, true)
+      }
     }
   }
 

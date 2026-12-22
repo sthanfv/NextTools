@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,7 +22,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,8 +40,9 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
+import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.util.Locale
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Sub-pestaña 1 de Equipo: Auditor de Privacidad y Permisos APK (100 % Offline),
@@ -195,7 +195,7 @@ fun LazyListScope.hardwareSecurityItems(
           Text(
             text = "Ninguna aplicación presenta alertas de privacidad o permisos.",
             style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFF059669),
+            color = nextToolsSemanticColors().success,
           )
         }
       }
@@ -206,17 +206,19 @@ fun LazyListScope.hardwareSecurityItems(
       key = { "sec_item_${it.packageName}" },
       contentType = { "security_app_card" },
     ) { app ->
+      val semantic = nextToolsSemanticColors()
       val riskColor =
         when (app.riskLevel) {
           SecurityRiskLevel.ALTO -> MaterialTheme.colorScheme.error
-          SecurityRiskLevel.REVISION -> Color(0xFFD97706)
-          SecurityRiskLevel.SEGURO -> Color(0xFF059669)
+          SecurityRiskLevel.REVISION -> semantic.warning
+          SecurityRiskLevel.SEGURO -> semantic.success
         }
+      val locale = LocalLocale.current.platformLocale
       val metaLine =
         buildString {
           append(app.installerLabel)
           if (app.totalApkSizeMb > 0f) {
-            append(String.format(Locale.getDefault(), " • %.1f MB", app.totalApkSizeMb))
+            append(String.format(locale, " • %.1f MB", app.totalApkSizeMb))
           }
         }
 
@@ -318,7 +320,7 @@ fun LazyListScope.hardwareSecurityItems(
                   onClick = {
                     val url = AppSecurityScannerRepository.buildHashLookupUrl(app.apkSha256)
                     if (url != null) {
-                      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                       runCatching { context.startActivity(intent) }.onFailure {
                         onNotify("No se encontró un navegador para verificar esta aplicación.")
                       }
