@@ -11,7 +11,20 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.2] — Compilación `42` (Actual)
+## [3.1.3] — Compilación `43` (Actual)
+
+### Parche de Acceso Root Directo por Defecto (Excluido Solo para Google Play) y Lenguaje Cotidiano sin Tecnicismos
+- **Acceso Root directo activo por defecto con exclusión exclusiva para Google Play (`app/build.gradle.kts`, `RootPowerBackendHelpers.kt`, `RootPowerBackend.kt`, `PowerRootGuard.kt`):**
+  - La compilación estándar/directa ahora activa por defecto el motor Root directo (`enablePowerRoot = true`, etiqueta `Completa (con Root opcional)`), permitiendo detectar y solicitar permiso directamente a **Magisk**, **KernelSU**, **KernelSU Next** y **APatch** en modo seguro (lectura profunda y cierre de apps sin escrituras de sistema hasta desbloquear el candado manual).
+  - La compilación para Google Play (`-PplayStoreStrict=true`) y la desactivación explícita (`-PenablePowerRoot=false`) excluyen por completo en tiempo de compilación todo el código Root (`src/power/kotlin`, `src/power/AndroidManifest.xml`) y el permiso de instalación directa de APKs (`REQUEST_INSTALL_PACKAGES`).
+  - Se amplió la detección pasiva de Magisk para Android 12–17 incorporando las rutas modernas `/debug_ramdisk/su` y `/product/bin/su`.
+- **Novedades (Changelog) y Centro de Permisos en lenguaje cotidiano sin tecnicismos (`WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `HardwarePrivilegeCards.kt`, `HardwareRootControlCard.kt`, `PrivilegeStatusIndicator.kt`, `ShizukuBridgeProtocol.kt`, `fastlane/.../43.txt`):**
+  - Reescritura integral de todo el historial de Novedades visible en la app (`v3.1.3` hasta `v2.9.0`) a español claro y comprensible para cualquier persona, eliminando tecnicismos internos (`FLAG_SECURE`, `ON_PAUSE`, `SAF`, `anti-SSRF`, `NAT64`, `Teredo`, `D2D`, `StatFs`, `RUN_ANY_IN_BACKGROUND`, `MIME`, `rollback`, `uid 0`, `uid 2000`, `sysfs`).
+  - Renovación de los textos del **Centro de permisos**, **Tarjeta Root** e **Indicador superior de permisos** (`Funciones básicas`, `Sin Root (Shizuku)`, `Acceso Root (Magisk / KernelSU)`, `Detalle del nivel de acceso`, `Comprobar permisos ahora`), ocultando códigos internos como `uid 10241`, `uid 2000` y `uid 0`.
+
+---
+
+## [3.1.2] — Compilación `42`
 
 ### Parche de Auditoría Forense DevSecOps y QA: Privacidad de Secretos, Concurrencia, Anti-SSRF IPv6 y Verificación SAF
 - **Bóveda de Claves, Portapapeles Android 10+ y Wi-Fi QR (`AppContainer`, `VaultClipboardSupport`, `PasswordAndVaultCard`, `QrGeneratorCard`):**

@@ -8,10 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Implementación estándar (Google Play Store) del backend Nivel 3.
- *
- * Esta variante se compila por defecto (`enablePowerRoot = false`) y garantiza que el binario
- * final de Play Store no contenga ninguna invocación de privilegios elevados ni escritura sysfs.
+ * Implementación estándar para Google Play (-PplayStoreStrict=true o -PenablePowerRoot=false).
+ * Garantiza que el binario de tienda no contenga ninguna invocación de superusuario ni cambios al sistema.
  */
 class RootPowerBackend(@Suppress("UNUSED_PARAMETER") private val context: Context) {
 
@@ -47,6 +45,6 @@ class RootPowerBackend(@Suppress("UNUSED_PARAMETER") private val context: Contex
 
   companion object {
     private const val STANDARD_BUILD_MESSAGE =
-      "Compilación estándar Google Play: el motor Root Nivel 3 solo se incluye al compilar con -PenablePowerRoot=true."
+      "Edición para Google Play: el acceso Root directo no está incluido en esta versión de tienda."
   }
 }

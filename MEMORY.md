@@ -2501,10 +2501,63 @@ Remediar de raíz los 8 hallazgos confirmados en la auditoría forense (fugas en
 - **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 448` líneas en todo `main/`, `power/` y `standard/`).
 - **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**258/258 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**258/258 pruebas aprobadas**, **0 incidencias Detekt**).
-- **Compilación final (`compile_applet`):** ✅ En verificación final sincronizada.
+- **Compilación final (`compile_applet`):** ✅ `BUILD SUCCESSFUL`.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`, `fastlane/.../42.txt`):** ✅ 100 % sincronizada en español.
-- **Compilación oficial firmada en PC (`v3.1.2` • Compilación `42`):**
-  - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 3m 46s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
-  - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 53s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,120,719` bytes (`2.98 MB`) | SHA-256 `6C769593FC68002D1EC546FC9E1A720B102BEC5ED2B9E35C8C0224F64CF3866F`
+
+---
+
+## Registro de Cierre — Parche de Acceso Root Directo por Defecto (Excluido Solo para Play) y Claridad Total en Español Cotidiano (`v3.1.3` / Compilación `43`)
+
+### Qué cambió
+A partir de la revisión del usuario sobre el Centro de permisos (donde la compilación previa excluía Root directo por defecto) y los textos excesivamente técnicos del historial de Novedades, se implementó y verificó el parche **`v3.1.3` (`versionCode = 43`)** manteniendo congelada la rama `3.1.x` sin añadir funciones nuevas ni dependencias:
+
+1. **Acceso Root directo activo por defecto, excluido solo en compilación Google Play (`app/build.gradle.kts`, `RootPowerBackendHelpers.kt`, `RootPowerBackend.kt`, `PowerRootGuard.kt`):**
+   - Se actualizó `enablePowerRoot` en `app/build.gradle.kts` para que esté activo por defecto (`true`), desactivándose automáticamente cuando se compila con `-PplayStoreStrict=true` o `-PenablePowerRoot=false`.
+   - En la edición Completa por defecto (`EDITION_LABEL = "Completa (con Root opcional)"`), la app incluye `src/power/kotlin` + `src/power/AndroidManifest.xml`, detecta gestores instalados (`Magisk`, `KernelSU`, `KernelSU Next`, `APatch`) y las rutas modernas de Android 12–17 (`/debug_ramdisk/su` y `/product/bin/su`) sin popups sorpresa, y permite solicitar permiso Root directamente en **Modo seguro** (lectura profunda y cierre seguro de apps) manteniendo las escrituras de sistema tras el candado manual de `PowerRootGuard`.
+   - En la edición para Google Play (`-PplayStoreStrict=true`, `EDITION_LABEL = "Estándar (Google Play / F-Droid)"`), el binario sigue compilando `src/standard/kotlin` con cero referencias a `su`, `sysfs` o `REQUEST_INSTALL_PACKAGES`.
+2. **Reescritura a lenguaje cotidiano sin tecnicismos en Novedades (Changelog) y Centro de permisos (`WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `HardwarePrivilegeCards.kt`, `HardwareRootControlCard.kt`, `PrivilegeStatusIndicator.kt`, `ShizukuBridgeProtocol.kt`, `fastlane/.../43.txt`):**
+   - Se redactó la nueva entrada `v3.1.3` (`43`) y se reescribieron **todas** las entradas visibles (`43` hasta `29`) en español cotidiano, eliminando siglas y jerga de ingeniería (`FLAG_SECURE`, `ON_PAUSE`, `SAF`, `anti-SSRF`, `NAT64`, `Teredo`, `D2D`, `StatFs`, `RUN_ANY_IN_BACKGROUND`, `MIME`, `rollback`, `uid 0`, `uid 2000`, `sysfs`, `binario su`).
+   - Se renovaron los textos del Centro de permisos, tarjeta Root e indicador superior de estado (`Funciones básicas`, `Sin Root (Shizuku)`, `Acceso Root (Magisk / KernelSU)`, `Detalle del nivel de acceso`, `Comprobar permisos ahora`), preservando todos los `testTag` existentes y ocultando UIDs internos crudos (`uid 10241`, `uid 2000`, `uid 0`).
+3. **Suite de pruebas de regresión y auditoría de claridad (`Patch313RootAndClarityAuditTest.kt` + sincronización de suites existentes):**
+   - Nuevo test `Patch313RootAndClarityAuditTest.kt` que verifica la activación por defecto de Root, la exclusión automática con `-PplayStoreStrict=true`, la presencia de `/debug_ramdisk/su` y `/product/bin/su`, la ausencia de tecnicismos prohibidos en todo `WhatsNewChangelogCatalog` y la claridad del Centro de permisos.
+   - Se sincronizaron las aserciones de versión/etiquetas en `WhatsNewChangelogTest.kt`, `ProactiveAndSharePreloadV294Test.kt`, `Patch312SecurityQaAuditTest.kt`, `Android17Sdk37ComplianceTest.kt` y `Phase1PolishAndToolsV310Test.kt`.
+
+### Por qué cambió
+Permitir que cualquier usuario con Magisk/KernelSU/APatch pueda usar NextTools directamente desde el APK principal sin quedarse bloqueado por la etiqueta de edición Play Store, manteniendo a la vez un cumplimiento estricto de políticas al compilar para Google Play (`-PplayStoreStrict=true`), y lograr que el historial de novedades y los textos de permisos sean inmediatamente comprensibles para cualquier persona sin conocimientos técnicos.
+
+### Archivos afectados
+- **Nuevos:** `app/src/test/kotlin/com/nexttools/app/Patch313RootAndClarityAuditTest.kt`, `fastlane/metadata/android/es-ES/changelogs/43.txt`.
+- **Modificados:** `app/build.gradle.kts`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackendHelpers.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`, `app/src/standard/kotlin/com/nexttools/app/data/privilege/RootPowerBackend.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/PowerRootGuard.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/ShizukuBridgeProtocol.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/ShizukuPrivilegeBridge.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegeCards.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareRootControlCard.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/PrivilegeStatusIndicator.kt`, `app/src/main/kotlin/com/nexttools/app/core/legal/WhatsNewChangelogCatalog.kt`, `app/src/main/kotlin/com/nexttools/app/core/legal/WhatsNewHistoricalEntries.kt`, `WhatsNewChangelogTest.kt`, `ProactiveAndSharePreloadV294Test.kt`, `Patch312SecurityQaAuditTest.kt`, `Android17Sdk37ComplianceTest.kt`, `Phase1PolishAndToolsV310Test.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Invertir únicamente el valor por defecto de `enablePowerRoot` manteniendo `-PplayStoreStrict=true` como interruptor maestro de tienda:** Garantiza compatibilidad 100 % con los workflows existentes de GitHub Actions / Codemagic (`-PenablePowerRoot=true`) y evita filtraciones accidentales hacia Google Play.
+- **Guardia automatizada de lenguaje cotidiano (`Patch313RootAndClarityAuditTest`):** Impide que futuras actualizaciones reintroduzcan siglas técnicas internas en las pantallas de Novedades o permisos.
+
+### Estado actual del sistema
+- **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 449` líneas en todo `main/`, `power/` y `standard/`).
+- **Compilación por defecto (Root directo activo — `:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**261/261 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Compilación Google Play estricta (`-PplayStoreStrict=true` — `:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**261/261 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Compilación final (`compile_applet`):** ✅ Verificado en cierre.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`, `fastlane/.../43.txt`, `docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Guía Cotidiana Verificada de Herramientas, Permisos y Seguridad Root (`v3.1.3`)
+
+### Qué cambió
+- Se creó **`docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`** en español cotidiano sin tecnicismos con el inventario verificado de todas las herramientas activas (4 secciones + widget + 4 botones rápidos), el detalle completo de todos los permisos declarados en `app/src/main/AndroidManifest.xml` y `app/src/power/AndroidManifest.xml`, y la verificación de las **7 barreras de seguridad** con las que opera el acceso Root activo por defecto (`app/build.gradle.kts`, `RootPowerBackend.kt`, `RootPowerBackendHelpers.kt`, `PowerRootGuard.kt`, `UadSafetyCatalog.kt`).
+- Se enlazó la nueva guía desde **`README.md`** y se sincronizó **`MEMORY.md`**.
+
+### Por qué cambió
+El usuario solicitó un resumen claro en lenguaje cotidiano del estado actual de herramientas y permisos activos, así como verificar y documentar de forma sencilla cómo opera el acceso Root por defecto en `v3.1.3` sin comprometer la estabilidad del teléfono.
+
+### Archivos afectados
+- **Nuevo:** `docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`.
+- **Modificados:** `README.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se verificó directamente sobre los manifiestos, el catálogo maestro `QuickToolSearchCatalog` y el motor Root (`src/power/`) sin modificar lógica Kotlin ni permisos ya validados en `v3.1.3`.
+
+### Estado actual del sistema
+- **Compilación y pruebas (`v3.1.3` / Compilación `43`):** ✅ Intactas y verificadas tras el cierre previo y validación de documentación.
+- **Documentación:** ✅ 100 % sincronizada en español.

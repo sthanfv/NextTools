@@ -23,7 +23,7 @@ internal object RootPowerBackendHelpers {
   const val ROOT_DIAGNOSTIC_MAX_CHARS = 196_608
 
   const val LOCKED_WRITES_MESSAGE =
-    "Modo diagnóstico seguro activo. Desbloquea «Ajustes avanzados del sistema» en Funciones avanzadas para habilitar cambios en el sistema."
+    "Modo seguro activo. Si quieres hacer cambios profundos en el teléfono, activa «Desbloquear ajustes del sistema» en el Centro de permisos."
 
   private val KNOWN_ROOT_MANAGER_PACKAGES =
     listOf(
@@ -36,11 +36,13 @@ internal object RootPowerBackendHelpers {
 
   private val PASSIVE_SU_CANDIDATE_PATHS =
     listOf(
+      "/debug_ramdisk/su",
       "/system/bin/su",
       "/system/xbin/su",
       "/sbin/su",
       "/su/bin/su",
       "/vendor/bin/su",
+      "/product/bin/su",
       "/data/adb/ksu/bin/su",
       "/data/adb/ap/bin/su",
       "/data/adb/magisk",
@@ -86,17 +88,17 @@ internal object RootPowerBackendHelpers {
   ): String =
     when {
       managerLabel == "KernelSU" || managerLabel == "APatch" ->
-        "$managerLabel detectado, pero sin permiso para NextTools. Abre $managerLabel → Superusuario, activa NextTools y vuelve a pulsar el botón."
+        "$managerLabel detectado, pero aún sin permiso para NextTools. Abre $managerLabel → Superusuario, activa NextTools y vuelve a probar."
       failureKind == ExecutionFailureKind.TIMEOUT ->
-        "El gestor Root (Magisk/KernelSU/APatch) no respondió a tiempo; proceso detenido por watchdog."
+        "Tu gestor Root (Magisk, KernelSU o APatch) tardó demasiado en responder. Ábrelo y vuelve a intentarlo."
       failureKind == ExecutionFailureKind.PATH_MISSING_OR_CORRUPT ->
-        "No se encontró el binario `su` accesible. En KernelSU/APatch debes autorizar NextTools dentro del gestor primero."
+        "No se pudo activar el permiso Root. Si usas KernelSU o APatch, concede primero el acceso dentro del gestor."
       failureKind == ExecutionFailureKind.IPC_OR_SERVICE_KILLED ->
-        "El proceso `su` fue detenido externamente por el sistema o por la DenyList del gestor Root."
+        "El permiso Root fue bloqueado por el sistema o por la lista oculta (DenyList) de tu gestor."
       managerLabel == "Magisk" ->
-        "Magisk detectado, pero acceso no concedido. Acepta el aviso de superusuario o revisa que NextTools no esté en DenyList."
+        "Magisk detectado, pero aún sin permiso. Acepta el aviso de superusuario o revisa que NextTools no esté en la lista oculta (DenyList)."
       else ->
-        "Acceso Root no concedido (Magisk / KernelSU / APatch). Revisa el gestor y pulsa «Probar y solicitar acceso Root»."
+        "Permiso Root no concedido. Revisa Magisk, KernelSU o APatch y pulsa «Probar y solicitar Root»."
     }
 
   fun resolveChargeControlWrite(node: String, targetPercent: Int): Pair<Boolean, String> {

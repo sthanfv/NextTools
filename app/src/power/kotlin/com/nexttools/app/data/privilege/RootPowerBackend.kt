@@ -33,7 +33,7 @@ class RootPowerBackend(private val context: Context) {
     MutableStateFlow(
       PowerRootStatus(
         isPowerBuild = true,
-        lastActionReport = "Edición Power Root lista. Comprobando entorno de forma pasiva sin abrir ventanas.",
+        lastActionReport = "Acceso Root disponible. Buscando Magisk, KernelSU o APatch sin abrir ventanas.",
       ),
     )
   val status: StateFlow<PowerRootStatus> = _status.asStateFlow()
@@ -65,8 +65,8 @@ class RootPowerBackend(private val context: Context) {
 
   fun setAdvancedSystemWritesUnlocked(unlocked: Boolean): PowerRootStatus {
     val msg =
-      if (unlocked) "Ajustes avanzados del sistema desbloqueados manualmente. Límite de carga, gobernador CPU y limpieza disponibles."
-      else "Modo diagnóstico seguro activado. Las escrituras directas en el sistema vuelven a estar bloqueadas."
+      if (unlocked) "Ajustes profundos desbloqueados: ya puedes limitar la carga, cambiar el ritmo del procesador y limpiar archivos sobrantes."
+      else "Modo seguro activado: Root solo consulta datos y detiene apps sin tocar ajustes del sistema."
     _status.update { it.copy(advancedSystemWritesUnlocked = unlocked, lastActionReport = msg) }
     return _status.value
   }

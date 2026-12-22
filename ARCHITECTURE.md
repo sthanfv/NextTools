@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v3.1.2
+# Arquitectura Técnica — NextTools v3.1.3
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 
@@ -33,7 +33,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ├── VERIFICATION_AND_APK_QA_GUIDE.md              # Guía paso a paso de pruebas dirigidas, puerta exhaustiva Gradle/R8, firma del APK y checklist QA en teléfono real
 ├── PRIVACY_POLICY.md / TERMS_OF_SERVICE.md       # Política de Privacidad (cero telemetría) y Términos y Condiciones oficiales (revisión 2026.2) para Play Console, F-Droid y GitHub
 ├── PENDIENTE_EN_PC.md                            # Lista de compilación JDK/SDK, activos gráficos y pasos finales exclusivos de publicación
-├── fastlane/metadata/android/es-ES/              # Metadatos y notas de versión (changelogs 26–42) para F-Droid, IzzyOnDroid y Google Play
+├── fastlane/metadata/android/es-ES/              # Metadatos y notas de versión (changelogs 26–43) para F-Droid, IzzyOnDroid y Google Play
 ├── CHANGELOG.md / NOTICE.md                      # Historial oficial de versiones (SemVer + versionCode) y atribución completa de licencias Open Source
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
 ├── gradle/libs.versions.toml                     # Compose BOM 2026.12.00, Activity 1.13.1, Core 1.20.0, Lifecycle 2.11.1, Core SplashScreen 1.2.0, CameraX 1.7.0, Android Frame Pacing (Swappy) 2.1.3, Shizuku 13.1.5, ZXing 3.6.0, ProfileInstaller 1.4.1, Baseline Profile & Macrobenchmark 1.5.0, Detekt 2.0.0-alpha.8
@@ -43,17 +43,17 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 │       ├── BaselineProfileGenerator.kt           # Generador Baseline + Startup Profile con UiAutomator sobre flujos críticos
 │       └── NextToolsMacrobenchmarkTest.kt        # Suite oficial Macrobenchmark: StartupTimingMetric (TTID/TTFD), FrameTimingMetric (scroll + Pager 120 FPS) y objetivo diagnóstico frameTimingYTrazaDiagnosticaCambioTema120Fps (FrameTimingMetric + TraceSectionMetric Perfetto)
 └── app/
-    ├── build.gradle.kts                          # v3.1.2 (versionCode = 42), dependenciesInfo desactivado (F-Droid reproducible), aidl = true, bandera -PenablePowerRoot=true (src/standard/kotlin vs src/power/kotlin), bandera -PplayStoreStrict=true (excluye src/installer/AndroidManifest.xml), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, verifyBaselineProfilePackaging, localeFilters (es), R8 + ShrinkResources estricto
+    ├── build.gradle.kts                          # v3.1.3 (versionCode = 43), dependenciesInfo desactivado (F-Droid reproducible), aidl = true, Root directo activo por defecto (src/power/kotlin) y excluido automáticamente con -PplayStoreStrict=true o -PenablePowerRoot=false (src/standard/kotlin, sin su ni REQUEST_INSTALL_PACKAGES), prefab = true + CMake condicional NDK/Swappy, plugin androidx.baselineprofile, verifyBaselineProfilePackaging, localeFilters (es), R8 + ShrinkResources estricto
     ├── proguard-rules.pro                        # Reglas R8 Full Mode personalizadas (-repackageclasses 'o', -allowaccessmodification, recorte de Intrinsics/ComposerKt/Coroutines DebugKt/CameraX Logger/BuildConfig.DEBUG, quirks allowshrinking sin vídeo huérfano, protección quirúrgica JNI de Compose/CameraX/Swappy/.so, LocalFirewallVpnService, ShizukuProvider + AIDL IShellUserService, Startup/ProfileInstaller y ZXing)
     └── src/
         ├── standard/kotlin/com/nexttools/app/data/privilege/
-        │   ├── RootPowerBackend.kt               # Stub seguro de compilación estándar (Play Store): CERO referencias a su, ProcessBuilder ni escrituras sysfs
-        │   └── RootDeepTelemetryReader.kt        # Stub seguro de lectura profunda con paridad de API para Play Store (CERO referencias a su/sysfs)
+        │   ├── RootPowerBackend.kt               # Stub seguro de compilación Google Play (-PplayStoreStrict=true): CERO referencias a su, ProcessBuilder ni escrituras sysfs
+        │   └── RootDeepTelemetryReader.kt        # Stub seguro de lectura profunda con paridad de API para Google Play (CERO referencias a su/sysfs)
         ├── power/
-        │   ├── AndroidManifest.xml               # Manifiesto exclusivo Power Root (-PenablePowerRoot=true): REQUEST_INSTALL_PACKAGES y <queries> de gestores Root (Magisk, KernelSU, KernelSU Next, APatch) sin contaminar Play Store
+        │   ├── AndroidManifest.xml               # Manifiesto de edición completa con Root directo (excluido con -PplayStoreStrict=true): REQUEST_INSTALL_PACKAGES y <queries> de gestores Root (Magisk, KernelSU, KernelSU Next, APatch)
         │   └── kotlin/com/nexttools/app/data/privilege/
         │       ├── RootPowerBackend.kt           # Motor Root Restringido Nivel 3 (detección pasiva sin popup sorpresa, acceso directo al gestor, lecturas dumpsys validadas por lista blanca y candado explícito para límite de carga, residuos y governor CPU)
-        │       ├── RootPowerBackendHelpers.kt    # Helpers de detección pasiva (paquetes gestores + comprobación solo lectura de su) y construcción de Intent seguro al gestor Root
+        │       ├── RootPowerBackendHelpers.kt    # Helpers de detección pasiva (paquetes gestores + comprobación solo lectura incluyendo /debug_ramdisk/su y /product/bin/su en Android 12–17) y construcción de Intent seguro al gestor Root
         │       └── RootDeepTelemetryReader.kt    # Lector profundo solo lectura Nivel 3 (zonas térmicas, desgaste UFS/eMMC, BMS, GPU kgsl/devfreq e integridad kernel/SELinux)
         ├── main/
         │   ├── AndroidManifest.xml               # Theme.NextTools.Starting, allowBackup=false, enableOnBackInvokedCallback=true, resizeableActivity=true + configChanges (Modo Escritorio Android 16–17), POST_PROMOTED_NOTIFICATIONS (Live Updates API 36+), ACCESS_LOCAL_NETWORK (Red Local API 37+), <queries> geo/https (Android 11–17 sin Google Maps), <uses-feature required=false> (cámara/luz/proximidad/BLE), PACKAGE_USAGE_STATS, CHANGE_WIFI_STATE, BLUETOOTH_SCAN (neverForLocation), RECEIVE_BOOT_COMPLETED, FOREGROUND_SERVICE_SPECIAL_USE, LocalFirewallVpnService, FirewallPersistenceReceiver, FileProvider y ShizukuProvider
@@ -82,7 +82,7 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
         │       │   ├── notification/NotificationPolicyAndModels.kt # Destinos deep-link, política de primer plano, enfriamiento/silencio y traductor cotidiano al español
         │       │   ├── notification/NotificationActionReceiver.kt # Receptor no exportado para acciones en línea ("Silenciar 1 h", "Cancelar" y parada sincronizada del cortafuegos)
         │       │   ├── privilege/                     # PrivilegeCommandPolicy (lista blanca estricta argv), ShizukuShellUserService (IUserService remoto con filtrado streaming de batterystats --checkin y Alarm Stats), ShizukuPrivilegeBridge (ciclo de vida Shizuku 13.1.5) y PowerRootGuard (nodos sysfs/rutas/governors permitidos)
-        │       │   ├── legal/                         # AppLegalAndVersionCatalog (validador SemVer, BuildConfig, Privacidad/Términos/Permisos/Licencias y VpnService), WhatsNewChangelogCatalog (v3.1.1 / 41) y WhatsNewHistoricalEntries (entradas 29–36 ≤ 450 líneas)
+        │       │   ├── legal/                         # AppLegalAndVersionCatalog (validador SemVer, BuildConfig, Privacidad/Términos/Permisos/Licencias y VpnService), WhatsNewChangelogCatalog (v3.1.3 / 43 en español cotidiano sin tecnicismos) y WhatsNewHistoricalEntries (entradas 29–36 ≤ 450 líneas)
         │       │   ├── resilience/                    # DeviceResilienceContract (HardwareAvailabilityStatus, LivenessWatchdogPolicy 4s/12s/30s/8s/45s/5s, SensorEducationalCatalog, ResilientFallbackIntents) y SensorInventoryCatalog (agrupación y explicación cotidiana de hasta 96 chips físicos)
         │       │   └── di/AppContainer.kt             # Contenedor central de dependencias (budgetProvider, rootPowerBackend en GameBooster, portapapeles 45 s desacoplado y recuperación graduada de memoria)
         │       ├── service/

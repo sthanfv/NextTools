@@ -3,7 +3,7 @@ package com.nexttools.app.core.legal
 import androidx.compose.runtime.Immutable
 
 /**
- * Categoría semántica según la convención Keep a Changelog para etiquetas visuales claras.
+ * Categoría semántica para etiquetar cada mejora de forma clara para el usuario final.
  */
 enum class WhatsNewCategory(val label: String) {
   NUEVO("Nuevo"),
@@ -35,50 +35,89 @@ data class WhatsNewEntry(
 )
 
 /**
- * Catálogo puro en memoria de novedades por versión para mostrar automáticamente
- * apenas el usuario abre NextTools después de una actualización (100 % offline y testable en JVM).
+ * Catálogo puro en memoria de novedades por versión redactado en español cotidiano sin tecnicismos,
+ * mostrado automáticamente apenas el usuario abre NextTools después de una actualización.
  */
 object WhatsNewChangelogCatalog {
 
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 43,
+        versionName = "3.1.3",
+        headline = "Parche 3.1.3: acceso directo con Magisk y textos claros para todos",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Root",
+              title = "Detecta Magisk, KernelSU y APatch directamente",
+              detail =
+                "Si tu teléfono tiene Root, ya puedes pedir acceso directo desde el Centro de permisos sin " +
+                  "pasos extra, manteniendo bloqueados los cambios delicados hasta que tú los actives.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Claridad",
+              title = "Novedades y permisos en lenguaje cotidiano",
+              detail =
+                "Reescribimos el historial de actualizaciones y el Centro de permisos sin palabras técnicas " +
+                  "para que entiendas de un vistazo qué hace la app y qué mejoró en cada versión.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Detección",
+              title = "Mejor reconocimiento de Magisk en Android recientes",
+              detail =
+                "Mejora la detección silenciosa en Android 12 a 17 y añade acceso rápido para abrir tu " +
+                  "gestor o volver a comprobar los permisos en un toque.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Tienda",
+              title = "Versión limpia reservada para Google Play",
+              detail =
+                "Cuando se prepara la edición para tienda oficial, el acceso Root queda fuera por completo " +
+                  "mientras conservas todas las funciones normales y Shizuku.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 42,
         versionName = "3.1.2",
-        headline = "Parche 3.1.2: blindaje forense de bóveda, APK, anti-SSRF IPv6 y concurrencia",
+        headline = "Parche 3.1.2: mayor privacidad para claves, fotos, archivos y enlaces",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Privacidad",
-              title = "Bóveda con FLAG_SECURE, limpieza en segundo plano y QR Wi-Fi solo en RAM",
+              title = "Contraseñas y mensajes privados más protegidos",
               detail =
-                "Bloquea capturas y miniaturas de recientes mientras haya secretos en pantalla, borra claves " +
-                  "al pasar a segundo plano (ON_PAUSE), mejora el borrado automático del portapapeles en Android 10+ " +
-                  "y evita compartir texto descifrado accidentalmente.",
+                "Bloquea capturas de pantalla mientras ves una contraseña, oculta tus secretos al cambiar " +
+                  "de app, borra el portapapeles a tiempo y no deja guardada la clave Wi-Fi de tus códigos QR.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "APK y Red",
-              title = "Staging APK aislado, anti-traversal codificado y anti-SSRF IPv6 ampliado",
+              badge = "Instalador",
+              title = "Instalación de apps y enlaces más seguros",
               detail =
-                "Protege el instalador contra toques simultáneos con exclusión mutua y carpetas por tarea, " +
-                  "bloquea rutas %2f/%5c/%00 en URIs compartidas y cubre túneles NAT64, 6to4, Teredo y DNS acotado.",
+                "Evita fallos si tocas dos veces al instalar un paquete, revisa mejor los archivos que " +
+                  "compartes desde otras apps y bloquea enlaces engañosos que intenten entrar a tu red local.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "Exportación",
-              title = "Verificación SAF real en QR e historial y exclusión de respaldos locales",
+              badge = "Guardado",
+              title = "Confirmación real al exportar códigos QR e historial",
               detail =
-                "Comprueba el guardado real y limpia archivos vacíos al exportar QR PNG o reportes CSV/JSON/PDF, " +
-                  "excluye archivos internos de respaldos en la nube y migraciones D2D.",
+                "Verifica que cada imagen QR o reporte guardado se haya escrito completo, borra archivos " +
+                  "vacíos si algo falla y evita que tus datos privados entren en copias automáticas en la nube.",
               category = WhatsNewCategory.CORRECCION,
             ),
             WhatsNewHighlight(
-              badge = "Estabilidad",
-              title = "Visor PDF sin páginas obsoletas, logs solo en debug y antirebote",
+              badge = "Lectura",
+              title = "Visor PDF más estable y botones sin dobles pulsaciones",
               detail =
-                "Muestra error limpio si falla una página PDF, evita condiciones de carrera al acercar y cambiar " +
-                  "de página, silencia trazas en compilación comercial y frena toques repetidos en VPN y Radar.",
+                "Muestra un aviso claro si una página PDF no carga en lugar de dejar la anterior, mejora la " +
+                  "nitidez al hacer zoom y evita activar dos veces seguidas el bloqueo de Internet o el radar.",
               category = WhatsNewCategory.CORRECCION,
             ),
           ),
@@ -86,39 +125,39 @@ object WhatsNewChangelogCatalog {
       WhatsNewEntry(
         versionCode = 41,
         versionName = "3.1.1",
-        headline = "Parche 3.1.1: verificación real post-acción, timeouts seguros y cero falsos éxitos",
+        headline = "Parche 3.1.1: acciones verificadas de verdad y cero falsos avisos",
         highlights =
           listOf(
             WhatsNewHighlight(
-              badge = "Almacenamiento",
-              title = "Borrado SAF verificado y orden seguro de carpetas vacías",
+              badge = "Limpieza",
+              title = "Borrado real de archivos y carpetas vacías",
               detail =
-                "Cada eliminación comprueba si el archivo desapareció realmente en el dispositivo, " +
-                  "borra carpetas anidadas de adentro hacia afuera, acota el tiempo de espera y explica cualquier bloqueo de Android.",
+                "Comprueba en tu teléfono que cada archivo o carpeta realmente se eliminó y te explica con " +
+                  "claridad si Android bloqueó el borrado, sin dejarte esperando demasiado.",
               category = WhatsNewCategory.CORRECCION,
             ),
             WhatsNewHighlight(
               badge = "Fotos y PDF",
-              title = "Formato WebP/JPEG exacto y rollback automático de archivos de 0 B",
+              title = "Formato exacto al comprimir y guardados sin archivos vacíos",
               detail =
-                "Corrige el tipo MIME al alternar entre WebP y JPEG en el compresor, limpia archivos huérfanos " +
-                  "vacíos si un guardado falla o tarda demasiado y agrega cancelación cooperativa en unión de PDFs.",
+                "Guarda tus fotos exactamente en WebP o JPEG según elijas, limpia archivos vacíos si falla " +
+                  "el guardado y permite detener la unión de documentos PDF al instante.",
               category = WhatsNewCategory.CORRECCION,
             ),
             WhatsNewHighlight(
-              badge = "Gobernanza",
-              title = "Verificación real en segundo plano, limpieza rápida y perfiles",
+              badge = "Energía",
+              title = "Control real de apps en 2º plano y espacio recuperado",
               detail =
-                "Confirma RUN_ANY_IN_BACKGROUND en Android 9+, mide el ahorro real en almacenamiento (StatFs) " +
-                  "al recortar cachés y protege los perfiles rápidos contra bloqueos de Shizuku o Root.",
+                "Confirma si tu teléfono aceptó limitar cada app en segundo plano, mide el espacio real " +
+                  "liberado al limpiar temporales y evita que los perfiles rápidos se queden detenidos.",
               category = WhatsNewCategory.MEJORA,
             ),
             WhatsNewHighlight(
-              badge = "Red y VPN",
-              title = "Comparativa DNS sin cuelgues y cortafuegos transparente",
+              badge = "Internet",
+              title = "Prueba de DNS sin esperas largas y bloqueo más claro",
               detail =
-                "Acota la consulta DNS del sistema para evitar esperas largas con routers sin respuesta y " +
-                  "muestra el conteo exacto de apps bloqueadas activas frente a desinstaladas en el cortafuegos local.",
+                "Evita bloqueos largos si tu router tarda en responder al comparar servidores DNS y te " +
+                  "muestra cuántas apps siguen bloqueadas activamente sin Internet.",
               category = WhatsNewCategory.CORRECCION,
             ),
           ),
@@ -126,39 +165,39 @@ object WhatsNewChangelogCatalog {
       WhatsNewEntry(
         versionCode = 40,
         versionName = "3.0.0",
-        headline = "NextTools 3.0: Android 17 (API 37), blindaje forense y fluidez R8 verificada",
+        headline = "NextTools 3.0: listo para Android 17, mayor privacidad y fluidez",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Android 17",
-              title = "Generación Android 17 (API 37) y Red local transparente",
+              title = "Compatibilidad completa de Android 8 a Android 17",
               detail =
-                "Compatibilidad completa Android 8–17 con permiso Red local (Dispositivos cercanos) en " +
-                  "escáner LAN, ping al router y pruebas a IPs locales, más Live Updates y Modo Escritorio.",
+                "Incluye permiso guiado de Red local para revisar tu Wi-Fi y dispositivos cercanos, " +
+                  "avisos de progreso en vivo y soporte para ventanas redimensionables.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
-              badge = "Seguridad",
-              title = "Blindaje forense de archivos compartidos y privacidad real",
+              badge = "Privacidad",
+              title = "Archivos compartidos seguros y sin permiso de galería",
               detail =
-                "Validación estricta de URIs compartidas contra reflexión interna y traversal, Selector de " +
-                  "Fotos sin permiso de galería (PickVisualMedia) y consultas acotadas sin QUERY_ALL_PACKAGES.",
+                "Protege los archivos que abres desde otras apps, elige fotos con el selector oficial de " +
+                  "Android sin pedir permiso a toda tu galería y mantiene los permisos al mínimo.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "Estabilidad",
-              title = "Auditoría estática con 0 errores y ventanas redimensionables",
+              badge = "Fluidez",
+              title = "Mayor estabilidad y mejor respuesta en toda la app",
               detail =
-                "Corrección integral de formato regional en Compose, medidas reales de ventana con " +
-                  "LocalWindowInfo, guardado fuera del hilo principal y trazas Swappy cerradas en finally.",
+                "Ajusta la vista al cambiar de orientación o tamaño de pantalla, guarda tus accesos " +
+                  "favoritos sin trabas y pule la estabilidad general en teléfonos de cualquier gama.",
               category = WhatsNewCategory.CORRECCION,
             ),
             WhatsNewHighlight(
-              badge = "Textos",
-              title = "Guías actualizadas en toda la aplicación",
+              badge = "Guías",
+              title = "Explicaciones claras en cada herramienta",
               detail =
-                "Descripciones claras en Accesos Rápidos (10 pruebas), Buscador, Acerca de (Android 8–17), " +
-                  "Asistente Proactivo, Cortafuegos VPN local y Política de Privacidad.",
+                "Actualiza textos en el buscador rápido, chequeo técnico de 10 pruebas, bloqueo local de " +
+                  "Internet y sección de privacidad.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
@@ -166,47 +205,39 @@ object WhatsNewChangelogCatalog {
       WhatsNewEntry(
         versionCode = 39,
         versionName = "2.9.8",
-        headline = "Estándar Android 17 (API 37), modo AMOLED, Red local protegida y 60 FPS",
+        headline = "Modo Negro Puro AMOLED, notificaciones ordenadas y velocidad real",
         highlights =
           listOf(
             WhatsNewHighlight(
-              badge = "Android 17",
-              title = "Soporte oficial Android 17 (API 37) y permiso Red local",
-              detail =
-                "Flujo guiado para el permiso Red local (Dispositivos cercanos) en escáner LAN, ping al router " +
-                  "y pruebas a IPs locales, audio blindado en primer plano y permisos explícitos al compartir archivos.",
-              category = WhatsNewCategory.SEGURIDAD,
-            ),
-            WhatsNewHighlight(
               badge = "AMOLED",
-              title = "Modo Negro Puro AMOLED (#000000) y Material 3 Expressive",
+              title = "Modo Negro Puro para ahorrar batería en pantallas OLED",
               detail =
-                "Activa fondos negro real en Apariencia y alertas para ahorrar batería en pantallas OLED " +
-                  "conservando acentos vibrantes Material You y respuestas táctiles fluidas.",
+                "Activa fondos en negro absoluto en Apariencia conservando colores vivos y texto nítido " +
+                  "sin cambiar el modo claro.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Sistema",
-              title = "Píldoras en vivo, notificaciones agrupadas y Modo Escritorio",
+              title = "Avisos agrupados, progreso en vivo y pantallas grandes",
               detail =
-                "Escaneos activos con píldora en vivo (Live Updates API 36–37), alertas agrupadas en InboxStyle " +
-                  "sin resúmenes huérfanos, y ventanas redimensionables sin bloqueos ni reinicios.",
+                "Ordena las notificaciones para no llenar tu barra superior, muestra escaneos en curso " +
+                  "y adapta el diseño a tablets, plegables y ventanas libres.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
-              badge = "Red real",
-              title = "Latencia real al router y velocidad en MB/s en Chequeo Rápido",
+              badge = "Internet",
+              title = "Respuesta real al router y velocidad en MB/s",
               detail =
-                "Reemplaza el enlace teórico Wi-Fi por ping local real al router (ms) y, al medir velocidad, " +
-                  "muestra el resultado en MB/s reales y Mbps (1 MB/s = 8 Mbps) con etiqueta «Enlace al router».",
+                "Mide el tiempo real de respuesta hacia tu router y muestra la velocidad de descarga en " +
+                  "MB/s y Mbps para entender mejor tu conexión.",
               category = WhatsNewCategory.MEJORA,
             ),
             WhatsNewHighlight(
-              badge = "Fluidez",
-              title = "Changelog y revelado circular bloqueados a 60 FPS exactos",
+              badge = "Diseño",
+              title = "Transiciones suaves y guías antes de cada escaneo",
               detail =
-                "Sincronización por fotograma a 60 FPS (16.67 ms) con caché geométrica, favoritas/recientes " +
-                  "y guías claras antes de cada escaneo sin trabajo extra en pantallas de 90/120 Hz.",
+                "Mejora la fluidez de la ventana de novedades, añade herramientas favoritas y muestra " +
+                  "explicaciones claras antes de iniciar análisis.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
@@ -214,64 +245,40 @@ object WhatsNewChangelogCatalog {
       WhatsNewEntry(
         versionCode = 38,
         versionName = "2.9.8",
-        headline = "Chequeo Rápido, favoritas en buscador, revelado a 60 FPS y auditoría Wi-Fi",
+        headline = "Chequeo Rápido en 1 toque, favoritas y revisión de redes Wi-Fi",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Novedades",
-              title = "Cartelera con pestañas, índice y revelado a 60 FPS",
+              title = "Ventana con pestañas e índice de todas las herramientas",
               detail =
-                "Explora «Actual», el catálogo completo «Funciones» con acceso directo " +
-                  "y el «Historial» con transiciones circulares fijadas a 60 FPS estables.",
+                "Explora lo nuevo de esta versión, abre cualquier herramienta desde el índice «Funciones» " +
+                  "y consulta el historial de actualizaciones.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
-              badge = "Experiencia",
-              title = "Chequeo Rápido en 1 toque, favoritas y guías iniciales",
+              badge = "Inicio",
+              title = "Chequeo Rápido, favoritas y recientes",
               detail =
-                "Resumen inmediato de batería, espacio y red en Inicio, herramientas favoritas " +
-                  "y recientes en el buscador rápido, y estados iniciales claros en cada escáner.",
+                "Resume batería, espacio y red en un toque desde Inicio y guarda tus herramientas más " +
+                  "usadas en el buscador rápido.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Wi-Fi",
-              title = "Diálogo de auditoría de seguridad en redes nuevas",
+              title = "Aviso de seguridad al conectarte a redes nuevas",
               detail =
-                "Al conectarte a una red nueva muestra nivel de riesgo, recomendación práctica, " +
-                  "señal en dBm y botón directo para analizar la red local.",
+                "Al entrar a una red Wi-Fi desconocida te indica su nivel de riesgo, fuerza de señal " +
+                  "y te permite marcar tus redes habituales como confiables.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "Privacidad",
-              title = "Gestión de redes Wi-Fi de confianza (SHA-256)",
+              badge = "Permisos",
+              title = "Indicador claro de modo básico, Shizuku o Root",
               detail =
-                "Lista desplegable para olvidar una red o todas al instante usando solo huellas " +
-                  "truncadas, sin almacenar nombres ni contraseñas en claro.",
-              category = WhatsNewCategory.SEGURIDAD,
-            ),
-            WhatsNewHighlight(
-              badge = "Privilegios",
-              title = "Indicador dinámico de Shizuku y Root en vivo",
-              detail =
-                "Barra de estado con transiciones fluidas que refleja con claridad si estás en " +
-                  "modo Estándar, Shizuku o Power Root.",
+                "Muestra de forma visual qué nivel de acceso está activo y mejora la limpieza de archivos " +
+                  "temporales al instalar aplicaciones.",
               category = WhatsNewCategory.MEJORA,
-            ),
-            WhatsNewHighlight(
-              badge = "Instalador",
-              title = "Pulido y limpieza del instalador de APK",
-              detail =
-                "Mejor manejo de sesiones de instalación, prevención de duplicados y borrado " +
-                  "garantizado de archivos temporales al salir.",
-              category = WhatsNewCategory.MEJORA,
-            ),
-            WhatsNewHighlight(
-              badge = "Estabilidad",
-              title = "Cancelación cooperativa y código más modular",
-              detail =
-                "Paradas limpias en pruebas de almacenamiento, blindaje de contexto de aplicación " +
-                  "y mayor margen en los archivos clave de la app.",
-              category = WhatsNewCategory.CORRECCION,
             ),
           ),
       ),

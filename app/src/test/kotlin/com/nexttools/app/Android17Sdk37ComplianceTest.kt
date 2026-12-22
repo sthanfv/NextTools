@@ -181,10 +181,10 @@ class Android17Sdk37ComplianceTest {
     assertTrue("Transparencia de Permisos debe incluir sección Red Local (Android 17+)", permsJoined.contains("Red Local (Android 17+)"))
     assertTrue("Transparencia de Permisos debe mencionar Dispositivos cercanos", permsJoined.contains("Dispositivos cercanos"))
 
-    val currentWhatsNew = WhatsNewChangelogCatalog.resolveForVersion(39)
-    assertTrue("El titular v2.9.8 (39) debe reflejar Android 17 (API 37)", currentWhatsNew.headline.contains("Android 17"))
+    val currentWhatsNew = WhatsNewChangelogCatalog.resolveForVersion(40)
+    assertTrue("El titular v3.0.0 (40) debe reflejar Android 17", currentWhatsNew.headline.contains("Android 17"))
     assertTrue(
-      "Las novedades v2.9.8 deben destacar el permiso Red local",
+      "Las novedades v3.0.0 deben destacar el permiso Red local",
       currentWhatsNew.highlights.any { it.detail.contains("Red local", ignoreCase = true) },
     )
 

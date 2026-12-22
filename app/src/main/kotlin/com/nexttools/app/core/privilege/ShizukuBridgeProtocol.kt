@@ -30,18 +30,21 @@ internal object ShizukuBridgeProtocol {
     binderAlive: Boolean,
     granted: Boolean,
     installed: Boolean,
+    rootBuildEnabled: Boolean = false,
   ): String =
     when {
       activeTier == ActivePrivilegeTier.LEVEL_3_ROOT ->
-        "Root activo (uid 0): diagnóstico profundo y detención segura de apps listos."
+        "Acceso Root activo: diagnóstico profundo y cierre seguro de apps listos."
       activeTier == ActivePrivilegeTier.LEVEL_2_SHIZUKU ->
-        "Modo avanzado activo: limpieza de temporales, pausa de apps y desgaste real de batería listos."
+        "Acceso avanzado activo (Shizuku): limpieza de temporales, pausa de apps y desgaste real listos."
       binderAlive && !granted ->
-        "Shizuku está listo. Acepta el permiso para activar las funciones avanzadas."
+        "Shizuku está encendido. Acepta el permiso para activar las funciones avanzadas."
       installed ->
         "Shizuku está instalado pero apagado. Ábrelo primero para activar las funciones avanzadas."
+      rootBuildEnabled ->
+        "Modo básico activo. Puedes pedir permiso Root (Magisk) o usar Shizuku si deseas funciones extra."
       else ->
-        "Funcionando en modo normal. Instala Shizuku si quieres activar las funciones avanzadas opcionales."
+        "Modo básico activo. Instala Shizuku si quieres activar las funciones avanzadas opcionales."
     }
 
   suspend fun awaitBinderFuture(

@@ -90,30 +90,30 @@ object PrivilegeVisualPolicy {
         PrivilegeVisualSpec(
           status = PrivilegeVisualStatus.ROOT_ACTIVE,
           showInTopBar = true,
-          topBarShortLabel = "Nivel 3 • Root activo",
-          topBarDetail = "Control total de energía, carga y sistema desbloqueado",
-          bannerTitle = "Control total activo (Nivel 3 • Root)",
-          bannerDetail = "Límite de carga, gobernador CPU, limpieza profunda y telemetría completa disponibles.",
-          badgeTag = "uid 0",
+          topBarShortLabel = "Acceso Root activo",
+          topBarDetail = "Diagnóstico profundo, control de apps y ajustes de energía listos",
+          bannerTitle = "Acceso Root activo",
+          bannerDetail = "Límite de carga, ritmo del procesador, limpieza profunda y diagnóstico completo listos.",
+          badgeTag = "Root",
         )
       state.activeTier == ActivePrivilegeTier.LEVEL_2_SHIZUKU ->
         PrivilegeVisualSpec(
           status = PrivilegeVisualStatus.SHIZUKU_ACTIVE,
           showInTopBar = true,
-          topBarShortLabel = "Nivel 2 • Shizuku activo",
+          topBarShortLabel = "Shizuku activo",
           topBarDetail = "Limpieza profunda, pausa de apps y desgaste real listos",
-          bannerTitle = "Modo avanzado activo (Nivel 2 • Shizuku)",
-          bannerDetail = "Permisos avanzados activos sin Root: cachés, congelación de apps y telemetría real.",
-          badgeTag = if (state.shizukuUid == 0) "uid 0" else "uid 2000",
+          bannerTitle = "Acceso avanzado activo (Shizuku)",
+          bannerDetail = "Limpieza de temporales, pausa de apps y desgaste real de batería listos sin Root.",
+          badgeTag = if (state.shizukuUid == 0) "Shizuku + Root" else "Shizuku",
         )
       state.shizukuBinderAlive && !state.shizukuPermissionGranted ->
         PrivilegeVisualSpec(
           status = PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE,
           showInTopBar = true,
           topBarShortLabel = "Shizuku listo • Autorizar",
-          topBarDetail = "Toca para activar los permisos avanzados de Nivel 2",
+          topBarDetail = "Toca para activar las funciones avanzadas sin Root",
           bannerTitle = "Shizuku encendido y listo para conectar",
-          bannerDetail = "El servicio está activo. Concede el permiso a NextTools para desbloquear Nivel 2.",
+          bannerDetail = "El servicio está activo. Concede el permiso a NextTools para desbloquear funciones extra.",
           badgeTag = "Listo",
           actionLabel = "Autorizar",
         )
@@ -121,38 +121,42 @@ object PrivilegeVisualPolicy {
         PrivilegeVisualSpec(
           status = PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED,
           showInTopBar = true,
-          topBarShortLabel = "Shizuku detectado (apagado)",
-          topBarDetail = "Ábrelo con Depuración inalámbrica para activar Nivel 2",
+          topBarShortLabel = "Shizuku apagado",
+          topBarDetail = "Ábrelo e inicia el servicio para activar funciones extra",
           bannerTitle = "Shizuku instalado pero apagado",
-          bannerDetail = "NextTools detectó Shizuku en tu equipo. Enciende el servicio para usar funciones de Nivel 2.",
+          bannerDetail = "NextTools detectó Shizuku en tu teléfono. Enciende el servicio para activar funciones extra.",
           badgeTag = "Apagado",
           actionLabel = "Ver guía",
         )
-      else ->
+      else -> {
+        val detail =
+          if (state.rootBuildEnabled) "Herramientas básicas listas. Si tienes Magisk o Root puedes pedir acceso aquí, o usar Shizuku."
+          else "Herramientas básicas listas. Instala Shizuku si quieres funciones adicionales."
         PrivilegeVisualSpec(
           status = PrivilegeVisualStatus.STANDARD_NORMAL,
           showInTopBar = false,
-          topBarShortLabel = "Modo normal",
-          topBarDetail = "Funciones estándar sin permisos adicionales",
-          bannerTitle = "Modo normal activo (Nivel 1)",
-          bannerDetail = "Todas las herramientas públicas listas. Instala Shizuku si deseas activar Nivel 2.",
-          badgeTag = "Nivel 1",
+          topBarShortLabel = "Modo básico",
+          topBarDetail = "Herramientas estándar sin permisos adicionales",
+          bannerTitle = "Modo básico activo",
+          bannerDetail = detail,
+          badgeTag = "Básico",
         )
+      }
     }
 
   /** Mensaje breve para Snackbar cuando el usuario pulsa la franja superior de privilegios. */
   fun resolveTopStripFeedback(state: PrivilegeBridgeState): String =
     when (resolve(state).status) {
       PrivilegeVisualStatus.ROOT_ACTIVE ->
-        "Nivel 3 (Root) activo: todas las funciones avanzadas de energía y sistema están habilitadas."
+        "Acceso Root activo: diagnóstico profundo y ajustes avanzados de energía están disponibles."
       PrivilegeVisualStatus.SHIZUKU_ACTIVE ->
-        "Nivel 2 (Shizuku) activo: limpieza profunda de caché, gestión de apps y desgaste real listos."
+        "Shizuku activo: limpieza profunda de caché, gestión de apps y desgaste real listos."
       PrivilegeVisualStatus.SHIZUKU_READY_TO_AUTHORIZE ->
-        "Solicitando autorización a Shizuku para activar Nivel 2..."
+        "Solicitando permiso a Shizuku para activar las funciones avanzadas..."
       PrivilegeVisualStatus.SHIZUKU_INSTALLED_STOPPED ->
-        "Shizuku está instalado pero apagado. Ábrelo e inicia el servicio para activar Nivel 2."
+        "Shizuku está instalado pero apagado. Ábrelo e inicia el servicio para activar funciones extra."
       PrivilegeVisualStatus.STANDARD_NORMAL ->
-        "Modo normal activo. Puedes instalar Shizuku en Funciones avanzadas."
+        "Modo básico activo. Puedes activar Root o Shizuku desde el Centro de permisos."
     }
 
   /** Devuelve el color de acento semántico según el nivel visual actual y el tema activo. */

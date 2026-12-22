@@ -68,10 +68,10 @@ internal fun PowerRootControlCard(
   }
   val modeBadge =
     when {
-      status.rootGranted && status.advancedSystemWritesUnlocked -> "Escrituras activas"
-      status.rootGranted -> "Solo diagnóstico"
+      status.rootGranted && status.advancedSystemWritesUnlocked -> "Completo"
+      status.rootGranted -> "Modo seguro"
       status.detectedRootManagerPackage != null -> status.detectedRootManagerLabel
-      status.passiveSuBinaryDetected -> "Entorno su"
+      status.passiveSuBinaryDetected -> "Root listo"
       status.passiveDetectionChecked -> "Sin Root"
       else -> "Sin probar"
     }
@@ -79,21 +79,21 @@ internal fun PowerRootControlCard(
   val body: @Composable () -> Unit = {
     val passiveDetail =
       when {
-        status.rootGranted -> "Autorizado (uid 0 • ${status.detectedRootManagerLabel})"
+        status.rootGranted -> "Autorizado con ${status.detectedRootManagerLabel}"
         status.detectedRootManagerPackage != null ->
-          "${status.detectedRootManagerLabel} instalado${if (status.passiveSuBinaryDetected) " • binario su visible" else ""}"
-        status.passiveSuBinaryDetected -> "Binario su visible en el sistema"
-        status.passiveDetectionChecked -> "No se detectó gestor ni binario su visible"
+          "${status.detectedRootManagerLabel} instalado${if (status.passiveSuBinaryDetected) " • listo para pedir permiso" else ""}"
+        status.passiveSuBinaryDetected -> "Acceso Root disponible en este teléfono"
+        status.passiveDetectionChecked -> "No se detectó Magisk ni otro gestor visible"
         else -> status.detectedRootManagerLabel
       }
-    MetricKeyValueRow("Entorno Root detectado", passiveDetail)
+    MetricKeyValueRow("Gestor Root", passiveDetail)
     MetricKeyValueRow(
-      "Alcance activo",
+      "Qué puede hacer ahora",
       if (status.rootGranted) {
-        if (status.advancedSystemWritesUnlocked) "Diagnóstico, detener apps y ajustes del sistema"
-        else "Diagnóstico profundo y detención segura de apps"
+        if (status.advancedSystemWritesUnlocked) "Diagnóstico, cerrar apps y ajustes profundos del teléfono"
+        else "Diagnóstico profundo y cierre seguro de apps"
       } else {
-        "Comprobación pasiva (sin ventanas sorpresa)"
+        "No solicita permiso hasta que toques el botón"
       },
     )
 
@@ -209,14 +209,14 @@ internal fun PowerRootControlCard(
 
   if (embeddedInGroup) {
     com.nexttools.app.ui.components.CalmExpandableRow(
-      title = "Modo Root seguro (Nivel 3)",
+      title = "Control con Root (Magisk / KernelSU)",
       subtitle = status.lastActionReport,
       summaryBadge = modeBadge,
       initialExpanded = false,
     ) { body() }
   } else {
     CollapsibleGlassCard(
-      title = "Modo Root seguro (Nivel 3)",
+      title = "Control con Root (Magisk / KernelSU)",
       subtitle = status.lastActionReport,
       summaryBadge = modeBadge,
       initialExpanded = !status.rootGranted,

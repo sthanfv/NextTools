@@ -21,26 +21,30 @@ android {
   namespace = "com.nexttools.app"
   compileSdk = 37
 
-  val enablePowerRoot =
-    providers.gradleProperty("enablePowerRoot").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
   val playStoreStrict =
-    providers.gradleProperty("playStoreStrict").map { it.equals("true", ignoreCase = true) }.getOrElse(false) &&
-      !enablePowerRoot
+    providers.gradleProperty("playStoreStrict").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
+  val explicitPowerRoot = providers.gradleProperty("enablePowerRoot").orNull
+  val enablePowerRoot =
+    when {
+      playStoreStrict -> false
+      explicitPowerRoot != null -> explicitPowerRoot.equals("true", ignoreCase = true)
+      else -> true
+    }
   val enableDirectInstaller = !playStoreStrict
 
   defaultConfig {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 37
-    versionCode = 42
-    versionName = "3.1.2"
+    versionCode = 43
+    versionName = "3.1.3"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())
     buildConfigField(
       "String",
       "EDITION_LABEL",
-      if (enablePowerRoot) "\"Power Root (GitHub)\"" else "\"Estándar (Play Store / F-Droid)\"",
+      if (enablePowerRoot) "\"Completa (con Root opcional)\"" else "\"Estándar (Google Play / F-Droid)\"",
     )
   }
 

@@ -188,8 +188,9 @@ class Patch312SecurityQaAuditTest {
     assertTrue("HardwareAutostartRadarCard debe aplicar antirebote en acciones IPC", radarCard.contains("AUTOSTART_ACTION_DEBOUNCE_MS"))
 
     val gradle = File(projectRoot(), "app/build.gradle.kts").readText()
-    assertTrue(gradle.contains("versionCode = 42"))
-    assertTrue(gradle.contains("versionName = \"3.1.2\""))
+    val code = Regex("""versionCode\s*=\s*(\d+)""").find(gradle)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    assertTrue("versionCode debe ser >= 42 (actual: $code)", code >= 42)
+    assertTrue(gradle.contains("versionName = \"3.1."))
     val fastlaneNotes = File(projectRoot(), "fastlane/metadata/android/es-ES/changelogs/42.txt").readText().trim()
     assertTrue("Las notas Fastlane 42 deben existir y no superar 500 caracteres", fastlaneNotes.length in 40..500)
   }

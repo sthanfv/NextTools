@@ -356,7 +356,7 @@ class ProactiveAndSharePreloadV294Test {
       )
     assertEquals(PrivilegeVisualStatus.SHIZUKU_ACTIVE, activeShizuku.status)
     assertTrue(activeShizuku.showInTopBar)
-    assertEquals("uid 2000", activeShizuku.badgeTag)
+    assertEquals("Shizuku", activeShizuku.badgeTag)
 
     val activeRoot =
       PrivilegeVisualPolicy.resolve(
@@ -364,7 +364,7 @@ class ProactiveAndSharePreloadV294Test {
       )
     assertEquals(PrivilegeVisualStatus.ROOT_ACTIVE, activeRoot.status)
     assertTrue(activeRoot.showInTopBar)
-    assertEquals("uid 0", activeRoot.badgeTag)
+    assertEquals("Root", activeRoot.badgeTag)
 
     val rootDir = generateSequence(File(".").absoluteFile) { it.parentFile }
       .first { File(it, "app/src/main/AndroidManifest.xml").exists() }

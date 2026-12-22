@@ -125,7 +125,14 @@ class ShizukuPrivilegeBridge(private val context: Context) {
         binderAlive && granted -> ActivePrivilegeTier.LEVEL_2_SHIZUKU
         else -> ActivePrivilegeTier.LEVEL_1_PUBLIC_SDK
       }
-    val summary = ShizukuBridgeProtocol.buildStatusSummary(activeTier, binderAlive, granted, installed)
+    val summary =
+      ShizukuBridgeProtocol.buildStatusSummary(
+        activeTier = activeTier,
+        binderAlive = binderAlive,
+        granted = granted,
+        installed = installed,
+        rootBuildEnabled = BuildConfig.POWER_ROOT_ENABLED,
+      )
 
     val appProcessUid = runCatching { Process.myUid() }.getOrDefault(-1)
     val shizukuUid = if (binderAlive) runCatching { Shizuku.getUid() }.getOrNull() else null

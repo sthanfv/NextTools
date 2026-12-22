@@ -54,31 +54,31 @@ internal fun PrivilegeCenterCard(
   val body: @Composable () -> Unit = {
     PrivilegeStatusBanner(privilegeState = privilegeState)
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-    MetricKeyValueRow("Modo normal", "Listo (espacio por app, Wi-Fi, señal móvil y bloqueo local)")
+    MetricKeyValueRow("Funciones básicas", "Listas (espacio por app, Wi-Fi, señal móvil y bloqueo local)")
     val shizukuStatusText =
       when {
-        privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted -> "Activo y listo (Nivel 2)"
-        privilegeState.shizukuBinderAlive -> "Encendido, listo para autorizar"
+        privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted -> "Conectado y listo"
+        privilegeState.shizukuBinderAlive -> "Encendido, falta autorizar"
         privilegeState.shizukuInstalled -> "Instalado, falta encenderlo"
         else -> "No instalado (opcional)"
       }
-    MetricKeyValueRow("Modo avanzado (Shizuku)", shizukuStatusText)
+    MetricKeyValueRow("Sin Root (Shizuku)", shizukuStatusText)
     if (privilegeState.rootBuildEnabled) {
       val rootModeText =
         when {
           privilegeState.rootGranted && powerRootStatus.advancedSystemWritesUnlocked ->
-            "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Ajustes avanzados)"
+            "Activo con ${powerRootStatus.detectedRootManagerLabel} (ajustes completos)"
           privilegeState.rootGranted ->
-            "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Solo diagnóstico)"
+            "Activo con ${powerRootStatus.detectedRootManagerLabel} (modo seguro)"
           powerRootStatus.detectedRootManagerPackage != null ->
-            "${powerRootStatus.detectedRootManagerLabel} detectado (sin autorizar)"
-          powerRootStatus.passiveSuBinaryDetected -> "Entorno su visible (sin autorizar)"
-          powerRootStatus.passiveDetectionChecked -> "No detectado en este equipo"
+            "${powerRootStatus.detectedRootManagerLabel} detectado (sin permiso aún)"
+          powerRootStatus.passiveSuBinaryDetected -> "Disponible en este teléfono (sin permiso aún)"
+          powerRootStatus.passiveDetectionChecked -> "No detectado (puedes probar manualmente)"
           else -> "Listo para comprobar"
         }
-      MetricKeyValueRow("Acceso Root (Nivel 3)", rootModeText)
+      MetricKeyValueRow("Acceso Root (Magisk / KernelSU)", rootModeText)
     } else {
-      MetricKeyValueRow("Acceso Root (Nivel 3)", "Edición Power Root (GitHub)")
+      MetricKeyValueRow("Acceso Root", "No incluido en la edición Google Play")
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -170,12 +170,12 @@ internal fun PrivilegeCenterCard(
 
     if (!privilegeState.shizukuPermissionGranted && !privilegeState.rootGranted) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-      ExpandableTechnicalSection(toggleTitle = "Guía rápida: activar Shizuku en 3 pasos") {
+      ExpandableTechnicalSection(toggleTitle = "Cómo activar Shizuku sin Root (3 pasos)") {
         Text(
           text =
-            "1. Instala Shizuku (Play Store o GitHub) y abre Opciones de desarrollador en tu teléfono.\n" +
-              "2. Activa «Depuración inalámbrica», entra en Shizuku → Emparejar e inicia el servicio (o inícialo con Root si tu equipo es Root).\n" +
-              "3. Regresa aquí, pulsa «Comprobar estado» y toca «Activar permiso» para conceder acceso seguro.",
+            "1. Instala Shizuku (desde Play Store o GitHub) y abre Opciones de desarrollador en tu teléfono.\n" +
+              "2. Activa «Depuración inalámbrica», entra en Shizuku → Emparejar e inicia el servicio.\n" +
+              "3. Vuelve aquí, toca «Comprobar estado» y luego «Activar permiso».",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -183,24 +183,24 @@ internal fun PrivilegeCenterCard(
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-    ExpandableTechnicalSection(toggleTitle = "Permisos y UID en vivo") {
-      val appUidText = if (privilegeState.appProcessUid >= 0) "uid ${privilegeState.appProcessUid} (app normal)" else "Pendiente"
-      val shizukuUidText =
+    ExpandableTechnicalSection(toggleTitle = "Detalle del nivel de acceso") {
+      val appAccessText = if (privilegeState.appProcessUid >= 0) "Aplicación normal" else "Pendiente"
+      val shizukuAccessText =
         when (privilegeState.shizukuUid) {
-          0 -> "uid 0 (Shizuku sobre Root)"
-          2000 -> "uid 2000 (Shizuku ADB)"
+          0 -> "Conectado usando Root"
+          2000 -> "Conectado sin Root"
           null -> "Sin conexión"
-          else -> "uid ${privilegeState.shizukuUid}"
+          else -> "Conectado"
         }
-      val rootUidText =
+      val rootAccessText =
         when {
-          !privilegeState.rootBuildEnabled -> "Excluido en Estándar (Play / F-Droid)"
-          privilegeState.rootProbeUid == 0 -> "uid 0 (${powerRootStatus.detectedRootManagerLabel})"
-          else -> "No concedido"
+          !privilegeState.rootBuildEnabled -> "No incluido en edición Google Play"
+          privilegeState.rootProbeUid == 0 -> "Autorizado (${powerRootStatus.detectedRootManagerLabel})"
+          else -> "Aún sin permiso"
         }
-      MetricKeyValueRow("UID de NextTools", appUidText)
-      MetricKeyValueRow("UID de Shizuku", shizukuUidText)
-      MetricKeyValueRow("UID de Root (su)", rootUidText)
+      MetricKeyValueRow("Acceso de NextTools", appAccessText)
+      MetricKeyValueRow("Acceso por Shizuku", shizukuAccessText)
+      MetricKeyValueRow("Acceso Root directo", rootAccessText)
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
       TactileFilledTonalButton(
         onClick = {
@@ -210,7 +210,7 @@ internal fun PrivilegeCenterCard(
         modifier = Modifier.fillMaxWidth().testTag("privilege_verify_uid_button"),
         contentPadding = CompactButtonPadding,
       ) {
-        Text("Verificar UID ahora", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Comprobar permisos ahora", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }

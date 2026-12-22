@@ -60,7 +60,7 @@ class Phase1PolishAndToolsV310Test {
         suBinaryVisible = true,
         rootGranted = true,
       )
-    assertTrue(grantedMsg.contains("verificado", ignoreCase = true) && grantedMsg.contains("KernelSU"))
+    assertTrue(grantedMsg.contains("activo", ignoreCase = true) && grantedMsg.contains("KernelSU"))
   }
 
   @Test

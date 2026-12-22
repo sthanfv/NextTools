@@ -65,20 +65,21 @@ object PowerRootGuard {
   val ROOT_MANAGER_GUIDE_STEPS: List<Pair<String, String>> =
     listOf(
       "Magisk" to
-        "Pulsa «Probar y solicitar acceso Root» y acepta la ventana emergente. Si no aparece, revisa que NextTools no esté marcado en la DenyList de Magisk.",
+        "Toca «Probar y solicitar Root» y acepta la ventana de superusuario. " +
+          "Si no aparece, revisa que NextTools no esté marcada en la lista oculta (DenyList) de Magisk.",
       "KernelSU / KernelSU Next" to
-        "Por seguridad, KernelSU no muestra aviso automático: abre KernelSU Manager → Superusuario, " +
-          "activa NextTools y vuelve aquí para pulsar el botón de prueba.",
+        "Por seguridad, KernelSU no muestra aviso automático: abre KernelSU → Superusuario, " +
+          "activa NextTools y vuelve aquí para tocar el botón de prueba.",
       "APatch" to
-        "Abre APatch → Superusuario, concede permiso a NextTools y regresa a esta pantalla para verificar el acceso en modo diagnóstico seguro.",
+        "Abre APatch → Superusuario, concede permiso a NextTools y regresa aquí para activar el acceso en modo seguro.",
     )
 
   /**
-   * Explicación transparente para la edición Estándar (Google Play / F-Droid), libre de binarios Root.
+   * Explicación transparente para la edición de Google Play, libre de código Root directo.
    */
   const val STANDARD_EDITION_ROOT_NOTE: String =
-    "Esta es la edición Estándar (Google Play / F-Droid): por políticas de tienda no incluye código de acceso Root directo. " +
-      "Si tu equipo tiene Root, puedes usar Shizuku iniciado por Root (uid 0) ahora mismo, o instalar la edición firmada Power Root desde GitHub Releases."
+    "Esta es la edición para Google Play: por normas de la tienda no incluye acceso Root directo. " +
+      "Si tu teléfono tiene Root, puedes usar Shizuku con Root ahora mismo o instalar la edición Power Root desde GitHub."
 
   private const val MAX_DUMPSYS_ALARM_CHARS = 65_536
   private const val MAX_DUMPSYS_CHECKIN_CHARS = 98_304
@@ -123,19 +124,19 @@ object PowerRootGuard {
   ): String =
     when {
       rootGranted ->
-        "Root verificado (uid 0 • $managerLabel) • Diagnóstico profundo y detención segura activos."
+        "Acceso Root activo con $managerLabel • Modo seguro (lectura profunda y cierre de apps)."
       managerLabel == "KernelSU" || managerLabel == "APatch" ->
-        "$managerLabel detectado. Activa NextTools en $managerLabel → Superusuario y pulsa «Probar Root»."
+        "$managerLabel detectado. Activa NextTools en $managerLabel → Superusuario y toca «Probar y solicitar Root»."
       managerLabel == "Magisk" ->
         if (suBinaryVisible) {
-          "Magisk y entorno su detectados. Pulsa «Probar y solicitar Root» para autorizar el modo diagnóstico."
+          "Magisk detectado y listo. Toca «Probar y solicitar Root» para conceder acceso en modo seguro."
         } else {
-          "Magisk detectado. Pulsa «Probar y solicitar Root» o revisa que NextTools no esté en DenyList."
+          "Magisk detectado. Toca «Probar y solicitar Root» o revisa que NextTools no esté en la lista oculta (DenyList)."
         }
       suBinaryVisible ->
-        "Entorno Root detectado en el sistema. Pulsa «Probar y solicitar Root» para autorizar."
+        "Acceso Root disponible en este teléfono. Toca «Probar y solicitar Root» para autorizar."
       else ->
-        "No se detectó entorno Root visible en este equipo. Si usas un gestor oculto, puedes probar manualmente."
+        "No se detectó Root visible en este teléfono. Si ocultaste Magisk, toca «Probar y solicitar Root»."
     }
 
   /**

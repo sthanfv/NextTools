@@ -1,8 +1,8 @@
 package com.nexttools.app.core.legal
 
 /**
- * Entradas históricas del catálogo «¿Qué hay de nuevo?» (compilaciones 29–36) separadas
- * en archivo hermano interno para preservar la regla estricta de modularidad (≤ 450 líneas).
+ * Entradas históricas del catálogo «¿Qué hay de nuevo?» (compilaciones 29–36) redactadas
+ * en español cotidiano comprensible para cualquier usuario y separadas por modularidad.
  */
 internal object WhatsNewHistoricalEntries {
 
@@ -11,30 +11,30 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 36,
         versionName = "2.9.7",
-        headline = "Cero falsos positivos en Escudo APK y estado Optimizada",
+        headline = "Escudo de apps sin falsas alertas y estado de apps optimizadas",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Escudo",
-              title = "Sin falsos rastreadores al auto-auditarse",
+              title = "Sin falsas alarmas al analizar NextTools",
               detail =
-                "Las firmas de rastreadores se decodifican en ejecución para que NextTools no " +
-                  "reporte sus propias definiciones como SDKs de publicidad.",
+                "Corrige el análisis propio para que NextTools nunca se marque por error como si " +
+                  "tuviera rastreadores de publicidad.",
               category = WhatsNewCategory.CORRECCION,
             ),
             WhatsNewHighlight(
               badge = "Energía",
-              title = "Indicador visual «Detenida / Limitada»",
+              title = "Aviso claro cuando una app ya fue limitada",
               detail =
-                "En Monitor de Batería → Segundo plano, cada app optimizada se atenúa con " +
-                  "insignia verde y botón deshabilitado hasta volver a auditar.",
+                "En el monitor de batería, cada app que detienes o limitas queda marcada en verde " +
+                  "para saber al instante cuáles ya revisaste.",
               category = WhatsNewCategory.MEJORA,
             ),
             WhatsNewHighlight(
               badge = "Instalador",
-              title = "Aviso flotante del resultado",
+              title = "Confirmación inmediata al instalar apps",
               detail =
-                "Muestra un mensaje flotante inmediato confirmando si el paquete se instaló o por qué se detuvo.",
+                "Muestra un aviso claro indicando si la aplicación se instaló bien o por qué se detuvo.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
@@ -42,31 +42,30 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 35,
         versionName = "2.9.6",
-        headline = "Instalador de paquetes verificado con PackageInstaller",
+        headline = "Instalador verificado de archivos APK y paquetes divididos",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Instalador",
-              title = "Sesiones transaccionales APK y Split APK",
+              title = "Instala archivos APK y paquetes completos desde la app",
               detail =
-                "Instala o actualiza paquetes .apk, .apks, .apkm y .xapk desde NextTools usando " +
-                  "PackageInstaller.Session con verificación fsync y confirmación oficial de Android.",
+                "Permite instalar o actualizar archivos .apk, .apks, .apkm y .xapk con la ventana " +
+                  "oficial de confirmación de Android.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Seguridad",
-              title = "Verificación X.509, ABI y anti-downgrade",
+              title = "Revisa firma, compatibilidad y permisos antes de instalar",
               detail =
-                "Compara la firma del autor contra la app instalada, revisa permisos nuevos en " +
-                  "actualizaciones y bloquea paquetes incompatibles con tu procesador o versión de Android.",
+                "Comprueba que el autor coincida con la app ya instalada, avisa si pide permisos nuevos " +
+                  "y bloquea instaladores incompatibles con tu teléfono.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "Edición",
-              title = "Aislamiento limpio para Play Store",
+              badge = "Tienda",
+              title = "Edición limpia para Google Play",
               detail =
-                "El permiso REQUEST_INSTALL_PACKAGES se aísla en src/installer/ y se excluye por " +
-                  "completo al compilar con -PplayStoreStrict=true.",
+                "Permite generar una versión dedicada para tienda sin el permiso de instalación directa.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
           ),
@@ -74,30 +73,30 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 34,
         versionName = "2.9.5",
-        headline = "Apertura universal de archivos y asistente Wi-Fi inteligente",
+        headline = "Abre archivos directo con NextTools y cuida tus redes Wi-Fi",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Archivos",
-              title = "«Abrir con NextTools» en fotos, PDF, APK y .txt",
+              title = "«Abrir con NextTools» en fotos, PDF, apps y textos",
               detail =
-                "Abre imágenes, PDFs, textos cifrados y archivos .apk directamente desde tu gestor " +
-                  "de archivos para revisarlos 100 % sin conexión antes de instalarlos.",
+                "Abre imágenes, documentos PDF, mensajes protegidos y archivos APK directamente desde " +
+                  "tu gestor de archivos sin usar Internet.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Wi-Fi",
-              title = "Detección de redes nuevas con lista de confianza",
+              title = "Lista de redes Wi-Fi de confianza",
               detail =
-                "Ofrece analizar cada red Wi-Fi nueva a la que te conectes y permite marcar tus " +
-                  "redes habituales como confiables en un toque sin drenar batería.",
+                "Te ofrece revisar cada red Wi-Fi nueva y te deja marcar tus redes habituales como " +
+                  "seguras en un toque sin gastar batería.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
               badge = "Búsqueda",
-              title = "Buscador interno ampliado por formato",
+              title = "Buscador rápido por tipo de archivo",
               detail =
-                "Encuentra al instante herramientas buscando por tipo de archivo (.apk, .pdf, foto, .txt o NX2).",
+                "Encuentra al instante la herramienta adecuada buscando por foto, PDF, app o texto.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
@@ -105,31 +104,31 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 33,
         versionName = "2.9.4",
-        headline = "NextTools proactiva y Share Sheet completo",
+        headline = "Compartir archivos hacia NextTools y avisos preventivos ligeros",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Sistema",
-              title = "Share Sheet con precarga automática",
+              title = "Comparte y analiza sin pasos intermedios",
               detail =
-                "Al compartir un PDF se abre en el visor local (y detecta archivos con contraseña), " +
-                  "las fotos se analizan en EXIF, NX2/NT1 van a Claves y los enlaces a QR.",
+                "Al compartir un PDF se abre listo para leer, las fotos muestran sus datos ocultos, " +
+                  "los mensajes protegidos van a tu bóveda y los enlaces al escáner QR.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
-              badge = "Proactiva",
-              title = "Cuidado ligero con JobScheduler",
+              badge = "Cuidado",
+              title = "Avisos opcionales de Wi-Fi y chequeo periódico ligero",
               detail =
-                "Activa avisos opcionales al conectarte a una Wi-Fi nueva (abierta o débil) y un " +
-                  "chequeo periódico silencioso cada ~12 h sin drenar batería.",
+                "Avisa si entras a una red Wi-Fi abierta o débil y ofrece una revisión silenciosa " +
+                  "dos veces al día sin consumir batería.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Privacidad",
-              title = "Cero datos sensibles guardados",
+              title = "Sin guardar datos personales ni nombres de redes",
               detail =
-                "Las redes Wi-Fi se comparan con huellas SHA-256 locales y las URIs de compartir " +
-                  "aceptan únicamente content://.",
+                "Tus redes confiables se recuerdan de forma anónima en tu propio teléfono sin guardar " +
+                  "nombres ni contraseñas.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
           ),
@@ -137,25 +136,25 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 32,
         versionName = "2.9.3",
-        headline = "Novedades integradas en la app",
+        headline = "Resumen de novedades integrado en la aplicación",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Nuevo",
               title = "Ventana «¿Qué hay de nuevo?»",
-              detail = "Cada vez que actualices NextTools verás un resumen visual con las mejoras de la versión.",
+              detail = "Cada vez que actualices NextTools verás un resumen claro con las mejoras de la versión.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Diseño",
-              title = "Cierre flotante y limpio",
-              detail = "Botón de cerrar flotante fuera de la tarjeta y sin fondo para una lectura despejada.",
+              title = "Cierre flotante y lectura despejada",
+              detail = "Botón de cerrar cómodo fuera de la tarjeta para leer sin distracciones.",
               category = WhatsNewCategory.MEJORA,
             ),
             WhatsNewHighlight(
               badge = "Permisos",
-              title = "UID en vivo (Shizuku y Root)",
-              detail = "Consulta el UID real de NextTools, Shizuku y Root desde Equipo → Salud → Funciones avanzadas.",
+              title = "Estado en vivo de permisos avanzados",
+              detail = "Consulta si estás usando modo básico, Shizuku o Root desde el Centro de permisos.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
           ),
@@ -163,19 +162,19 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 31,
         versionName = "2.9.2",
-        headline = "Control avanzado de permisos y UID en vivo",
+        headline = "Control más claro de permisos avanzados",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Permisos",
-              title = "Verificación de UID en tiempo de ejecución",
-              detail = "Comprueba en un toque si Shizuku corre en ADB (uid 2000), Root (uid 0) o modo normal.",
+              title = "Comprobación rápida de permisos activos",
+              detail = "Verifica en un toque si estás usando funciones básicas, Shizuku o acceso Root.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
-              badge = "Privacidad",
-              title = "Aislamiento intacto para tiendas",
-              detail = "La edición Estándar (Play / F-Droid) excluye por completo cualquier comando Root.",
+              badge = "Tienda",
+              title = "Separación limpia para tiendas oficiales",
+              detail = "Permite ofrecer una compilación pensada para Google Play sin acceso Root directo.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
           ),
@@ -183,25 +182,25 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 30,
         versionName = "2.9.1",
-        headline = "Integración nativa y escudo reforzado",
+        headline = "Compartir desde otras apps y escudo reforzado",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Sistema",
-              title = "Hoja de compartir nativa",
-              detail = "Comparte fotos, PDF, enlaces o textos cifrados directamente hacia NextTools.",
+              title = "Envía archivos directo desde cualquier app",
+              detail = "Comparte fotos, PDF, enlaces o mensajes protegidos directamente hacia NextTools.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Seguridad",
-              title = "Detección anti-rastreadores",
-              detail = "El Escudo APK alerta sobre combinaciones sospechosas de permisos sin falsos positivos.",
+              title = "Mejor detección de apps con permisos riesgosos",
+              detail = "El Escudo avisa ante combinaciones sospechosas de permisos con menos falsas alertas.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "Red",
-              title = "Contador en cortafuegos local",
-              detail = "Visualiza cuántos paquetes fueron bloqueados en la sesión activa sin drenar batería.",
+              badge = "Internet",
+              title = "Contador en el bloqueo local de Internet",
+              detail = "Muestra cuántos intentos de conexión fueron bloqueados en tu sesión actual.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
@@ -209,25 +208,25 @@ internal object WhatsNewHistoricalEntries {
       WhatsNewEntry(
         versionCode = 29,
         versionName = "2.9.0",
-        headline = "Diagnóstico con plan de cura guiado",
+        headline = "Diagnóstico con guía paso a paso para mejorar tu equipo",
         highlights =
           listOf(
             WhatsNewHighlight(
               badge = "Salud",
               title = "¿Cómo llegar al 100 %?",
-              detail = "Desglose claro de qué resta puntos y accesos directos para recuperarlos al instante.",
+              detail = "Explica qué está restando puntos a tu teléfono y ofrece botones directos para solucionarlo.",
               category = WhatsNewCategory.NUEVO,
             ),
             WhatsNewHighlight(
               badge = "Medición",
               title = "Antes y después en Limpieza Rápida",
-              detail = "Compara en vivo cuántos puntos de salud y MB de RAM recuperaste.",
+              detail = "Muestra al momento cuántos puntos de salud y cuánta memoria recuperaste.",
               category = WhatsNewCategory.MEJORA,
             ),
             WhatsNewHighlight(
               badge = "Diseño",
-              title = "Mosaicos Bento accionables",
-              detail = "Toca Batería, Temperatura, RAM o Espacio para saltar justo a su herramienta.",
+              title = "Accesos rápidos en las tarjetas principales",
+              detail = "Toca Batería, Temperatura, Memoria o Espacio para ir directo a su herramienta.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),
