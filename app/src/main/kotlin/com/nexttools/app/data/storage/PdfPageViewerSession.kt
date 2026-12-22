@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.graphics.createBitmap
+import com.nexttools.app.BuildConfig
 
 /**
  * Resultado del renderizado local de una página PDF con detalle diagnóstico opcional
@@ -204,11 +205,11 @@ class PdfPageViewerSession(
         PdfRenderResult(rendered)
       } catch (oom: OutOfMemoryError) {
         val detail = PdfPageCachePolicy.formatRenderError(oom)
-        Log.w(TAG, "Memoria insuficiente al renderizar página $safeIndex: $detail")
+        logDebugWarn("Memoria insuficiente al renderizar página $safeIndex: $detail")
         PdfRenderResult(null, "Memoria insuficiente ($detail)")
       } catch (err: Exception) {
         val detail = PdfPageCachePolicy.formatRenderError(err)
-        Log.w(TAG, "Error al renderizar página $safeIndex: $detail", err)
+        logDebugWarn("Error al renderizar página $safeIndex: $detail", err)
         PdfRenderResult(null, detail)
       }
     }
@@ -259,11 +260,11 @@ class PdfPageViewerSession(
           }
         PdfRenderResult(rendered)
       } catch (oom: OutOfMemoryError) {
-        Log.w(TAG, "Memoria justa para render HD de página $safeIndex: ${oom.message}")
+        logDebugWarn("Memoria justa para render HD de página $safeIndex: ${oom.message}")
         PdfRenderResult(pageCache[safeIndex])
       } catch (err: Exception) {
         val detail = PdfPageCachePolicy.formatRenderError(err)
-        Log.w(TAG, "Error en render HD página $safeIndex: $detail", err)
+        logDebugWarn("Error en render HD página $safeIndex: $detail", err)
         PdfRenderResult(pageCache[safeIndex], detail)
       }
     }
@@ -289,7 +290,7 @@ class PdfPageViewerSession(
           ?: return null to "No se obtuvo acceso al archivo."
       } catch (err: Exception) {
         val detail = PdfPageCachePolicy.formatRenderError(err)
-        Log.w(TAG, "No se pudo abrir FileDescriptor PDF: $detail", err)
+        logDebugWarn("No se pudo abrir FileDescriptor PDF: $detail", err)
         return null to detail
       }
     return try {
@@ -300,9 +301,14 @@ class PdfPageViewerSession(
     } catch (err: Exception) {
       runCatching { pfd.close() }
       val detail = PdfPageCachePolicy.formatRenderError(err)
-      Log.w(TAG, "PdfRenderer rechazó el archivo: $detail", err)
+      logDebugWarn("PdfRenderer rechazó el archivo: $detail", err)
       null to detail
     }
+  }
+
+  private fun logDebugWarn(message: String, err: Throwable? = null) {
+    if (!BuildConfig.DEBUG) return
+    if (err != null) Log.w(TAG, message, err) else Log.w(TAG, message)
   }
 
   private companion object {

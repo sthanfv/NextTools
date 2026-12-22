@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
@@ -33,8 +34,13 @@ object ApkSessionInstallerEngine {
   private const val STAGE_DIR_NAME = "apk_stage"
   private const val MAX_OWN_ACTIVE_SESSIONS = 3
 
+  private val installSessionMutex = Mutex()
   private val _sessionState = MutableStateFlow(ApkInstallSessionState())
   val sessionState: StateFlow<ApkInstallSessionState> = _sessionState.asStateFlow()
+
+  /** Indica si existe una transferencia de sesión `PackageInstaller` en curso para bloquear purgas concurrentes. */
+  val isInstallInFlight: Boolean
+    get() = installSessionMutex.isLocked
 
   /** Indica si esta compilación incluye soporte directo `PackageInstaller` (excluido solo en `-PplayStoreStrict=true`). */
   fun isDirectInstallerEnabledInBuild(): Boolean = BuildConfig.DIRECT_INSTALLER_ENABLED
@@ -65,6 +71,21 @@ object ApkSessionInstallerEngine {
     context: Context,
     summary: ExternalApkAuditSummary,
     allowRiskySignatureOrDowngrade: Boolean = false,
+  ): Result<Int> {
+    if (!installSessionMutex.tryLock()) {
+      return Result.failure(IllegalStateException("Ya hay una instalación en curso. Espera a que termine."))
+    }
+    return try {
+      executeVerifiedInstallSessionLocked(context, summary, allowRiskySignatureOrDowngrade)
+    } finally {
+      installSessionMutex.unlock()
+    }
+  }
+
+  private suspend fun executeVerifiedInstallSessionLocked(
+    context: Context,
+    summary: ExternalApkAuditSummary,
+    allowRiskySignatureOrDowngrade: Boolean,
   ): Result<Int> =
     withContext(Dispatchers.IO) {
       val appCtx = context.applicationContext

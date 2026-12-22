@@ -1,6 +1,6 @@
-# NextTools v3.1.0
+# NextTools v3.1.2
 
-![Versión](https://img.shields.io/badge/versión-v3.1.0-2563EB?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v3.1.2-2563EB?style=flat-square)
 [![Último Release](https://img.shields.io/github/v/release/sthanfv/NextTools?label=release&color=2563EB&style=flat-square)](https://github.com/sthanfv/NextTools/releases/latest)
 [![Descargas](https://img.shields.io/github/downloads/sthanfv/NextTools/total?label=descargas&color=16A34A&style=flat-square)](https://github.com/sthanfv/NextTools/releases)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
@@ -45,7 +45,7 @@
 
 ---
 
-## Módulos y Herramientas (v2.9.0)
+## Módulos y Herramientas (v3.1.2 — Parche de Auditoría Forense y Blindaje Integral)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud (Diseño Calmo Material 3 + Perfiles Rápidos + Cura Guiada al 100 % + Alerta Inteligente de Carga 80 %):** Superficie descansada con bordes suaves (`0.75 dp`), encabezados calmos (`CalmSectionHeader`) y 3 grupos tonales ordenados (*Energía y estado*, *Privilegios y diagnóstico avanzado*, *Personalización y alertas*) sobre el anillo `spring` táctil y los **mosaicos Bento 2×2 accionables**. Incluye **Perfiles Rápidos de Optimización (*Ahorro* / *Equilibrado* / *Juego*)** conformes a las políticas de Android y Google Play (`QuickOptimizationProfilePolicy` + `QuickOptimizationProfileRepository`, sincronizados con *Limpieza y Juegos*, con ajustes locales reales y accesos oficiales a *Ahorro de batería* / *No Molestar* en Nivel 1 más acciones seguras opcionales en Nivel 2/3), **Plan de Cura Guiada (`DeviceHealthRemediationEngine` + `HealthCurePlanSection`)**, **Limpieza Rápida con medición antes vs después**, *Chequeo rápido*, *Salud de batería* con acceso al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`, historial offline 7/30 días), **Alerta Inteligente de Carga configurable (`80 %` / `85 %` / `90 %`)** con píldora en vivo promocionada en Android 16–17 (`SmartChargeNotificationPolicy` + `HardwareSmartChargeSettingsSection`, 100 % funcional sin Root), **Centro de Privilegios unificado (3 Niveles)** con detección pasiva de Root (en `Dispatchers.IO`, sin popup sorpresa) y acceso directo al gestor en edición Power, **Auditoría BMS y despertadores**, **Procesos reales RAM/CPU accionables en 1 toque (*Detener* y *Limitar* protegidos por `UadSafetyCatalog`)**, **Motor Root Aislado + Telemetría Profunda Nivel 3** y selector dinámico de tema.
@@ -90,7 +90,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.7.0` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.6.0` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `3.1.0` (`versionCode = 41`, SemVer oficial en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/`) |
+| **Versión de la app** | `3.1.1` (`versionCode = 41`, política de parches `3.1.x` en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/changelogs/41.txt`) |
 | **Estándares y guías oficiales** | [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 | **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 

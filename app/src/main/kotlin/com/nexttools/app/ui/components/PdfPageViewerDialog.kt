@@ -56,6 +56,7 @@ import com.nexttools.app.data.storage.PdfPageViewerSession
 import com.nexttools.app.data.storage.PdfReadingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -126,9 +127,11 @@ internal fun NativePdfPageViewerDialog(
       renderFailed = false
       renderErrorDetail = null
       scrollState.scrollTo(0)
-    } else if (pageBitmap == null) {
+    } else {
+      // Limpia el bitmap previo si la página solicitada falla para no mostrar contenido desfasado
+      pageBitmap = null
       renderFailed = true
-      renderErrorDetail = result.errorDetail
+      renderErrorDetail = result.errorDetail ?: "No se pudo mostrar la página ${currentPage + 1}."
     }
     isLoadingPage = false
     withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, safePageCount, targetWidthPx = 1280) }
@@ -137,11 +140,14 @@ internal fun NativePdfPageViewerDialog(
   // Re-renderizado nítido HD puntual cuando el usuario acerca la letra para leer sin pixelado
   LaunchedEffect(session, currentPage, zoomScale) {
     if (zoomScale < PdfPageCachePolicy.HD_ZOOM_TRIGGER_SCALE || hdRenderedForPage == currentPage) return@LaunchedEffect
+    val targetPage = currentPage
     delay(180L)
-    val hdResult = withContext(Dispatchers.IO) { session.renderHighDetailPage(currentPage, zoomScale) }
+    val hdResult = withContext(Dispatchers.IO) { session.renderHighDetailPage(targetPage, zoomScale) }
+    ensureActive()
+    if (targetPage != currentPage) return@LaunchedEffect
     hdResult.bitmap?.let { crisp ->
       pageBitmap = crisp
-      hdRenderedForPage = currentPage
+      hdRenderedForPage = targetPage
     }
   }
 

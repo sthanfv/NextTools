@@ -1,5 +1,4 @@
-• Diseño calmo Material 3 en Salud, Limpieza, Red y Utilidades con detección pasiva de Root.
-• Perfiles rápidos (Ahorro / Equilibrado / Juego) y alerta inteligente de carga 80 % con píldora en vivo.
-• Radar de inicio automático/permisos en 2º plano con lote seguro y radar SAF de archivos pesados (≥ 20 MB).
-• Visor PDF con zoom HD 3.5×, modos Nocturno/Sepia e Ir a página, unión de PDF, compresión de fotos y comparador DNS DoH.
-• Nuevos mosaicos rápidos: Bloqueo Red y Monitor Salud.
+Parche NextTools v3.1.1 (Compilación 41):
+• Limpiador SAF y duplicados: borrado verificado post-acción, orden seguro de carpetas vacías anidadas, timeout acotado y causa clara ante bloqueos OEM.
+• Fotos, compresor y PDF: corrección de formato WebP/JPEG, rollback automático de archivos vacíos (0 B), cancelación cooperativa y timeouts.
+• Gobernanza y red: verificación real de RUN_ANY_IN_BACKGROUND, delta real StatFs en limpieza, DNS con timeout y cortafuegos transparente.

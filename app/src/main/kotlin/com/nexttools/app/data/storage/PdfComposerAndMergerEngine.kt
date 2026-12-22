@@ -109,8 +109,10 @@ object PdfComposerAndMergerEngine {
     context: Context,
     imageUris: List<Uri>,
     outputStream: OutputStream,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
   ): PdfComposeResult? {
-    val pair = createPdfBytesFromImageUris(context, imageUris) ?: return null
+    val pair = createPdfBytesFromImageUris(context, imageUris, isCancelled) ?: return null
+    if (isCancelled()) return null
     val (bytes, result) = pair
     val ok =
       runCatching {
@@ -127,8 +129,10 @@ object PdfComposerAndMergerEngine {
   fun writeShareablePdfFromImages(
     context: Context,
     imageUris: List<Uri>,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
   ): Pair<Uri, PdfComposeResult>? {
-    val pair = createPdfBytesFromImageUris(context, imageUris) ?: return null
+    val pair = createPdfBytesFromImageUris(context, imageUris, isCancelled) ?: return null
+    if (isCancelled()) return null
     return writeShareablePdfBytes(context, pair.first, pair.second, prefix = "fotos_a_pdf")
   }
 
@@ -139,8 +143,10 @@ object PdfComposerAndMergerEngine {
     context: Context,
     pdfUris: List<Uri>,
     outputStream: OutputStream,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
   ): PdfComposeResult? {
-    val pair = mergePdfUrisToBytes(context, pdfUris) ?: return null
+    val pair = mergePdfUrisToBytes(context, pdfUris, isCancelled) ?: return null
+    if (isCancelled()) return null
     val (bytes, result) = pair
     val ok =
       runCatching {
@@ -157,14 +163,17 @@ object PdfComposerAndMergerEngine {
   fun writeShareableMergedPdf(
     context: Context,
     pdfUris: List<Uri>,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
   ): Pair<Uri, PdfComposeResult>? {
-    val pair = mergePdfUrisToBytes(context, pdfUris) ?: return null
+    val pair = mergePdfUrisToBytes(context, pdfUris, isCancelled) ?: return null
+    if (isCancelled()) return null
     return writeShareablePdfBytes(context, pair.first, pair.second, prefix = "pdf_unido")
   }
 
   private fun createPdfBytesFromImageUris(
     context: Context,
     imageUris: List<Uri>,
+    isCancelled: () -> Boolean,
   ): Pair<ByteArray, PdfComposeResult>? =
     runCatching {
       val bounded = imageUris.take(MAX_IMAGES_TO_PDF)
@@ -173,7 +182,8 @@ object PdfComposerAndMergerEngine {
       var pageNumber = 0
       var skipped = 0
       try {
-        bounded.forEach { uri ->
+        for (uri in bounded) {
+          if (isCancelled()) return@runCatching null
           val bitmap =
             QrImageDecodeSupport.decodeGalleryBitmapSafely(
               contentResolver = context.contentResolver,
@@ -182,7 +192,7 @@ object PdfComposerAndMergerEngine {
             )
           if (bitmap == null) {
             skipped++
-            return@forEach
+            continue
           }
           try {
             pageNumber++
@@ -196,7 +206,7 @@ object PdfComposerAndMergerEngine {
             if (!bitmap.isRecycled) bitmap.recycle()
           }
         }
-        if (pageNumber == 0) return@runCatching null
+        if (pageNumber == 0 || isCancelled()) return@runCatching null
         val memOut = ByteArrayOutputStream()
         doc.writeTo(memOut)
         val bytes = memOut.toByteArray()
@@ -211,6 +221,7 @@ object PdfComposerAndMergerEngine {
   private fun mergePdfUrisToBytes(
     context: Context,
     pdfUris: List<Uri>,
+    isCancelled: () -> Boolean,
   ): Pair<ByteArray, PdfComposeResult>? =
     runCatching {
       val bounded = pdfUris.take(MAX_MERGE_FILES)
@@ -220,15 +231,17 @@ object PdfComposerAndMergerEngine {
       var skippedFiles = 0
       try {
         for (uri in bounded) {
+          if (isCancelled()) return@runCatching null
           if (totalPages >= MAX_MERGED_PAGES) break
-          val added = appendPdfPagesFromUri(context, uri, outDoc, totalPages)
+          val added = appendPdfPagesFromUri(context, uri, outDoc, totalPages, isCancelled)
+          if (isCancelled()) return@runCatching null
           if (added <= 0) {
             skippedFiles++
           } else {
             totalPages += added
           }
         }
-        if (totalPages == 0) return@runCatching null
+        if (totalPages == 0 || isCancelled()) return@runCatching null
         val memOut = ByteArrayOutputStream()
         outDoc.writeTo(memOut)
         val bytes = memOut.toByteArray()
@@ -246,6 +259,7 @@ object PdfComposerAndMergerEngine {
     uri: Uri,
     outDoc: PdfDocument,
     currentPageCount: Int,
+    isCancelled: () -> Boolean,
   ): Int =
     runCatching {
       var added = 0
@@ -254,6 +268,7 @@ object PdfComposerAndMergerEngine {
           val remaining = (MAX_MERGED_PAGES - currentPageCount).coerceAtLeast(0)
           val countToRender = minOf(renderer.pageCount, remaining)
           for (idx in 0 until countToRender) {
+            if (isCancelled()) return@runCatching 0
             renderer.openPage(idx).use { srcPage ->
               val srcW = srcPage.width.coerceAtLeast(1)
               val srcH = srcPage.height.coerceAtLeast(1)

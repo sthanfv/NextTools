@@ -45,10 +45,14 @@ import androidx.core.content.FileProvider
 import com.nexttools.app.data.scanner.QrCodeGeneratorEngine
 import com.nexttools.app.data.scanner.QrGeneratorType
 import com.nexttools.app.data.scanner.QrWifiSecurity
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val GeneratorTypeOptions = QrGeneratorType.entries.map { it.label }
 private val WifiSecurityOptions = listOf(QrWifiSecurity.WPA, QrWifiSecurity.OPEN)
@@ -69,7 +73,8 @@ fun QrCodeGeneratorCard(
   var urlInput by rememberSaveable { mutableStateOf("") }
   var textInput by rememberSaveable { mutableStateOf("") }
   var wifiSsid by rememberSaveable { mutableStateOf("") }
-  var wifiPassword by rememberSaveable { mutableStateOf("") }
+  // Se mantiene exclusivamente en RAM (sin persistir en Bundle de estado de Activity)
+  var wifiPassword by remember { mutableStateOf("") }
   var wifiSecurityIndex by rememberSaveable { mutableIntStateOf(0) }
   var showWifiPassword by remember { mutableStateOf(false) }
   var contactName by rememberSaveable { mutableStateOf("") }
@@ -80,6 +85,7 @@ fun QrCodeGeneratorCard(
   var generatedBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var validationError by remember { mutableStateOf<String?>(null) }
   var isExporting by remember { mutableStateOf(false) }
+  val exportLock = remember { AtomicBoolean(false) }
 
   LaunchedEffect(generatedPayload) {
     val payload = generatedPayload
@@ -98,23 +104,30 @@ fun QrCodeGeneratorCard(
   val savePngLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
       val bmp = generatedBitmap
-      if (uri == null || bmp == null || bmp.isRecycled || isExporting) return@rememberLauncherForActivityResult
+      if (uri == null || bmp == null || bmp.isRecycled || !exportLock.compareAndSet(false, true)) {
+        return@rememberLauncherForActivityResult
+      }
       isExporting = true
       coroutineScope.launch {
         try {
-          val ok =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                  QrCodeGeneratorEngine.writePngToStream(bmp, out)
-                } ?: false
-              }.getOrDefault(false)
+          val writeResult =
+            SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+              context = context,
+              destUri = uri,
+              operationName = "guardar la imagen QR",
+              timeoutMs = 20_000L,
+            ) { out ->
+              if (QrCodeGeneratorEngine.writePngToStream(bmp, out)) true else null
             }
-          onNotify(
-            if (ok) "Imagen QR guardada en PNG correctamente."
-            else "No fue posible guardar la imagen QR en esa ubicación."
-          )
+          val feedback =
+            when (writeResult) {
+              is SafWriteResult.Verified -> "Imagen QR guardada y verificada en PNG."
+              is SafWriteResult.TimedOut -> writeResult.userMessage
+              is SafWriteResult.Failed -> writeResult.userMessage
+            }
+          onNotify(feedback)
         } finally {
+          exportLock.set(false)
           isExporting = false
         }
       }
@@ -315,13 +328,14 @@ fun QrCodeGeneratorCard(
           TactileOutlinedButton(
             enabled = !isExporting,
             onClick = {
-              if (isExporting) return@TactileOutlinedButton
+              if (!exportLock.compareAndSet(false, true)) return@TactileOutlinedButton
               isExporting = true
               coroutineScope.launch {
                 try {
-                  val shared = shareGeneratedQrPng(context, previewBmp)
+                  val shared = withTimeoutOrNull(15_000L) { shareGeneratedQrPng(context, previewBmp) } ?: false
                   if (!shared) onNotify("No fue posible compartir la imagen QR en este momento.")
                 } finally {
+                  exportLock.set(false)
                   isExporting = false
                 }
               }

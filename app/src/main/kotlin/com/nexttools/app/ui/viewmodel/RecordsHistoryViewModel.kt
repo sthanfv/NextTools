@@ -15,6 +15,8 @@ import com.nexttools.app.data.scanner.QrHistoryEntry
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.ExportPrivacyRedactor
 import com.nexttools.app.data.storage.PdfReportGenerator
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.GpsWeatherSnapshot
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
@@ -78,13 +80,14 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
 
   /** Carga de forma perezosa la siguiente página desde SQLite al acercarse al final del scroll. */
   fun loadMoreRecords() {
-    if (_isLoadingMoreRecords.value || !_hasMoreRecords.value) return
+    if (!_hasMoreRecords.value) return
+    if (!_isLoadingMoreRecords.compareAndSet(expect = false, update = true)) return
     val current = _savedRecords.value
     if (current.size >= DiagnosticDatabase.MAX_RETAINED_RECORDS) {
       _hasMoreRecords.value = false
+      _isLoadingMoreRecords.value = false
       return
     }
-    _isLoadingMoreRecords.value = true
     viewModelScope.launch {
       try {
         val pageLimit = (RECORDS_PAGE_SIZE + 1).coerceAtMost(DiagnosticDatabase.MAX_RETAINED_RECORDS)
@@ -267,37 +270,45 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
           DiagnosticDatabase.buildFullSnapshotJson(hw, sensors, gps, net, redactSensitiveData = redact)
         }
 
-      val written =
-        withContext(Dispatchers.IO) {
-          runCatching {
-              val stream = getApplication<Application>().contentResolver.openOutputStream(uri) ?: return@runCatching false
-              stream.use { out ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-                out.flush()
-              }
-              true
-            }
-            .getOrDefault(false)
+      val writeResult =
+        SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+          context = getApplication(),
+          destUri = uri,
+          operationName = "exportar el respaldo $formatLabel",
+          timeoutMs = 18_000L,
+        ) { out ->
+          out.write(content.toByteArray(Charsets.UTF_8))
+          out.flush()
+          true
         }
-      if (written) {
-        val msg = "Respaldo $formatLabel guardado con ${currentRecords.size} registros."
-        container.notificationHelper.notifyExportedReport(
-          title = "Respaldo $formatLabel guardado",
-          body = msg,
-          fileUri = uri,
-          mimeType = mimeType,
-        )
-        onNotify(msg)
-      } else {
-        val msg = "No fue posible escribir el archivo $formatLabel en la ubicación seleccionada."
-        container.notificationHelper.notifyLongTaskResult(
-          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
-          title = "Error al guardar respaldo $formatLabel",
-          body = msg,
-          destination = NotificationDestination.HISTORIAL,
-          isError = true,
-        )
-        onNotify(msg)
+      when (writeResult) {
+        is SafWriteResult.Verified -> {
+          val msg = "Respaldo $formatLabel guardado y verificado (${currentRecords.size} registros)."
+          container.notificationHelper.notifyExportedReport(
+            title = "Respaldo $formatLabel guardado",
+            body = msg,
+            fileUri = uri,
+            mimeType = mimeType,
+          )
+          onNotify(msg)
+        }
+        is SafWriteResult.TimedOut,
+        is SafWriteResult.Failed,
+        -> {
+          val msg =
+            when (writeResult) {
+              is SafWriteResult.TimedOut -> writeResult.userMessage
+              is SafWriteResult.Failed -> writeResult.userMessage
+            }
+          container.notificationHelper.notifyLongTaskResult(
+            notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+            title = "Error al guardar respaldo $formatLabel",
+            body = msg,
+            destination = NotificationDestination.HISTORIAL,
+            isError = true,
+          )
+          onNotify(msg)
+        }
       }
     }
   }
@@ -324,46 +335,59 @@ class RecordsHistoryViewModel(application: Application) : AndroidViewModel(appli
         onNotify(msg)
       },
     ) {
-      val written =
+      val (hw, net, currentRecords) =
         withContext(Dispatchers.IO) {
-          val hw = container.hardwareRepository.captureSnapshot()
-          val net = container.networkRepository.captureNetworkSnapshot()
-          val currentRecords = container.diagnosticDatabase.getAllRecordsForExport()
-          runCatching {
-              val stream = getApplication<Application>().contentResolver.openOutputStream(uri) ?: return@runCatching false
-              stream.use { out ->
-                PdfReportGenerator.writeTechnicalReportPdf(
-                  outputStream = out,
-                  hardware = hw,
-                  network = net,
-                  lastNetworkDiagnostic = lastNetworkDiagnostic,
-                  recentRecords = currentRecords,
-                  redactSensitiveData = _redactSensitiveOnExport.value,
-                )
-              }
-              true
-            }
-            .getOrDefault(false)
+          Triple(
+            container.hardwareRepository.captureSnapshot(),
+            container.networkRepository.captureNetworkSnapshot(),
+            container.diagnosticDatabase.getAllRecordsForExport(),
+          )
         }
-      if (written) {
-        val msg = "Reporte técnico PDF listo para abrir o compartir."
-        container.notificationHelper.notifyExportedReport(
-          title = "Reporte técnico PDF guardado",
-          body = msg,
-          fileUri = uri,
-          mimeType = "application/pdf",
-        )
-        onNotify(msg)
-      } else {
-        val msg = "No fue posible generar el reporte PDF en la ubicación seleccionada."
-        container.notificationHelper.notifyLongTaskResult(
-          notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
-          title = "Error al generar reporte PDF",
-          body = msg,
-          destination = NotificationDestination.HISTORIAL,
-          isError = true,
-        )
-        onNotify(msg)
+      val writeResult =
+        SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+          context = getApplication(),
+          destUri = uri,
+          operationName = "generar el reporte técnico PDF",
+          timeoutMs = 22_000L,
+        ) { out ->
+          PdfReportGenerator.writeTechnicalReportPdf(
+            outputStream = out,
+            hardware = hw,
+            network = net,
+            lastNetworkDiagnostic = lastNetworkDiagnostic,
+            recentRecords = currentRecords,
+            redactSensitiveData = _redactSensitiveOnExport.value,
+          )
+          true
+        }
+      when (writeResult) {
+        is SafWriteResult.Verified -> {
+          val msg = "Reporte técnico PDF guardado y verificado."
+          container.notificationHelper.notifyExportedReport(
+            title = "Reporte técnico PDF guardado",
+            body = msg,
+            fileUri = uri,
+            mimeType = "application/pdf",
+          )
+          onNotify(msg)
+        }
+        is SafWriteResult.TimedOut,
+        is SafWriteResult.Failed,
+        -> {
+          val msg =
+            when (writeResult) {
+              is SafWriteResult.TimedOut -> writeResult.userMessage
+              is SafWriteResult.Failed -> writeResult.userMessage
+            }
+          container.notificationHelper.notifyLongTaskResult(
+            notificationId = SystemNotificationHelper.ID_REPORT_EXPORT,
+            title = "Error al generar reporte PDF",
+            body = msg,
+            destination = NotificationDestination.HISTORIAL,
+            isError = true,
+          )
+          onNotify(msg)
+        }
       }
     }
   }

@@ -1,16 +1,28 @@
 package com.nexttools.app.ui.components
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.PersistableBundle
+import android.view.Window
+import com.nexttools.app.NextToolsApplication
 
 internal const val VAULT_CLIPBOARD_CLEAR_DELAY_MS = 45_000L
+
+/** Resuelve la ventana de la Activity anfitriona (desenvolviendo ContextWrappers) para aplicar `FLAG_SECURE`. */
+internal fun Context.findActivityWindow(): Window? {
+  var cursor: Context? = this
+  while (cursor is ContextWrapper) {
+    if (cursor is Activity) return cursor.window
+    cursor = cursor.baseContext
+  }
+  return (cursor as? Activity)?.window
+}
 
 /** Abre el selector nativo de Android para compartir un texto previamente cifrado. */
 internal fun shareProtectedVaultText(context: Context, text: String, onNotify: (String) -> Unit) {
@@ -27,7 +39,7 @@ internal fun shareProtectedVaultText(context: Context, text: String, onNotify: (
 
 /**
  * Copia una clave o mensaje sensible al portapapeles marcándolo como confidencial en Android 13+
- * (`EXTRA_IS_SENSITIVE`) y programando su limpieza automática tras 45 segundos.
+ * (`EXTRA_IS_SENSITIVE`) y delegando la limpieza automática a 45 s en [AppContainer] (compatible con 2º plano en Android 10+).
  */
 internal fun copyVaultSecretWithAutoClear(context: Context, secret: String, label: String) {
   val appCtx = context.applicationContext
@@ -39,16 +51,5 @@ internal fun copyVaultSecretWithAutoClear(context: Context, secret: String, labe
     }
   }
   runCatching { clipboard.setPrimaryClip(clip) }
-  Handler(Looper.getMainLooper()).postDelayed(
-    {
-      runCatching {
-        val current = clipboard.primaryClip?.getItemAt(0)?.coerceToText(appCtx)?.toString()
-        if (current == secret) {
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
-          else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
-        }
-      }
-    },
-    VAULT_CLIPBOARD_CLEAR_DELAY_MS,
-  )
+  (appCtx as? NextToolsApplication)?.container?.scheduleSensitiveClipboardClear(secret, VAULT_CLIPBOARD_CLEAR_DELAY_MS)
 }

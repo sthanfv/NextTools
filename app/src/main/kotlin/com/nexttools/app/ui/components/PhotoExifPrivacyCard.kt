@@ -46,13 +46,17 @@ import com.nexttools.app.data.storage.PhotoExifAuditReport
 import com.nexttools.app.data.storage.PhotoExifPrivacyEngine
 import com.nexttools.app.data.storage.PhotoExifTiffParser
 import com.nexttools.app.data.storage.PhotoMetadataCleanOptions
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Tarjeta interactiva de Metadatos y Privacidad de Fotos (100 % local):
@@ -69,6 +73,7 @@ fun PhotoExifPrivacyCard(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val opLock = remember { AtomicBoolean(false) }
 
   var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
   var auditReport by remember { mutableStateOf<PhotoExifAuditReport?>(null) }
@@ -78,16 +83,21 @@ fun PhotoExifPrivacyCard(
   var externalExpandNonce by remember { mutableLongStateOf(0L) }
 
   fun inspectPhotoUri(uri: Uri) {
-    if (isProcessing) return
+    if (!opLock.compareAndSet(false, true)) return
     isProcessing = true
     coroutineScope.launch {
       try {
+        var finished = false
         val report =
-          withContext(Dispatchers.IO) {
-            val bytes = PhotoExifPrivacyEngine.readBoundedBytes(context, uri) ?: return@withContext null
-            PhotoExifPrivacyEngine.inspectBytes(bytes)
+          withTimeoutOrNull(SafVerifiedDocumentWriter.INSPECT_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+              val bytes = PhotoExifPrivacyEngine.readBoundedBytes(context, uri) ?: return@withContext null
+              PhotoExifPrivacyEngine.inspectBytes(bytes)
+            }.also { finished = true }
           }
-        if (report != null) {
+        if (!finished) {
+          onNotify("Tiempo de espera agotado al leer la foto seleccionada.")
+        } else if (report != null) {
           selectedPhotoUri = uri
           auditReport = report
           lastVerificationSummary = null
@@ -100,6 +110,7 @@ fun PhotoExifPrivacyCard(
       } catch (_: Exception) {
         onNotify("Error al analizar los metadatos de la foto seleccionada.")
       } finally {
+        opLock.set(false)
         isProcessing = false
       }
     }
@@ -126,29 +137,33 @@ fun PhotoExifPrivacyCard(
       val src = selectedPhotoUri
       val rep = auditReport
       val hasRequiredInputs = destUri != null && src != null && rep != null
-      if (!hasRequiredInputs || isProcessing) return@rememberLauncherForActivityResult
+      if (!hasRequiredInputs || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
       isProcessing = true
       coroutineScope.launch {
         try {
-          val verified =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(destUri)?.use { out ->
-                  PhotoExifPrivacyEngine.writeCleanPhotoAndVerifyToStream(context, src, rep, out, cleanOptions)
-                }
-              }.getOrNull()
+          val outcome =
+            SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+              context = context,
+              destUri = destUri,
+              operationName = "guardar la foto limpia",
+              timeoutMs = SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS,
+            ) { out ->
+              PhotoExifPrivacyEngine.writeCleanPhotoAndVerifyToStream(context, src, rep, out, cleanOptions)
             }
-          if (verified != null) {
-            lastVerificationSummary = verified.verificationSummary
-            onNotify("Copia limpia guardada: ${verified.verificationSummary}.")
-          } else {
-            onNotify("No se pudo guardar la copia limpia en esa ubicación.")
+          when (outcome) {
+            is SafWriteResult.Verified -> {
+              lastVerificationSummary = outcome.payload.verificationSummary
+              onNotify("Copia limpia guardada y verificada: ${outcome.payload.verificationSummary}.")
+            }
+            is SafWriteResult.TimedOut -> onNotify(outcome.userMessage)
+            is SafWriteResult.Failed -> onNotify(outcome.userMessage)
           }
         } catch (ce: CancellationException) {
           throw ce
         } catch (_: Exception) {
           onNotify("No se pudo completar el guardado de la foto limpia.")
         } finally {
+          opLock.set(false)
           isProcessing = false
         }
       }
@@ -185,7 +200,7 @@ fun PhotoExifPrivacyCard(
 
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       Text(
-        text = "Qué borrar antes de guardar o compartir (100 % en tu teléfono):",
+        text = "Qué borrar en la copia limpia (tu foto original en galería no se modifica ni se borra):",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -263,18 +278,25 @@ fun PhotoExifPrivacyCard(
           ) {
             Icon(NextToolsIcons.SaveRecord, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Guardar limpia", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text("Guardar copia", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         },
         secondary = { mod ->
           TactileOutlinedButton(
             enabled = canClean,
             onClick = {
+              if (!opLock.compareAndSet(false, true)) return@TactileOutlinedButton
               isProcessing = true
               coroutineScope.launch {
                 try {
-                  val verified = shareCleanPhotoFile(context, srcUri, report, cleanOptions)
-                  if (verified != null) {
+                  var finished = false
+                  val verified =
+                    withTimeoutOrNull(SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS) {
+                      shareCleanPhotoFile(context, srcUri, report, cleanOptions).also { finished = true }
+                    }
+                  if (!finished) {
+                    onNotify("Tiempo de espera agotado al preparar la foto limpia.")
+                  } else if (verified != null) {
                     lastVerificationSummary = verified.verificationSummary
                     onNotify("Foto lista para compartir: ${verified.verificationSummary}.")
                   } else {
@@ -285,6 +307,7 @@ fun PhotoExifPrivacyCard(
                 } catch (_: Exception) {
                   onNotify("Error al preparar la copia limpia para compartir.")
                 } finally {
+                  opLock.set(false)
                   isProcessing = false
                 }
               }

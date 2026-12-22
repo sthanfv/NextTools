@@ -74,11 +74,17 @@ object ExternalApkArchiveInspector {
     budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
   ): Result<ExternalApkAuditSummary> =
     withContext(Dispatchers.IO) {
+      if (ApkSessionInstallerEngine.isInstallInFlight) {
+        return@withContext Result.failure(
+          IllegalStateException("Espera a que termine la instalación en curso antes de analizar otro paquete."),
+        )
+      }
       val appCtx = context.applicationContext
       purgeStagedApks(appCtx)
 
       val fileName = sanitizeApkDisplayName(ApkBundleStageHelper.resolveDisplayName(appCtx, uri))
-      val stageDir = File(appCtx.cacheDir, STAGE_DIR_NAME).apply { mkdirs() }
+      val rootStageDir = File(appCtx.cacheDir, STAGE_DIR_NAME).apply { mkdirs() }
+      val stageDir = File(rootStageDir, "job_${System.nanoTime()}").apply { mkdirs() }
       val rawSourceFile = File(stageDir, "source_${System.nanoTime()}.pkg")
       var keepStagedForInstall = false
 
@@ -140,7 +146,7 @@ object ExternalApkArchiveInspector {
           runCatching { rawSourceFile.delete() }
         }
         if (!keepStagedForInstall) {
-          purgeStagedApks(appCtx)
+          runCatching { stageDir.deleteRecursively() }
         }
       }
     }

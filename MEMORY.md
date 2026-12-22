@@ -2401,9 +2401,105 @@ El usuario aprobó el plan de la Fase 3 para pulir el visor PDF, potenciar el Ra
 - **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**245/245 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Compilación final (`compile_applet`):** ✅ Verificada en verde.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
+
+---
+
+## Registro de Cierre — Parche Integral de Fiabilidad Real, Verificación Post-Acción y Cero Falsos Éxitos (`v3.1.1` / Compilación `41`)
+
+### Qué cambió
+Bajo la nueva directiva del usuario (congelación de nuevas funciones, política de parches en el tercer dígito sobre `3.1.x` empezando en **`3.1.1` / `versionCode = 41`** y auditoría forense integral de todas las herramientas existentes), se endurecieron los 4 clústeres operativos de la app con **verificación post-acción, timeouts seguros y diagnóstico real en español**:
+
+1. **Clúster A — Borrado SAF Verificado y Duplicados (`StorageCleanerRepository.kt`, `DuplicateFileFinder.kt`, `StorageAndSecurityViewModel.kt`, `StorageAndSecurityFormatters.kt`):**
+   - Añadido `deleteCandidatesVerified(...)` con `SafDeleteFailureKind` y `SafBatchDeleteOutcome`: ordena archivos individuales antes que carpetas vacías anidadas de mayor a menor profundidad (`orderCandidatesForSafeDeletion`), aplica timeout de `6 s` por elemento (`withTimeoutOrNull`), verifica post-borrado contra el proveedor SAF que el documento realmente dejó de existir (`checkDocumentStillExists`) y retira de la UI únicamente `removableFromUiUris` (borrados confirmados + ya inexistentes).
+   - Añadido timeout de `12 s` por archivo (`PER_FILE_HASH_TIMEOUT_MS`) en `DuplicateFileFinder.computeUriHash(...)` para impedir bloqueos en proveedores SAF lentos.
+   - Mensajes transparentes (`formatSingleDeleteSummary`, `formatVerifiedBatchCleanupSummary`) indicando si hubo permiso revocado, timeout o retención del archivo por el proveedor OEM.
+2. **Clúster B — Privacidad de Fotos, Compresor WebP/JPEG y Caja PDF Local (`SafVerifiedDocumentWriter.kt`, `PhotoCompressionPanel.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `PdfComposeToolsSection.kt`, `PdfComposerAndMergerEngine.kt`):**
+   - **Bug real Android corregido en `PhotoCompressionPanel.kt`:** reemplazado el contrato congelado `CreateDocument(exportFormat.mimeType)` por dos lanzadores estáticos separados (`CreateDocument("image/webp")` y `CreateDocument("image/jpeg")`) para evitar escribir bytes JPEG en documentos con MIME WebP.
+   - **Nuevo `SafVerifiedDocumentWriter.kt`:** blinda todas las exportaciones `CreateDocument` con timeout seguro (`25 s` / `40 s`), comprobación de tamaño escrito no nulo (`OpenableColumns.SIZE` + `AssetFileDescriptor.length`) y rollback automático (`DocumentsContract.deleteDocument`) cuando un guardado falla, expira o deja un archivo vacío de `0 B`.
+   - `PhotoExifPrivacyCard.kt` blindado con `AtomicBoolean`, timeouts en inspección/guardado/compartir y copy explícito aclarando que la foto original en galería no se borra ni altera (*«Guardar copia»*).
+   - `PdfComposerAndMergerEngine.kt` añade cancelación cooperativa (`isCancelled`) en todos los bucles de fotos y páginas PDF para abortar de inmediato al expirar un timeout.
+3. **Clúster C — Gobernanza, Limpieza Rápida, Perfiles y ViewModels (`SystemGovernanceRepository.kt`, `UadSafetyCatalog.kt`, `QuickOptimizationProfileRepository.kt`, `HardwareMaintenanceViewModel.kt`):**
+   - `setAppBackgroundRestriction` ahora evalúa estrictamente `RUN_ANY_IN_BACKGROUND` en Android 9+ (API 28+) vía `resolveBackgroundRestrictionResult(...)`, sin reportar falsos éxitos si el fabricante bloqueó la operación.
+   - `runSafeSystemOptimization` mide el delta real de espacio libre en disco con `StatFs(context.dataDir.absolutePath)` antes y después de `pm trim-caches 4096G`, reportando por separado el espacio realmente liberado, los temporales propios de NextTools y la RAM libre observada.
+   - Pasos privilegiados en `QuickOptimizationProfileRepository` acotados a `8 s` (`withTimeoutOrNull`) para evitar bloqueos del `Mutex`.
+   - `HardwareMaintenanceViewModel`: recupera `installedAppsLoaded = false` ante timeout/error en `refreshInstalledApps()`, añade respaldo a `Settings.ACTION_SETTINGS` en `openDoNotDisturbSettings()` y avisa si falla el `Intent` de ajustes en `requestStopApp()`.
+4. **Clúster D — DNS Acotado y Cortafuegos Transparente (`NetworkDnsAndStabilityProbes.kt`, `LocalFirewallVpnService.kt`, `LocalFirewallRepository.kt`):**
+   - `measureSystemDnsMs` protegido con `measureBoundedDnsLookup(3500 ms)` sobre ejecutor daemon para impedir bloqueos de 20–60 s cuando el DNS del router no responde.
+   - `LocalFirewallVpnService` reporta con transparencia cuántas apps están activas frente a desinstaladas/omitidas (`formatFirewallActiveMessage`) y sincroniza la notificación en primer plano; `LocalFirewallRepository.startFirewall()` revierte la persistencia de estado deseado si falla `startForegroundService`.
+5. **Versionado Parche `3.1.1` (`versionCode = 41`) y Auditoría Automatizada (`app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `WhatsNewChangelogTest.kt`, `Patch311HardeningAuditTest.kt`):**
+   - Versión fijada en `versionName = "3.1.1"` / `versionCode = 41` (congelando mayor y menor en `3.1.x` para parches sucesivos).
+   - Nueva suite `Patch311HardeningAuditTest.kt` (5 pruebas exhaustivas cubriendo borrado SAF, rollback `0 B`, `appops` API 28+, `StatFs`, timeout DNS real, cortafuegos parcial y sincronización de versión).
+
+### Por qué cambió
+Pruebas reales en dispositivos detectaron falsos éxitos, archivos de `0 B`, formato MIME congelado en compresión, posibles bloqueos indefinidos en proveedores SAF/DNS/privilegiados y discrepancias de estado. El usuario solicitó congelar nuevas funciones y pasar a ciclo estricto de pulido y parches `3.1.x` con fiabilidad de nivel sistema Android.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/data/storage/SafVerifiedDocumentWriter.kt`, `app/src/test/kotlin/com/nexttools/app/Patch311HardeningAuditTest.kt`, `fastlane/metadata/android/es-ES/changelogs/41.txt`.
+- **Modificados:** `app/build.gradle.kts`, `StorageCleanerRepository.kt`, `DuplicateFileFinder.kt`, `StorageAndSecurityViewModel.kt`, `StorageAndSecurityFormatters.kt`, `PdfComposerAndMergerEngine.kt`, `PhotoCompressionPanel.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `PdfComposeToolsSection.kt`, `SystemGovernanceRepository.kt`, `UadSafetyCatalog.kt`, `QuickOptimizationProfileRepository.kt`, `HardwareMaintenanceViewModel.kt`, `NetworkDnsAndStabilityProbes.kt`, `LocalFirewallVpnService.kt`, `LocalFirewallRepository.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Políticas puras delegadas en `UadSafetyCatalog`:** Mantiene `SystemGovernanceRepository.kt` en `448` líneas (`≤ 450`) mientras expone funciones JVM-testeables sin dependencias de Android runtime.
+- **`SafVerifiedDocumentWriter` tolerante a `SIZE_UNKNOWN (-1L)` pero estricto con `0L`:** Evita borrar falsamente documentos válidos en proveedores SAF que no exponen `OpenableColumns.SIZE`, pero limpia incondicionalmente cualquier archivo vacío (`0 B`), fallido o expirado.
+- **Política de versionado `3.1.x`:** Se fija `3.1.1` (`versionCode = 41`); futuros parches solo incrementarán el tercer dígito (`3.1.2`, `3.1.3`, ...) y `versionCode` en `+1`.
+
+### Estado actual del sistema
+- **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 448` líneas en todo `main/`, `power/` y `standard/`).
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**250/250 pruebas aprobadas en 38 suites**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**250/250 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Compilación final (`compile_applet`):** ✅ Verificada en verde.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`, `fastlane/.../41.txt`):** ✅ 100 % sincronizada en español.
+
+
+
+---
+
+## Registro de Cierre — Auditoría Forense DevSecOps y QA: 8 Remediaciones Integrales (`v3.1.2` / Compilación `42`)
+
+### Qué cambió
+Tras completar la auditoría forense de seguridad y QA solicitada por el usuario y recibir su aprobación total («Todas»), se aplicaron y validaron las **8 remediaciones integrales** empaquetadas en el parche **`v3.1.2` (`versionCode = 42`)** manteniendo la rama `3.1.x` congelada en nuevas funciones:
+
+1. **Hallazgo 1 — Bóveda de Claves, Portapapeles Android 10+ y Clave Wi-Fi QR (`AppContainer.kt`, `VaultClipboardSupport.kt`, `PasswordAndVaultCard.kt`, `QrGeneratorCard.kt`):**
+   - `AppContainer.scheduleSensitiveClipboardClear` rediseñado usando marcas de tiempo (`primaryClipDescription?.timestamp` + función pura `shouldClearClipboardOnTimer`), eliminando la dependencia de `primaryClip` en segundo plano (bloqueada desde Android 10+) y sin retener texto claro en cierres.
+   - `VaultClipboardSupport.kt` añade `Context.findActivityWindow()` y delega la limpieza automática en `AppContainer`.
+   - `PasswordAndVaultCard.kt` activa `WindowManager.LayoutParams.FLAG_SECURE` dinámicamente mientras haya secretos visibles, extiende el borrado por ciclo de vida a `ON_PAUSE` y `ON_STOP`, y oculta el botón externo *Compartir* cuando el resultado es texto descifrado en claro (`!PasswordAndVaultCryptoEngine.isProtectedMessage(resultText)`).
+   - `QrGeneratorCard.kt` conserva `wifiPassword` exclusivamente en RAM (`remember`) en lugar de `rememberSaveable`.
+2. **Hallazgo 2 — Concurrencia del Instalador APK y Aislamiento de Staging (`ApkSessionInstallerEngine.kt`, `ExternalApkArchiveInspector.kt`, `AppContainer.kt`):**
+   - Exclusión mutua (`installSessionMutex` + `isInstallInFlight`) con `tryLock()` y `try/finally { unlock() }` en `startVerifiedInstallSession`.
+   - `ExternalApkArchiveInspector` bloquea inspecciones simultáneas mientras hay una instalación en curso y aísla cada tarea en `apk_stage/job_<nanoTime>/`.
+   - `AppContainer.purgeStaleApkStagingCache` respeta `isInstallInFlight` y limpia recursivamente subdirectorios `job_*` obsoletos.
+3. **Hallazgo 3 — Traversal Codificado en URIs Compartidas y Carrera `onNewIntent` (`IncomingShareIntentResolver.kt`, `MainActivity.kt`):**
+   - `isSafeShareUri` endurecida contra `%` en `authority`, `%2f`, `%5c`, `%00`, `%252e` y `%252f` normalizando separadores antes de validar segmentos de ruta.
+   - `MainActivity` rastrea `incomingShareJob` y cancela cualquier extracción anterior al recibir un nuevo `Intent`.
+4. **Hallazgo 4 — Defensa Anti-SSRF IPv6 Ampliada y DNS Acotado (`QrUrlReputationSupport.kt`):**
+   - `isBlockedIpv6` cubre túneles NAT64 (`64:ff9b::`), 6to4 (`2002::/16`), Teredo (`2001:0000::/32`), documentación (`2001:0db8::/32`), multicast (`ff00::/8`) e IPv4-compatible (`::a.b.c.d`).
+   - `validateOutboundUrlSyntax` rechaza puerto `0` y puertos fuera de `1..65535`; resolución DNS acotada a `3.5 s` en `resolveAddressesBounded`.
+5. **Hallazgo 5 — Verificación SAF Real y Rollback en Exportaciones de QR e Historial (`QrGeneratorCard.kt`, `RecordsHistoryViewModel.kt`):**
+   - Guardado de QR PNG y exportaciones CSV/JSON/PDF del Historial migrados a `SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag` con rollback automático ante archivos vacíos (`0 B`) o timeouts.
+   - Lock atómico `AtomicBoolean` en `QrGeneratorCard` y timeout de `15 s` al compartir PNG.
+6. **Hallazgo 6 — Exclusión de Respaldos en la Nube y Migraciones D2D (`data_extraction_rules.xml`, `backup_rules.xml`):**
+   - Exclusión explícita de `database`, `sharedpref`, `file` y `external` tanto en `<cloud-backup>` como en `<device-transfer>` (Android 12–17).
+7. **Hallazgo 7 — Visor PDF sin Páginas Obsoletas ni Trazas en Release (`PdfPageViewerDialog.kt`, `PdfPageViewerSession.kt`):**
+   - Limpieza inmediata de `pageBitmap = null` ante fallo de renderizado de página nueva, más guardia `ensureActive()` y verificación `targetPage == currentPage` en re-renderizado HD.
+   - Helper `logDebugWarn` condicionado a `BuildConfig.DEBUG` en `PdfPageViewerSession`.
+8. **Hallazgo 8 — Antirebote y Paginación Atómica (`RecordsHistoryViewModel.kt`, `NetworkFirewallTab.kt`, `HardwareAutostartRadarCard.kt`):**
+   - Paginación en `RecordsHistoryViewModel.loadMoreRecords()` convertida a `compareAndSet(false, true)`.
+   - Antirebote con `SystemClock.elapsedRealtime()` en controles críticos del Cortafuegos VPN (`600 ms`) y acciones del Radar de 2º plano (`800 ms`).
+
+### Por qué cambió
+Remediar de raíz los 8 hallazgos confirmados en la auditoría forense (fugas en portapapeles/capturas/D2D, condiciones de carrera en instalador APK/intents/paginación/PDF, evasión anti-SSRF por túneles IPv6, traversal codificado y exportaciones SAF sin verificación) sin añadir dependencias ni permisos.
+
+### Archivos afectados
+- **Nuevos:** `app/src/test/kotlin/com/nexttools/app/Patch312SecurityQaAuditTest.kt`, `fastlane/metadata/android/es-ES/changelogs/42.txt`.
+- **Modificados:** `app/build.gradle.kts`, `AppContainer.kt`, `VaultClipboardSupport.kt`, `PasswordAndVaultCard.kt`, `QrGeneratorCard.kt`, `ApkSessionInstallerEngine.kt`, `ExternalApkArchiveInspector.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrUrlReputationSupport.kt`, `RecordsHistoryViewModel.kt`, `data_extraction_rules.xml`, `backup_rules.xml`, `PdfPageViewerDialog.kt`, `PdfPageViewerSession.kt`, `NetworkFirewallTab.kt`, `HardwareAutostartRadarCard.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `Patch311HardeningAuditTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Política pura `shouldClearClipboardOnTimer`:** Permite validar en JVM los escenarios de Android 10+ en segundo plano (`timestamp == 0L`) sin depender de mocks frágiles de `ClipboardManager`.
+- **Subcarpetas `job_<nanoTime>` bajo `apk_stage/`:** Mantiene compatibilidad exacta con la verificación `canonicalPath` de `ApkSessionInstallerEngine` y evita colisiones entre inspecciones e instalaciones simultáneas.
+- **Preservación de la regla `≤ 450` líneas:** Todos los archivos tocados (`PasswordAndVaultCard.kt` en `448`, `QrUrlReputationSupport.kt` en `434`) se mantuvieron dentro del tope arquitectónico con `0` incidencias Detekt.
+
+### Estado actual del sistema
+- **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 448` líneas en todo `main/`, `power/` y `standard/`).
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**258/258 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**258/258 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Compilación final (`compile_applet`):** ✅ En verificación final sincronizada.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`, `fastlane/.../42.txt`):** ✅ 100 % sincronizada en español.

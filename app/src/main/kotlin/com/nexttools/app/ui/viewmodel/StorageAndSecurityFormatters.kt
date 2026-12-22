@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.viewmodel
 
 import android.net.Uri
+import com.nexttools.app.data.storage.SafBatchDeleteOutcome
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityRiskLevel
@@ -81,6 +82,42 @@ internal object StorageAndSecurityFormatters {
     } else {
       "Limpieza parcial: $deletedCount/$totalCount eliminados ($readable liberados)."
     }
+  }
+
+  /** Formatea con transparencia el resultado verificado al eliminar un solo archivo o carpeta SAF. */
+  fun formatSingleDeleteSummary(
+    displayName: String,
+    uriString: String,
+    outcome: SafBatchDeleteOutcome,
+  ): String =
+    when {
+      uriString in outcome.deletedUris ->
+        "Eliminado y verificado '$displayName' (${formatBytesReadable(outcome.freedBytes)} liberados)."
+      uriString in outcome.alreadyMissingUris ->
+        "'$displayName' ya no existía en el dispositivo y se retiró de la lista."
+      else -> {
+        val reason = outcome.failedReasons[uriString]?.shortReason ?: "Android impidió eliminarlo"
+        "No se pudo eliminar '$displayName': $reason."
+      }
+    }
+
+  /** Formatea con transparencia el resultado verificado de una limpieza segura por lotes. */
+  fun formatVerifiedBatchCleanupSummary(
+    totalRequested: Int,
+    outcome: SafBatchDeleteOutcome,
+  ): String {
+    val confirmed = outcome.deletedUris.size
+    val alreadyGone = outcome.alreadyMissingUris.size
+    val failed = outcome.failedReasons.size
+    val readable = formatBytesReadable(outcome.freedBytes)
+    if (failed == 0) {
+      val missingNote = if (alreadyGone > 0) " ($alreadyGone ya no existían)" else ""
+      return "Limpieza verificada: $confirmed elemento(s) eliminados ($readable liberados)$missingNote."
+    }
+    val topReason = outcome.failedReasons.values.firstOrNull()?.shortReason ?: "bloqueado por Android"
+    val timeoutNote = if (outcome.timedOutCount > 0) " (${outcome.timedOutCount} por espera agotada)" else ""
+    return "Limpieza parcial: $confirmed/$totalRequested eliminados ($readable liberados). " +
+      "$failed sin borrar$timeoutNote: $topReason."
   }
 
   /** Poda los archivos eliminados de los grupos de duplicados y recalcula el espacio desperdiciado. */

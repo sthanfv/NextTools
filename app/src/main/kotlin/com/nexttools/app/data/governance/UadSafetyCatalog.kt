@@ -153,4 +153,75 @@ object UadSafetyCatalog {
       restoreCommand = "adb shell cmd package install-existing $targetPkg",
     )
   }
+
+  /**
+   * Evalúa de forma estricta las operaciones `appops` según la versión de Android:
+   * en Android 9+ (API 28+) `RUN_ANY_IN_BACKGROUND` debe confirmarse; nunca oculta su fallo.
+   */
+  @Suppress("LongParameterList")
+  fun resolveBackgroundRestrictionResult(
+    sdkInt: Int,
+    packageName: String,
+    restrict: Boolean,
+    runInBgOk: Boolean,
+    runInBgDetail: String,
+    runAnyInBgOk: Boolean,
+    runAnyInBgDetail: String,
+  ): Pair<Boolean, String> {
+    val verb = if (restrict) "limitada" else "restaurada"
+    if (sdkInt >= 28) {
+      return when {
+        runAnyInBgOk -> true to "Actividad en segundo plano $verb para $packageName (verificado)."
+        runInBgOk -> {
+          val detail = runAnyInBgDetail.ifBlank { "permiso restringido por el fabricante" }
+          false to "Android rechazó RUN_ANY_IN_BACKGROUND para $packageName ($detail). Usa Ajustes de la app."
+        }
+        else -> {
+          val detail = runAnyInBgDetail.ifBlank { runInBgDetail.ifBlank { "acción rechazada por Android" } }
+          false to "No se pudo cambiar el segundo plano de $packageName: $detail"
+        }
+      }
+    }
+    return if (runInBgOk) {
+      true to "Actividad en segundo plano $verb para $packageName."
+    } else {
+      false to runInBgDetail.ifBlank { "No se pudo cambiar el segundo plano de $packageName." }
+    }
+  }
+
+  /**
+   * Formatea el resumen verificable de limpieza rápida distinguiendo temporales propios,
+   * bytes reales liberados en almacenamiento (`StatFs`) y RAM libre observada.
+   */
+  @Suppress("LongParameterList")
+  fun formatSystemOptimizationSummary(
+    ownCacheBytes: Long,
+    storageDeltaBytes: Long,
+    globalTrimAttempted: Boolean,
+    globalTrimSucceeded: Boolean,
+    availRamMb: Long,
+    androidRelease: String,
+  ): String {
+    val cacheKb = (ownCacheBytes / 1024L).coerceAtLeast(0L)
+    val deltaText =
+      when {
+        storageDeltaBytes >= 1024L * 1024L -> "${storageDeltaBytes / (1024L * 1024L)} MB"
+        storageDeltaBytes > 0L -> "${(storageDeltaBytes / 1024L).coerceAtLeast(1L)} KB"
+        else -> ""
+      }
+    return when {
+      globalTrimAttempted && globalTrimSucceeded && deltaText.isNotEmpty() ->
+        "Limpieza global verificada: +$deltaText liberados en almacenamiento " +
+          "($cacheKb KB propios • RAM libre: $availRamMb MB en Android $androidRelease)."
+      globalTrimAttempted && globalTrimSucceeded ->
+        "Trim-caches ejecutado ($cacheKb KB propios; Android conservó las cachés activas • " +
+          "RAM libre: $availRamMb MB en Android $androidRelease)."
+      globalTrimAttempted ->
+        "Temporales propios limpiados ($cacheKb KB), pero Android no permitió recortar cachés globales " +
+          "(RAM libre: $availRamMb MB)."
+      else ->
+        "Limpieza local completada ($cacheKb KB temporales de NextTools • " +
+          "RAM libre: $availRamMb MB en Android $androidRelease). Activa Shizuku o Root para cachés globales."
+    }
+  }
 }

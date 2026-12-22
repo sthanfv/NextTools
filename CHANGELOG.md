@@ -11,13 +11,44 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.0] — Compilación `41` (Actual)
+## [3.1.2] — Compilación `42` (Actual)
 
-### Diseño Calmo Material 3, Radares de Seguridad/Almacenamiento, Perfiles Rápidos y Visor PDF Avanzado
-- **Interfaz calma Material 3 (`CalmGroupedSection` + secciones dedicadas):** agrupación limpia en *Salud*, *Limpieza*, *Red* y *Utilidades* con detección pasiva de Root sin saltos visuales.
-- **Perfiles rápidos y carga inteligente (`QuickOptimizationProfilePolicy`, `SmartChargeNotificationPolicy`):** perfiles *Ahorro / Equilibrado / Juego* en 1 toque y aviso opt-in de carga `80/85/90 %` con `ProgressStyle` / píldora en vivo.
-- **Radares de privacidad y almacenamiento (`SafHeavyFilesAnalyzer`, `AutostartAndHiddenPermsAuditor`, `AutostartBatchRestrictionPolicy`):** clasificación de archivos pesados `≥ 20 MB` y auditoría de inicio automático / 2º plano con restricción por lote seguro (`≤ 8` apps).
-- **Herramientas locales ampliadas:** zoom HD `3.5×`, modos *Normal / Nocturno / Sepia* e *Ir a página* en el visor PDF, unión de PDF, compresión de fotos, comparador DNS DoH y mosaicos rápidos *Bloqueo Red* y *Monitor Salud*.
+### Parche de Auditoría Forense DevSecOps y QA: Privacidad de Secretos, Concurrencia, Anti-SSRF IPv6 y Verificación SAF
+- **Bóveda de Claves, Portapapeles Android 10+ y Wi-Fi QR (`AppContainer`, `VaultClipboardSupport`, `PasswordAndVaultCard`, `QrGeneratorCard`):**
+  - `FLAG_SECURE` dinámico en la ventana mientras existan contraseñas o secretos visibles en pantalla (bloquea capturas y miniaturas del selector de apps recientes).
+  - Limpieza inmediata de estado sensible al pasar a segundo plano (`ON_PAUSE` y `ON_STOP`) y bloqueo del botón *Compartir* cuando el resultado es texto descifrado en claro.
+  - Temporizador de borrado del portapapeles (`scheduleSensitiveClipboardClear` + `shouldClearClipboardOnTimer`) rediseñado con marcas de tiempo de `primaryClipDescription` para operar sin fallos en Android 10+ ni retener texto plano en memoria.
+  - Contraseña de QR Wi-Fi mantenida exclusivamente en RAM (`remember` en lugar de `rememberSaveable`).
+- **Instalador APK y Staging Aislado (`ApkSessionInstallerEngine`, `ExternalApkArchiveInspector`, `AppContainer`):**
+  - Exclusión mutua (`Mutex` + `isInstallInFlight`) para impedir sesiones de instalación concurrentes y aislamiento de cada inspección en subcarpetas únicas `apk_stage/job_<nanoTime>/` con purga segura que respeta instalaciones en curso.
+- **URIs Compartidas y Anti-SSRF IPv6 Ampliado (`IncomingShareIntentResolver`, `MainActivity`, `QrUrlReputationSupport`):**
+  - Bloqueo de traversal codificado (`%2f`, `%5c`, `%00`, `%252e`, `%252f`) y `%` en `authority`, más cancelación cooperativa del `incomingShareJob` previo ante `onNewIntent` rápidos.
+  - Defensa anti-SSRF ampliada a rangos IPv6 de transición NAT64 (`64:ff9b::`), 6to4 (`2002::/16`), Teredo (`2001:0000::/32`), documentación (`2001:0db8::/32`), multicast (`ff00::/8`), IPv4-compatible (`::a.b.c.d`), rechazo de puerto `0` y resolución DNS acotada (`3.5 s`).
+- **Verificación SAF, Reglas D2D, Visor PDF y Antirebote (`QrGeneratorCard`, `RecordsHistoryViewModel`, `data_extraction_rules.xml`, `backup_rules.xml`, `PdfPageViewerDialog`, `PdfPageViewerSession`, `NetworkFirewallTab`, `HardwareAutostartRadarCard`):**
+  - Exportaciones de QR PNG y respaldos CSV/JSON/PDF del Historial migradas a `SafVerifiedDocumentWriter` con comprobación post-escritura, rollback de archivos `0 B` y locks atómicos (`AtomicBoolean` / `compareAndSet`).
+  - Exclusión explícita de `domain="file"` y `domain="external"` en respaldos en la nube y migraciones D2D (Android 12–17).
+  - Visor PDF sin páginas obsoletas al fallar renderizado, guardia `ensureActive()` + `targetPage` en zoom HD y trazas `Log.w` restringidas exclusivamente a `BuildConfig.DEBUG`.
+  - Antirebote de controles críticos en Cortafuegos VPN (`600 ms`) y Radar de 2º plano (`800 ms`).
+
+---
+
+## [3.1.1] — Compilación `41`
+
+### Parche Integral de Fiabilidad Real: Verificación Post-Acción, Timeouts Seguros y Cero Falsos Éxitos
+- **Limpiador SAF y Buscador de Duplicados (`StorageCleanerRepository`, `DuplicateFileFinder`, `StorageAndSecurityViewModel`, `StorageAndSecurityFormatters`):**
+  - Borrado verificado (`deleteCandidatesVerified`): ordena archivos antes que carpetas vacías anidadas (de mayor a menor profundidad), aplica timeout acotado por archivo (`6 s`), comprueba post-borrado que el documento realmente dejó de existir y reporta la causa exacta ante bloqueos OEM, permisos revocados o timeouts sin ocultar archivos intactos.
+  - Cálculo SHA-256 por archivo en duplicados protegido con timeout por documento (`12 s`) para evitar cuelgues en proveedores SAF lentos.
+- **Privacidad de Fotos, Compresor WebP/JPEG y Caja PDF Local (`SafVerifiedDocumentWriter`, `PhotoCompressionPanel`, `PhotoExifPrivacyCard`, `PdfPrivacyToolboxCard`, `PdfComposeToolsSection`, `PdfComposerAndMergerEngine`):**
+  - Corrección del contrato MIME congelado en `PhotoCompressionPanel`: ahora usa dos lanzadores estáticos `CreateDocument("image/webp")` y `CreateDocument("image/jpeg")` independientes.
+  - Nuevo `SafVerifiedDocumentWriter`: verifica tras cada exportación que el documento no haya quedado en `0 B`, impone timeouts seguros (`25 s` / `40 s`) y elimina automáticamente archivos vacíos huérfanos mediante rollback `DocumentsContract.deleteDocument`.
+  - Bloqueo `AtomicBoolean` en `PhotoExifPrivacyCard`, copy explícito de que la foto original en galería no se borra ni altera, y cancelación cooperativa entre páginas/imágenes en `PdfComposerAndMergerEngine`.
+- **Gobernanza, Limpieza Rápida y Perfiles (`SystemGovernanceRepository`, `UadSafetyCatalog`, `QuickOptimizationProfileRepository`, `HardwareMaintenanceViewModel`):**
+  - `setAppBackgroundRestriction` ahora evalúa de forma estricta `RUN_ANY_IN_BACKGROUND` en Android 9+ (API 28+) sin ignorar rechazos del sistema o del fabricante.
+  - `runSafeSystemOptimization` mide la diferencia real en almacenamiento interno con `StatFs` antes y después de `pm trim-caches 4096G`, diferenciando espacio real liberado, temporales propios y RAM libre observada.
+  - Pasos privilegiados de `QuickOptimizationProfileRepository` acotados a `8 s` (`withTimeoutOrNull`), reintento limpio si falla `refreshInstalledApps()` y respaldo a `Settings.ACTION_SETTINGS` en `openDoNotDisturbSettings()`.
+- **Red, DNS y Cortafuegos Local (`NetworkDnsAndStabilityProbes`, `LocalFirewallVpnService`, `LocalFirewallRepository`):**
+  - `measureSystemDnsMs` acotado mediante `measureBoundedDnsLookup` (`3.5 s`) para impedir bloqueos de 20–60 s en routers con DNS caído.
+  - `LocalFirewallVpnService` reporta con transparencia cuántas apps siguen instaladas y activas frente a las desinstaladas u omitidas, y `LocalFirewallRepository.startFirewall()` revierte la persistencia si falla el inicio del servicio en primer plano.
 
 ---
 

@@ -12,6 +12,8 @@ import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocketFactory
@@ -41,8 +43,11 @@ object QrUrlReputationSupport {
   private const val MAX_REDIRECT_HOPS = 5
   private const val CONNECT_TIMEOUT_MS = 4_000
   private const val READ_TIMEOUT_MS = 4_000
+  private const val DNS_TIMEOUT_MS = 3_500L
   private const val VIRUSTOTAL_URL_GUI_PREFIX = "https://www.virustotal.com/gui/url/"
   private val REDIRECT_HTTP_CODES = setOf(301, 302, 303, 307, 308)
+  private val dnsLookupExecutor =
+    Executors.newCachedThreadPool { r -> Thread(r, "NextTools-QrDns").apply { isDaemon = true } }
 
   private val SHORTENER_DOMAINS =
     setOf(
@@ -124,16 +129,22 @@ object QrUrlReputationSupport {
 
   private fun isBlockedIpv6(bytes: ByteArray): Boolean {
     if (bytes.size != 16) return true
-    val first = bytes[0].toInt() and 0xFF
-    val second = bytes[1].toInt() and 0xFF
-    // ULA fc00::/7 o link-local fe80::/10
-    if ((first and 0xFE) == 0xFC || (first == 0xFE && (second and 0xC0) == 0x80)) return true
-    // IPv4-mapped IPv6 ::ffff:a.b.c.d
-    val isV4Mapped =
-      (0 until 10).all { bytes[it].toInt() == 0 } &&
-        (bytes[10].toInt() and 0xFF) == 0xFF &&
-        (bytes[11].toInt() and 0xFF) == 0xFF
-    return isV4Mapped && isBlockedIpv4(bytes[12].toInt() and 0xFF, bytes[13].toInt() and 0xFF)
+    val b0 = bytes[0].toInt() and 0xFF
+    val b1 = bytes[1].toInt() and 0xFF
+    val b2 = bytes[2].toInt() and 0xFF
+    val b3 = bytes[3].toInt() and 0xFF
+    // ULA fc00::/7, link-local fe80::/10, multicast ff00::/8 y NAT64 64:ff9b::/96 o 64:ff9b:1::/48
+    if ((b0 and 0xFE) == 0xFC || (b0 == 0xFE && (b1 and 0xC0) == 0x80) || b0 == 0xFF) return true
+    if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) return true
+    // 6to4 (2002::/16), Teredo (2001:0000::/32) y documentación (2001:0db8::/32)
+    if (b0 == 0x20 && b1 == 0x02) return true
+    if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) return true
+    if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) return true
+    // IPv4-mapped (::ffff:a.b.c.d) e IPv4-compatible (::a.b.c.d)
+    val first10Zero = (0 until 10).all { bytes[it].toInt() == 0 }
+    val isV4Mapped = first10Zero && (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF
+    val isV4Compat = first10Zero && bytes[10].toInt() == 0 && bytes[11].toInt() == 0
+    return (isV4Mapped || isV4Compat) && isBlockedIpv4(bytes[12].toInt() and 0xFF, bytes[13].toInt() and 0xFF)
   }
 
   private fun hasUnsafeUrlChar(text: String): Boolean =
@@ -149,6 +160,7 @@ object QrUrlReputationSupport {
     val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
     if (scheme != "http" && scheme != "https") return null
     if (!uri.rawUserInfo.isNullOrEmpty()) return null
+    if (uri.port != -1 && uri.port !in 1..65535) return null
     val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return null
     if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return null
     return uri
@@ -211,7 +223,7 @@ object QrUrlReputationSupport {
               )
 
           val host = uri.host.orEmpty()
-          val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull()
+          val addresses = resolveAddressesBounded(host)
           if (addresses.isNullOrEmpty()) {
             return@withContext QrRedirectInspectionResult(
               originalUrl = rawUrl,
@@ -400,6 +412,17 @@ object QrUrlReputationSupport {
         tcp.connect(InetSocketAddress(pinnedAddress, port), CONNECT_TIMEOUT_MS)
         return delegate.createSocket(tcp, expectedHost, port, true)
       }
+    }
+  }
+
+  internal fun resolveAddressesBounded(host: String, timeoutMs: Long = DNS_TIMEOUT_MS): Array<InetAddress>? {
+    val future = runCatching { dnsLookupExecutor.submit<Array<InetAddress>> { InetAddress.getAllByName(host) } }.getOrNull()
+      ?: return null
+    return try {
+      future.get(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+      future.cancel(true)
+      null
     }
   }
 

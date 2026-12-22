@@ -38,12 +38,15 @@ import com.nexttools.app.data.storage.PhotoCompressionResult
 import com.nexttools.app.data.storage.PhotoExifAuditReport
 import com.nexttools.app.data.storage.PhotoExportFormat
 import com.nexttools.app.data.storage.PhotoMaxDimensionOption
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Panel plegable y calmo de compresión y conversión offline (WebP / JPEG) integrado en Privacidad de Fotos.
@@ -72,43 +75,58 @@ internal fun PhotoCompressionPanel(
     lastResult = null
   }
 
-  val saveCompressedLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(exportFormat.mimeType)) { destUri ->
-      if (destUri == null || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
-      isCompressing = true
-      coroutineScope.launch {
-        try {
-          val result =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(destUri)?.use { out ->
-                  PhotoCompressionEngine.writeCompressedPhotoToStream(
-                    context = context,
-                    sourceUri = sourceUri,
-                    report = report,
-                    format = exportFormat,
-                    preset = preset,
-                    maxDimension = maxDim,
-                    outputStream = out,
-                  )
-                }
-              }.getOrNull()
-            }
-          if (result != null) {
-            lastResult = result
-            onNotify("Foto comprimida guardada: -${result.savedPercent}% (${formatBytesReadable(result.compressedBytes)}).")
-          } else {
-            onNotify("No se pudo guardar la foto comprimida en esa ubicación.")
+  fun handleVerifiedSave(destUri: Uri?, targetFormat: PhotoExportFormat) {
+    if (destUri == null || !opLock.compareAndSet(false, true)) return
+    isCompressing = true
+    coroutineScope.launch {
+      try {
+        val outcome =
+          SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+            context = context,
+            destUri = destUri,
+            operationName = "guardar la foto comprimida",
+            timeoutMs = SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS,
+          ) { out ->
+            PhotoCompressionEngine.writeCompressedPhotoToStream(
+              context = context,
+              sourceUri = sourceUri,
+              report = report,
+              format = targetFormat,
+              preset = preset,
+              maxDimension = maxDim,
+              outputStream = out,
+            )
           }
-        } catch (ce: CancellationException) {
-          throw ce
-        } catch (_: Exception) {
-          onNotify("Error al guardar la copia comprimida.")
-        } finally {
-          opLock.set(false)
-          isCompressing = false
+        when (outcome) {
+          is SafWriteResult.Verified -> {
+            lastResult = outcome.payload
+            onNotify(
+              "Foto comprimida y verificada: -${outcome.payload.savedPercent}% (${formatBytesReadable(outcome.payload.compressedBytes)}).",
+            )
+          }
+          is SafWriteResult.TimedOut -> onNotify(outcome.userMessage)
+          is SafWriteResult.Failed -> onNotify(outcome.userMessage)
         }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Exception) {
+        onNotify("Error al guardar la copia comprimida.")
+      } finally {
+        opLock.set(false)
+        isCompressing = false
       }
+    }
+  }
+
+  // Dos contratos estáticos separados evitan que Compose congele el MIME inicial al cambiar entre WebP y JPEG.
+  val saveWebpLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PhotoExportFormat.WEBP.mimeType)) { destUri ->
+      handleVerifiedSave(destUri, PhotoExportFormat.WEBP)
+    }
+
+  val saveJpegLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PhotoExportFormat.JPEG.mimeType)) { destUri ->
+      handleVerifiedSave(destUri, PhotoExportFormat.JPEG)
     }
 
   val controlsBusy = isParentProcessing || isCompressing
@@ -217,7 +235,11 @@ internal fun PhotoCompressionPanel(
         TactileButton(
           enabled = !controlsBusy,
           onClick = {
-            saveCompressedLauncher.launch(PhotoCompressionEngine.suggestCompressedFileName(exportFormat, preset))
+            val fileName = PhotoCompressionEngine.suggestCompressedFileName(exportFormat, preset)
+            when (exportFormat) {
+              PhotoExportFormat.WEBP -> saveWebpLauncher.launch(fileName)
+              PhotoExportFormat.JPEG -> saveJpegLauncher.launch(fileName)
+            }
           },
           modifier = mod.testTag("photo_compress_save_button"),
           contentPadding = CompactButtonPadding,
@@ -240,18 +262,23 @@ internal fun PhotoCompressionPanel(
             isCompressing = true
             coroutineScope.launch {
               try {
+                var finished = false
                 val sharePair =
-                  withContext(Dispatchers.IO) {
-                    PhotoCompressionEngine.writeShareableCompressedPhoto(
-                      context = context,
-                      sourceUri = sourceUri,
-                      report = report,
-                      format = exportFormat,
-                      preset = preset,
-                      maxDimension = maxDim,
-                    )
+                  withTimeoutOrNull(SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) {
+                      PhotoCompressionEngine.writeShareableCompressedPhoto(
+                        context = context,
+                        sourceUri = sourceUri,
+                        report = report,
+                        format = exportFormat,
+                        preset = preset,
+                        maxDimension = maxDim,
+                      )
+                    }.also { finished = true }
                   }
-                if (sharePair != null) {
+                if (!finished) {
+                  onNotify("Tiempo de espera agotado al comprimir la foto para compartir.")
+                } else if (sharePair != null) {
                   val (shareUri, res) = sharePair
                   lastResult = res
                   val shareIntent =

@@ -10,12 +10,42 @@ import com.nexttools.app.core.execution.ResourceBudgetGovernor
 import com.nexttools.app.core.execution.ResourceProtectionException
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanCategory
+import java.io.FileNotFoundException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Motivo verificado por el cual Android o el proveedor SAF impidió eliminar un elemento.
+ */
+enum class SafDeleteFailureKind(val shortReason: String) {
+  PERMISSION_DENIED("permiso revocado o bloqueado por Android"),
+  STILL_PRESENT("Android devolvió éxito, pero el archivo sigue presente"),
+  TIMEOUT("el proveedor de archivos tardó demasiado en responder"),
+  PROVIDER_REJECTED("el proveedor de archivos rechazó el borrado"),
+}
+
+/**
+ * Resultado verificado de una operación de eliminación individual o por lotes sobre SAF.
+ */
+data class SafBatchDeleteOutcome(
+  val deletedUris: Set<String> = emptySet(),
+  val alreadyMissingUris: Set<String> = emptySet(),
+  val failedReasons: Map<String, SafDeleteFailureKind> = emptyMap(),
+  val freedBytes: Long = 0L,
+) {
+  /** URIs que pueden retirarse con seguridad de la interfaz (borradas o ya ausentes en disco). */
+  val removableFromUiUris: Set<String>
+    get() = deletedUris + alreadyMissingUris
+
+  /** Cantidad de elementos que agotaron el tiempo de espera del proveedor SAF. */
+  val timedOutCount: Int
+    get() = failedReasons.values.count { it == SafDeleteFailureKind.TIMEOUT }
+}
 
 /**
  * Escáner y limpiador real de almacenamiento mediante Storage Access Framework (SAF / DocumentsContract).
@@ -37,6 +67,13 @@ class StorageCleanerRepository(
     val candidates: MutableList<StorageCleanCandidate> = mutableListOf(),
     var scannedCount: Int = 0,
   )
+
+  private enum class RawDeleteAttempt {
+    DELETED,
+    ALREADY_MISSING,
+    PERMISSION_DENIED,
+    REJECTED,
+  }
 
   /**
    * Escanea recursivamente adaptando el tope de archivos y pausas a la memoria disponible del teléfono.
@@ -185,40 +222,153 @@ class StorageCleanerRepository(
   }
 
   /**
-   * Elimina de forma real y segura los documentos seleccionados dentro del árbol autorizado por SAF.
-   * Devuelve el par (conjunto exacto de URIs eliminadas, bytes reales liberados).
+   * Elimina documentos con orden seguro (archivos antes que carpetas vacías anidadas de adentro hacia
+   * afuera), tiempo máximo acotado por elemento y verificación real post-borrado contra el proveedor SAF.
    */
-  suspend fun deleteCandidates(items: List<StorageCleanCandidate>): Pair<Set<String>, Long> =
+  suspend fun deleteCandidatesVerified(
+    items: List<StorageCleanCandidate>,
+    perItemTimeoutMs: Long = PER_ITEM_DELETE_TIMEOUT_MS,
+  ): SafBatchDeleteOutcome =
     withContext(Dispatchers.IO) {
+      val ordered = orderCandidatesForSafeDeletion(items)
       val deletedUris = LinkedHashSet<String>()
+      val alreadyMissingUris = LinkedHashSet<String>()
+      val failedReasons = LinkedHashMap<String, SafDeleteFailureKind>()
       var freedBytes = 0L
-      for (item in items) {
+
+      for (item in ordered) {
         ensureActive()
-        val deleted =
-          try {
-            val uri = item.uriString.toUri()
-            DocumentsContract.deleteDocument(context.contentResolver, uri)
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (_: Throwable) {
-            false
+        val uri = runCatching { item.uriString.toUri() }.getOrNull()
+        if (uri == null) {
+          failedReasons[item.uriString] = SafDeleteFailureKind.PROVIDER_REJECTED
+          continue
+        }
+        val attempt =
+          withTimeoutOrNull(perItemTimeoutMs) { executeRawDeleteAttempt(uri) }
+        if (attempt == null) {
+          failedReasons[item.uriString] = SafDeleteFailureKind.TIMEOUT
+          continue
+        }
+        when (attempt) {
+          RawDeleteAttempt.ALREADY_MISSING -> alreadyMissingUris.add(item.uriString)
+          RawDeleteAttempt.PERMISSION_DENIED -> failedReasons[item.uriString] = SafDeleteFailureKind.PERMISSION_DENIED
+          RawDeleteAttempt.REJECTED -> failedReasons[item.uriString] = SafDeleteFailureKind.PROVIDER_REJECTED
+          RawDeleteAttempt.DELETED -> {
+            val stillPresent = withTimeoutOrNull(VERIFY_ABSENCE_TIMEOUT_MS) { checkDocumentStillExists(uri) } ?: false
+            val failure =
+              evaluateVerifiedDelete(
+                deleteReturnedTrue = true,
+                stillExistsAfterDelete = stillPresent,
+                timedOut = false,
+                permissionDenied = false,
+                alreadyMissing = false,
+              )
+            if (failure == null) {
+              deletedUris.add(item.uriString)
+              freedBytes += item.sizeBytes.coerceAtLeast(0L)
+            } else {
+              failedReasons[item.uriString] = failure
+            }
           }
-        if (deleted) {
-          deletedUris.add(item.uriString)
-          freedBytes += item.sizeBytes
         }
       }
-      deletedUris to freedBytes
+
+      SafBatchDeleteOutcome(
+        deletedUris = deletedUris,
+        alreadyMissingUris = alreadyMissingUris,
+        failedReasons = failedReasons,
+        freedBytes = freedBytes,
+      )
+    }
+
+  /**
+   * Wrapper retrocompatible que devuelve únicamente URIs confirmadas ausentes y bytes reales liberados.
+   */
+  suspend fun deleteCandidates(items: List<StorageCleanCandidate>): Pair<Set<String>, Long> {
+    val outcome = deleteCandidatesVerified(items)
+    return outcome.removableFromUiUris to outcome.freedBytes
+  }
+
+  private fun executeRawDeleteAttempt(uri: Uri): RawDeleteAttempt =
+    try {
+      if (DocumentsContract.deleteDocument(context.contentResolver, uri)) {
+        RawDeleteAttempt.DELETED
+      } else {
+        RawDeleteAttempt.REJECTED
+      }
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (_: FileNotFoundException) {
+      RawDeleteAttempt.ALREADY_MISSING
+    } catch (_: SecurityException) {
+      RawDeleteAttempt.PERMISSION_DENIED
+    } catch (_: Throwable) {
+      RawDeleteAttempt.REJECTED
+    }
+
+  /**
+   * Comprueba mediante consulta mínima de metadatos si el documento sigue existiendo tras el borrado.
+   */
+  private fun checkDocumentStillExists(uri: Uri): Boolean =
+    try {
+      val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+      context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+        cursor.moveToFirst()
+      } ?: false
+    } catch (_: FileNotFoundException) {
+      false
+    } catch (_: SecurityException) {
+      false
+    } catch (_: Throwable) {
+      false
     }
 
   companion object {
     const val LARGE_FILE_THRESHOLD_BYTES = SafHeavyFilesAnalyzer.HEAVY_THRESHOLD_BYTES // 20 MB
     const val WALK_INCOMPLETE_OR_UNREADABLE = -1
+    const val PER_ITEM_DELETE_TIMEOUT_MS = 6_000L
+    private const val VERIFY_ABSENCE_TIMEOUT_MS = 2_500L
     private const val MAX_SCAN_DEPTH = 4
     private const val MAX_FILES_TO_SCAN = 1200
 
     private val APK_EXTENSIONS = setOf(".apk", ".apks", ".xapk", ".apkm")
     private val TEMP_EXTENSIONS = setOf(".tmp", ".temp", ".log", ".bak", ".old", ".cache", ".crdownload")
+
+    /**
+     * Ordena los candidatos para evitar fallos en cascada: primero archivos individuales y después
+     * carpetas vacías ordenadas de mayor a menor profundidad (hojas antes que padres).
+     */
+    fun orderCandidatesForSafeDeletion(items: List<StorageCleanCandidate>): List<StorageCleanCandidate> {
+      val files = items.filter { it.category != StorageCleanCategory.CARPETA_VACIA }
+      val emptyFolders =
+        items
+          .filter { it.category == StorageCleanCategory.CARPETA_VACIA }
+          .sortedWith(
+            compareByDescending<StorageCleanCandidate> { it.relativePath.count { ch -> ch == '/' } }
+              .thenByDescending { it.relativePath.length },
+          )
+      return files + emptyFolders
+    }
+
+    /**
+     * Evalúa el resultado final del borrado tras la verificación post-acción.
+     * Devuelve `null` solo cuando la ausencia del archivo está confirmada.
+     */
+    fun evaluateVerifiedDelete(
+      deleteReturnedTrue: Boolean,
+      stillExistsAfterDelete: Boolean,
+      timedOut: Boolean,
+      permissionDenied: Boolean,
+      alreadyMissing: Boolean,
+    ): SafDeleteFailureKind? =
+      when {
+        alreadyMissing -> null
+        timedOut -> SafDeleteFailureKind.TIMEOUT
+        permissionDenied -> SafDeleteFailureKind.PERMISSION_DENIED
+        !deleteReturnedTrue -> SafDeleteFailureKind.PROVIDER_REJECTED
+        stillExistsAfterDelete -> SafDeleteFailureKind.STILL_PRESENT
+        else -> null
+      }
 
     /**
      * Regla estricta anti-pérdida de datos: una carpeta solo se considera vacía cuando el cursor

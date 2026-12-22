@@ -35,12 +35,15 @@ import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.storage.PdfMetadataAuditReport
 import com.nexttools.app.data.storage.PdfPrivacyToolboxEngine
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -76,8 +79,13 @@ fun PdfPrivacyToolboxCard(
     isBusy = true
     coroutineScope.launch {
       try {
-        val inspected = withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.inspectUri(context, uri) }
-        if (selectedUri == uri) {
+        val inspected =
+          withTimeoutOrNull(SafVerifiedDocumentWriter.INSPECT_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.inspectUri(context, uri) }
+          }
+        if (inspected == null) {
+          onNotify("Tiempo de espera agotado al leer el PDF seleccionado.")
+        } else if (selectedUri == uri) {
           report = inspected
           when {
             inspected.isPasswordProtected ->
@@ -125,19 +133,22 @@ fun PdfPrivacyToolboxCard(
       isBusy = true
       coroutineScope.launch {
         try {
-          val verified =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(safeDest)?.use { out ->
-                  PdfPrivacyToolboxEngine.writeCleanPdfToStream(context, safeSrc, safeRep.fileName, out)
-                }
-              }.getOrNull()
+          val outcome =
+            SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+              context = context,
+              destUri = safeDest,
+              operationName = "guardar el PDF limpio",
+              timeoutMs = SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS,
+            ) { out ->
+              PdfPrivacyToolboxEngine.writeCleanPdfToStream(context, safeSrc, safeRep.fileName, out)
             }
-          if (verified != null) {
-            lastVerification = verified.verificationSummary
-            onNotify("PDF limpio guardado: ${verified.verificationSummary}")
-          } else {
-            onNotify("No se pudo guardar la copia limpia del PDF.")
+          when (outcome) {
+            is SafWriteResult.Verified -> {
+              lastVerification = outcome.payload.verificationSummary
+              onNotify("PDF limpio guardado y verificado: ${outcome.payload.verificationSummary}")
+            }
+            is SafWriteResult.TimedOut -> onNotify(outcome.userMessage)
+            is SafWriteResult.Failed -> onNotify(outcome.userMessage)
           }
         } catch (ce: CancellationException) {
           throw ce
@@ -220,8 +231,16 @@ fun PdfPrivacyToolboxCard(
                 isBusy = true
                 coroutineScope.launch {
                   try {
-                    val result = withContext(Dispatchers.IO) { PdfPrivacyToolboxEngine.writeShareableCleanPdf(context, currentUri, current.fileName) }
-                    if (result != null) {
+                    var finished = false
+                    val result =
+                      withTimeoutOrNull(SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS) {
+                        withContext(Dispatchers.IO) {
+                          PdfPrivacyToolboxEngine.writeShareableCleanPdf(context, currentUri, current.fileName)
+                        }.also { finished = true }
+                      }
+                    if (!finished) {
+                      onNotify("Tiempo de espera agotado al preparar el PDF limpio.")
+                    } else if (result != null) {
                       val (shareUri, verified) = result
                       lastVerification = verified.verificationSummary
                       val shareIntent =

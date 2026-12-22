@@ -172,8 +172,11 @@ class LocalFirewallRepository(private val context: Context) {
     }
 
     persistDesiredActive(context, true)
-    refreshActiveFirewallService(blocked)
-    return true
+    val launched = refreshActiveFirewallService(blocked)
+    if (!launched) {
+      persistDesiredActive(context, false)
+    }
+    return launched
   }
 
   /**
@@ -189,7 +192,7 @@ class LocalFirewallRepository(private val context: Context) {
     )
   }
 
-  private fun refreshActiveFirewallService(blockedPackages: Set<String>) {
+  private fun refreshActiveFirewallService(blockedPackages: Set<String>): Boolean {
     val intent =
       Intent(context, LocalFirewallVpnService::class.java).apply {
         action = LocalFirewallVpnService.ACTION_START
@@ -198,13 +201,16 @@ class LocalFirewallRepository(private val context: Context) {
           ArrayList(blockedPackages),
         )
       }
-    runCatching { ContextCompat.startForegroundService(context, intent) }
-      .onFailure {
-        updateRuntimeStatus(
-          active = false,
-          message = "No se pudo iniciar el bloqueo de Internet en este teléfono.",
-        )
-      }
+    return runCatching {
+      ContextCompat.startForegroundService(context, intent)
+      true
+    }.getOrElse {
+      updateRuntimeStatus(
+        active = false,
+        message = "No se pudo iniciar el bloqueo de Internet en este teléfono.",
+      )
+      false
+    }
   }
 
   companion object {

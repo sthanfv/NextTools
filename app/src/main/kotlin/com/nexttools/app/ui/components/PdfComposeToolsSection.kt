@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.storage.PdfComposeResult
 import com.nexttools.app.data.storage.PdfComposerAndMergerEngine
+import com.nexttools.app.data.storage.SafVerifiedDocumentWriter
+import com.nexttools.app.data.storage.SafWriteResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,6 +39,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Herramientas complementarias 100 % locales dentro de la Caja PDF:
@@ -82,21 +85,36 @@ internal fun PdfComposeToolsSection(
       if (uris.isEmpty() || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
       isWorking = true
       coroutineScope.launch {
+        val cancelledFlag = AtomicBoolean(false)
         try {
-          val result =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(safeDest)?.use { out ->
-                  PdfComposerAndMergerEngine.createPdfFromImageUrisToStream(context, uris, out)
-                }
-              }.getOrNull()
+          val outcome =
+            SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+              context = context,
+              destUri = safeDest,
+              operationName = "crear el PDF desde las fotos",
+              timeoutMs = SafVerifiedDocumentWriter.HEAVY_PDF_TIMEOUT_MS,
+              onTimeoutTriggered = { cancelledFlag.set(true) },
+            ) { out ->
+              PdfComposerAndMergerEngine.createPdfFromImageUrisToStream(
+                context = context,
+                imageUris = uris,
+                outputStream = out,
+                isCancelled = { cancelledFlag.get() },
+              )
             }
-          handleComposeOutcome(result, onSummary = { lastComposeSummary = it }, onNotify = onNotify)
+          when (outcome) {
+            is SafWriteResult.Verified ->
+              handleComposeOutcome(outcome.payload, onSummary = { lastComposeSummary = it }, onNotify = onNotify)
+            is SafWriteResult.TimedOut -> onNotify(outcome.userMessage)
+            is SafWriteResult.Failed -> onNotify(outcome.userMessage)
+          }
         } catch (ce: CancellationException) {
+          cancelledFlag.set(true)
           throw ce
         } catch (_: Exception) {
           onNotify("No se pudo crear el PDF desde las fotos seleccionadas.")
         } finally {
+          cancelledFlag.set(true)
           opLock.set(false)
           isWorking = false
         }
@@ -127,26 +145,37 @@ internal fun PdfComposeToolsSection(
       if (uris.size < 2 || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
       isWorking = true
       coroutineScope.launch {
+        val cancelledFlag = AtomicBoolean(false)
         try {
-          val result =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                context.contentResolver.openOutputStream(safeDest)?.use { out ->
-                  PdfComposerAndMergerEngine.mergePdfUrisToStream(context, uris, out)
-                }
-              }.getOrNull()
+          val outcome =
+            SafVerifiedDocumentWriter.writeAndVerifyWithTimeoutFlag(
+              context = context,
+              destUri = safeDest,
+              operationName = "unir los PDFs seleccionados",
+              timeoutMs = SafVerifiedDocumentWriter.HEAVY_PDF_TIMEOUT_MS,
+              onTimeoutTriggered = { cancelledFlag.set(true) },
+            ) { out ->
+              PdfComposerAndMergerEngine.mergePdfUrisToStream(
+                context = context,
+                pdfUris = uris,
+                outputStream = out,
+                isCancelled = { cancelledFlag.get() },
+              )
             }
-          handleComposeOutcome(
-            result = result,
-            emptyFailureMessage = "No se pudieron unir los PDFs (revisa si alguno tiene contraseña o está dañado).",
-            onSummary = { lastComposeSummary = it },
-            onNotify = onNotify,
-          )
+          when (outcome) {
+            is SafWriteResult.Verified ->
+              handleComposeOutcome(outcome.payload, onSummary = { lastComposeSummary = it }, onNotify = onNotify)
+            is SafWriteResult.TimedOut -> onNotify(outcome.userMessage)
+            is SafWriteResult.Failed ->
+              onNotify("${outcome.userMessage} Revisa si alguno tiene contraseña o está dañado.")
+          }
         } catch (ce: CancellationException) {
+          cancelledFlag.set(true)
           throw ce
         } catch (_: Exception) {
           onNotify("No se pudieron unir los archivos PDF seleccionados.")
         } finally {
+          cancelledFlag.set(true)
           opLock.set(false)
           isWorking = false
         }
@@ -200,9 +229,23 @@ internal fun PdfComposeToolsSection(
               if (!opLock.compareAndSet(false, true)) return@TactileOutlinedButton
               isWorking = true
               coroutineScope.launch {
+                val cancelledFlag = AtomicBoolean(false)
                 try {
-                  val pair = withContext(Dispatchers.IO) { PdfComposerAndMergerEngine.writeShareablePdfFromImages(context, selectedPhotoUris) }
-                  if (pair != null) {
+                  var finished = false
+                  val pair =
+                    withTimeoutOrNull(SafVerifiedDocumentWriter.HEAVY_PDF_TIMEOUT_MS) {
+                      withContext(Dispatchers.IO) {
+                        PdfComposerAndMergerEngine.writeShareablePdfFromImages(
+                          context = context,
+                          imageUris = selectedPhotoUris,
+                          isCancelled = { cancelledFlag.get() },
+                        )
+                      }.also { finished = true }
+                    }
+                  if (!finished) {
+                    cancelledFlag.set(true)
+                    onNotify("Tiempo de espera agotado al crear el PDF desde las fotos.")
+                  } else if (pair != null) {
                     val (shareUri, res) = pair
                     lastComposeSummary = "${res.summaryLabel} (${formatBytesReadable(res.outputBytes)})"
                     launchPdfShareChooser(context, shareUri, "Compartir PDF creado", onNotify)
@@ -210,10 +253,12 @@ internal fun PdfComposeToolsSection(
                     onNotify("No se pudo generar el PDF para compartir.")
                   }
                 } catch (ce: CancellationException) {
+                  cancelledFlag.set(true)
                   throw ce
                 } catch (_: Exception) {
                   onNotify("Error al compartir el PDF generado.")
                 } finally {
+                  cancelledFlag.set(true)
                   opLock.set(false)
                   isWorking = false
                 }
@@ -272,9 +317,23 @@ internal fun PdfComposeToolsSection(
               if (!opLock.compareAndSet(false, true)) return@TactileOutlinedButton
               isWorking = true
               coroutineScope.launch {
+                val cancelledFlag = AtomicBoolean(false)
                 try {
-                  val pair = withContext(Dispatchers.IO) { PdfComposerAndMergerEngine.writeShareableMergedPdf(context, selectedMergeUris) }
-                  if (pair != null) {
+                  var finished = false
+                  val pair =
+                    withTimeoutOrNull(SafVerifiedDocumentWriter.HEAVY_PDF_TIMEOUT_MS) {
+                      withContext(Dispatchers.IO) {
+                        PdfComposerAndMergerEngine.writeShareableMergedPdf(
+                          context = context,
+                          pdfUris = selectedMergeUris,
+                          isCancelled = { cancelledFlag.get() },
+                        )
+                      }.also { finished = true }
+                    }
+                  if (!finished) {
+                    cancelledFlag.set(true)
+                    onNotify("Tiempo de espera agotado al unir los PDFs seleccionados.")
+                  } else if (pair != null) {
                     val (shareUri, res) = pair
                     lastComposeSummary = "${res.summaryLabel} (${formatBytesReadable(res.outputBytes)})"
                     launchPdfShareChooser(context, shareUri, "Compartir PDF unido", onNotify)
@@ -282,10 +341,12 @@ internal fun PdfComposeToolsSection(
                     onNotify("No se pudieron unir los PDFs (revisa si alguno tiene contraseña o está dañado).")
                   }
                 } catch (ce: CancellationException) {
+                  cancelledFlag.set(true)
                   throw ce
                 } catch (_: Exception) {
                   onNotify("Error al compartir el PDF unido.")
                 } finally {
+                  cancelledFlag.set(true)
                   opLock.set(false)
                   isWorking = false
                 }

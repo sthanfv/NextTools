@@ -145,14 +145,23 @@ object IncomingShareIntentResolver {
     if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return false
     val remainder = trimmed.substring(CONTENT_SCHEME_PREFIX.length)
     val authority = remainder.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
-    if (authority.isBlank() || authority.contains('@') || authority.contains('\\')) return false
+    if (authority.isBlank() || authority.contains('@') || authority.contains('\\') || authority.contains('%')) {
+      return false
+    }
     val ownPkg = ownPackageName.trim().lowercase()
     if (ownPkg.isNotEmpty() && (authority == ownPkg || authority.startsWith("$ownPkg."))) return false
     val rawPath = remainder.substringAfter('/', missingDelimiterValue = "").substringBefore('?').substringBefore('#')
-    if (rawPath.contains('\\')) return false
     val normalizedPath = rawPath.lowercase()
+    val hasForbiddenEncoding =
+      normalizedPath.contains('\\') ||
+        normalizedPath.contains("%5c") ||
+        normalizedPath.contains("%00") ||
+        normalizedPath.contains("%252e") ||
+        normalizedPath.contains("%252f")
+    if (hasForbiddenEncoding) return false
+    val canonicalPath = normalizedPath.replace("%2f", "/")
     val hasTraversal =
-      normalizedPath.split('/').any { segment ->
+      canonicalPath.split('/').any { segment ->
         segment == ".." || segment == "%2e%2e" || segment == ".%2e" || segment == "%2e."
       }
     return !hasTraversal

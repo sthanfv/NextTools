@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -297,9 +298,18 @@ private fun PrivateMessageVaultSection(
     resultText = ""; showKey = false; statusNote = null
   }
 
-  // Borra claves y mensajes al salir de la pantalla para proteger la memoria y la vista de Recientes
+  val hostWindow = LocalContext.current.findActivityWindow()
+  val hasSensitiveContent = resultText.isNotEmpty() || masterKey.isNotEmpty() || extraKey.isNotEmpty()
+  DisposableEffect(hostWindow, hasSensitiveContent) {
+    if (hasSensitiveContent) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose { hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+  }
+
+  // Borra claves y mensajes al pausar/salir para impedir capturas en la vista de Apps Recientes
   DisposableEffect(lifecycleOwner) {
-    val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) wipeSensitiveState() }
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) wipeSensitiveState()
+    }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
@@ -406,28 +416,31 @@ private fun PrivateMessageVaultSection(
     )
     statusNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     if (resultText.isNotEmpty()) {
+      val resultIsEncrypted = PasswordAndVaultCryptoEngine.isProtectedMessage(resultText)
       Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(resultText, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurface)
-          AdaptiveActionRow(
-            primary = { mod ->
-              TactileFilledTonalButton(
-                onClick = {
-                  onCopySensitive(resultText, "Mensaje privado NextTools")
-                  onNotify("Copiado. Se borrará solo del portapapeles en 45 s.")
-                },
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Copiar", maxLines = 1) }
-            },
-            secondary = { mod ->
-              TactileOutlinedButton(
-                onClick = { onShareText(resultText) },
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Compartir", maxLines = 1) }
-            },
-          )
+          if (resultIsEncrypted) {
+            AdaptiveActionRow(
+              primary = { mod ->
+                TactileFilledTonalButton(
+                  onClick = { onCopySensitive(resultText, "Mensaje protegido NextTools"); onNotify("Copiado. Se borrará solo del portapapeles en 45 s.") },
+                  modifier = mod, contentPadding = CompactButtonPadding,
+                ) { Text("Copiar", maxLines = 1) }
+              },
+              secondary = { mod ->
+                TactileOutlinedButton(onClick = { onShareText(resultText) }, modifier = mod, contentPadding = CompactButtonPadding) {
+                  Text("Compartir", maxLines = 1)
+                }
+              },
+            )
+          } else {
+            val plainCopyMsg = "Texto abierto copiado. Se borrará solo del portapapeles en 45 s."
+            TactileFilledTonalButton(
+              onClick = { onCopySensitive(resultText, "Mensaje privado NextTools"); onNotify(plainCopyMsg) },
+              modifier = Modifier.fillMaxWidth(), contentPadding = CompactButtonPadding,
+            ) { Text("Copiar texto abierto (sin compartir por fuera)", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          }
         }
       }
     }

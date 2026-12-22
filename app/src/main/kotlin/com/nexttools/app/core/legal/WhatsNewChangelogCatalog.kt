@@ -43,42 +43,83 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
-        versionCode = 41,
-        versionName = "3.1.0",
-        headline = "Diseño Calmo Material 3, Radar de Archivos/2º Plano y Perfiles Rápidos",
+        versionCode = 42,
+        versionName = "3.1.2",
+        headline = "Parche 3.1.2: blindaje forense de bóveda, APK, anti-SSRF IPv6 y concurrencia",
         highlights =
           listOf(
             WhatsNewHighlight(
-              badge = "Diseño",
-              title = "Interfaz calma Material 3 agrupada",
-              detail =
-                "Secciones más limpias y descansadas en Salud, Limpieza, Red y Utilidades, " +
-                  "con detección pasiva de Root y mosaicos rápidos del sistema.",
-              category = WhatsNewCategory.MEJORA,
-            ),
-            WhatsNewHighlight(
-              badge = "Energía",
-              title = "Perfiles rápidos y carga inteligente 80 %",
-              detail =
-                "Cambia en un toque entre Ahorro, Equilibrado y Juego, y recibe aviso " +
-                  "silencioso con píldora en vivo al alcanzar tu meta de carga.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
               badge = "Privacidad",
-              title = "Radar de inicio automático y archivos pesados",
+              title = "Bóveda con FLAG_SECURE, limpieza en segundo plano y QR Wi-Fi solo en RAM",
               detail =
-                "Detecta apps con inicio automático o permisos en 2º plano (con lote seguro), " +
-                  "y clasifica archivos SAF grandes (≥ 20 MB) por categoría.",
+                "Bloquea capturas y miniaturas de recientes mientras haya secretos en pantalla, borra claves " +
+                  "al pasar a segundo plano (ON_PAUSE), mejora el borrado automático del portapapeles en Android 10+ " +
+                  "y evita compartir texto descifrado accidentalmente.",
               category = WhatsNewCategory.SEGURIDAD,
             ),
             WhatsNewHighlight(
-              badge = "PDF/Fotos",
-              title = "Zoom HD, modos de lectura y compresión local",
+              badge = "APK y Red",
+              title = "Staging APK aislado, anti-traversal codificado y anti-SSRF IPv6 ampliado",
               detail =
-                "El visor PDF suma zoom hasta 3.5×, modos Nocturno/Sepia e Ir a página, " +
-                  "junto a unión de PDF, compresión de fotos y comparador DNS DoH.",
-              category = WhatsNewCategory.NUEVO,
+                "Protege el instalador contra toques simultáneos con exclusión mutua y carpetas por tarea, " +
+                  "bloquea rutas %2f/%5c/%00 en URIs compartidas y cubre túneles NAT64, 6to4, Teredo y DNS acotado.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Exportación",
+              title = "Verificación SAF real en QR e historial y exclusión de respaldos locales",
+              detail =
+                "Comprueba el guardado real y limpia archivos vacíos al exportar QR PNG o reportes CSV/JSON/PDF, " +
+                  "excluye archivos internos de respaldos en la nube y migraciones D2D.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Estabilidad",
+              title = "Visor PDF sin páginas obsoletas, logs solo en debug y antirebote",
+              detail =
+                "Muestra error limpio si falla una página PDF, evita condiciones de carrera al acercar y cambiar " +
+                  "de página, silencia trazas en compilación comercial y frena toques repetidos en VPN y Radar.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
+        versionCode = 41,
+        versionName = "3.1.1",
+        headline = "Parche 3.1.1: verificación real post-acción, timeouts seguros y cero falsos éxitos",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Almacenamiento",
+              title = "Borrado SAF verificado y orden seguro de carpetas vacías",
+              detail =
+                "Cada eliminación comprueba si el archivo desapareció realmente en el dispositivo, " +
+                  "borra carpetas anidadas de adentro hacia afuera, acota el tiempo de espera y explica cualquier bloqueo de Android.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Fotos y PDF",
+              title = "Formato WebP/JPEG exacto y rollback automático de archivos de 0 B",
+              detail =
+                "Corrige el tipo MIME al alternar entre WebP y JPEG en el compresor, limpia archivos huérfanos " +
+                  "vacíos si un guardado falla o tarda demasiado y agrega cancelación cooperativa en unión de PDFs.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Gobernanza",
+              title = "Verificación real en segundo plano, limpieza rápida y perfiles",
+              detail =
+                "Confirma RUN_ANY_IN_BACKGROUND en Android 9+, mide el ahorro real en almacenamiento (StatFs) " +
+                  "al recortar cachés y protege los perfiles rápidos contra bloqueos de Shizuku o Root.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Red y VPN",
+              title = "Comparativa DNS sin cuelgues y cortafuegos transparente",
+              detail =
+                "Acota la consulta DNS del sistema para evitar esperas largas con routers sin respuesta y " +
+                  "muestra el conteo exacto de apps bloqueadas activas frente a desinstaladas en el cortafuegos local.",
+              category = WhatsNewCategory.CORRECCION,
             ),
           ),
       ),

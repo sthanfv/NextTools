@@ -9,6 +9,9 @@ import java.net.Socket
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -68,7 +71,11 @@ object NetworkDnsAndStabilityProbes {
   private const val STABILITY_PORT_HTTPS = 443
   private const val STABILITY_TIMEOUT_MS = 1800
   private const val STABILITY_GAP_MS = 110L
-  private const val DOH_TIMEOUT_MS = 3500
+  const val DOH_TIMEOUT_MS = 3500
+  private val dnsLookupExecutor =
+    Executors.newCachedThreadPool { runnable ->
+      Thread(runnable, "NextTools-SystemDnsProbe").apply { isDaemon = true }
+    }
 
   /**
    * Evalúa latencia media, jitter y pérdida de paquetes en un veredicto humano claro (100 % JVM testeable).
@@ -255,13 +262,31 @@ object NetworkDnsAndStabilityProbes {
       ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
     }.getOrNull()
 
+  /**
+   * Ejecuta una consulta DNS bloqueante acotada a [timeoutMs] milisegundos para impedir que
+   * un router sin respuesta bloquee la comparativa durante decenas de segundos.
+   */
+  internal fun measureBoundedDnsLookup(
+    timeoutMs: Long = DOH_TIMEOUT_MS.toLong(),
+    lookup: () -> Array<InetAddress>,
+  ): Long? {
+    val safeTimeout = timeoutMs.coerceIn(100L, 10_000L)
+    val startNs = System.nanoTime()
+    val future =
+      runCatching {
+        dnsLookupExecutor.submit(Callable { lookup() })
+      }.getOrNull() ?: return null
+    return try {
+      val resolved = future.get(safeTimeout, TimeUnit.MILLISECONDS)
+      if (resolved.isEmpty()) null else ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+    } catch (_: Throwable) {
+      future.cancel(true)
+      null
+    }
+  }
+
   private fun measureSystemDnsMs(domain: String): Long? =
-    runCatching {
-      val startNs = System.nanoTime()
-      val resolved = InetAddress.getAllByName(domain)
-      if (resolved.isEmpty()) return@runCatching null
-      ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-    }.getOrNull()
+    measureBoundedDnsLookup(DOH_TIMEOUT_MS.toLong()) { InetAddress.getAllByName(domain) }
 
   private fun measureDohJsonMs(urlString: String): Long? =
     runCatching {

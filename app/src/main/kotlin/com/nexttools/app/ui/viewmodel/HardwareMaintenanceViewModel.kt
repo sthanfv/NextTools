@@ -200,7 +200,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     installedAppsLoaded = true
     orchestrator.launchTracked(
       scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 20_000L, maxRetries = 1,
-      operationLabel = "Cargar apps y almacenamiento real", onTimeoutOrError = {},
+      operationLabel = "Cargar apps y almacenamiento real", onTimeoutOrError = { installedAppsLoaded = false },
     ) {
       val baseApps = container.governanceRepository.loadManageableApps()
       val (enriched, summary) = container.appStorageStatsRepository.enrichAppsWithStorageStats(baseApps)
@@ -262,7 +262,12 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   }
 
   fun openDoNotDisturbSettings() {
-    runCatching { getApplication<Application>().startActivity(container.gameBoosterRepository.createDoNotDisturbIntent()) }
+    val app = getApplication<Application>()
+    if (runCatching { app.startActivity(container.gameBoosterRepository.createDoNotDisturbIntent()) }.isFailure) {
+      runCatching {
+        app.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+    }
   }
 
   fun runSafeMemoryOptimization(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
@@ -334,7 +339,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         stoppedDirectly -> onNotify("Aplicación $packageName detenida inmediatamente.")
         intent != null -> {
           pendingAppRefreshAfterExternalAction = true
-          runCatching { getApplication<Application>().startActivity(intent) }
+          if (runCatching { getApplication<Application>().startActivity(intent) }.isFailure) {
+            onNotify("Android no permitió abrir los ajustes de $packageName en este equipo.")
+          }
         }
         else -> onNotify("App esencial del sistema: acción bloqueada por seguridad.")
       }

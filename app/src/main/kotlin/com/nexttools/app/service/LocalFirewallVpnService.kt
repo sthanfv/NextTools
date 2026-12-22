@@ -159,9 +159,12 @@ class LocalFirewallVpnService : VpnService() {
 
     tunnelInterface = established
     startSinkholeDrainLoop(established)
+    if (appliedCount != blockedPackages.size) {
+      startForegroundSafely(appliedCount)
+    }
     LocalFirewallRepository.updateRuntimeStatus(
       active = true,
-      message = "Bloqueo activo: $appliedCount app(s) sin acceso a Internet (todo ocurre en tu teléfono).",
+      message = formatFirewallActiveMessage(appliedCount = appliedCount, requestedCount = blockedPackages.size),
     )
     return true
   }
@@ -310,5 +313,20 @@ class LocalFirewallVpnService : VpnService() {
     private const val TUN_DRAIN_BUFFER_BYTES = 4096
     private const val LOCAL_IPV4_SINKHOLE = "10.215.173.1"
     private const val LOCAL_IPV6_SINKHOLE = "fd00:1:fd00:1:fd00:1:fd00:1"
+
+    /**
+     * Construye el mensaje exacto del cortafuegos activo diferenciando si todas las apps seleccionadas
+     * siguen instaladas o si alguna fue desinstalada/omitida al aplicar el túnel.
+     */
+    fun formatFirewallActiveMessage(appliedCount: Int, requestedCount: Int): String {
+      val safeApplied = appliedCount.coerceAtLeast(0)
+      val safeRequested = requestedCount.coerceAtLeast(safeApplied)
+      val skipped = safeRequested - safeApplied
+      return if (skipped == 0) {
+        "Bloqueo activo: $safeApplied app(s) sin acceso a Internet (todo ocurre en tu teléfono)."
+      } else {
+        "Bloqueo activo: $safeApplied de $safeRequested app(s) sin acceso a Internet ($skipped desinstaladas u omitidas)."
+      }
+    }
   }
 }

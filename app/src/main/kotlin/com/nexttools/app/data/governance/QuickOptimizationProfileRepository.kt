@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Ejecutor sincronizado de Perfiles Rápidos de Optimización (Ahorro / Equilibrado / Juego).
@@ -112,37 +113,44 @@ class QuickOptimizationProfileRepository(
             // 3. Limpieza global de cachés en Nivel 2/3 si el presupuesto de memoria lo permite
             if (plan.trimGlobalCachesIfPrivileged) {
               ensureActive()
-              val trimmed =
-                runCatching {
-                  when {
-                    shizukuReady -> shizukuBridge.trimAllAppCaches().first
-                    rootStatus.isPowerBuild && rootStatus.rootGranted ->
-                      rootPowerBackend.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
-                    else -> false
-                  }
-                }.getOrDefault(false)
-              if (trimmed) {
-                appliedSteps.add("Cachés temporales de aplicaciones recortadas con modo avanzado.")
-              } else {
-                omittedNotes.add("No se pudo recortar cachés globales en este momento.")
+              val trimOutcome =
+                withTimeoutOrNull(PRIVILEGED_STEP_TIMEOUT_MS) {
+                  runCatching {
+                    when {
+                      shizukuReady -> shizukuBridge.trimAllAppCaches().first
+                      rootStatus.isPowerBuild && rootStatus.rootGranted ->
+                        rootPowerBackend.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
+                      else -> false
+                    }
+                  }.getOrDefault(false)
+                }
+              when (trimOutcome) {
+                true -> appliedSteps.add("Cachés temporales de aplicaciones recortadas con modo avanzado.")
+                null -> omittedNotes.add("El recorte global de cachés tardó demasiado y se omitió para no bloquear el perfil.")
+                false -> omittedNotes.add("No se pudo recortar cachés globales en este momento.")
               }
             }
 
             // 4. Perfil de procesador (solo en Power Root con candado de escrituras desbloqueado)
             plan.targetCpuGovernor?.let { governor ->
               ensureActive()
-              val (ok, msg) =
-                try {
-                  governanceRepository.applySafeCpuGovernor(governor)
-                } catch (ce: CancellationException) {
-                  throw ce
-                } catch (_: Exception) {
-                  false to "No se pudo ajustar el perfil del procesador."
+              val govOutcome =
+                withTimeoutOrNull(PRIVILEGED_STEP_TIMEOUT_MS) {
+                  try {
+                    governanceRepository.applySafeCpuGovernor(governor)
+                  } catch (ce: CancellationException) {
+                    throw ce
+                  } catch (_: Exception) {
+                    false to "No se pudo ajustar el perfil del procesador."
+                  }
                 }
-              if (ok) {
-                appliedSteps.add("Modo de energía del procesador ajustado para ${profile.label}.")
-              } else {
-                omittedNotes.add(msg)
+              when {
+                govOutcome == null ->
+                  omittedNotes.add("El ajuste del procesador excedió el tiempo seguro y se omitió.")
+                govOutcome.first ->
+                  appliedSteps.add("Modo de energía del procesador ajustado para ${profile.label}.")
+                else ->
+                  omittedNotes.add(govOutcome.second)
               }
             }
 
@@ -210,4 +218,8 @@ class QuickOptimizationProfileRepository(
       else ->
         "Perfil ${profile.label} activo."
     }
+
+  companion object {
+    const val PRIVILEGED_STEP_TIMEOUT_MS = 8_000L
+  }
 }

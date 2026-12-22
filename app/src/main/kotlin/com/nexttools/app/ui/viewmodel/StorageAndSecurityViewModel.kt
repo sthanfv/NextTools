@@ -17,7 +17,6 @@ import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.SecurityAuditReport
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanReport
-import com.nexttools.app.ui.components.formatBytesReadable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -307,17 +306,16 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       },
     ) {
       try {
-        val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(listOf(candidate))
-        val wasDeleted = candidate.uriString in deletedUris
+        val outcome = container.storageCleanerRepository.deleteCandidatesVerified(listOf(candidate))
+        val removable = outcome.removableFromUiUris
         val summary =
-          if (wasDeleted) "Eliminado '${candidate.displayName}' (${formatBytesReadable(freedBytes)} liberados)."
-          else "Android impidió eliminar '${candidate.displayName}'."
+          StorageAndSecurityFormatters.formatSingleDeleteSummary(candidate.displayName, candidate.uriString, outcome)
         _storageCleanReport.update { cur ->
-          cur.copy(candidates = filterRemainingCandidates(cur.candidates, deletedUris), isDeleting = false, lastDeletedSummary = summary)
+          cur.copy(candidates = filterRemainingCandidates(cur.candidates, removable), isDeleting = false, lastDeletedSummary = summary)
         }
-        if (wasDeleted) {
-          pruneDuplicateGroupsByDeletedUris(deletedUris)
-          onHaptic()
+        if (removable.isNotEmpty()) {
+          pruneDuplicateGroupsByDeletedUris(removable)
+          if (outcome.deletedUris.isNotEmpty()) onHaptic()
         }
         onNotify(summary)
       } finally {
@@ -346,15 +344,15 @@ class StorageAndSecurityViewModel(application: Application) : AndroidViewModel(a
       },
     ) {
       try {
-        val (deletedUris, freedBytes) = container.storageCleanerRepository.deleteCandidates(safeTargets)
-        val msg =
-          StorageAndSecurityFormatters.formatBatchCleanupSummary(deletedUris.size, safeTargets.size, freedBytes)
+        val outcome = container.storageCleanerRepository.deleteCandidatesVerified(safeTargets)
+        val removable = outcome.removableFromUiUris
+        val msg = StorageAndSecurityFormatters.formatVerifiedBatchCleanupSummary(safeTargets.size, outcome)
         _storageCleanReport.update { s ->
-          s.copy(candidates = filterRemainingCandidates(s.candidates, deletedUris), isDeleting = false, lastDeletedSummary = msg)
+          s.copy(candidates = filterRemainingCandidates(s.candidates, removable), isDeleting = false, lastDeletedSummary = msg)
         }
-        if (deletedUris.isNotEmpty()) {
-          pruneDuplicateGroupsByDeletedUris(deletedUris)
-          onHaptic()
+        if (removable.isNotEmpty()) {
+          pruneDuplicateGroupsByDeletedUris(removable)
+          if (outcome.deletedUris.isNotEmpty()) onHaptic()
         }
         onNotify(msg)
       } finally {

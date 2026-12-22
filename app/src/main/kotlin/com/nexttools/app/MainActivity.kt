@@ -42,6 +42,7 @@ import com.nexttools.app.ui.components.WhatsNewChangelogDialog
 import com.nexttools.app.ui.theme.NextToolsTheme
 import com.nexttools.app.ui.theme.rememberThemeStateHolder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
   private val rootViewModel: NextToolsViewModel by viewModels()
   private val pendingShortcutAction = mutableStateOf<String?>(null)
+  private var incomingShareJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // Regla oficial Google AndroidX SplashScreen: installSplashScreen() debe ejecutarse antes de super.onCreate()
@@ -195,10 +197,12 @@ class MainActivity : ComponentActivity() {
       return
     }
 
-    lifecycleScope.launch {
-      val payload = withContext(Dispatchers.IO) { extractSafeSharePayloadIo(intentSnapshot) } ?: return@launch
-      rootViewModel.submitIncomingShare(payload)
-    }
+    incomingShareJob?.cancel()
+    incomingShareJob =
+      lifecycleScope.launch {
+        val payload = withContext(Dispatchers.IO) { extractSafeSharePayloadIo(intentSnapshot) } ?: return@launch
+        rootViewModel.submitIncomingShare(payload)
+      }
   }
 
   private fun extractSafeSharePayloadIo(intentRef: Intent): PendingSharePayload? =

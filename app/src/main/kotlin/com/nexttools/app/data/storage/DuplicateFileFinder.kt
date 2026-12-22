@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Buscador de archivos duplicados exactos nivel SD Maid SE y mapa de carpetas pesadas sobre SAF.
@@ -185,35 +186,38 @@ class DuplicateFileFinder(
     }
 
   private suspend fun computeUriHash(uri: Uri, maxBytes: Long): String? =
-    try {
-      val digest = MessageDigest.getInstance("SHA-256")
-      val buffer = ByteArray(8 * 1024)
-      var remaining = maxBytes
-      context.contentResolver.openInputStream(uri)?.use { input ->
-        var blocks = 0
-        while (remaining > 0L) {
-          currentCoroutineContext().ensureActive()
-          val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-          val read = input.read(buffer, 0, toRead)
-          if (read <= 0) break
-          digest.update(buffer, 0, read)
-          remaining -= read.toLong()
-          blocks++
-          if (blocks % 64 == 0) {
-            ResourceBudgetGovernor.cooperativeThrottleCheck(blocks / 64, budgetProvider)
+    withTimeoutOrNull(PER_FILE_HASH_TIMEOUT_MS) {
+      try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8 * 1024)
+        var remaining = maxBytes
+        context.contentResolver.openInputStream(uri)?.use { input ->
+          var blocks = 0
+          while (remaining > 0L) {
+            currentCoroutineContext().ensureActive()
+            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+            val read = input.read(buffer, 0, toRead)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+            remaining -= read.toLong()
+            blocks++
+            if (blocks % 64 == 0) {
+              ResourceBudgetGovernor.cooperativeThrottleCheck(blocks / 64, budgetProvider)
+            }
           }
-        }
-      } ?: return null
-      digest.digest().joinToString("") { "%02x".format(it) }
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (protected: ResourceProtectionException) {
-      throw protected
-    } catch (_: Throwable) {
-      null
+        } ?: return@withTimeoutOrNull null
+        digest.digest().joinToString("") { "%02x".format(it) }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (protected: ResourceProtectionException) {
+        throw protected
+      } catch (_: Throwable) {
+        null
+      }
     }
 
   companion object {
+    const val PER_FILE_HASH_TIMEOUT_MS = 12_000L
     private const val MAX_DEPTH = 4
     private const val MAX_FILES = 1200
     private const val MIN_DUPLICATE_BYTES = 64L

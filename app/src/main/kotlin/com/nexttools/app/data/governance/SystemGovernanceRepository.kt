@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.net.toUri
 import com.nexttools.app.core.privilege.PrivilegeCommandPolicy
@@ -210,29 +211,50 @@ class SystemGovernanceRepository(
       if (!isPackageSafeToTrim(packageName, context.packageName)) {
         return@withContext false to "Escudo de protección: app esencial del sistema bloqueada."
       }
-      val verb = if (restrict) "limitada" else "restaurada"
       if (shizukuBridge?.isShizukuReady() == true) {
-        val (ok, detail) = shizukuBridge.setBackgroundRestricted(packageName, restrict)
-        if (ok && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-          val anyMode = if (restrict) "deny" else "allow"
-          shizukuBridge.executeSafe(arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode))
-        }
-        return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
+        val (bgOk, bgDetail) = shizukuBridge.setBackgroundRestricted(packageName, restrict)
+        val (anyOk, anyDetail) =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val anyMode = if (restrict) "deny" else "allow"
+            shizukuBridge.executeSafe(arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode))
+          } else {
+            false to ""
+          }
+        return@withContext resolveBackgroundRestrictionResult(
+          sdkInt = Build.VERSION.SDK_INT,
+          packageName = packageName,
+          restrict = restrict,
+          runInBgOk = bgOk,
+          runInBgDetail = bgDetail,
+          runAnyInBgOk = anyOk,
+          runAnyInBgDetail = anyDetail,
+        )
       }
       val rootBackend = activeRootBackend()
       if (rootBackend != null) {
         val mode = if (restrict) "ignore" else "allow"
-        val (ok, detail) =
+        val (bgOk, bgDetail) =
           rootBackend.executeGovernanceCommand(
             arrayOf("cmd", "appops", "set", packageName, "RUN_IN_BACKGROUND", mode),
           )
-        if (ok && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-          val anyMode = if (restrict) "deny" else "allow"
-          rootBackend.executeGovernanceCommand(
-            arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode),
-          )
-        }
-        return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
+        val (anyOk, anyDetail) =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val anyMode = if (restrict) "deny" else "allow"
+            rootBackend.executeGovernanceCommand(
+              arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode),
+            )
+          } else {
+            false to ""
+          }
+        return@withContext resolveBackgroundRestrictionResult(
+          sdkInt = Build.VERSION.SDK_INT,
+          packageName = packageName,
+          restrict = restrict,
+          runInBgOk = bgOk,
+          runInBgDetail = bgDetail,
+          runAnyInBgOk = anyOk,
+          runAnyInBgDetail = anyDetail,
+        )
       }
       false to "Activa el modo avanzado para limitar apps en segundo plano."
     }
@@ -280,26 +302,30 @@ class SystemGovernanceRepository(
       val cacheCleanedBytes =
         clearDirContentsSafely(context.cacheDir) + clearDirContentsSafely(context.externalCacheDir)
       val rootBackend = activeRootBackend()
+      val shizukuReady = shizukuBridge?.isShizukuReady() == true
+      val globalTrimAttempted = shizukuReady || rootBackend != null
+      val storageBefore = readAvailableDataBytes()
       val globalTrimmed =
         when {
-          shizukuBridge?.isShizukuReady() == true -> shizukuBridge.trimAllAppCaches().first
+          shizukuReady -> shizukuBridge.trimAllAppCaches().first
           rootBackend != null ->
             rootBackend.executeGovernanceCommand(arrayOf("pm", "trim-caches", "4096G")).first
           else -> false
         }
+      val storageAfter = readAvailableDataBytes()
+      val storageDeltaBytes = (storageAfter - storageBefore).coerceAtLeast(0L)
       val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
       val availMb = memInfo.availMem / (1024L * 1024L)
-      val cacheKb = (cacheCleanedBytes / 1024L).coerceAtLeast(0L)
       val androidRelease = Build.VERSION.RELEASE ?: "actual"
 
-      if (globalTrimmed) {
-        "Limpieza global completada ($cacheKb KB temporales propios liberados • " +
-          "$availMb MB de memoria libre en Android $androidRelease)."
-      } else {
-        "Limpieza rápida completada ($cacheKb KB temporales propios • " +
-          "$availMb MB de memoria libre en Android $androidRelease). " +
-          "Activa el modo avanzado para limpiar cachés de todas tus apps."
-      }
+      formatSystemOptimizationSummary(
+        ownCacheBytes = cacheCleanedBytes,
+        storageDeltaBytes = storageDeltaBytes,
+        globalTrimAttempted = globalTrimAttempted,
+        globalTrimSucceeded = globalTrimmed,
+        availRamMb = availMb,
+        androidRelease = androidRelease,
+      )
     }
 
   suspend fun applySafeCpuGovernor(targetGovernor: String): Pair<Boolean, String> =
@@ -375,10 +401,40 @@ class SystemGovernanceRepository(
     return freed
   }
 
+  private fun readAvailableDataBytes(): Long =
+    runCatching { StatFs(context.dataDir.absolutePath).availableBytes }.getOrDefault(0L)
+
   companion object {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private val WHITESPACE_REGEX = Regex("\\s+")
     val SAFE_GOVERNOR_ALLOWLIST = UadSafetyCatalog.SAFE_GOVERNOR_ALLOWLIST
+
+    @Suppress("LongParameterList")
+    fun resolveBackgroundRestrictionResult(
+      sdkInt: Int,
+      packageName: String,
+      restrict: Boolean,
+      runInBgOk: Boolean,
+      runInBgDetail: String,
+      runAnyInBgOk: Boolean,
+      runAnyInBgDetail: String,
+    ): Pair<Boolean, String> =
+      UadSafetyCatalog.resolveBackgroundRestrictionResult(
+        sdkInt, packageName, restrict, runInBgOk, runInBgDetail, runAnyInBgOk, runAnyInBgDetail,
+      )
+
+    @Suppress("LongParameterList")
+    fun formatSystemOptimizationSummary(
+      ownCacheBytes: Long,
+      storageDeltaBytes: Long,
+      globalTrimAttempted: Boolean,
+      globalTrimSucceeded: Boolean,
+      availRamMb: Long,
+      androidRelease: String,
+    ): String =
+      UadSafetyCatalog.formatSystemOptimizationSummary(
+        ownCacheBytes, storageDeltaBytes, globalTrimAttempted, globalTrimSucceeded, availRamMb, androidRelease,
+      )
 
     fun isPackageSafeToTrim(targetPkg: String, ownPkg: String): Boolean =
       UadSafetyCatalog.isPackageSafeToTrim(targetPkg, ownPkg)

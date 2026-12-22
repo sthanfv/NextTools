@@ -1,0 +1,5 @@
+Parche 3.1.2 (blindaje forense y estabilidad):
+• Bóveda con FLAG_SECURE, limpieza en ON_PAUSE, portapapeles blindado en Android 10+ y clave Wi-Fi QR solo en RAM.
+• Instalador APK con exclusión mutua y carpetas de staging aisladas por tarea.
+• URIs compartidas protegidas contra %2f/%5c/%00 y anti-SSRF ampliado a NAT64, 6to4, Teredo y DNS acotado.
+• Exportaciones QR e historial con verificación SAF real, exclusión de respaldos D2D, visor PDF sin páginas obsoletas y antirebote.

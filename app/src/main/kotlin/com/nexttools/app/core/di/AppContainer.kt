@@ -29,6 +29,7 @@ import com.nexttools.app.data.network.WifiSpectrumAnalyzer
 import com.nexttools.app.data.privilege.RootDeepTelemetryReader
 import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.data.scanner.QrScanHistoryRepository
+import com.nexttools.app.data.security.ApkSessionInstallerEngine
 import com.nexttools.app.data.security.AppSecurityScannerRepository
 import com.nexttools.app.data.sensors.AudioMeterRepository
 import com.nexttools.app.data.sensors.SensorsRepository
@@ -54,6 +55,7 @@ class AppContainer(val application: Application) {
 
   private val clipboardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   @Volatile private var pendingClipboardClearJob: Job? = null
+  @Volatile private var lastSensitiveCopyTimestampMs: Long = 0L
 
   val resourceBudgetGovernor: ResourceBudgetGovernor = ResourceBudgetGovernor(application)
 
@@ -226,6 +228,7 @@ class AppContainer(val application: Application) {
   }
 
   private fun purgeStaleApkStagingCache(maxAgeMs: Long) {
+    if (ApkSessionInstallerEngine.isInstallInFlight) return
     runCatching {
       val stageDir = File(application.cacheDir, "apk_stage")
       if (!stageDir.exists() || !stageDir.isDirectory) return@runCatching
@@ -233,26 +236,34 @@ class AppContainer(val application: Application) {
       val cutoff = if (maxAgeMs > 0L) System.currentTimeMillis() - maxAgeMs else Long.MAX_VALUE
       stageDir.listFiles()?.forEach { entry ->
         val safePath = runCatching { entry.canonicalPath }.getOrNull().orEmpty()
-        if (entry.isFile && safePath.startsWith(canonicalRoot) && entry.lastModified() <= cutoff) {
-          runCatching { entry.delete() }
+        if (safePath.startsWith(canonicalRoot) && entry.lastModified() <= cutoff) {
+          runCatching {
+            if (entry.isDirectory) entry.deleteRecursively() else entry.delete()
+          }
         }
       }
     }
   }
 
   /**
-   * Programa la limpieza diferida de un secreto copiado (p. ej. contraseña Wi-Fi de un QR) fuera
-   * del ciclo de vida de la composición UI para que sobreviva a cambios de pestaña o pantalla.
+   * Programa la limpieza diferida de un secreto copiado (p. ej. clave de bóveda o Wi-Fi QR) fuera
+   * del ciclo de vida de la UI sin retener el secreto en claro ni depender de `primaryClip` en
+   * segundo plano (bloqueado desde Android 10+).
    */
   fun scheduleSensitiveClipboardClear(secretText: String, ttlMs: Long = 45_000L) {
+    if (secretText.isEmpty()) return
+    val copyStamp = System.currentTimeMillis()
+    lastSensitiveCopyTimestampMs = copyStamp
     pendingClipboardClearJob?.cancel()
     pendingClipboardClearJob =
       clipboardScope.launch {
         delay(ttlMs)
         runCatching {
           val cb = application.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runCatching
-          val currentText = cb.primaryClip?.getItemAt(0)?.coerceToText(application)?.toString()
-          if (currentText == secretText) {
+          val descTimestamp =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) cb.primaryClipDescription?.timestamp ?: 0L
+            else 0L
+          if (shouldClearClipboardOnTimer(copyStamp, lastSensitiveCopyTimestampMs, descTimestamp)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
               cb.clearPrimaryClip()
             } else {
@@ -261,6 +272,24 @@ class AppContainer(val application: Application) {
           }
         }
       }
+  }
+
+  companion object {
+    private const val CLIPBOARD_TIMESTAMP_DRIFT_MS = 2_000L
+
+    /**
+     * Decide de forma pura si debe limpiarse el portapapeles al vencer el temporizador:
+     * evita fallos silenciosos en Android 10+ cuando `primaryClip` devuelve `null` en 2º plano,
+     * respetando si el usuario copió algo nuevo más tarde (`currentDescTimestampMs`).
+     */
+    internal fun shouldClearClipboardOnTimer(
+      copyTimestampMs: Long,
+      latestCopyTimestampMs: Long,
+      currentDescTimestampMs: Long,
+    ): Boolean {
+      if (copyTimestampMs <= 0L || copyTimestampMs != latestCopyTimestampMs) return false
+      return currentDescTimestampMs <= 0L || currentDescTimestampMs <= copyTimestampMs + CLIPBOARD_TIMESTAMP_DRIFT_MS
+    }
   }
 
   /**

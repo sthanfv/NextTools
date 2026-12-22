@@ -2,6 +2,7 @@ package com.nexttools.app.ui.screens
 
 import android.app.Activity
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -144,6 +146,14 @@ private fun NetworkFirewallControlCard(
   onClearAllRules: () -> Unit,
 ) {
   var pendingVpnConsent by remember { mutableStateOf<Intent?>(null) }
+  var lastControlActionMs by remember { mutableLongStateOf(0L) }
+  fun guardedControlAction(block: () -> Unit) {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastControlActionMs < FIREWALL_ACTION_DEBOUNCE_MS) return
+    lastControlActionMs = now
+    block()
+  }
+
   val vpnConsentLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
       if (result.resultCode == Activity.RESULT_OK) {
@@ -162,9 +172,13 @@ private fun NetworkFirewallControlCard(
   }
 
   val requestActivateFirewall: () -> Unit = {
-    val consent = onPrepareVpnIntent()
-    if (consent != null) pendingVpnConsent = consent else onStartFirewall()
+    guardedControlAction {
+      val consent = onPrepareVpnIntent()
+      if (consent != null) pendingVpnConsent = consent else onStartFirewall()
+    }
   }
+  val safeStopFirewall: () -> Unit = { guardedControlAction(onStopFirewall) }
+  val safeClearAllRules: () -> Unit = { guardedControlAction(onClearAllRules) }
 
   GlassCard(
     title = if (firewallState.isActive) "Bloqueo de Internet · ACTIVO" else "Bloquear Internet por app",
@@ -190,13 +204,13 @@ private fun NetworkFirewallControlCard(
           FirewallPrimaryActionButton(
             firewallState = firewallState,
             modifier = mod,
-            onStopFirewall = onStopFirewall,
+            onStopFirewall = safeStopFirewall,
             onActivate = requestActivateFirewall,
           )
         },
         secondary = { mod ->
           TactileOutlinedButton(
-            onClick = onClearAllRules,
+            onClick = safeClearAllRules,
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {
@@ -214,7 +228,7 @@ private fun NetworkFirewallControlCard(
       FirewallPrimaryActionButton(
         firewallState = firewallState,
         modifier = Modifier.fillMaxWidth(),
-        onStopFirewall = onStopFirewall,
+        onStopFirewall = safeStopFirewall,
         onActivate = requestActivateFirewall,
       )
     }
@@ -313,3 +327,5 @@ private fun FirewallAppToggleRowCard(
     }
   }
 }
+
+private const val FIREWALL_ACTION_DEBOUNCE_MS = 600L

@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +76,14 @@ internal fun HardwareAutostartRadarCard(
   var report by remember { mutableStateOf<AutostartRadarReport?>(null) }
   var activeFilter by remember { mutableStateOf<HiddenBgRiskFlag?>(null) }
   var pendingBatchPlan by remember { mutableStateOf<SafeBatchRestrictionPlan?>(null) }
+  var lastControlActionMs by remember { mutableLongStateOf(0L) }
+
+  fun guardedAction(block: () -> Unit) {
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastControlActionMs < AUTOSTART_ACTION_DEBOUNCE_MS) return
+    lastControlActionMs = now
+    block()
+  }
 
   val filteredAllFindings =
     remember(report, activeFilter) {
@@ -94,7 +104,7 @@ internal fun HardwareAutostartRadarCard(
       plan = plan,
       onConfirm = {
         pendingBatchPlan = null
-        onRestrictBackgroundBatchClick(plan)
+        guardedAction { onRestrictBackgroundBatchClick(plan) }
       },
       onDismiss = { pendingBatchPlan = null },
     )
@@ -204,7 +214,7 @@ internal fun HardwareAutostartRadarCard(
               finding = finding,
               privilegedReady = privilegedReady,
               onOpenAppDetailsClick = onOpenAppDetailsClick,
-              onRestrictBackgroundClick = onRestrictBackgroundClick,
+              onRestrictBackgroundClick = { pkg -> guardedAction { onRestrictBackgroundClick(pkg) } },
             )
           }
         }
@@ -367,3 +377,5 @@ private fun AutostartBatchConfirmDialog(
     },
   )
 }
+
+private const val AUTOSTART_ACTION_DEBOUNCE_MS = 800L
