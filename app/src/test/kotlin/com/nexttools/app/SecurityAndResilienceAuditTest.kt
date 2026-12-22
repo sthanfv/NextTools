@@ -379,11 +379,11 @@ class SecurityAndResilienceAuditTest {
     assertTrue(codemagic.contains("-PenablePowerRoot=true"))
 
     val governanceRepo = File(root, "app/src/main/kotlin/com/nexttools/app/data/governance/SystemGovernanceRepository.kt").readText()
-    assertTrue("detectGovernanceCapabilities debe sondear refreshRootStatus", governanceRepo.contains("rootPowerBackend.refreshRootStatus()"))
+    assertTrue("detectGovernanceCapabilities debe leer el estado Root sin disparar su en silencio", governanceRepo.contains("rootPowerBackend?.status?.value"))
 
     val powerEngine = File(root, "app/src/main/kotlin/com/nexttools/app/data/hardware/PowerConsumptionMonitorEngine.kt").readText()
     assertTrue(powerEngine.contains("private val rootPowerBackend: RootPowerBackend? = null"))
-    assertTrue(powerEngine.contains("backend.executeGovernanceCommand(arrayOf(\"dumpsys\", \"power\"))"))
+    assertTrue(powerEngine.contains("backend.readPrivilegedDumpsys(arrayOf(\"dumpsys\", \"power\"))"))
 
     val githubCi = File(root, ".github/workflows/android-ci.yml").readText()
     val ciReleaseIdx = githubCi.indexOf("./gradlew assembleRelease --no-daemon")

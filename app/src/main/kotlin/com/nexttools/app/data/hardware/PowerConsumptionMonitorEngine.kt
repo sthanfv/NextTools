@@ -134,23 +134,21 @@ class PowerConsumptionMonitorEngine(
       ResourceBudgetGovernor.cooperativeThrottleCheck(1, budgetProvider)
       val power =
         withTimeoutOrNull(PRIVILEGED_PROBE_TIMEOUT_MS) {
-          backend.executeGovernanceCommand(arrayOf("dumpsys", "power"))
+          backend.readPrivilegedDumpsys(arrayOf("dumpsys", "power"))
         } ?: (false to "")
       val alarm =
         withTimeoutOrNull(PRIVILEGED_PROBE_TIMEOUT_MS) {
-          backend.executeGovernanceCommand(arrayOf("dumpsys", "alarm"))
+          backend.readPrivilegedDumpsys(arrayOf("dumpsys", "alarm"))
         } ?: (false to "")
       return power to alarm
     }
     return (false to "") to (false to "")
   }
 
-  private suspend fun activeRootAuditBackend(): RootPowerBackend? {
+  private fun activeRootAuditBackend(): RootPowerBackend? {
     val backend = rootPowerBackend ?: return null
     val current = backend.status.value
-    if (!current.isPowerBuild) return null
-    val granted = current.rootGranted || backend.refreshRootStatus().rootGranted
-    return if (granted) backend else null
+    return if (current.isPowerBuild && current.rootGranted) backend else null
   }
 
   fun createBatterySaverSettingsIntent(): Intent =

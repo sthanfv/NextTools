@@ -42,13 +42,8 @@ class SystemGovernanceRepository(
     withContext(Dispatchers.IO) {
       ensureActive()
       val flashId = actuators.detectBackFlashCameraId()
-      val rootStatus =
-        if (rootPowerBackend?.status?.value?.isPowerBuild == true) {
-          rootPowerBackend.refreshRootStatus()
-        } else {
-          rootPowerBackend?.status?.value
-        }
-      val rootActive = rootStatus?.rootGranted == true
+      val rootStatus = rootPowerBackend?.status?.value
+      val rootActive = rootStatus?.isPowerBuild == true && rootStatus.rootGranted
       val privilege = shizukuBridge?.refreshState(rootGranted = rootActive)
       val shizukuInstalled = privilege?.shizukuInstalled ?: isPackageInstalled(SHIZUKU_PACKAGE)
 

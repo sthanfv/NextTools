@@ -30,6 +30,12 @@ class RootPowerBackend(@Suppress("UNUSED_PARAMETER") private val context: Contex
   suspend fun applyCpuGovernor(@Suppress("UNUSED_PARAMETER") governor: String): Pair<Boolean, String> =
     false to STANDARD_BUILD_MESSAGE
 
+  fun setAdvancedSystemWritesUnlocked(@Suppress("UNUSED_PARAMETER") unlocked: Boolean): PowerRootStatus =
+    _status.value
+
+  suspend fun readPrivilegedDumpsys(@Suppress("UNUSED_PARAMETER") args: Array<String>): Pair<Boolean, String> =
+    false to STANDARD_BUILD_MESSAGE
+
   suspend fun executeGovernanceCommand(@Suppress("UNUSED_PARAMETER") args: Array<String>): Pair<Boolean, String> =
     false to STANDARD_BUILD_MESSAGE
 

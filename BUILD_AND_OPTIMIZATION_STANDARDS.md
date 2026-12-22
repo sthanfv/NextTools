@@ -54,12 +54,13 @@ En `app/build.gradle.kts`, la compilación de `libnexttools_swappy.so` se activa
 
 ### Compilación Dual (Estándar Google Play vs. Edición Power Root)
 
-- **Compilación Estándar Google Play (por defecto, `enablePowerRoot = false`):** Compila `app/src/standard/kotlin/.../RootPowerBackend.kt` (stub sin `su` ni escrituras `sysfs`). Incluye Nivel 1 (StorageStats, espectro Wi-Fi, 4G/5G, cortafuegos local VPN) y Nivel 2 opcional (Shizuku `uid 2000` vía AIDL `UserService`).
-- **Compilación Edición Power Root (solo GitHub / uso propio avanzado):** Añade **`-PenablePowerRoot=true`** al comando Gradle para compilar `app/src/power/kotlin/.../RootPowerBackend.kt` con control físico de carga (`60–100 %`), gobernador CPU y limpieza de residuos validados por `PowerRootGuard`:
+- **Compilación Estándar Google Play (por defecto, `enablePowerRoot = false`):** Compila `app/src/standard/kotlin/.../RootPowerBackend.kt` (stub sin `su` ni escrituras `sysfs`). Incluye Nivel 1 (StorageStats, espectro Wi-Fi, 4G/5G, cortafuegos local VPN), Nivel 2 opcional (Shizuku `uid 2000` o Shizuku sobre Root `uid 0` vía AIDL `UserService`) y aviso informativo en *Funciones avanzadas* para equipos con Root.
+- **Compilación Edición Power Root (solo GitHub / uso propio avanzado):** Añade **`-PenablePowerRoot=true`** al comando Gradle para compilar `app/src/power/kotlin/.../RootPowerBackend.kt` con prueba explícita Root (`Magisk` / `KernelSU` / `APatch`), respaldo de solo lectura para diagnósticos profundos (`DeepBatteryDiagnosticsEngine`, `ShizukuDeepInspectorEngine`, `PowerConsumptionMonitorEngine`, `RootDeepTelemetryReader`), detención segura de apps y candado explícito por defecto sobre límite físico de carga (`60–100 %`), gobernador CPU y limpieza de residuos validados por `PowerRootGuard`:
   ```bash
-  # Compilación Power Edition (GitHub/F-Droid con Motor Root Nivel 3 aislado):
+  # Compilación Power Edition firmada (GitHub Releases con Motor Root Nivel 3 restringido):
   ./gradlew assembleRelease -PenablePowerRoot=true -PrequireSwappyNative=true --no-daemon
   ```
+- **Entrega dual firmada en CI (`.github/workflows/android-ci.yml`):** El trabajo `validacion-power-root` genera y verifica con `apksigner` tanto `nexttools-power-root-debug-instalable-apk` como `nexttools-power-root-release-firmado-apk` (cuando están configurados los 4 secretos `NEXTTOOLS_KEYSTORE_*`), limpiando el keystore temporal con `shred -u` al finalizar.
 - **Regla estricta Google Play:** Jamás pases `-PenablePowerRoot=true` al generar `bundleRelease` para Google Play Store.
 
 ---

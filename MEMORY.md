@@ -2201,3 +2201,42 @@ El usuario aprobó el plan para validar el empaquetado binario real de R8 + Base
   - `QrScanHistoryRepository.kt`: reemplazadas condiciones redundantes (`Condition is always 'true'`) por `matchesRecentDuplicate` + `duplicatePair` (cumpliendo `ComplexCondition` de Detekt).
   - `AppNetworkUsageRepository.kt`: `@Suppress("DEPRECATION")` documentado en `unsafeCheckOpNoThrow` (verificado en `android-37.0.jar`).
   - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 1m 7s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
+
+---
+
+## Registro de Cierre — Modo Root Restringido (Nivel 3 Seguro) y Compilación Dual Firmada (v3.0.0)
+
+### Qué cambió
+1. **Modelos y políticas puras Root (`AdvancedToolsModels.kt` + `PowerRootGuard.kt` + `ShizukuBridgeProtocol.kt`):**
+   - Añadidos `detectedRootManagerLabel` y `advancedSystemWritesUnlocked = false` en `PowerRootStatus`.
+   - Añadidos `classifyRootManagerLabel` (Magisk, KernelSU, APatch, superusuario estándar), `filterPrivilegedDumpsysOutput` (`Alarm Stats:` y `batterystats --checkin`), `ROOT_MANAGER_GUIDE_STEPS` y `STANDARD_EDITION_ROOT_NOTE` en `PowerRootGuard`.
+2. **Backend dual aislado (`src/standard/` y `src/power/`):**
+   - `src/standard/kotlin/.../RootPowerBackend.kt`: paridad de firma (`setAdvancedSystemWritesUnlocked`, `readPrivilegedDumpsys`) conservando cero referencias a `su`, `ProcessBuilder` o `Runtime.getRuntime`.
+   - `src/power/kotlin/.../RootPowerBackend.kt` + `RootPowerBackendHelpers.kt`: detección de gestor Root instalado + `su -v`, mensajes contextuales para Magisk/KernelSU/APatch, lectura `readPrivilegedDumpsys` bajo `PrivilegeCommandPolicy` y `ProcessWatchdogExecutor` sin ventanas emergentes inesperadas, y candado de seguridad `advancedSystemWritesUnlocked` bloqueando por defecto `applyChargeLimit`, `deleteSafeOrphan` y `applyCpuGovernor`.
+3. **Diagnósticos profundos conectados a Root y cero sondeo silencioso al inicio:**
+   - `DeepBatteryDiagnosticsEngine.kt`, `ShizukuDeepInspectorEngine.kt`, `PowerConsumptionMonitorEngine.kt` y `AppContainer.kt`: respaldo directo `Root (uid 0)` vía `readPrivilegedDumpsys` cuando Shizuku no está activo, sin requerir Shizuku en paralelo.
+   - `SystemGovernanceRepository.kt` y `PrivilegeAndPowerViewModel.kt`: eliminado el sondeo silencioso de `su` al iniciar/reanudar; `su` solo se invoca mediante clic explícito del usuario.
+4. **UI modular de privilegios y guía Magisk/KernelSU/APatch (`≤ 450` líneas):**
+   - Extraída `HardwareRootControlCard.kt` desde `HardwarePrivilegeCards.kt` con botón **«Probar y solicitar acceso Root»**, guía plegable Magisk/KernelSU/APatch e interruptor **«Desbloquear ajustes avanzados del sistema»** (apagado por defecto).
+   - `HardwarePrivilegeCards.kt`: muestra guía transparente en edición Estándar (Shizuku sobre Root o edición firmada Power Root) y botón directo de prueba Root en edición Power; `DeepBatteryDiagnosticsCard` y `ShizukuDeepSystemCard` (`HardwarePrivilegedTelemetryCards.kt`) se habilitan también con Root activo.
+   - Cableado `onToggleRootAdvancedWrites` y `rootReady` en `HardwareHealthTab.kt`, `HardwareScreen.kt` y `NavigationTabPages.kt`.
+5. **Firma dual en CI y pruebas unitarias:**
+   - `.github/workflows/android-ci.yml`: el trabajo `validacion-power-root` ahora compila, verifica con `apksigner` y publica tanto `nexttools-power-root-debug-instalable-apk` como `nexttools-power-root-release-firmado-apk` (con `shred -u` del keystore temporal).
+   - Creada `RestrictedRootModeV300Test.kt` (6 pruebas) y sincronizada `SecurityAndResilienceAuditTest.kt`.
+
+### Por qué cambió
+El usuario detectó que la edición Estándar en su equipo con Root no incluía forma de probar o solicitar acceso Root, y aprobó mantener las 2 ediciones firmadas (Estándar Play/F-Droid y Power Root) con un botón explícito de prueba, guía Magisk/KernelSU/APatch y modo Root restringido por defecto orientado a diagnóstico profundo y detención segura de apps.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareRootControlCard.kt`, `app/src/test/kotlin/com/nexttools/app/RestrictedRootModeV300Test.kt`.
+- **Modificados:** `AdvancedToolsModels.kt`, `PowerRootGuard.kt`, `ShizukuBridgeProtocol.kt`, `src/standard/.../RootPowerBackend.kt`, `src/power/.../RootPowerBackend.kt`, `src/power/.../RootPowerBackendHelpers.kt`, `DeepBatteryDiagnosticsEngine.kt`, `ShizukuDeepInspectorEngine.kt`, `PowerConsumptionMonitorEngine.kt`, `SystemGovernanceRepository.kt`, `AppContainer.kt`, `PrivilegeAndPowerViewModel.kt`, `HardwarePrivilegeCards.kt`, `HardwarePrivilegedTelemetryCards.kt`, `HardwareHealthTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `SecurityAndResilienceAuditTest.kt`, `.github/workflows/android-ci.yml`, `README.md`, `ARCHITECTURE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Modo diagnóstico seguro por defecto (`advancedSystemWritesUnlocked = false`):** Protege al usuario contra escrituras accidentales en `sysfs`/CPU/residuos permitiendo de inmediato diagnósticos profundos y detención segura de apps.
+- **Extracción de `HardwareRootControlCard.kt`:** Mantiene todos los archivos `.kt` estrictamente `≤ 450` líneas (verificado por `ArchitectureStandardsTest`).
+- **Prioridad `Magisk` antes que subcadena `ksu` en `classifyRootManagerLabel`:** Evita falsos positivos cuando `su -v` reporta `MAGISKSU`.
+
+### Estado actual del sistema
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**221/221 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**221/221 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

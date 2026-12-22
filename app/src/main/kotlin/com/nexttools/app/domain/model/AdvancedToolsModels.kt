@@ -211,6 +211,8 @@ data class RootOrphanCandidate(
 data class PowerRootStatus(
   val isPowerBuild: Boolean = false,
   val rootGranted: Boolean = false,
+  val detectedRootManagerLabel: String = "Sin comprobar",
+  val advancedSystemWritesUnlocked: Boolean = false,
   val chargeLimitSupported: Boolean = false,
   val activeChargeLimitPercent: Int = 100,
   val detectedChargeNode: String? = null,

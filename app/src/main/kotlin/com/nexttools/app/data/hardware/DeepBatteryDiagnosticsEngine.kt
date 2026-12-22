@@ -1,43 +1,62 @@
 package com.nexttools.app.data.hardware
 
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
+import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.domain.model.BatteryDrainerItem
 import com.nexttools.app.domain.model.DeepBatteryReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Motor de diagnóstico profundo de batería, ciclos y despertadores en reposo (Capa 7 · Nivel 2 Shizuku).
+ * Motor de diagnóstico profundo de batería, ciclos y despertadores en reposo
+ * (Capa 7 · Nivel 2 Shizuku o respaldo Nivel 3 Root en modo solo lectura).
  * Parsea `dumpsys battery` y `dumpsys alarm` con algoritmos puros y deterministas.
  */
 class DeepBatteryDiagnosticsEngine(
   private val shizukuBridge: ShizukuPrivilegeBridge,
+  private val rootPowerBackend: RootPowerBackend? = null,
 ) {
 
   /**
-   * Ejecuta lectura profunda de batería y despertadores usando Shizuku (`uid 2000`).
+   * Ejecuta lectura profunda de batería y despertadores usando Shizuku (`uid 2000`) o Root (`uid 0`).
    */
   suspend fun runDeepBatteryAudit(fallbackDesignMah: Int = 0): DeepBatteryReport =
     withContext(Dispatchers.IO) {
-      if (!shizukuBridge.isShizukuReady()) {
+      val useShizuku = shizukuBridge.isShizukuReady()
+      val activeRoot =
+        if (!useShizuku) {
+          rootPowerBackend?.takeIf { it.status.value.isPowerBuild && it.status.value.rootGranted }
+        } else {
+          null
+        }
+      if (!useShizuku && activeRoot == null) {
         return@withContext DeepBatteryReport(
           availableViaShizuku = false,
           designCapacityMah = fallbackDesignMah.takeIf { it > 0 },
-          statusMessage = "Activa el modo avanzado (Shizuku) para ver el desgaste real de tu batería.",
+          statusMessage = "Activa Shizuku o verifica Root en Funciones avanzadas para ver el desgaste real de tu batería.",
         )
       }
 
-      shizukuBridge.grantBatteryStatsPermission()
-      val batteryResult = shizukuBridge.readDumpsysBattery()
-      val alarmResult = shizukuBridge.readDumpsysAlarm()
+      val (batteryResult, alarmResult, channelLabel) =
+        if (useShizuku) {
+          shizukuBridge.grantBatteryStatsPermission()
+          Triple(shizukuBridge.readDumpsysBattery(), shizukuBridge.readDumpsysAlarm(), "Shizuku")
+        } else {
+          val backend = checkNotNull(activeRoot)
+          Triple(
+            backend.readPrivilegedDumpsys(arrayOf("dumpsys", "battery")),
+            backend.readPrivilegedDumpsys(arrayOf("dumpsys", "alarm")),
+            "Root (uid 0)",
+          )
+        }
 
       if (!batteryResult.first && !alarmResult.first) {
         return@withContext DeepBatteryReport(
           availableViaShizuku = false,
           designCapacityMah = fallbackDesignMah.takeIf { it > 0 },
-          sourceLabel = "Lectura interrumpida",
+          sourceLabel = "Lectura interrumpida ($channelLabel)",
           statusMessage =
-            "No se pudieron leer los datos avanzados de batería (${batteryResult.second.take(120)}).",
+            "No se pudieron leer los datos avanzados de batería vía $channelLabel (${batteryResult.second.take(120)}).",
         )
       }
 
@@ -47,13 +66,17 @@ class DeepBatteryDiagnosticsEngine(
           alarmDump = if (alarmResult.first) alarmResult.second else "",
           fallbackDesignMah = fallbackDesignMah,
         )
+      val sourceWithChannel = "${parsed.sourceLabel} • $channelLabel"
       if (!batteryResult.first || !alarmResult.first) {
         val partialNote =
           if (!batteryResult.first) " (sin datos de desgaste)"
           else " (sin lista de consumo en reposo)"
-        parsed.copy(statusMessage = "${parsed.statusMessage}$partialNote")
+        parsed.copy(
+          sourceLabel = sourceWithChannel,
+          statusMessage = "${parsed.statusMessage}$partialNote",
+        )
       } else {
-        parsed
+        parsed.copy(sourceLabel = sourceWithChannel)
       }
     }
 

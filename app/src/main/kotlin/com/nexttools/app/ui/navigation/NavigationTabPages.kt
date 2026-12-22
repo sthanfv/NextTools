@@ -202,6 +202,7 @@ internal fun HardwareTabPage(
     onRefreshPrivilegeState = { privilegeVm.refreshPrivilegeState(notify) },
     onRunDeepBatteryAudit = { privilegeVm.runDeepBatteryAudit(hardware.batteryDesignCapacityMah, notify) },
     onRefreshRootStatus = { privilegeVm.refreshRootStatus(notify) },
+    onToggleRootAdvancedWrites = { enabled -> privilegeVm.setRootAdvancedWritesUnlocked(enabled, notify) },
     onApplyChargeLimit = { pct -> privilegeVm.applyChargeLimit(pct, notify) },
     onScanRootOrphans = { privilegeVm.scanRootOrphans(notify) },
     onDeleteRootOrphan = { path -> privilegeVm.deleteRootOrphan(path, notify) },

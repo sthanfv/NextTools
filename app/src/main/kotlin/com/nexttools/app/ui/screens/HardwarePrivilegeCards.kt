@@ -1,29 +1,21 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyListScope
 import com.nexttools.app.core.privilege.PowerRootGuard
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.DeepBatteryReport
@@ -37,10 +29,8 @@ import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.PrivilegeStatusBanner
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
-import com.nexttools.app.ui.components.TactileFilterChip
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import kotlin.math.roundToInt
 
 /**
  * Agrupa en LazyListScope las tarjetas colapsables de herramientas avanzadas y cuidado de batería.
@@ -55,14 +45,19 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
   onRefreshPrivilegeState: () -> Unit,
   onRunDeepBatteryAudit: () -> Unit,
   onRefreshRootStatus: () -> Unit,
+  onToggleRootAdvancedWrites: (Boolean) -> Unit = {},
   onApplyChargeLimit: (Int) -> Unit,
   onScanRootOrphans: () -> Unit,
   onDeleteRootOrphan: (String) -> Unit,
   onApplyRootGovernor: (String) -> Unit,
 ) {
+  val rootReady = powerRootStatus.isPowerBuild && powerRootStatus.rootGranted
+  val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
   item(key = "privilege_center_card", contentType = "collapsible_card") {
     PrivilegeCenterCard(
       privilegeState = privilegeState,
+      powerRootStatus = powerRootStatus,
+      isRunningPowerRoot = isRunningPowerRoot,
       onRequestShizukuPermission = onRequestShizukuPermission,
       onRefreshPrivilegeState = onRefreshPrivilegeState,
       onRefreshRootStatus = onRefreshRootStatus,
@@ -72,7 +67,8 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
     DeepBatteryDiagnosticsCard(
       report = deepBatteryReport,
       isRunningAudit = isRunningDeepBattery,
-      shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
+      shizukuReady = shizukuReady,
+      rootReady = rootReady,
       onRunDeepBatteryAudit = onRunDeepBatteryAudit,
     )
   }
@@ -82,6 +78,7 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
         status = powerRootStatus,
         isBusy = isRunningPowerRoot,
         onRefreshRoot = onRefreshRootStatus,
+        onToggleAdvancedWrites = onToggleRootAdvancedWrites,
         onApplyChargeLimit = onApplyChargeLimit,
         onScanOrphans = onScanRootOrphans,
         onDeleteOrphan = onDeleteRootOrphan,
@@ -97,6 +94,8 @@ internal fun LazyListScope.hardwarePrivilegeSectionItems(
 @Composable
 internal fun PrivilegeCenterCard(
   privilegeState: PrivilegeBridgeState,
+  powerRootStatus: PowerRootStatus = PowerRootStatus(),
+  isRunningPowerRoot: Boolean = false,
   onRequestShizukuPermission: () -> Unit,
   onRefreshPrivilegeState: () -> Unit,
   onRefreshRootStatus: () -> Unit = {},
@@ -105,7 +104,9 @@ internal fun PrivilegeCenterCard(
     title = "Funciones avanzadas",
     subtitle = privilegeState.statusSummary,
     summaryBadge = privilegeState.activeTier.label,
-    initialExpanded = privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted,
+    initialExpanded =
+      (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) ||
+        (privilegeState.rootBuildEnabled && !privilegeState.rootGranted),
   ) {
     PrivilegeStatusBanner(privilegeState = privilegeState)
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
@@ -119,7 +120,17 @@ internal fun PrivilegeCenterCard(
       }
     MetricKeyValueRow("Modo avanzado (Shizuku)", shizukuStatusText)
     if (privilegeState.rootBuildEnabled) {
-      MetricKeyValueRow("Control total (Root)", if (privilegeState.rootGranted) "Activo (Nivel 3)" else "Disponible sin permiso")
+      val rootModeText =
+        when {
+          privilegeState.rootGranted && powerRootStatus.advancedSystemWritesUnlocked ->
+            "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Ajustes avanzados)"
+          privilegeState.rootGranted ->
+            "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Solo diagnóstico)"
+          else -> "Listo para probar (${powerRootStatus.detectedRootManagerLabel})"
+        }
+      MetricKeyValueRow("Acceso Root (Nivel 3)", rootModeText)
+    } else {
+      MetricKeyValueRow("Acceso Root (Nivel 3)", "Edición Power Root (GitHub)")
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -128,7 +139,7 @@ internal fun PrivilegeCenterCard(
         primary = { mod ->
           TactileButton(
             onClick = onRequestShizukuPermission,
-            modifier = mod,
+            modifier = mod.testTag("privilege_activate_shizuku_button"),
             contentPadding = CompactButtonPadding,
           ) {
             Text(
@@ -143,7 +154,43 @@ internal fun PrivilegeCenterCard(
         secondary = { mod ->
           TactileOutlinedButton(
             onClick = onRefreshPrivilegeState,
-            modifier = mod,
+            modifier = mod.testTag("privilege_refresh_button"),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              "Comprobar estado",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+      )
+    } else if (privilegeState.rootBuildEnabled) {
+      AdaptiveActionRow(
+        primary = { mod ->
+          TactileButton(
+            onClick = onRefreshRootStatus,
+            enabled = !isRunningPowerRoot,
+            modifier = mod.testTag("privilege_request_root_button"),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              text =
+                if (privilegeState.rootGranted) "Verificar Root"
+                else "Probar y solicitar Root",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+        secondary = { mod ->
+          TactileOutlinedButton(
+            onClick = onRefreshPrivilegeState,
+            modifier = mod.testTag("privilege_refresh_button"),
             contentPadding = CompactButtonPadding,
           ) {
             Text(
@@ -159,7 +206,7 @@ internal fun PrivilegeCenterCard(
     } else {
       TactileOutlinedButton(
         onClick = onRefreshPrivilegeState,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("privilege_refresh_button"),
         contentPadding = CompactButtonPadding,
       ) {
         Text(
@@ -171,14 +218,28 @@ internal fun PrivilegeCenterCard(
       }
     }
 
-    if (!privilegeState.shizukuPermissionGranted) {
+    if (privilegeState.rootBuildEnabled) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      RootManagerGuideSection()
+    } else {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      ExpandableTechnicalSection(toggleTitle = "¿Tu teléfono tiene Root? Opciones disponibles") {
+        Text(
+          text = PowerRootGuard.STANDARD_EDITION_ROOT_NOTE,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+
+    if (!privilegeState.shizukuPermissionGranted && !privilegeState.rootGranted) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
       ExpandableTechnicalSection(toggleTitle = "Guía rápida: cómo activar Shizuku en 3 pasos") {
         Text(
           text =
             "1. Instala Shizuku (Play Store o GitHub) y abre Opciones de desarrollador en tu teléfono.\n" +
-              "2. Activa «Depuración inalámbrica», entra en Shizuku → Emparejar e inicia el servicio con Wi-Fi.\n" +
-              "3. Regresa aquí, pulsa «Comprobar estado» y toca «Activar permiso» para conceder acceso seguro sin Root.",
+              "2. Activa «Depuración inalámbrica», entra en Shizuku → Emparejar e inicia el servicio (o inícialo con Root si tu equipo es Root).\n" +
+              "3. Regresa aquí, pulsa «Comprobar estado» y toca «Activar permiso» para conceder acceso seguro.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -198,7 +259,7 @@ internal fun PrivilegeCenterCard(
       val rootUidText =
         when {
           !privilegeState.rootBuildEnabled -> "Excluido en Estándar (Play / F-Droid)"
-          privilegeState.rootProbeUid == 0 -> "uid 0 (su verificado)"
+          privilegeState.rootProbeUid == 0 -> "uid 0 (${powerRootStatus.detectedRootManagerLabel})"
           else -> "No concedido"
         }
       MetricKeyValueRow("UID de NextTools", appUidText)
@@ -210,7 +271,7 @@ internal fun PrivilegeCenterCard(
           onRefreshPrivilegeState()
           if (privilegeState.rootBuildEnabled) onRefreshRootStatus()
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("privilege_verify_uid_button"),
         contentPadding = CompactButtonPadding,
       ) {
         Text("Verificar UID ahora", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -227,12 +288,18 @@ internal fun DeepBatteryDiagnosticsCard(
   report: DeepBatteryReport,
   isRunningAudit: Boolean,
   shizukuReady: Boolean,
+  rootReady: Boolean = false,
   onRunDeepBatteryAudit: () -> Unit,
 ) {
+  val canRunAudit = shizukuReady || rootReady
   val badge =
     report.estimatedHealthPercent?.let { "Vida ~$it %" }
       ?: report.cycleCount?.let { "$it cargas" }
-      ?: if (shizukuReady) "Listo" else "Opcional"
+      ?: when {
+        rootReady && !shizukuReady -> "Root"
+        shizukuReady -> "Listo"
+        else -> "Opcional"
+      }
 
   CollapsibleGlassCard(
     title = "Desgaste de batería y gasto en reposo",
@@ -242,8 +309,8 @@ internal fun DeepBatteryDiagnosticsCard(
   ) {
     TactileFilledTonalButton(
       onClick = onRunDeepBatteryAudit,
-      enabled = shizukuReady && !isRunningAudit,
-      modifier = Modifier.fillMaxWidth(),
+      enabled = canRunAudit && !isRunningAudit,
+      modifier = Modifier.fillMaxWidth().testTag("deep_battery_audit_button"),
       contentPadding = CompactButtonPadding,
     ) {
       Text(
@@ -301,144 +368,6 @@ internal fun DeepBatteryDiagnosticsCard(
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
           )
-        }
-      }
-    }
-  }
-}
-
-/**
- * Tarjeta colapsable de control total (visible únicamente en compilaciones -PenablePowerRoot=true).
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun PowerRootControlCard(
-  status: PowerRootStatus,
-  isBusy: Boolean,
-  onRefreshRoot: () -> Unit,
-  onApplyChargeLimit: (Int) -> Unit,
-  onScanOrphans: () -> Unit,
-  onDeleteOrphan: (String) -> Unit,
-  onApplyGovernor: (String) -> Unit,
-) {
-  if (!status.isPowerBuild) return
-
-  var sliderLimit by remember(status.activeChargeLimitPercent) {
-    mutableFloatStateOf(status.activeChargeLimitPercent.toFloat())
-  }
-
-  CollapsibleGlassCard(
-    title = "Control total del equipo (Root)",
-    subtitle = status.lastActionReport,
-    summaryBadge = if (status.rootGranted) "Activo" else "Opcional",
-    initialExpanded = false,
-  ) {
-    TactileOutlinedButton(
-      onClick = onRefreshRoot,
-      enabled = !isBusy,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Text(
-        if (status.rootGranted) "Volver a comprobar permiso" else "Comprobar permiso Root",
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-      )
-    }
-
-    if (status.rootGranted && status.chargeLimitSupported) {
-      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      val roundedLimit =
-        sliderLimit.roundToInt().coerceIn(
-          PowerRootGuard.MIN_CHARGE_LIMIT_PERCENT,
-          PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT,
-        )
-      MetricKeyValueRow("Cuidar batería al cargar", "Detener al $roundedLimit %")
-      Slider(
-        value = sliderLimit,
-        onValueChange = { sliderLimit = it },
-        valueRange =
-          PowerRootGuard.MIN_CHARGE_LIMIT_PERCENT.toFloat()..PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT.toFloat(),
-        steps = 7,
-      )
-      TactileFilledTonalButton(
-        onClick = { onApplyChargeLimit(roundedLimit) },
-        enabled = !isBusy,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Text("Guardar límite del $roundedLimit %", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-      }
-    }
-
-    if (status.rootGranted && status.availableGovernors.isNotEmpty()) {
-      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      Text(
-        text = "Ritmo del procesador (${HumanFriendlyLabels.describeCpuGovernor(status.currentGovernor)})",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Spacer(modifier = Modifier.height(NextToolsSpacing.chipVerticalGap))
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipHorizontalGap),
-        verticalArrangement = Arrangement.spacedBy(NextToolsSpacing.chipVerticalGap),
-      ) {
-        status.availableGovernors.forEach { gov ->
-          TactileFilterChip(
-            selected = gov == status.currentGovernor,
-            onClick = { onApplyGovernor(gov) },
-            label = { Text(HumanFriendlyLabels.describeCpuGovernor(gov), maxLines = 1) },
-          )
-        }
-      }
-    }
-
-    if (status.rootGranted) {
-      Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      TactileOutlinedButton(
-        onClick = onScanOrphans,
-        enabled = !isBusy,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = CompactButtonPadding,
-      ) {
-        Text(
-          "Buscar archivos sobrantes del sistema",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      if (status.orphanCandidates.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-        status.orphanCandidates.take(6).forEach { candidate ->
-          val sizeKb = (candidate.sizeBytes / 1024L).coerceAtLeast(1L)
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-              Text(
-                text = candidate.path.substringAfterLast('/'),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = "${candidate.categoryLabel} • $sizeKb KB",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-              )
-            }
-            TactileOutlinedButton(
-              onClick = { onDeleteOrphan(candidate.path) },
-              enabled = !isBusy,
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-              Text("Borrar", style = MaterialTheme.typography.labelSmall)
-            }
-          }
         }
       }
     }

@@ -98,7 +98,10 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       }
   }
 
-  fun refreshPrivilegeState(onNotify: ((String) -> Unit)? = null) {
+  fun refreshPrivilegeState(
+    onNotify: ((String) -> Unit)? = null,
+    probeRoot: Boolean = false,
+  ) {
     orchestrator.launchTracked(
       scope = viewModelScope,
       lane = TaskLane.PRIVILEGE,
@@ -112,7 +115,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       },
     ) {
       val rootStatus =
-        if (powerRootStatus.value.isPowerBuild) {
+        if (probeRoot && powerRootStatus.value.isPowerBuild) {
           container.rootPowerBackend.refreshRootStatus()
         } else {
           powerRootStatus.value
@@ -266,13 +269,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
     ) {
       try {
         if (refreshPrivilegeFirst) {
-          val rootStatus =
-            if (powerRootStatus.value.isPowerBuild) {
-              container.rootPowerBackend.refreshRootStatus()
-            } else {
-              powerRootStatus.value
-            }
-          container.shizukuPrivilegeBridge.refreshState(rootGranted = rootStatus.rootGranted)
+          container.shizukuPrivilegeBridge.refreshState(rootGranted = powerRootStatus.value.rootGranted)
         }
         val report = container.powerConsumptionMonitorEngine.runPowerAudit(snapshot)
         _powerConsumptionReport.value = report
@@ -301,7 +298,7 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
 
   fun refreshRootStatus(onNotify: (String) -> Unit) {
     runPowerRootAction(
-      operationLabel = "Comprobar control total",
+      operationLabel = "Probar acceso Root",
       timeoutMs = TaskOrchestrator.SHELL_TIMEOUT_MS,
       maxRetries = 1,
       onNotify = onNotify,
@@ -310,6 +307,11 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       container.shizukuPrivilegeBridge.refreshState(rootGranted = status.rootGranted)
       status.lastActionReport
     }
+  }
+
+  fun setRootAdvancedWritesUnlocked(unlocked: Boolean, onNotify: (String) -> Unit) {
+    val updated = container.rootPowerBackend.setAdvancedSystemWritesUnlocked(unlocked)
+    onNotify(updated.lastActionReport)
   }
 
   fun applyChargeLimit(targetPercent: Int, onNotify: (String) -> Unit) {

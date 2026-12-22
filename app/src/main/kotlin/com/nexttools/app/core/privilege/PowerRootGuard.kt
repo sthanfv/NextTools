@@ -60,11 +60,86 @@ object PowerRootGuard {
   }
 
   /**
+   * Guía rápida en español para autorizar NextTools en los gestores Root modernos de Android 14–17.
+   */
+  val ROOT_MANAGER_GUIDE_STEPS: List<Pair<String, String>> =
+    listOf(
+      "Magisk" to
+        "Pulsa «Probar y solicitar acceso Root» y acepta la ventana emergente. Si no aparece, revisa que NextTools no esté marcado en la DenyList de Magisk.",
+      "KernelSU / KernelSU Next" to
+        "Por seguridad, KernelSU no muestra aviso automático: abre KernelSU Manager → Superusuario, " +
+          "activa NextTools y vuelve aquí para pulsar el botón de prueba.",
+      "APatch" to
+        "Abre APatch → Superusuario, concede permiso a NextTools y regresa a esta pantalla para verificar el acceso en modo diagnóstico seguro.",
+    )
+
+  /**
+   * Explicación transparente para la edición Estándar (Google Play / F-Droid), libre de binarios Root.
+   */
+  const val STANDARD_EDITION_ROOT_NOTE: String =
+    "Esta es la edición Estándar (Google Play / F-Droid): por políticas de tienda no incluye código de acceso Root directo. " +
+      "Si tu equipo tiene Root, puedes usar Shizuku iniciado por Root (uid 0) ahora mismo, o instalar la edición firmada Power Root desde GitHub Releases."
+
+  private const val MAX_DUMPSYS_ALARM_CHARS = 65_536
+  private const val MAX_DUMPSYS_CHECKIN_CHARS = 98_304
+  private const val MAX_DUMPSYS_DEFAULT_CHARS = 65_536
+
+  /**
    * Extrae el paquete de una carpeta de `Android/data/<pkg>` para confirmar que NO esté instalado.
    */
   fun extractAndroidDataPackage(path: String): String? {
     if (!SAFE_ORPHAN_ANDROID_DATA_REGEX.matches(path)) return null
     return path.substringAfterLast('/')
+  }
+
+  /**
+   * Identifica de forma pura el gestor Root probable según paquetes instalados y salida de versión.
+   */
+  fun classifyRootManagerLabel(
+    installedPackages: Set<String>,
+    suVersionOutput: String = "",
+  ): String {
+    val version = suVersionOutput.trim().lowercase(Locale.ROOT)
+    return when {
+      version.contains("apatch") || installedPackages.contains("me.bmax.apatch") -> "APatch"
+      version.contains("magisk") || installedPackages.contains("com.topjohnwu.magisk") -> "Magisk"
+      version.contains("kernelsu") || version.contains("ksu") ||
+        installedPackages.any {
+          it == "me.weishu.kernelsu" || it == "me.bmax.kernelsu" || it == "com.rifsxd.ksunext"
+        } -> "KernelSU"
+      version.isNotBlank() -> "Superusuario estándar"
+      else -> "No detectado"
+    }
+  }
+
+  /**
+   * Recorta salidas grandes de `dumpsys` preservando las secciones que consumen los analizadores
+   * de batería y rendimiento en Android 14–17 sin desbordar memoria.
+   */
+  fun filterPrivilegedDumpsysOutput(args: Array<String>, rawOutput: String): String {
+    if (rawOutput.isEmpty()) return ""
+    val service = args.getOrNull(1)
+    return when {
+      args.firstOrNull() == "dumpsys" && service == "alarm" -> {
+        val markerIdx = rawOutput.indexOf("Alarm Stats:")
+        if (markerIdx >= 0) {
+          rawOutput.substring(markerIdx).take(MAX_DUMPSYS_ALARM_CHARS)
+        } else {
+          rawOutput.take(MAX_DUMPSYS_ALARM_CHARS)
+        }
+      }
+      args.firstOrNull() == "dumpsys" && service == "batterystats" && args.getOrNull(2) == "--checkin" -> {
+        val builder = StringBuilder()
+        for (line in rawOutput.lineSequence()) {
+          if (line.contains(",uid,") || line.contains(",m,") || line.contains(",pwi,")) {
+            if (builder.length + line.length + 1 > MAX_DUMPSYS_CHECKIN_CHARS) break
+            builder.append(line).append('\n')
+          }
+        }
+        builder.toString()
+      }
+      else -> rawOutput.take(MAX_DUMPSYS_DEFAULT_CHARS)
+    }
   }
 
   /**

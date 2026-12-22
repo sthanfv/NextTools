@@ -15,25 +15,55 @@ import com.nexttools.app.domain.model.RootOrphanCandidate
 internal object RootPowerBackendHelpers {
 
   const val ROOT_TIMEOUT_MS = 8_000L
+  const val ROOT_DIAGNOSTIC_TIMEOUT_MS = 10_000L
   const val ROOT_PROBE_TIMEOUT_MS = 5_000L
   const val ROOT_FAST_TIMEOUT_MS = 3_500L
+  const val ROOT_VERSION_TIMEOUT_MS = 2_000L
   const val MAX_OUTPUT_CHARS = 32_768
+  const val ROOT_DIAGNOSTIC_MAX_CHARS = 196_608
+
+  const val LOCKED_WRITES_MESSAGE =
+    "Modo diagnóstico seguro activo. Desbloquea «Ajustes avanzados del sistema» en Funciones avanzadas para habilitar cambios en el sistema."
+
+  private val KNOWN_ROOT_MANAGER_PACKAGES =
+    listOf(
+      "com.topjohnwu.magisk",
+      "me.weishu.kernelsu",
+      "me.bmax.kernelsu",
+      "com.rifsxd.ksunext",
+      "me.bmax.apatch",
+    )
 
   private const val EXIT_NOT_FOUND = 44
   private const val EXIT_SYMLINK = 45
   private const val EXIT_CANONICAL_FAIL = 46
   private const val EXIT_OUTSIDE_ALLOWLIST = 47
 
-  fun buildDeniedRootReason(failureKind: ExecutionFailureKind): String =
-    when (failureKind) {
-      ExecutionFailureKind.TIMEOUT ->
+  fun detectInstalledRootManagerPackages(context: Context): Set<String> =
+    KNOWN_ROOT_MANAGER_PACKAGES.filterTo(LinkedHashSet()) { pkg ->
+      runCatching {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+      }.getOrDefault(false)
+    }
+
+  fun buildDeniedRootReason(
+    failureKind: ExecutionFailureKind,
+    managerLabel: String = "No detectado",
+  ): String =
+    when {
+      managerLabel == "KernelSU" || managerLabel == "APatch" ->
+        "$managerLabel detectado, pero sin permiso para NextTools. Abre $managerLabel → Superusuario, activa NextTools y vuelve a pulsar el botón."
+      failureKind == ExecutionFailureKind.TIMEOUT ->
         "El gestor Root (Magisk/KernelSU/APatch) no respondió a tiempo; proceso detenido por watchdog."
-      ExecutionFailureKind.PATH_MISSING_OR_CORRUPT ->
-        "No se encontró el binario `su` en este equipo. Funciones Nivel 3 desactivadas."
-      ExecutionFailureKind.IPC_OR_SERVICE_KILLED ->
-        "El proceso `su` fue detenido externamente por el sistema o un bloqueador de seguridad."
+      failureKind == ExecutionFailureKind.PATH_MISSING_OR_CORRUPT ->
+        "No se encontró el binario `su` accesible. En KernelSU/APatch debes autorizar NextTools dentro del gestor primero."
+      failureKind == ExecutionFailureKind.IPC_OR_SERVICE_KILLED ->
+        "El proceso `su` fue detenido externamente por el sistema o por la DenyList del gestor Root."
+      managerLabel == "Magisk" ->
+        "Magisk detectado, pero acceso no concedido. Acepta el aviso de superusuario o revisa que NextTools no esté en DenyList."
       else ->
-        "Acceso Root no concedido (Magisk / KernelSU / APatch). Funciones Nivel 3 en espera."
+        "Acceso Root no concedido (Magisk / KernelSU / APatch). Revisa el gestor y pulsa «Probar y solicitar acceso Root»."
     }
 
   fun resolveChargeControlWrite(node: String, targetPercent: Int): Pair<Boolean, String> {
@@ -137,4 +167,17 @@ internal object RootPowerBackendHelpers {
     val scale = sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
     return if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else -1
   }
+
+  /**
+   * Construye el comando fijo de solo lectura para `dumpsys` ya validado por [PrivilegeCommandPolicy].
+   * Filtra en tubería las salidas masivas (`batterystats --checkin` y `alarm`) para evitar truncamiento.
+   */
+  fun buildReadOnlyDumpsysShellCommand(args: Array<String>): String =
+    when {
+      args.size == 3 && args[0] == "dumpsys" && args[1] == "batterystats" && args[2] == "--checkin" ->
+        "dumpsys batterystats --checkin 2>/dev/null | grep -E ',(uid|m|pwi),' || true"
+      args.size == 2 && args[0] == "dumpsys" && args[1] == "alarm" ->
+        "dumpsys alarm 2>/dev/null | sed -n '/Alarm Stats:/,\$p'"
+      else -> args.joinToString(" ") { token -> "'$token'" }
+    }
 }

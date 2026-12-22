@@ -35,12 +35,14 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
 internal fun LazyListScope.hardwarePrivilegedTelemetryItems(
   shizukuReady: Boolean,
   bindings: DeepTelemetryBindings,
+  rootReady: Boolean = false,
 ) {
   item(key = "shizuku_deep_system_card", contentType = "collapsible_card") {
     ShizukuDeepSystemCard(
       report = bindings.shizukuDeepReport,
       isRunning = bindings.isRunningShizukuDeep,
       shizukuReady = shizukuReady,
+      rootReady = rootReady,
       onRunAudit = bindings.onRunShizukuDeepAudit,
     )
   }
@@ -61,11 +63,18 @@ private fun ShizukuDeepSystemCard(
   report: ShizukuDeepSystemReport,
   isRunning: Boolean,
   shizukuReady: Boolean,
+  rootReady: Boolean = false,
   onRunAudit: () -> Unit,
 ) {
+  val canRunAudit = shizukuReady || rootReady
   val badge =
     report.screenOnTimeMinutes?.let { ShizukuDeepInspectorEngine.formatMinutesHuman(it) }
-      ?: if (report.availableViaShizuku) "Leído" else if (shizukuReady) "Listo" else "Shizuku"
+      ?: when {
+        report.availableViaShizuku -> "Leído"
+        rootReady && !shizukuReady -> "Root"
+        shizukuReady -> "Listo"
+        else -> "Shizuku / Root"
+      }
 
   CollapsibleGlassCard(
     title = "Procesos reales de RAM, CPU y pantalla",
@@ -75,7 +84,7 @@ private fun ShizukuDeepSystemCard(
   ) {
     TactileFilledTonalButton(
       onClick = onRunAudit,
-      enabled = shizukuReady && !isRunning,
+      enabled = canRunAudit && !isRunning,
       modifier = Modifier.fillMaxWidth(),
       contentPadding = CompactButtonPadding,
     ) {

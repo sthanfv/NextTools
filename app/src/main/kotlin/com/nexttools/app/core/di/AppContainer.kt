@@ -71,11 +71,15 @@ class AppContainer(val application: Application) {
   val rootPowerBackend: RootPowerBackend by lazy { RootPowerBackend(application) }
   val rootDeepTelemetryReader: RootDeepTelemetryReader by lazy { RootDeepTelemetryReader() }
   val deepBatteryDiagnosticsEngine: DeepBatteryDiagnosticsEngine by lazy {
-    DeepBatteryDiagnosticsEngine(shizukuPrivilegeBridge)
+    DeepBatteryDiagnosticsEngine(
+      shizukuBridge = shizukuPrivilegeBridge,
+      rootPowerBackend = rootPowerBackend,
+    )
   }
   val shizukuDeepInspectorEngine: ShizukuDeepInspectorEngine by lazy {
     ShizukuDeepInspectorEngine(
       shizukuBridge = shizukuPrivilegeBridge,
+      rootPowerBackend = rootPowerBackend,
       budgetProvider = { resourceBudgetGovernor.currentBudget() },
     )
   }

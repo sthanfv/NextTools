@@ -2,6 +2,7 @@ package com.nexttools.app.data.hardware
 
 import com.nexttools.app.core.execution.ResourceBudget
 import com.nexttools.app.core.privilege.ShizukuPrivilegeBridge
+import com.nexttools.app.data.privilege.RootPowerBackend
 import com.nexttools.app.domain.model.ShizukuBatteryDrainApp
 import com.nexttools.app.domain.model.ShizukuCpuConsumerItem
 import com.nexttools.app.domain.model.ShizukuDeepSystemReport
@@ -11,12 +12,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Motor Nivel 2 (Shizuku `uid 2000`, solo lectura y 100 % compatible con Google Play):
+ * Motor de inspección profunda de procesos y consumo (Nivel 2 Shizuku o respaldo Nivel 3 Root en solo lectura):
  * consulta procesos reales con mayor memoria RAM (`dumpsys meminfo`), consumo real de CPU
  * (`dumpsys cpuinfo`) y tiempo de pantalla / drenaje estimado por app (`dumpsys batterystats --checkin`).
  */
 class ShizukuDeepInspectorEngine(
   private val shizukuBridge: ShizukuPrivilegeBridge,
+  private val rootPowerBackend: RootPowerBackend? = null,
   private val budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
 ) {
 
@@ -28,42 +30,48 @@ class ShizukuDeepInspectorEngine(
           statusMessage = "Auditoría profunda en pausa para cuidar tu equipo por memoria o calor.",
         )
       }
-      if (!shizukuBridge.isShizukuReady()) {
+      val useShizuku = shizukuBridge.isShizukuReady()
+      val activeRoot =
+        if (!useShizuku) {
+          rootPowerBackend?.takeIf { it.status.value.isPowerBuild && it.status.value.rootGranted }
+        } else {
+          null
+        }
+      if (!useShizuku && activeRoot == null) {
         return@withContext ShizukuDeepSystemReport(
           availableViaShizuku = false,
-          statusMessage = "Autoriza Shizuku para consultar procesos reales de RAM, CPU y pantalla encendida.",
+          statusMessage = "Autoriza Shizuku o verifica Root para consultar procesos reales de RAM, CPU y pantalla encendida.",
         )
       }
 
-      val memResult =
+      val channelLabel = if (useShizuku) "Shizuku" else "Root (uid 0)"
+      suspend fun readDump(args: Array<String>): Pair<Boolean, String>? =
         withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-          shizukuBridge.executeSafe(arrayOf("dumpsys", "meminfo"))
-        }
-      val cpuResult =
-        withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-          shizukuBridge.executeSafe(arrayOf("dumpsys", "cpuinfo"))
-        }
-      val batteryCheckinResult =
-        withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-          shizukuBridge.executeSafe(arrayOf("dumpsys", "batterystats", "--checkin"))
+          if (useShizuku) {
+            shizukuBridge.executeSafe(args)
+          } else {
+            checkNotNull(activeRoot).readPrivilegedDumpsys(args)
+          }
         }
 
-      val memDump = memResult?.takeIf { it.first }?.second.orEmpty()
-      val cpuDump = cpuResult?.takeIf { it.first }?.second.orEmpty()
-      val checkinDump = batteryCheckinResult?.takeIf { it.first }?.second.orEmpty()
+      val memDump = readDump(arrayOf("dumpsys", "meminfo"))?.takeIf { it.first }?.second.orEmpty()
+      val cpuDump = readDump(arrayOf("dumpsys", "cpuinfo"))?.takeIf { it.first }?.second.orEmpty()
+      val checkinDump = readDump(arrayOf("dumpsys", "batterystats", "--checkin"))?.takeIf { it.first }?.second.orEmpty()
 
       if (memDump.isBlank() && cpuDump.isBlank() && checkinDump.isBlank()) {
         return@withContext ShizukuDeepSystemReport(
           availableViaShizuku = false,
-          statusMessage = "Shizuku no devolvió lecturas de procesos en este equipo.",
+          statusMessage = "$channelLabel no devolvió lecturas de procesos en este equipo.",
         )
       }
 
-      parseDeepOutputs(
-        memInfoDump = memDump,
-        cpuInfoDump = cpuDump,
-        batteryCheckinDump = checkinDump,
-      )
+      val report =
+        parseDeepOutputs(
+          memInfoDump = memDump,
+          cpuInfoDump = cpuDump,
+          batteryCheckinDump = checkinDump,
+        )
+      report.copy(statusMessage = "${report.statusMessage} ($channelLabel)")
     }
 
   companion object {

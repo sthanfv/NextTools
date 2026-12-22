@@ -32,30 +32,58 @@ class RootPowerBackend(private val context: Context) {
     MutableStateFlow(
       PowerRootStatus(
         isPowerBuild = true,
-        lastActionReport = "Edición Power compilada. Pulsa verificar para comprobar acceso Root.",
+        lastActionReport =
+          "Edición Power Root lista. Pulsa «Probar y solicitar acceso Root» para activar el modo diagnóstico seguro.",
       ),
     )
   val status: StateFlow<PowerRootStatus> = _status.asStateFlow()
 
+  fun setAdvancedSystemWritesUnlocked(unlocked: Boolean): PowerRootStatus {
+    val msg =
+      if (unlocked) {
+        "Ajustes avanzados del sistema desbloqueados manualmente. Límite de carga, gobernador CPU y limpieza de residuos disponibles."
+      } else {
+        "Modo diagnóstico seguro activado. Las escrituras directas en el sistema vuelven a estar bloqueadas."
+      }
+    _status.update { it.copy(advancedSystemWritesUnlocked = unlocked, lastActionReport = msg) }
+    return _status.value
+  }
+
   suspend fun refreshRootStatus(): PowerRootStatus =
     withContext(Dispatchers.IO) {
       currentCoroutineContext().ensureActive()
+      val installedManagers = RootPowerBackendHelpers.detectInstalledRootManagerPackages(context)
       val identity = runRootCommand("id", timeoutMs = RootPowerBackendHelpers.ROOT_PROBE_TIMEOUT_MS)
       val hasRoot = identity.succeeded && identity.output.contains("uid=0")
       if (!hasRoot) {
+        val managerLabel = PowerRootGuard.classifyRootManagerLabel(installedManagers)
         val denied =
           PowerRootStatus(
             isPowerBuild = true,
             rootGranted = false,
+            detectedRootManagerLabel = managerLabel,
+            advancedSystemWritesUnlocked = false,
             lastActionReport =
               RootPowerBackendHelpers.buildDeniedRootReason(
-                identity.failureKind ?: ExecutionFailureKind.UNKNOWN,
+                failureKind = identity.failureKind ?: ExecutionFailureKind.UNKNOWN,
+                managerLabel = managerLabel,
               ),
           )
         _status.value = denied
         return@withContext denied
       }
 
+      val suVersion =
+        ProcessWatchdogExecutor.execute(
+          listOf("su", "-v"),
+          RootPowerBackendHelpers.ROOT_VERSION_TIMEOUT_MS,
+          512,
+        )
+      val managerLabel =
+        PowerRootGuard.classifyRootManagerLabel(
+          installedPackages = installedManagers,
+          suVersionOutput = if (suVersion.succeeded) suVersion.output else "",
+        )
       val chargeNode = detectSupportedChargeNode()
       val governors = readRootGovernors()
       val currentGov = readCurrentGovernor()
@@ -63,16 +91,13 @@ class RootPowerBackend(private val context: Context) {
         _status.value.copy(
           isPowerBuild = true,
           rootGranted = true,
+          detectedRootManagerLabel = managerLabel,
           chargeLimitSupported = chargeNode != null,
           detectedChargeNode = chargeNode,
           availableGovernors = governors,
           currentGovernor = currentGov,
           lastActionReport =
-            if (chargeNode != null) {
-              "Root verificado (uid 0) • Nodo de carga detectado: ${chargeNode.substringAfterLast('/')}."
-            } else {
-              "Root verificado (uid 0) • Este kernel no expone un nodo estándar de límite de carga."
-            },
+            "Root verificado (uid 0 • $managerLabel) • Diagnóstico profundo y detención segura de apps activos.",
         )
       _status.value = updated
       updated
@@ -81,6 +106,9 @@ class RootPowerBackend(private val context: Context) {
   suspend fun applyChargeLimit(targetPercent: Int): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       currentCoroutineContext().ensureActive()
+      if (!_status.value.advancedSystemWritesUnlocked) {
+        return@withContext false to RootPowerBackendHelpers.LOCKED_WRITES_MESSAGE
+      }
       if (!PowerRootGuard.isChargeLimitValid(targetPercent)) {
         return@withContext false to
           "Límite fuera de rango seguro (${PowerRootGuard.MIN_CHARGE_LIMIT_PERCENT}–${PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT} %)."
@@ -193,6 +221,9 @@ class RootPowerBackend(private val context: Context) {
   suspend fun deleteSafeOrphan(path: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       currentCoroutineContext().ensureActive()
+      if (!_status.value.advancedSystemWritesUnlocked) {
+        return@withContext false to RootPowerBackendHelpers.LOCKED_WRITES_MESSAGE
+      }
       if (!PowerRootGuard.isSafeOrphanPath(path)) {
         return@withContext false to "Ruta bloqueada por el escudo de confinamiento de NextTools."
       }
@@ -233,6 +264,9 @@ class RootPowerBackend(private val context: Context) {
   suspend fun applyCpuGovernor(governor: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
       currentCoroutineContext().ensureActive()
+      if (!_status.value.advancedSystemWritesUnlocked) {
+        return@withContext false to RootPowerBackendHelpers.LOCKED_WRITES_MESSAGE
+      }
       if (!PowerRootGuard.isAllowedCpuGovernor(governor)) {
         return@withContext false to "Gobernador '$governor' rechazado por lista blanca de seguridad."
       }
@@ -257,6 +291,33 @@ class RootPowerBackend(private val context: Context) {
         )
       }
       result.succeeded to message
+    }
+
+  /**
+   * Ejecuta lecturas de diagnóstico `dumpsys` estrictamente permitidas por [PrivilegeCommandPolicy]
+   * solo cuando Root ya fue concedido por el usuario (nunca abre ventanas emergentes inesperadas).
+   */
+  suspend fun readPrivilegedDumpsys(args: Array<String>): Pair<Boolean, String> =
+    withContext(Dispatchers.IO) {
+      currentCoroutineContext().ensureActive()
+      if (args.firstOrNull() != "dumpsys" || !PrivilegeCommandPolicy.isAllowedCommand(args, context.packageName)) {
+        return@withContext false to "Lectura dumpsys bloqueada por la política de seguridad de NextTools."
+      }
+      if (!_status.value.rootGranted) {
+        return@withContext false to "Verifica primero el acceso Root para habilitar diagnósticos profundos."
+      }
+      val shellCommand = RootPowerBackendHelpers.buildReadOnlyDumpsysShellCommand(args)
+      val result =
+        ProcessWatchdogExecutor.execute(
+          listOf("su", "-c", shellCommand),
+          RootPowerBackendHelpers.ROOT_DIAGNOSTIC_TIMEOUT_MS,
+          RootPowerBackendHelpers.ROOT_DIAGNOSTIC_MAX_CHARS,
+        )
+      if (result.succeeded) {
+        true to PowerRootGuard.filterPrivilegedDumpsysOutput(args, result.output)
+      } else {
+        false to result.diagnosticMessage
+      }
     }
 
   suspend fun executeGovernanceCommand(args: Array<String>): Pair<Boolean, String> =

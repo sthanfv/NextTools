@@ -33,7 +33,7 @@ internal object ShizukuBridgeProtocol {
   ): String =
     when {
       activeTier == ActivePrivilegeTier.LEVEL_3_ROOT ->
-        "Control total activo: límite de carga, modo de energía y limpieza profunda disponibles."
+        "Root activo (uid 0): diagnóstico profundo y detención segura de apps listos."
       activeTier == ActivePrivilegeTier.LEVEL_2_SHIZUKU ->
         "Modo avanzado activo: limpieza de temporales, pausa de apps y desgaste real de batería listos."
       binderAlive && !granted ->

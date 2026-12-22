@@ -91,6 +91,7 @@ fun LazyListScope.hardwareHealthItems(
   onRefreshPrivilegeState: () -> Unit = {},
   onRunDeepBatteryAudit: () -> Unit = {},
   onRefreshRootStatus: () -> Unit = {},
+  onToggleRootAdvancedWrites: (Boolean) -> Unit = {},
   onApplyChargeLimit: (Int) -> Unit = {},
   onScanRootOrphans: () -> Unit = {},
   onDeleteRootOrphan: (String) -> Unit = {},
@@ -254,6 +255,7 @@ fun LazyListScope.hardwareHealthItems(
     onRefreshPrivilegeState = onRefreshPrivilegeState,
     onRunDeepBatteryAudit = onRunDeepBatteryAudit,
     onRefreshRootStatus = onRefreshRootStatus,
+    onToggleRootAdvancedWrites = onToggleRootAdvancedWrites,
     onApplyChargeLimit = onApplyChargeLimit,
     onScanRootOrphans = onScanRootOrphans,
     onDeleteRootOrphan = onDeleteRootOrphan,
@@ -262,6 +264,7 @@ fun LazyListScope.hardwareHealthItems(
   hardwarePrivilegedTelemetryItems(
     shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
     bindings = deepTelemetry,
+    rootReady = powerRootStatus.isPowerBuild && powerRootStatus.rootGranted,
   )
 
   // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
