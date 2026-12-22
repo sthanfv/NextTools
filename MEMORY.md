@@ -2503,3 +2503,8 @@ Remediar de raíz los 8 hallazgos confirmados en la auditoría forense (fugas en
 - **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**258/258 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Compilación final (`compile_applet`):** ✅ En verificación final sincronizada.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `MEMORY.md`, `fastlane/.../42.txt`):** ✅ 100 % sincronizada en español.
+- **Compilación oficial firmada en PC (`v3.1.2` • Compilación `42`):**
+  - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 3m 46s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
+  - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 53s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
+  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+    - `app-release.apk`: `3,120,719` bytes (`2.98 MB`) | SHA-256 `6C769593FC68002D1EC546FC9E1A720B102BEC5ED2B9E35C8C0224F64CF3866F`
