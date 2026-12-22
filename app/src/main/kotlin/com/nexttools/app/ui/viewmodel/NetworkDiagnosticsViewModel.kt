@@ -170,7 +170,7 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
   }
 
   fun runQuickInternetCheck(offlineMode: Boolean, onNotify: (String) -> Unit) =
-    runDiagnosticProbe("Prueba de Latencia", offlineMode, onNotify, 1) { container.networkRepository.runLatencyProbe("cloudflare.com", 5) }
+    runDiagnosticProbe("Prueba de Estabilidad", offlineMode, onNotify, 1) { container.networkRepository.runLatencyProbe("cloudflare.com", 8) }
 
   fun runSpeedTest(offlineMode: Boolean, onNotify: (String) -> Unit) =
     runDiagnosticProbe("Prueba de Velocidad", offlineMode, onNotify, 0) { container.networkRepository.runDownloadSpeedTest() }

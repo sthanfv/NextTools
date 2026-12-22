@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import com.nexttools.app.core.notification.SmartChargeNotificationPolicy
 import com.nexttools.app.core.notification.SystemNotificationHelper
 import com.nexttools.app.data.governance.SystemGovernanceRepository
 import com.nexttools.app.domain.model.AdbDebloatCommands
@@ -152,6 +153,7 @@ internal object HardwareMaintenanceHelpers {
     cfg: LocalAlertConfig,
     notificationHelper: SystemNotificationHelper,
   ) {
+    SmartChargeNotificationPolicy.syncSmartChargeNotification(hw, cfg, notificationHelper)
     if (!cfg.alertsEnabled) return
     if (hw.batteryTempCelsius >= cfg.thermalThresholdCelsius) {
       val tempLabel = String.format(Locale.getDefault(), "%.1f °C", hw.batteryTempCelsius)

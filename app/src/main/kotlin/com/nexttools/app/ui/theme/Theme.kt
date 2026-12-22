@@ -81,15 +81,15 @@ data class NextToolsSurfaceColors(
 
 val DarkSurfaceColors =
   NextToolsSurfaceColors(
-    canvasBase = Color(0xFF080D16),
-    cardSurface = Color(0xFF111A2B),
-    cardSurfaceExpanded = Color(0xFF152035),
-    cardBorder = Color(0x26FFFFFF),
-    cardDivider = Color(0x1FFFFFFF),
-    dockSurface = Color(0xFF0E1625),
-    dockBorder = Color(0x26FFFFFF),
-    primaryOrbAlpha = 0.16f,
-    secondaryOrbAlpha = 0.10f,
+    canvasBase = Color(0xFF070C14),
+    cardSurface = Color(0xFF101827),
+    cardSurfaceExpanded = Color(0xFF141F32),
+    cardBorder = Color(0x12FFFFFF),
+    cardDivider = Color(0x14FFFFFF),
+    dockSurface = Color(0xFF0C1320),
+    dockBorder = Color(0x14FFFFFF),
+    primaryOrbAlpha = 0.08f,
+    secondaryOrbAlpha = 0.05f,
     cardShadowElevation = 0.dp,
     dockShadowElevation = 0.dp,
   )
@@ -103,12 +103,12 @@ val AmoledSurfaceColors =
     canvasBase = Color.Black,
     cardSurface = Color(0xFF0A0A0D),
     cardSurfaceExpanded = Color(0xFF121218),
-    cardBorder = Color(0x38FFFFFF),
-    cardDivider = Color(0x28FFFFFF),
+    cardBorder = Color(0x1EFFFFFF),
+    cardDivider = Color(0x18FFFFFF),
     dockSurface = Color(0xFF050507),
-    dockBorder = Color(0x3BFFFFFF),
-    primaryOrbAlpha = 0.08f,
-    secondaryOrbAlpha = 0.05f,
+    dockBorder = Color(0x20FFFFFF),
+    primaryOrbAlpha = 0.04f,
+    secondaryOrbAlpha = 0.02f,
     cardShadowElevation = 0.dp,
     dockShadowElevation = 0.dp,
   )
@@ -118,14 +118,14 @@ val LightSurfaceColors =
     canvasBase = Color(0xFFF4F6FA),
     cardSurface = Color(0xFFFFFFFF),
     cardSurfaceExpanded = Color(0xFFFFFFFF),
-    cardBorder = Color(0xFFE4E9F2),
-    cardDivider = Color(0xFFE8EDF5),
+    cardBorder = Color(0xFFDDE4EE),
+    cardDivider = Color(0xFFE6ECF4),
     dockSurface = Color(0xFFFFFFFF),
     dockBorder = Color(0xFFE2E8F0),
-    primaryOrbAlpha = 0.06f,
-    secondaryOrbAlpha = 0.05f,
-    cardShadowElevation = 1.dp,
-    dockShadowElevation = 8.dp,
+    primaryOrbAlpha = 0.04f,
+    secondaryOrbAlpha = 0.03f,
+    cardShadowElevation = 0.5.dp,
+    dockShadowElevation = 6.dp,
   )
 
 /**
@@ -200,30 +200,30 @@ fun resolveEffectiveSurfaces(
   if (isDarkTheme && amoledBlackEnabled) {
     return base.copy(
       canvasBase = Color.Black,
-      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.38f), 0.36f),
-      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.30f), 0.30f),
-      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.36f), 0.36f),
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.24f), 0.30f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.22f), 0.25f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.24f), 0.30f),
     )
   }
   return if (isDarkTheme) {
     base.copy(
-      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.34f),
-      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.28f),
-      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.24f),
-      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.30f), 0.35f),
-      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.26f), 0.30f),
-      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.32f),
-      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.28f), 0.35f),
+      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.46f),
+      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.38f),
+      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.28f),
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.16f), 0.28f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.18f), 0.24f),
+      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.42f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.18f), 0.28f),
     )
   } else {
     base.copy(
-      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.28f),
-      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.20f),
-      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.14f),
-      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.24f), 0.30f),
-      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.22f), 0.25f),
-      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.22f),
-      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.22f), 0.28f),
+      canvasBase = lerp(base.canvasBase, colorScheme.background, 0.36f),
+      cardSurface = lerp(base.cardSurface, colorScheme.surface, 0.26f),
+      cardSurfaceExpanded = lerp(base.cardSurfaceExpanded, colorScheme.surfaceVariant, 0.16f),
+      cardBorder = lerp(base.cardBorder, colorScheme.primary.copy(alpha = 0.16f), 0.25f),
+      cardDivider = lerp(base.cardDivider, colorScheme.outline.copy(alpha = 0.16f), 0.22f),
+      dockSurface = lerp(base.dockSurface, colorScheme.surface, 0.28f),
+      dockBorder = lerp(base.dockBorder, colorScheme.primary.copy(alpha = 0.16f), 0.25f),
     )
   }
 }

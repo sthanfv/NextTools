@@ -113,6 +113,32 @@ object PowerRootGuard {
   }
 
   /**
+   * Construye un resumen claro en español a partir de la detección pasiva del entorno Root
+   * (sin invocar `su` ni mostrar diálogos emergentes al abrir la pantalla).
+   */
+  fun buildPassiveRootStatusMessage(
+    managerLabel: String,
+    suBinaryVisible: Boolean,
+    rootGranted: Boolean,
+  ): String =
+    when {
+      rootGranted ->
+        "Root verificado (uid 0 • $managerLabel) • Diagnóstico profundo y detención segura activos."
+      managerLabel == "KernelSU" || managerLabel == "APatch" ->
+        "$managerLabel detectado. Activa NextTools en $managerLabel → Superusuario y pulsa «Probar Root»."
+      managerLabel == "Magisk" ->
+        if (suBinaryVisible) {
+          "Magisk y entorno su detectados. Pulsa «Probar y solicitar Root» para autorizar el modo diagnóstico."
+        } else {
+          "Magisk detectado. Pulsa «Probar y solicitar Root» o revisa que NextTools no esté en DenyList."
+        }
+      suBinaryVisible ->
+        "Entorno Root detectado en el sistema. Pulsa «Probar y solicitar Root» para autorizar."
+      else ->
+        "No se detectó entorno Root visible en este equipo. Si usas un gestor oculto, puedes probar manualmente."
+    }
+
+  /**
    * Recorta salidas grandes de `dumpsys` preservando las secciones que consumen los analizadores
    * de batería y rendimiento en Android 14–17 sin desbordar memoria.
    */

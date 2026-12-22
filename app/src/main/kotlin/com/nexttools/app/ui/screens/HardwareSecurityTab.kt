@@ -64,6 +64,9 @@ fun LazyListScope.hardwareSecurityItems(
   onPickExternalApkClick: () -> Unit = {},
   onInstallExternalApkClick: () -> Unit = {},
   onClearExternalApkAudit: () -> Unit = {},
+  privilegedReady: Boolean = false,
+  onRestrictBackgroundClick: (String) -> Unit = {},
+  onRestrictBackgroundBatchClick: (com.nexttools.app.data.security.SafeBatchRestrictionPlan) -> Unit = {},
   onNotify: (String) -> Unit,
 ) {
   if (report.isInspectingExternalApk || report.externalApkAudit != null) {
@@ -167,6 +170,16 @@ fun LazyListScope.hardwareSecurityItems(
         MetricKeyValueRow("Rastreadores", "${report.totalTrackersDetected} encontrados")
       }
     }
+  }
+
+  item(key = "sec_autostart_radar", contentType = "autostart_radar") {
+    HardwareAutostartRadarCard(
+      privilegedReady = privilegedReady,
+      onOpenAppDetailsClick = onOpenAppDetailsClick,
+      onRestrictBackgroundClick = onRestrictBackgroundClick,
+      onRestrictBackgroundBatchClick = onRestrictBackgroundBatchClick,
+      onNotify = onNotify,
+    )
   }
 
   if (report.items.isNotEmpty()) {

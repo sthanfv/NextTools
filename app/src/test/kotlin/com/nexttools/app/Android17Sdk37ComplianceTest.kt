@@ -195,8 +195,11 @@ class Android17Sdk37ComplianceTest {
     val audioOverlay = locateMainKotlin("ui/components/HardwareCheckAudioOverlay.kt").readText()
     assertTrue("HardwareCheckAudioOverlay debe avisar de mantener la app en primer plano en Android 17", audioOverlay.contains("primer plano"))
 
-    val sensorsTab = locateMainKotlin("ui/screens/SensorsTabsContent.kt").readText()
-    assertTrue("SensorsTabsContent debe avisar de pausa de audio en segundo plano en Android 17", sensorsTab.contains("Android 17"))
+    val sensorsTab =
+      locateMainKotlin("ui/screens/SensorsTabsContent.kt").readText() +
+        "\n" +
+        locateMainKotlin("ui/screens/SensorsUtilitiesCalmSection.kt").readText()
+    assertTrue("Utilidades debe avisar de pausa de audio en segundo plano en Android 17", sensorsTab.contains("Android 17"))
 
     val privacyMd = locateFile("PRIVACY_POLICY.md", "../PRIVACY_POLICY.md")
     assertNotNull("Debe existir PRIVACY_POLICY.md", privacyMd)

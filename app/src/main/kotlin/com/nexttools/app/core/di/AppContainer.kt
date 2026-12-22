@@ -117,6 +117,17 @@ class AppContainer(val application: Application) {
   val gameBoosterRepository: GameBoosterRepository by lazy {
     GameBoosterRepository(application, shizukuPrivilegeBridge, rootPowerBackend)
   }
+  val quickOptimizationProfileRepository: com.nexttools.app.data.governance.QuickOptimizationProfileRepository by lazy {
+    com.nexttools.app.data.governance.QuickOptimizationProfileRepository(
+      context = application,
+      governanceRepository = governanceRepository,
+      gameBoosterRepository = gameBoosterRepository,
+      alertPreferencesRepository = alertPreferencesRepository,
+      shizukuBridge = shizukuPrivilegeBridge,
+      rootPowerBackend = rootPowerBackend,
+      budgetProvider = { resourceBudgetGovernor.currentBudget() },
+    )
+  }
   val appStorageStatsRepository: AppStorageStatsRepository by lazy {
     AppStorageStatsRepository(application)
   }

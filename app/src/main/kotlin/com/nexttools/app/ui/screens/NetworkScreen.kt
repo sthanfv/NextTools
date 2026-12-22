@@ -1,17 +1,13 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,8 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HealthMood
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
@@ -32,19 +26,16 @@ import com.nexttools.app.domain.insights.HumanInsightsEngine
 import com.nexttools.app.domain.model.LanHostItem
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
 import com.nexttools.app.domain.model.NetworkSnapshot
-import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
-import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.BentoGlassTile
+import com.nexttools.app.ui.components.CalmSectionHeader
 import com.nexttools.app.ui.components.CircularRevealPolicy
-import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.MetricKeyValueRow
-import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.adaptiveListContentPadding
@@ -144,6 +135,9 @@ fun NetworkScreen(
 
       when (subTab) {
         0 -> {
+          item(key = "net_status_header", contentType = "section_header") {
+            CalmSectionHeader("Estado de tu conexión")
+          }
           item(key = "net_status_main", contentType = "status_card") {
             val shortSignal =
               when {
@@ -293,7 +287,7 @@ fun NetworkScreen(
         1 -> {
           val latMain = lastDiagnostic?.takeIf { it.averageLatencyMs > 0 }?.let { "${it.averageLatencyMs} ms" } ?: "—"
           val latNote = lastDiagnostic?.let { HumanFriendlyLabels.describeLatencyVerdict(it.averageLatencyMs) } ?: "Ideal: < 45 ms"
-          val jitMain = lastDiagnostic?.let { "${it.jitterMs} ms" } ?: "—"
+          val jitMain = lastDiagnostic?.let { if (it.packetLossPercent > 0) "${it.jitterMs} ms • ${it.packetLossPercent}%" else "${it.jitterMs} ms" } ?: "—"
           val jitNote = lastDiagnostic?.let { HumanFriendlyLabels.describeJitterVerdict(it.jitterMs, it.packetLossPercent) } ?: "Ideal: 0% cortes"
           val spdMain = lastDiagnostic?.downloadSpeedMbps?.let { String.format(Locale.getDefault(), "%.1f Mbps", it) } ?: "—"
           val spdNote = lastDiagnostic?.downloadSpeedMbps?.let { HumanFriendlyLabels.describeDownloadSpeedVerdict(it.toDouble()) } ?: "Ideal: 25+ Mbps"
@@ -325,84 +319,24 @@ fun NetworkScreen(
           }
 
           item(key = "net_probes_workspace_pair", contentType = "probes_card") {
-            AdaptiveTwoColumnCardPair(
+            NetworkProbesCalmWorkspace(
               isTablet = isTablet,
-              first = {
-                GlassCard(
-                  title = "Pruebas de Red",
-                  subtitle = "Ping = rapidez • DNS = nombres web • Seguridad = candado",
-                ) {
-                  AdaptiveActionRow(
-                    primary = { mod ->
-                      TactileButton(
-                        onClick = onRunQuickCheck, enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                        modifier = mod, contentPadding = CompactButtonPadding,
-                      ) {
-                        Text(
-                          text = if (isRunningDiagnostic) "Midiendo..." else "Probar calidad",
-                          style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        )
-                      }
-                    },
-                    secondary = { mod ->
-                      TactileFilledTonalButton(
-                        onClick = onRunSpeedTest, enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                        modifier = mod, contentPadding = CompactButtonPadding,
-                      ) {
-                        Text("Velocidad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                      }
-                    },
-                  )
-                  Spacer(modifier = Modifier.height(12.dp))
-                  OutlinedTextField(
-                    value = targetHost, onValueChange = { targetHost = it },
-                    label = { Text("Dominio o IP (ej. cloudflare.com)") }, singleLine = true,
-                    shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth(),
-                  )
-                  Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-                  NetworkProbeServerChipsRow(selectedHost = targetHost, onSelectHost = { targetHost = it })
-                  Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NextToolsSpacing.inlineGap)) {
-                    TactileFilledTonalButton(
-                      onClick = { onRunLatency(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
-                    ) { Text("Ping", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                    TactileFilledTonalButton(
-                      onClick = { onRunDns(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
-                    ) { Text("DNS", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                    TactileFilledTonalButton(
-                      onClick = { onRunHttps(targetHost) }, enabled = !isRunningDiagnostic && !offlineModeEnabled,
-                      modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding,
-                    ) { Text("Seguridad", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                  }
-                }
-              },
-              second = {
-                if (lastDiagnostic != null) {
-                  GlassCard(title = "Resultado: ${lastDiagnostic.toolName} → ${lastDiagnostic.targetHost}") {
-                    Surface(
-                      color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                      contentColor = MaterialTheme.colorScheme.onSurface,
-                      shape = MaterialTheme.shapes.small,
-                      modifier = Modifier.fillMaxWidth(),
-                    ) {
-                      Text(
-                        text = lastDiagnostic.reportLog, style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(NextToolsSpacing.consolePadding),
-                      )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    TactileOutlinedButton(onClick = onSaveDiagnosticToHistory, modifier = Modifier.fillMaxWidth()) {
-                      Text("Guardar en Historial", style = MaterialTheme.typography.labelLarge)
-                    }
-                  }
-                } else {
-                  NetworkProbesQualityGuideCard(isTablet = isTablet)
-                }
-              },
+              targetHost = targetHost,
+              onTargetHostChange = { targetHost = it },
+              isRunningDiagnostic = isRunningDiagnostic,
+              offlineModeEnabled = offlineModeEnabled,
+              lastDiagnostic = lastDiagnostic,
+              onRunQuickCheck = onRunQuickCheck,
+              onRunSpeedTest = onRunSpeedTest,
+              onRunLatency = onRunLatency,
+              onRunDns = onRunDns,
+              onRunHttps = onRunHttps,
+              onSaveDiagnosticToHistory = onSaveDiagnosticToHistory,
             )
+          }
+
+          item(key = "net_dns_comparator", contentType = "dns_comparator_card") {
+            NetworkDnsComparatorCard(targetDomain = targetHost, offlineModeEnabled = offlineModeEnabled, onNotify = onNotifyMessage)
           }
         }
 

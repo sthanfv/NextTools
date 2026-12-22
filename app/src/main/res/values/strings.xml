@@ -3,6 +3,8 @@
     <string name="app_name">NextTools</string>
     <string name="tile_flashlight_label">NextTools SOS</string>
     <string name="tile_qr_label">Escáner QR</string>
+    <string name="tile_firewall_label">Bloqueo Red</string>
+    <string name="tile_health_label">Monitor Salud</string>
     <string name="widget_description">Muestra batería, temperatura y RAM libre sin procesos permanentes</string>
     <string name="widget_refresh_label">Actualizar</string>
     <string name="widget_default_metrics">Toca Actualizar para leer el estado del equipo</string>

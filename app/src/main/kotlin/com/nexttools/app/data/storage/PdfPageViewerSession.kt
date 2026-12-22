@@ -20,8 +20,17 @@ data class PdfRenderResult(
 )
 
 /**
- * Políticas puras (testeables en JVM) para precarga adyacente, escalado liviano y diagnóstico
- * de páginas PDF orientado a 60 FPS fluidos con bajo consumo de RAM y ancho de banda gráfico.
+ * Modos de lectura amigables para la vista aplicados por filtro de matriz GPU sin duplicar bitmaps en RAM.
+ */
+enum class PdfReadingMode(val label: String) {
+  NORMAL("Normal"),
+  NOCTURNO("Nocturno"),
+  SEPIA("Sepia"),
+}
+
+/**
+ * Políticas puras (testeables en JVM) para precarga adyacente, escalado liviano, modos de lectura
+ * y salto seguro de páginas PDF orientado a 60–120 FPS fluidos con bajo consumo de RAM.
  */
 object PdfPageCachePolicy {
 
@@ -56,6 +65,77 @@ object PdfPageCachePolicy {
     val scale = outW.toFloat() / safeSrcW.toFloat()
     val outH = (safeSrcH * scale).toInt().coerceIn(MIN_WIDTH_PX, MAX_HEIGHT_PX)
     return outW to outH
+  }
+
+  const val MIN_ZOOM_SCALE = 1.0f
+  const val MAX_ZOOM_SCALE = 3.5f
+  const val DOUBLE_TAP_ZOOM_SCALE = 2.2f
+  const val ZOOM_STEP = 0.5f
+  const val HD_ZOOM_TRIGGER_SCALE = 1.4f
+  private const val MAX_ZOOM_WIDTH_PX = 2160
+  private const val MAX_ZOOM_HEIGHT_PX = 3840
+
+  /** Acota el factor de zoom del visor PDF dentro de un rango cómodo y seguro (`1.0x..3.5x`). */
+  fun clampZoomScale(scale: Float): Float =
+    if (scale.isNaN() || scale.isInfinite()) MIN_ZOOM_SCALE else scale.coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
+
+  /** Acota cualquier índice 0-based dentro del rango válido del documento sin desbordamientos. */
+  fun clampPageIndex(pageIndex: Int, pageCount: Int): Int =
+    if (pageCount <= 0) 0 else pageIndex.coerceIn(0, pageCount - 1)
+
+  /**
+   * Valida la entrada numérica 1-based del diálogo «Ir a página» y devuelve el índice 0-based seguro,
+   * o `null` si el texto está vacío, contiene símbolos, desborda `Int` o queda fuera de `1..pageCount`.
+   */
+  fun parsePageJumpInput(rawInput: String, pageCount: Int): Int? {
+    if (pageCount <= 0) return null
+    val trimmed = rawInput.trim()
+    if (trimmed.isEmpty() || trimmed.any { !it.isDigit() }) return null
+    val oneBased = trimmed.toIntOrNull() ?: return null
+    return if (oneBased in 1..pageCount) oneBased - 1 else null
+  }
+
+  /**
+   * Devuelve la matriz de color 4×5 para renderizar la página en GPU según [mode], o `null` en modo Normal.
+   */
+  fun colorMatrixForReadingMode(mode: PdfReadingMode): FloatArray? =
+    when (mode) {
+      PdfReadingMode.NORMAL -> null
+      PdfReadingMode.NOCTURNO ->
+        floatArrayOf(
+          -0.92f, 0f, 0f, 0f, 240f,
+          0f, -0.92f, 0f, 0f, 240f,
+          0f, 0f, -0.92f, 0f, 240f,
+          0f, 0f, 0f, 1f, 0f,
+        )
+      PdfReadingMode.SEPIA ->
+        floatArrayOf(
+          0.96f, 0.04f, 0f, 0f, 0f,
+          0.02f, 0.90f, 0.02f, 0f, 0f,
+          0f, 0.02f, 0.76f, 0f, 0f,
+          0f, 0f, 0f, 1f, 0f,
+        )
+    }
+
+  /**
+   * Calcula dimensiones de mayor nitidez para lectura con zoom preservando proporción y tope anti-OOM.
+   */
+  fun computeZoomedDimensions(
+    srcWidth: Int,
+    srcHeight: Int,
+    zoomScale: Float,
+  ): Pair<Int, Int> {
+    val safeSrcW = srcWidth.coerceAtLeast(1)
+    val safeSrcH = srcHeight.coerceAtLeast(1)
+    val desiredW = (MAX_WIDTH_PX * clampZoomScale(zoomScale)).toInt().coerceIn(MAX_WIDTH_PX, MAX_ZOOM_WIDTH_PX)
+    val scale = desiredW.toFloat() / safeSrcW.toFloat()
+    val rawH = (safeSrcH * scale).toInt()
+    return if (rawH <= MAX_ZOOM_HEIGHT_PX) {
+      desiredW to rawH.coerceAtLeast(MIN_WIDTH_PX)
+    } else {
+      val clampedScale = MAX_ZOOM_HEIGHT_PX.toFloat() / safeSrcH.toFloat()
+      (safeSrcW * clampedScale).toInt().coerceIn(MIN_WIDTH_PX, MAX_ZOOM_WIDTH_PX) to MAX_ZOOM_HEIGHT_PX
+    }
   }
 
   /** Convierte excepciones nativas de [PdfRenderer] en un diagnóstico breve legible en el teléfono. */
@@ -152,6 +232,41 @@ class PdfPageViewerSession(
       }
     }
   }
+
+  /**
+   * Renderiza una única página en alta nitidez (hasta 2160 px de ancho) cuando el usuario hace zoom,
+   * sin saturar la caché LRU de 3 páginas base ni consumir memoria extra innecesaria.
+   */
+  fun renderHighDetailPage(
+    pageIndex: Int,
+    zoomScale: Float,
+  ): PdfRenderResult =
+    synchronized(renderLock) {
+      if (isClosed) return PdfRenderResult(null, "Visor cerrado.")
+      val (activeRenderer, openError) = ensureRendererLocked()
+      if (activeRenderer == null) return PdfRenderResult(null, openError ?: "No se pudo abrir el PDF.")
+      if (activeRenderer.pageCount <= 0) return PdfRenderResult(null, "El documento no contiene páginas.")
+      val safeIndex = pageIndex.coerceIn(0, activeRenderer.pageCount - 1)
+      return try {
+        val rendered =
+          activeRenderer.openPage(safeIndex).use { page ->
+            val (outW, outH) = PdfPageCachePolicy.computeZoomedDimensions(page.width, page.height, zoomScale)
+            val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            bitmap
+          }
+        PdfRenderResult(rendered)
+      } catch (oom: OutOfMemoryError) {
+        Log.w(TAG, "Memoria justa para render HD de página $safeIndex: ${oom.message}")
+        PdfRenderResult(pageCache[safeIndex])
+      } catch (err: Exception) {
+        val detail = PdfPageCachePolicy.formatRenderError(err)
+        Log.w(TAG, "Error en render HD página $safeIndex: $detail", err)
+        PdfRenderResult(pageCache[safeIndex], detail)
+      }
+    }
 
   /** Cierra el descriptor y el renderizador nativo al cerrar la ventana del visor. */
   fun close() {

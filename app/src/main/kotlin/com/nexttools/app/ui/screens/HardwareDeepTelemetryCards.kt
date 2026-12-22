@@ -44,6 +44,9 @@ data class DeepTelemetryBindings(
   val onRunStorageSpeedTest: () -> Unit = {},
   val onRunShizukuDeepAudit: () -> Unit = {},
   val onRunRootDeepTelemetry: () -> Unit = {},
+  val onOpenRootManager: () -> Unit = {},
+  val onStopTelemetryProcess: (String) -> Unit = {},
+  val onRestrictTelemetryProcess: (String) -> Unit = {},
 )
 
 /**

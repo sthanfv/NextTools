@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,16 +43,21 @@ import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.BatteryHealthSummaryCard
 import com.nexttools.app.ui.components.BentoGlassTile
-import com.nexttools.app.ui.components.CollapsibleGlassCard
+import com.nexttools.app.ui.components.CalmActionRow
+import com.nexttools.app.ui.components.CalmExpandableRow
+import com.nexttools.app.ui.components.CalmGroupDivider
+import com.nexttools.app.ui.components.CalmGroupedCard
+import com.nexttools.app.ui.components.CalmSectionHeader
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.EqualHeightBentoRow
 import com.nexttools.app.ui.components.GlassCard
 import com.nexttools.app.ui.components.HealthCurePlanInlinePanel
 import com.nexttools.app.ui.components.HealthScoreRing
-import com.nexttools.app.ui.components.LiveSparklineCanvas
 import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.PrivilegeVisualPolicy
+import com.nexttools.app.ui.components.QuickCheckStatus
 import com.nexttools.app.ui.components.QuickDeviceCheckCard
+import com.nexttools.app.ui.components.QuickHealthCheckPolicy
 import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.TactileFilledTonalButton
@@ -59,13 +65,12 @@ import com.nexttools.app.ui.components.TactileIconButton
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.formatBytesReadable
 import com.nexttools.app.ui.components.performTactileFeedback
-import com.nexttools.app.ui.theme.LocalThemeStateHolder
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 
 /**
- * Sub-pestaña 0 de Equipo: Tarjeta principal aireada, mosaicos Bento 2×2
- * y paneles técnicos agrupados en acordeones colapsables Material 3.
+ * Sub-pestaña 0 de Equipo: diseño Material 3 calmo con resumen protagonista, mosaicos Bento 2×2
+ * y 3 secciones agrupadas (Energía y estado, Privilegios y diagnóstico, Personalización y alertas).
  */
 fun LazyListScope.hardwareHealthItems(
   isTablet: Boolean,
@@ -103,10 +108,12 @@ fun LazyListScope.hardwareHealthItems(
   securityFindingsCount: Int = 0,
   onOpenNetworkStatus: () -> Unit = {},
   onExecuteCureAction: (HealthCureAction) -> Unit = {},
+  quickProfile: com.nexttools.app.domain.governance.QuickProfileBindings =
+    com.nexttools.app.domain.governance.QuickProfileBindings(),
 ) {
   if (activeAlerts.isNotEmpty()) {
     item(key = "health_alerts", contentType = "alert_card") {
-      GlassCard(title = "Aviso Preventivo") {
+      GlassCard(title = "Aviso preventivo") {
         activeAlerts.forEach { msg ->
           Text(
             text = "• $msg",
@@ -123,7 +130,7 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
-  // 1. Tarjeta principal limpia con jerarquía Material 3 y Plan de Cura Guiada al 100 %
+  // 1. Tarjeta protagonista limpia con Plan de Cura Guiada al 100 %
   item(key = "health_hero", contentType = "hero_card") {
     HardwareHealthHeroCard(
       friendlyDeviceName = friendlyDeviceName,
@@ -138,26 +145,21 @@ fun LazyListScope.hardwareHealthItems(
     )
   }
 
-  // 2. Cuadrícula Bento 2x2 limpia con títulos cortos y cero truncamientos
+  // 2. Cuadrícula Bento 2×2 tocable
   val batteryMain = "${snapshot.batteryPercent}%"
   val wattsPart =
-    if (snapshot.batteryPowerWatts >= 0.4f) {
-      String.format(Locale.getDefault(), "%.1f W", snapshot.batteryPowerWatts)
-    } else snapshot.batteryChargeSource
+    if (snapshot.batteryPowerWatts >= 0.4f) String.format(Locale.getDefault(), "%.1f W", snapshot.batteryPowerWatts)
+    else snapshot.batteryChargeSource
   val batteryNote =
-    if (snapshot.batteryEtaLabel.isNotBlank()) "${snapshot.batteryEtaLabel} • $wattsPart"
-    else wattsPart
-
+    if (snapshot.batteryEtaLabel.isNotBlank()) "${snapshot.batteryEtaLabel} • $wattsPart" else wattsPart
   val tempMain = String.format(Locale.getDefault(), "%.1f °C", snapshot.batteryTempCelsius)
   val cpuAndTempNote =
     "${HumanFriendlyLabels.describeBatteryTemperatureVerdict(snapshot.batteryTempCelsius)} • CPU ${snapshot.estimatedCpuLoadPercent.toInt()}%"
-
   val ramMain =
     if (snapshot.totalRamMb > 0L) {
       String.format(Locale.getDefault(), "%.1f / %.1f GB", snapshot.usedRamMb / 1024f, snapshot.totalRamMb / 1024f)
     } else String.format(Locale.getDefault(), "%.0f%%", snapshot.ramUsagePercent)
   val ramNote = "${snapshot.availableRamMb} MB libres"
-
   val storageMain = formatBytesReadable(snapshot.internalFreeBytes)
   val storageNote =
     String.format(
@@ -195,99 +197,113 @@ fun LazyListScope.hardwareHealthItems(
     }
   }
 
-  // 2.5 Chequeo rápido en 1 toque (Batería + Espacio + Wi-Fi/Red)
-  item(key = "health_quick_check", contentType = "quick_check_card") {
-    QuickDeviceCheckCard(
-      hardware = snapshot,
-      network = networkSnapshot,
-      securityFindingsCount = securityFindingsCount,
-      onOpenBattery = onBatteryOrTempTap,
-      onOpenStorage = onStorageTap,
-      onOpenNetwork = onOpenNetworkStatus,
-      onOpenSecurity = { onExecuteCureAction(HealthCureAction.OPEN_SECURITY_SHIELD) },
-      onSaveQuickCheck = onSaveSnapshotClick,
+  val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
+  val rootReady = powerRootStatus.isPowerBuild && powerRootStatus.rootGranted
+
+  // 3. Sección agrupada calma: Energía y estado (sin tarjetas sueltas duplicadas)
+  item(key = "health_energy_group", contentType = "calm_group") {
+    val quickSummary =
+      remember(snapshot, networkSnapshot, securityFindingsCount) {
+        QuickHealthCheckPolicy.evaluate(snapshot, networkSnapshot, securityFindingsCount)
+      }
+    val quickBadge =
+      when (quickSummary.overallStatus) {
+        QuickCheckStatus.OPTIMO -> "En orden"
+        QuickCheckStatus.REVISAR -> "Revisar"
+        QuickCheckStatus.ALERTA -> "Atención"
+      }
+    Column(modifier = Modifier.fillMaxWidth()) {
+      CalmSectionHeader("Energía y estado")
+      Spacer(modifier = Modifier.height(6.dp))
+      CalmGroupedCard {
+        com.nexttools.app.ui.components.QuickOptimizationProfilesSection(
+          bindings = quickProfile,
+          embeddedInGroup = true,
+        )
+        CalmGroupDivider()
+        CalmActionRow(
+          title = "Monitor de batería y procesador",
+          subtitle = "Consumo en vivo, bloqueos de reposo y núcleos de CPU",
+          badge = wattsPart,
+          onClick = onOpenPowerMonitor,
+          testTagName = "health_open_power_monitor_row",
+        )
+        CalmGroupDivider()
+        CalmExpandableRow(
+          title = "Chequeo rápido",
+          subtitle = quickSummary.subtitle,
+          summaryBadge = quickBadge,
+          initialExpanded = quickSummary.overallStatus != QuickCheckStatus.OPTIMO,
+        ) {
+          QuickDeviceCheckCard(
+            hardware = snapshot,
+            network = networkSnapshot,
+            securityFindingsCount = securityFindingsCount,
+            onOpenBattery = onBatteryOrTempTap,
+            onOpenStorage = onStorageTap,
+            onOpenNetwork = onOpenNetworkStatus,
+            onOpenSecurity = { onExecuteCureAction(HealthCureAction.OPEN_SECURITY_SHIELD) },
+            onSaveQuickCheck = onSaveSnapshotClick,
+            embeddedInGroup = true,
+          )
+        }
+        CalmGroupDivider()
+        CalmExpandableRow(
+          title = "Salud de batería",
+          subtitle = snapshot.batteryCycleCount?.let { "${snapshot.batteryHealth} • $it ciclos" } ?: snapshot.batteryHealth,
+          summaryBadge = batteryMain,
+          initialExpanded = false,
+        ) {
+          BatteryHealthSummaryCard(snapshot = snapshot, onOpenPowerMonitor = onOpenPowerMonitor, embeddedInGroup = true)
+        }
+        if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
+          HealthLiveSparklinesRow(
+            snapshot = snapshot,
+            batteryPowerHistory = batteryPowerHistory,
+            batteryTempHistory = batteryTempHistory,
+            tempMain = tempMain,
+          )
+        }
+        CalmGroupDivider()
+        DeepBatteryDiagnosticsCard(
+          report = deepBatteryReport,
+          isRunningAudit = isRunningDeepBattery,
+          shizukuReady = shizukuReady,
+          rootReady = rootReady,
+          onRunDeepBatteryAudit = onRunDeepBatteryAudit,
+          embeddedInGroup = true,
+        )
+      }
+    }
+  }
+
+  // 4. Sección agrupada calma: Privilegios y diagnóstico avanzado
+  item(key = "health_privilege_group", contentType = "calm_group") {
+    HealthPrivilegeAndDiagnosticsGroup(
+      privilegeState = privilegeState,
+      powerRootStatus = powerRootStatus,
+      isRunningPowerRoot = isRunningPowerRoot,
+      shizukuReady = shizukuReady,
+      rootReady = rootReady,
+      deepTelemetry = deepTelemetry,
+      onRequestShizukuPermission = onRequestShizukuPermission,
+      onRefreshPrivilegeState = onRefreshPrivilegeState,
+      onRefreshRootStatus = onRefreshRootStatus,
+      onToggleRootAdvancedWrites = onToggleRootAdvancedWrites,
+      onApplyChargeLimit = onApplyChargeLimit,
+      onScanRootOrphans = onScanRootOrphans,
+      onDeleteRootOrphan = onDeleteRootOrphan,
+      onApplyRootGovernor = onApplyRootGovernor,
     )
   }
 
-  // 3. Salud de Batería esencial con acceso directo al Monitor Dedicado de Energía y CPU
-  item(key = "health_battery_summary", contentType = "battery_summary") {
-    BatteryHealthSummaryCard(snapshot = snapshot, onOpenPowerMonitor = onOpenPowerMonitor)
-  }
-
-  // 4. Acordeón independiente: Gráficas en vivo (Watts y °C)
-  if (batteryTempHistory.size >= 2 || batteryPowerHistory.size >= 2) {
-    item(key = "health_live_charts", contentType = "collapsible_card") {
-      CollapsibleGlassCard(
-        title = "Gráficas en vivo",
-        subtitle = "Cambios de carga y temperatura",
-        summaryBadge = tempMain,
-        initialExpanded = false,
-      ) {
-        val semantic = nextToolsSemanticColors()
-        LiveSparklineCanvas(
-          label = if (snapshot.batteryCharging) "Potencia de Carga" else "Consumo Instantáneo",
-          samples = batteryPowerHistory,
-          unit = "W",
-          lineColor = semantic.accentCyan,
-          minBound = 0f,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        LiveSparklineCanvas(
-          label = "Temperatura Batería",
-          samples = batteryTempHistory,
-          unit = "°C",
-          lineColor = semantic.warning,
-          minBound = 20f,
-          maxBound = 48f,
-        )
-      }
-    }
-  }
-
-  // 5. Centro de Privilegios (Capas 5, 7 y 8: Shizuku, BMS profundo y Motor Root aislado)
-  hardwarePrivilegeSectionItems(
-    privilegeState = privilegeState,
-    deepBatteryReport = deepBatteryReport,
-    isRunningDeepBattery = isRunningDeepBattery,
-    powerRootStatus = powerRootStatus,
-    isRunningPowerRoot = isRunningPowerRoot,
-    onRequestShizukuPermission = onRequestShizukuPermission,
-    onRefreshPrivilegeState = onRefreshPrivilegeState,
-    onRunDeepBatteryAudit = onRunDeepBatteryAudit,
-    onRefreshRootStatus = onRefreshRootStatus,
-    onToggleRootAdvancedWrites = onToggleRootAdvancedWrites,
-    onApplyChargeLimit = onApplyChargeLimit,
-    onScanRootOrphans = onScanRootOrphans,
-    onDeleteRootOrphan = onDeleteRootOrphan,
-    onApplyRootGovernor = onApplyRootGovernor,
-  )
-  hardwarePrivilegedTelemetryItems(
-    shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted,
-    bindings = deepTelemetry,
-    rootReady = powerRootStatus.isPowerBuild && powerRootStatus.rootGranted,
-  )
-
-  // 6. Acordeón independiente: Apariencia Material 3, alertas y notificaciones
-  item(key = "health_appearance_alerts", contentType = "collapsible_card") {
-    val activeThemeUi = LocalThemeStateHolder.current.uiState
-    val activeThemeLabel =
-      if (activeThemeUi.isDarkTheme && activeThemeUi.amoledBlackEnabled) {
-        "${activeThemeUi.preference.label} • AMOLED"
-      } else {
-        activeThemeUi.preference.label
-      }
-    CollapsibleGlassCard(
-      title = "Apariencia y alertas",
-      subtitle = "Tema Claro/Oscuro, AMOLED, Material 3 y avisos",
-      summaryBadge = activeThemeLabel,
-      initialExpanded = false,
-    ) {
-      HealthAlertsAndAppearanceSection(
-        snapshot = snapshot,
-        alertConfig = alertConfig,
-        onUpdateAlertConfig = onUpdateAlertConfig,
-      )
-    }
+  // 5. Sección agrupada calma: Personalización y alertas
+  item(key = "health_appearance_alerts", contentType = "calm_group") {
+    HealthPersonalizationAndAlertsGroup(
+      snapshot = snapshot,
+      alertConfig = alertConfig,
+      onUpdateAlertConfig = onUpdateAlertConfig,
+    )
   }
 }
 

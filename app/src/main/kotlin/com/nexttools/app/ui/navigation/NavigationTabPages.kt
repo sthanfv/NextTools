@@ -28,6 +28,7 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
 import com.nexttools.app.ui.components.QrHistoryBindings
+import com.nexttools.app.domain.governance.QuickProfileBindings
 import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
 import com.nexttools.app.ui.screens.DeepTelemetryBindings
 import com.nexttools.app.ui.screens.HardwareScreen
@@ -74,6 +75,7 @@ internal fun HardwareTabPage(
   val installedApps by hardwareVm.installedApps.collectAsStateWithLifecycle()
   val appStorageSummary by hardwareVm.appStorageSummary.collectAsStateWithLifecycle()
   val gameBoosterState by hardwareVm.gameBoosterState.collectAsStateWithLifecycle()
+  val quickProfileState by hardwareVm.quickProfileState.collectAsStateWithLifecycle()
   val hardwareChecklist by hardwareVm.hardwareChecklist.collectAsStateWithLifecycle()
 
   val privilegeState by privilegeVm.privilegeState.collectAsStateWithLifecycle()
@@ -154,6 +156,7 @@ internal fun HardwareTabPage(
     onOpenAppDetailsClick = { hardwareVm.openAppDetailsSettings(it, notify) },
     onFreezeOrAdbAppClick = { hardwareVm.requestFreezeOrCopyAdb(it, notify) },
     onRestrictBackgroundClick = { hardwareVm.requestRestrictBackground(it, notify) },
+    onRestrictBackgroundBatchClick = { hardwareVm.requestRestrictBackgroundBatch(it, notify) },
     onRestoreAppClick = { hardwareVm.requestRestoreApp(it, notify) },
     onUninstallAppClick = { hardwareVm.requestUninstallApp(it, notify) },
     onRefreshAppsClick = hardwareVm::refreshInstalledApps,
@@ -218,6 +221,17 @@ internal fun HardwareTabPage(
           onRunStorageSpeedTest = { hardwareVm.runSafeStorageSpeedTest(notify) },
           onRunShizukuDeepAudit = { privilegeVm.runShizukuDeepAudit(notify) },
           onRunRootDeepTelemetry = { privilegeVm.runRootDeepTelemetry(notify) },
+          onOpenRootManager = { privilegeVm.openDetectedRootManager(notify) },
+          onStopTelemetryProcess = { proc -> privilegeVm.stopProcessFromTelemetry(proc, notify) },
+          onRestrictTelemetryProcess = { proc -> privilegeVm.restrictProcessBackgroundFromTelemetry(proc, notify) },
+        )
+      },
+    quickProfile =
+      remember(quickProfileState, alertConfig.offlineModeEnabled) {
+        QuickProfileBindings(
+          state = quickProfileState,
+          onSelectProfile = { hardwareVm.applyQuickOptimizationProfile(it, alertConfig.offlineModeEnabled, viewModel::updateAlertConfig, notify) },
+          onOpenAndroidShortcut = { hardwareVm.openQuickProfileShortcut(it, notify) },
         )
       },
     networkSnapshot = quickNetworkSnapshot,

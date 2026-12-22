@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Manifiesto exclusivo de la edición Power Root (-PenablePowerRoot=true).
+      Nunca se fusiona en la edición Estándar de Google Play ni F-Droid.
+      Declara visibilidad acotada (<queries>) únicamente para gestores Root conocidos
+      con el fin de detectarlos de forma pasiva y ofrecer apertura directa en 1 toque.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <queries>
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="me.bmax.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
+        <package android:name="me.bmax.apatch" />
+    </queries>
+
+</manifest>

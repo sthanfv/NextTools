@@ -199,8 +199,11 @@ class NetworkRepository(
 
   suspend fun fetchPublicIp(): String = NetworkDiagnosticsProbes.fetchPublicIp()
 
-  suspend fun runLatencyProbe(rawHost: String, attempts: Int = 5): NetworkDiagnosticResult =
-    NetworkDiagnosticsProbes.runLatencyProbe(rawHost, attempts)
+  suspend fun runLatencyProbe(
+    rawHost: String,
+    attempts: Int = NetworkDnsAndStabilityProbes.STABILITY_BURST_ATTEMPTS,
+  ): NetworkDiagnosticResult =
+    NetworkDnsAndStabilityProbes.runStabilityProbe(rawHost, attempts)
 
   suspend fun runDownloadSpeedTest(): NetworkDiagnosticResult =
     NetworkDiagnosticsProbes.runDownloadSpeedTest()

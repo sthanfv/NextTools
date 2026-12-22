@@ -1,72 +1,64 @@
 package com.nexttools.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nexttools.app.data.governance.UadSafetyCatalog
 import com.nexttools.app.data.hardware.ShizukuDeepInspectorEngine
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
 import com.nexttools.app.domain.model.ShizukuDeepSystemReport
+import com.nexttools.app.ui.components.CalmExpandableRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
-import androidx.compose.ui.platform.LocalLocale
+import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
- * Monta en Mi Equipo → Salud las tarjetas de telemetría profunda:
- * - Nivel 2 (Shizuku): procesos reales de RAM, CPU y pantalla encendida / drenaje histórico.
- * - Nivel 3 (Root aislado, solo visible en edición Power): mapa térmico interno, desgaste flash
- *   UFS/eMMC, datos eléctricos BMS, GPU en vivo e integridad del núcleo/SELinux.
+ * Verifica de forma pura si un proceso devuelto por `dumpsys` puede recibir acciones directas
+ * (Detener / Limitar 2º plano) sin riesgo para el sistema operativo ni para la propia NextTools.
  */
-internal fun LazyListScope.hardwarePrivilegedTelemetryItems(
-  shizukuReady: Boolean,
-  bindings: DeepTelemetryBindings,
-  rootReady: Boolean = false,
-) {
-  item(key = "shizuku_deep_system_card", contentType = "collapsible_card") {
-    ShizukuDeepSystemCard(
-      report = bindings.shizukuDeepReport,
-      isRunning = bindings.isRunningShizukuDeep,
-      shizukuReady = shizukuReady,
-      rootReady = rootReady,
-      onRunAudit = bindings.onRunShizukuDeepAudit,
-    )
-  }
-
-  if (bindings.rootDeepTelemetryReport.isPowerBuild) {
-    item(key = "root_deep_telemetry_card", contentType = "collapsible_card") {
-      RootDeepTelemetryCard(
-        report = bindings.rootDeepTelemetryReport,
-        isRunning = bindings.isRunningRootDeep,
-        onRunAudit = bindings.onRunRootDeepTelemetry,
-      )
-    }
-  }
+internal fun isTelemetryProcessActionable(rawProcessName: String, ownPackageName: String): Boolean {
+  val pkg = rawProcessName.substringBefore(':').trim()
+  if (!pkg.contains('.')) return false
+  return UadSafetyCatalog.isPackageSafeToTrim(pkg, ownPackageName)
 }
 
+/**
+ * Fila expandible de procesos reales de RAM, CPU y pantalla encendida (Nivel 2 Shizuku / Nivel 3 Root),
+ * ahora con acciones directas Detener y Limitar en segundo plano para paquetes seguros.
+ */
 @Composable
-private fun ShizukuDeepSystemCard(
+internal fun ShizukuDeepSystemCard(
   report: ShizukuDeepSystemReport,
   isRunning: Boolean,
   shizukuReady: Boolean,
   rootReady: Boolean = false,
   onRunAudit: () -> Unit,
+  onStopProcess: (String) -> Unit = {},
+  onRestrictProcess: (String) -> Unit = {},
+  embeddedInGroup: Boolean = true,
 ) {
   val canRunAudit = shizukuReady || rootReady
+  val ownPkg = LocalContext.current.packageName
   val badge =
     report.screenOnTimeMinutes?.let { ShizukuDeepInspectorEngine.formatMinutesHuman(it) }
       ?: when {
@@ -76,16 +68,11 @@ private fun ShizukuDeepSystemCard(
         else -> "Shizuku / Root"
       }
 
-  CollapsibleGlassCard(
-    title = "Procesos reales de RAM, CPU y pantalla",
-    subtitle = report.statusMessage,
-    summaryBadge = badge,
-    initialExpanded = report.availableViaShizuku,
-  ) {
+  val body: @Composable () -> Unit = {
     TactileFilledTonalButton(
       onClick = onRunAudit,
       enabled = canRunAudit && !isRunning,
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().testTag("deep_processes_audit_button"),
       contentPadding = CompactButtonPadding,
     ) {
       Text(
@@ -112,9 +99,12 @@ private fun ShizukuDeepSystemCard(
       if (report.topRamProcesses.isNotEmpty()) {
         SectionDividerLabel("Apps usando más memoria RAM ahora")
         report.topRamProcesses.take(6).forEach { proc ->
-          TelemetryPairRow(
-            left = cleanProcessLabel(proc.processName),
-            right = String.format(locale, "%.0f MB", proc.pssMb),
+          ActionableTelemetryProcessRow(
+            rawProcessName = proc.processName,
+            metricLabel = String.format(locale, "%.0f MB", proc.pssMb),
+            canControl = canRunAudit && isTelemetryProcessActionable(proc.processName, ownPkg),
+            onStop = { onStopProcess(proc.processName) },
+            onRestrict = { onRestrictProcess(proc.processName) },
           )
         }
       }
@@ -122,9 +112,12 @@ private fun ShizukuDeepSystemCard(
       if (report.topCpuProcesses.isNotEmpty()) {
         SectionDividerLabel("Apps usando más procesador")
         report.topCpuProcesses.take(5).forEach { proc ->
-          TelemetryPairRow(
-            left = cleanProcessLabel(proc.processName),
-            right = String.format(locale, "%.1f %%", proc.cpuPercent),
+          ActionableTelemetryProcessRow(
+            rawProcessName = proc.processName,
+            metricLabel = String.format(locale, "%.1f %%", proc.cpuPercent),
+            canControl = canRunAudit && isTelemetryProcessActionable(proc.processName, ownPkg),
+            onStop = { onStopProcess(proc.processName) },
+            onRestrict = { onRestrictProcess(proc.processName) },
           )
         }
       }
@@ -140,29 +133,45 @@ private fun ShizukuDeepSystemCard(
       }
     }
   }
+
+  if (embeddedInGroup) {
+    CalmExpandableRow(
+      title = "Procesos reales de RAM y CPU",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.availableViaShizuku,
+    ) { body() }
+  } else {
+    CollapsibleGlassCard(
+      title = "Procesos reales de RAM, CPU y pantalla",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.availableViaShizuku,
+    ) { body() }
+  }
 }
 
+/**
+ * Fila expandible de telemetría profunda exclusiva de la edición Power Root:
+ * sensores térmicos internos, desgaste UFS/eMMC, controlador BMS, GPU e integridad del kernel.
+ */
 @Composable
-private fun RootDeepTelemetryCard(
+internal fun RootDeepTelemetryCard(
   report: RootDeepTelemetryReport,
   isRunning: Boolean,
   onRunAudit: () -> Unit,
+  embeddedInGroup: Boolean = true,
 ) {
   val locale = LocalLocale.current.platformLocale
   val badge =
     report.storageWear.estimatedWearPercent?.let { "Flash $it%" }
       ?: if (report.thermalZones.isNotEmpty()) "${report.thermalZones.size} sensores" else "Root"
 
-  CollapsibleGlassCard(
-    title = "Sensores internos, desgaste flash y GPU (Root)",
-    subtitle = report.statusMessage,
-    summaryBadge = badge,
-    initialExpanded = report.rootGranted && (report.thermalZones.isNotEmpty() || report.storageWear.available),
-  ) {
+  val body: @Composable () -> Unit = {
     TactileFilledTonalButton(
       onClick = onRunAudit,
       enabled = !isRunning,
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().testTag("root_deep_telemetry_button"),
       contentPadding = CompactButtonPadding,
     ) {
       Text(
@@ -233,6 +242,110 @@ private fun RootDeepTelemetryCard(
       MetricKeyValueRow("Protección SELinux", report.kernelIntegrity.selinuxMode)
       MetricKeyValueRow("Arranque verificado", report.kernelIntegrity.verifiedBootState)
       MetricKeyValueRow("Gestor de arranque", report.kernelIntegrity.bootloaderLockedLabel)
+    }
+  }
+
+  if (embeddedInGroup) {
+    CalmExpandableRow(
+      title = "Sensores internos, flash y GPU",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.rootGranted && (report.thermalZones.isNotEmpty() || report.storageWear.available),
+    ) { body() }
+  } else {
+    CollapsibleGlassCard(
+      title = "Sensores internos, desgaste flash y GPU (Root)",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.rootGranted && (report.thermalZones.isNotEmpty() || report.storageWear.available),
+    ) { body() }
+  }
+}
+
+@Composable
+private fun ActionableTelemetryProcessRow(
+  rawProcessName: String,
+  metricLabel: String,
+  canControl: Boolean,
+  onStop: () -> Unit,
+  onRestrict: () -> Unit,
+) {
+  val isLargeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.2f
+  val safeTag = rawProcessName.substringBefore(':').replace(Regex("[^A-Za-z0-9._-]"), "_")
+  if (canControl && isLargeFont) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+      Text(
+        text = cleanProcessLabel(rawProcessName),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = metricLabel,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+          TactileTextButton(
+            onClick = onStop,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.testTag("telemetry_stop_$safeTag"),
+          ) { Text("Detener", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+          TactileTextButton(
+            onClick = onRestrict,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.testTag("telemetry_restrict_$safeTag"),
+          ) { Text("Limitar", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        }
+      }
+    }
+    return
+  }
+
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+      Text(
+        text = cleanProcessLabel(rawProcessName),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = if (canControl) metricLabel else "$metricLabel • Sistema",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+      )
+    }
+    if (canControl) {
+      Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        TactileTextButton(
+          onClick = onStop,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.testTag("telemetry_stop_$safeTag"),
+        ) {
+          Text("Detener", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+        TactileTextButton(
+          onClick = onRestrict,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.testTag("telemetry_restrict_$safeTag"),
+        ) {
+          Text("Limitar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+      }
     }
   }
 }

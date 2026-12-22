@@ -2240,3 +2240,165 @@ El usuario detectó que la edición Estándar en su equipo con Root no incluía 
 - **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**221/221 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**221/221 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Fase 1: Interfaz Calma Material 3, Detección Pasiva de Root y Herramientas Afiladas (v3.0.0+)
+
+### Qué cambió
+Se ejecutó de extremo a extremo la Fase 1 aprobada del plan de pulido y refinamiento sin añadir ninguna dependencia externa:
+
+1. **Sistema Visual Calmo Material 3 (`Theme.kt`, `GlassPrimitives.kt`, `CollapsibleCards.kt`, `CalmGroupedSection.kt`):**
+   - Bordes de tarjetas suavizados a `0.75 dp`, divisores y orbes de fondo atenuados y mezcla tonal Monet equilibrada manteniendo contraste WCAG AA `≥ 4.5:1` en Claro, Oscuro y AMOLED.
+   - Nuevas primitivas reutilizables: `CalmSectionHeader`, `CalmGroupedCard`, `CalmGroupDivider`, `CalmActionRow` y `CalmExpandableRow`.
+2. **Detección Pasiva de Root sin Popup Sorpresa (solo Edición Power Root):**
+   - Nuevo `app/src/power/AndroidManifest.xml` (fusionado exclusivamente con `-PenablePowerRoot=true` en `app/build.gradle.kts`) con `<queries>` para Magisk, KernelSU, KernelSU Next y APatch, manteniendo 100 % limpios el manifiesto principal y la edición Google Play.
+   - Detección pasiva en `RootPowerBackend.detectRootEnvironmentPassively()` (paquetes instalados + lectura de presencia de `su` sin ejecutar procesos `su`) con mensaje claro (`PowerRootGuard.buildPassiveRootStatusMessage`) y acceso directo en 1 toque **«Abrir <Gestor>»**.
+3. **Mi Equipo → Salud Despejado y Procesos RAM/CPU Accionables:**
+   - `HardwareHealthTab.kt` + `HardwareHealthCalmGroups.kt` consolidan las tarjetas previas en Hero + Bento 2×2 + 3 secciones agrupadas (*Energía y estado*, *Privilegios y diagnóstico avanzado*, *Personalización y alertas*), eliminando ruido visual y duplicidad.
+   - `HardwarePrivilegedTelemetryCards.kt` + `PrivilegeAndPowerViewModel.kt`: botones en línea **Detener** y **Limitar** por proceso seguro de RAM/CPU, filtrados por `isTelemetryProcessActionable` + `UadSafetyCatalog.isPackageSafeToTrim`.
+4. **Privacidad de Fotos y Caja PDF Afiladas (100 % Offline, APIs Nativas):**
+   - `PhotoCompressionEngine.kt` + `PhotoCompressionPanel.kt` integrados en `PhotoExifPrivacyCard.kt`: compresión/conversión offline a **WebP** o **JPEG** con preajustes (Alta 90 %, Equilibrada 78 %, Ligera 62 %), límite de lado máximo, orientación horneada, 100 % sin EXIF/GPS y medición exacta de ahorro en %.
+   - `PdfComposerAndMergerEngine.kt` + `PdfComposeToolsSection.kt` integrados en `PdfPrivacyToolboxCard.kt`: **Fotos a PDF limpio A4** (hasta 12 fotos vía Android Photo Picker `PickMultipleVisualMedia`, cero permisos de galería) y **Unir varios PDFs** (hasta 5 PDFs / 40 páginas vía SAF `OpenMultipleDocuments`), con reciclaje inmediato de bitmaps anti-OOM y protección `AtomicBoolean`.
+5. **Diagnóstico de Red Afinado (`NetworkDnsAndStabilityProbes.kt`, `NetworkDnsComparatorCard.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkScreen.kt`):**
+   - Ráfaga de estabilidad ampliada a **8 intentos** (`Estabilidad (8x)`) con Mín/Prom/Máx, Jitter, % de pérdida de paquetes y veredicto humano en español (*Excelente*, *Estable*, *Regular*, *Inestable*).
+   - **Comparador real de velocidad DNS** comparando *DNS del sistema* vs *Cloudflare (1.1.1.1)*, *Google (8.8.8.8)* y *Quad9 (9.9.9.9)* vía HTTPS DoH con respeto estricto al Modo 100 % Offline, clasificación del más rápido y botón directo a *Ajustes DNS privado*.
+6. **Pruebas Automatizadas (`Phase1PolishAndToolsV310Test.kt`):**
+   - 8 nuevas pruebas unitarias JVM cubriendo detección pasiva Root, aislamiento del manifiesto Power, seguridad de procesos accionables, matemáticas del compresor de fotos, encaje A4/límites de PDFs, veredictos de estabilidad, ranking DNS y cableado de UI calma.
+
+### Por qué cambió
+Respuesta directa a la observación del usuario de que la interfaz estaba saturada comparada con la calma de Magisk, la necesidad de una detección pasiva clara del entorno Root en Power Root y la prioridad de afilar al máximo las herramientas existentes (Salud/Procesos, Fotos/PDF y Red) antes de avanzar a la Fase 2 de nuevas funciones.
+
+### Archivos afectados
+- **Nuevos:** `app/src/power/AndroidManifest.xml`, `CalmGroupedSection.kt`, `HardwareHealthCalmGroups.kt`, `PhotoCompressionEngine.kt`, `PhotoCompressionPanel.kt`, `PdfComposerAndMergerEngine.kt`, `PdfComposeToolsSection.kt`, `NetworkDnsAndStabilityProbes.kt`, `NetworkDnsComparatorCard.kt`, `Phase1PolishAndToolsV310Test.kt`.
+- **Modificados:** `app/build.gradle.kts`, `Theme.kt`, `GlassPrimitives.kt`, `CollapsibleCards.kt`, `AdvancedToolsModels.kt`, `PowerRootGuard.kt`, `src/standard/.../RootPowerBackend.kt`, `src/power/.../RootPowerBackend.kt`, `src/power/.../RootPowerBackendHelpers.kt`, `PrivilegeAndPowerViewModel.kt`, `HardwareDeepTelemetryCards.kt`, `NavigationTabPages.kt`, `QuickDeviceCheckCard.kt`, `HardwareRootControlCard.kt`, `HardwarePrivilegeCards.kt`, `HardwarePrivilegedTelemetryCards.kt`, `HardwareHealthTab.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `NetworkRepository.kt`, `NetworkDiagnosticsViewModel.kt`, `NetworkScreen.kt`, `README.md`, `ARCHITECTURE.md`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cero dependencias externas nuevas:** Tanto el compresor WebP/JPEG como Fotos-a-PDF, Unir PDFs y el comparador DNS DoH se implementaron sobre APIs nativas de Android (`Bitmap`, `PdfDocument`, `PdfRenderer`, `HttpURLConnection`, `PickMultipleVisualMedia`), conservando el tamaño ligero del APK (`< 3.5 MB`).
+- **Modularización estricta `≤ 450` líneas:** Se extrajeron `HardwareHealthCalmGroups.kt`, `PhotoCompressionPanel.kt`, `PdfComposeToolsSection.kt` y `NetworkDnsComparatorCard.kt` para mantener todos los archivos `.kt` principales y Power dentro del límite inmutable.
+
+### Estado actual del sistema
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**229/229 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**229/229 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `UI_DESIGN_STANDARDS.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+- **Siguiente ciclo (Fase 2 diferida por acuerdo):** Archivos pesados por categorías SAF, radar de inicio automático / permisos en segundo plano, píldora de carga inteligente 80 % y mosaicos rápidos (*Quick Settings Tiles*).
+
+---
+
+## Registro de Cierre — Auditoría Forense de Fase 1 + Implementación Completa de Fase 2 (v3.0.0+)
+
+### Qué cambió
+Se ejecutó una auditoría forense profunda de todo el código de la Fase 1, corrigiendo 7 hallazgos reales de rendimiento, hilos, precisión y UX, y a continuación se implementó íntegramente la **Fase 2** (4 nuevas capacidades nativas con **cero dependencias externas nuevas** y cumplimiento total de Google Play Store + edición Power Root):
+
+1. **Auditoría Forense de Fase 1 (7 correcciones aplicadas):**
+   - **StrictMode / Hilo Principal (`PrivilegeAndPowerViewModel.kt`):** Se trasladó `detectRootEnvironmentPassively()` (consultas `PackageManager` IPC + comprobación de binarios `su`) a `withContext(Dispatchers.IO)` eliminando cualquier acceso a disco/IPC en el hilo principal.
+   - **Métricas honestas y doble toque en Compresor de Fotos (`PhotoCompressionEngine.kt` + `PhotoCompressionPanel.kt`):** Se conservó el `originalBytes` real sin inflarlo artificialmente cuando la imagen ya estaba optimizada (mostrando claramente `"(ya optimizada)"`) y se agregó candado `AtomicBoolean` contra doble toque concurrente.
+   - **Doble disparo en `TaskLane.PRIVILEGE` (`HardwarePrivilegeCards.kt`):** El botón *«Verificar UID ahora»* dejó de lanzar dos tareas simultáneas (`onRefreshPrivilegeState` + `onRefreshRootStatus`) y queda deshabilitado mientras `isRunningPowerRoot` está activo.
+   - **Responsividad en fuentes grandes (`HardwarePrivilegedTelemetryCards.kt`):** `ActionableTelemetryProcessRow` apila ordenadamente los botones *Detener* / *Limitar* cuando `fontScale >= 1.2f` y usa `testTag` único basado en el nombre de paquete saneado.
+   - **Claridad en Caja PDF (`PdfComposeToolsSection.kt`):** Informa explícitamente si el usuario supera el tope de 12 fotos y diferencia el aviso de fallo al unir PDFs (p. ej. documentos protegidos con contraseña o dañados).
+   - **Validación DoH anti-portal cautivo y reloj monotónico JVM-safe (`NetworkDnsAndStabilityProbes.kt` + `NetworkScreen.kt`):** Se reemplazó `SystemClock.elapsedRealtimeNanos()` por `System.nanoTime()`, se añadió `isValidDohJsonPayload(...)` para rechazar respuestas HTML HTTP 200 de portales cautivos Wi-Fi, y la tarjeta Bento *«Estabilidad»* muestra ahora `% de pérdida` junto al Jitter cuando hay cortes.
+   - **Calma visual sin saltos asíncronos (`HardwareRootControlCard.kt`):** Se fijó `initialExpanded = false` dentro de `CalmExpandableRow` para evitar expansiones repentinas durante el scroll al completarse la detección pasiva.
+
+2. **Fase 2A — Radar de Archivos Pesados SAF por Categoría (`SafHeavyFilesAnalyzer.kt` + `HardwareHeavyFilesCard.kt` + `StorageCleanerRepository.kt` + `HardwareMaintenanceTab.kt`):**
+   - Clasifica los archivos grandes (`≥ 20 MB`) detectados por el escaneo SAF existente (sin recorrer el disco dos veces) en 6 categorías claras (*Videos*, *Instaladores APK*, *Comprimidos*, *Documentos*, *Audio* y *Otros*) con barras de proporción, filtros interactivos y borrado seguro vía SAF.
+
+3. **Fase 2B — Radar de Inicio Automático y Permisos Ocultos en 2º Plano (`AutostartAndHiddenPermsAuditor.kt` + `HardwareAutostartRadarCard.kt` + `HardwareSecurityTab.kt` + `HardwareScreen.kt`):**
+   - Auditoría 100 % offline con APIs públicas (`PackageManager` + `PowerManager.isIgnoringBatteryOptimizations`, cero permisos adicionales) que detecta apps de usuario con inicio automático (`RECEIVE_BOOT_COMPLETED`), exención de ahorro de batería, ventanas flotantes (`SYSTEM_ALERT_WINDOW`), ubicación en 2º plano, alarmas exactas y servicios persistentes, ofreciendo filtros y acción en 1 toque (*Limitar* vía Shizuku/Root bajo `UadSafetyCatalog` o *Ajustes* en Nivel 1).
+
+4. **Fase 2C — Alerta Inteligente de Carga 80 % y Píldora en Vivo (`SmartChargeNotificationPolicy.kt` + `HardwareSmartChargeSettingsSection.kt` + `SystemModels.kt` + `AlertPreferencesRepository.kt` + `HardwareMaintenanceHelpers.kt` + `HardwareHealthSettingsCard.kt`):**
+   - Preferencia opt-in persistida (`smartChargeAlertEnabled`, `smartChargeTargetPercent` con preajustes `80 %` / `85 %` / `90 %`, saneada `75..95 %`) funcional en el 100 % de dispositivos sin Root.
+   - Muestra notificación de progreso silenciosa mientras carga (aprovechando `Notification.ProgressStyle` + `EXTRA_REQUEST_PROMOTED_ONGOING` + `setShortCriticalText` en Android 16–17 cuando el usuario habilita Live Updates), emite aviso claro al alcanzar el objetivo una sola vez por ciclo y se limpia automáticamente al desconectar el cable.
+
+5. **Fase 2D — Nuevos Mosaicos Rápidos del Sistema (`NextToolsFirewallTileService.kt` + `NextToolsQuickCheckTileService.kt` + `AndroidManifest.xml` + `NextToolsViewModel.kt` + `strings.xml` + `keep.xml`):**
+   - **`Bloqueo Red` (`NextToolsFirewallTileService`):** Alterna el Cortafuegos Local en 1 toque si ya tiene reglas y consentimiento VPN, o abre directamente *Red → Bloqueo* mediante `SHORTCUT_FIREWALL`.
+   - **`Monitor Salud` (`NextToolsQuickCheckTileService`):** Abre directamente el Monitor de Batería y CPU (`SHORTCUT_POWER_MONITOR`).
+   - Ambos protegidos con `BIND_QUICK_SETTINGS_TILE`, iconos monocromos 24 dp preservados en `keep.xml` (`ic_tile_firewall.xml`, `ic_tile_health.xml`) y `PendingIntent.FLAG_IMMUTABLE` en Android 14–17.
+
+6. **Pruebas Automatizadas (`Phase2AuditAndFeaturesV320Test.kt`):**
+   - 6 nuevas pruebas unitarias JVM cubriendo validación DoH anti-portal cautivo, ahorro honesto de compresión, clasificación/agrupación SAF ≥ 20 MB, auditor de inicio/2º plano, máquina de estados de carga inteligente 80 % y registro de los mosaicos rápidos en `AndroidManifest.xml`.
+
+### Por qué cambió
+El usuario solicitó realizar una auditoría forense completa de la Fase 1, corregir cualquier falla detectada y avanzar inmediatamente con la Fase 2 del plan aprobado (radar SAF pesado por categoría, radar de inicio/permisos ocultos, alerta inteligente de carga 80 % y mosaicos rápidos del sistema).
+
+### Archivos afectados
+- **Nuevos:** `SafHeavyFilesAnalyzer.kt`, `HardwareHeavyFilesCard.kt`, `AutostartAndHiddenPermsAuditor.kt`, `HardwareAutostartRadarCard.kt`, `SmartChargeNotificationPolicy.kt`, `HardwareSmartChargeSettingsSection.kt`, `NextToolsFirewallTileService.kt`, `NextToolsQuickCheckTileService.kt`, `app/src/main/res/drawable/ic_tile_firewall.xml`, `app/src/main/res/drawable/ic_tile_health.xml`, `Phase2AuditAndFeaturesV320Test.kt`.
+- **Modificados:** `PrivilegeAndPowerViewModel.kt`, `PhotoCompressionEngine.kt`, `PhotoCompressionPanel.kt`, `HardwarePrivilegeCards.kt`, `HardwarePrivilegedTelemetryCards.kt`, `PdfComposeToolsSection.kt`, `NetworkDnsAndStabilityProbes.kt`, `NetworkScreen.kt`, `HardwareRootControlCard.kt`, `StorageCleanerRepository.kt`, `HardwareMaintenanceTab.kt`, `HardwareSecurityTab.kt`, `HardwareScreen.kt`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `SystemNotificationHelper.kt`, `HardwareMaintenanceHelpers.kt`, `HardwareHealthSettingsCard.kt`, `NextToolsViewModel.kt`, `AndroidManifest.xml`, `strings.xml`, `keep.xml`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Cero dependencias externas y cero permisos invasivos:** Todas las funciones de Fase 2 utilizan APIs públicas nativas (`DocumentsContract`/SAF, `PackageManager`, `PowerManager`, `Notification.ProgressStyle`, `TileService`), preservando compatibilidad 100 % Google Play Store y F-Droid.
+- **Reutilización sin doble recorrido de disco:** `SafHeavyFilesAnalyzer` se alimenta directamente de los candidatos SAF ya recolectados en memoria, sin añadir un segundo recorrido de archivos ni carga extra de batería/E/S.
+- **Cumplimiento estricto `≤ 450` líneas por `.kt`:** Se extrajo `HardwareSmartChargeSettingsSection.kt` (evitando superar 450 líneas en `HardwareHealthSettingsCard.kt`) y todos los archivos `.kt` del proyecto permanecen `≤ 449` líneas.
+
+### Estado actual del sistema
+- **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 449` líneas en `app/src/main/kotlin/`, `447` en `app/src/power/kotlin/`).
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**235/235 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**235/235 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Zoom Interactivo y Renderizado HD en el Visor PDF Flotante
+
+### Qué cambió
+- **`PdfPageViewerSession.kt`:** Se agregaron las políticas puras de zoom (`MIN_ZOOM_SCALE = 1.0f`, `MAX_ZOOM_SCALE = 3.5f`, `DOUBLE_TAP_ZOOM_SCALE = 2.2f`, `clampZoomScale`, `computeZoomedDimensions`) y el método `renderHighDetailPage(pageIndex, zoomScale)` que renderiza bajo demanda hasta `2160 px` de ancho en `ARGB_8888` sin ocupar las 3 ranuras LRU base ni alterar el límite base de `1280 px`.
+- **`PdfPageViewerDialog.kt`:** El diálogo flotante pasó de una altura fija de `430.dp` a un área responsiva ampliada (`fillMaxWidth(0.97f).fillMaxHeight(0.90f)` + `weight(1f)`), con barra táctil de zoom (**Alejar − / % para restablecer / Acercar +**), gestos naturales de **pellizco + arrastre acotado (`detectTransformGestures`)**, **doble toque (`1× ↔ 2.2×`)**, reinicio automático al cambiar de página y re-renderizado HD con debounce de `180 ms` al superar `1.4×`.
+- **`Phase2AuditAndFeaturesV320Test.kt`:** Añadida prueba unitaria `pdfViewerSupportsZoomBoundsAndHighDetailRender`.
+
+### Por qué cambió
+El usuario reportó que la letra dentro de la ventana flotante del visor PDF se veía pequeña y solicitó poder hacer zoom para leer cómodamente el documento.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/data/storage/PdfPageViewerSession.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/components/PdfPageViewerDialog.kt`
+- `app/src/test/kotlin/com/nexttools/app/Phase2AuditAndFeaturesV320Test.kt`
+- `README.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Escalado GPU inmediato (`graphicsLayer`) + render HD puntual con debounce (`180 ms`):** Permite pellizco fluido a 120 FPS sin bloqueos y reemplaza la textura por una página nítida hasta `2160 px` al acercar, manteniendo intacta la caché LRU de 3 páginas base y evitando picos de RAM.
+
+### Estado actual del sistema
+- Verificado con Detekt (`0` incidencias), pruebas unitarias JVM en verde y `compile_applet`.
+
+---
+
+## Registro de Cierre — Fase 3: Pulido Visor PDF, Lote Seguro en Radar 2º Plano, Perfiles Rápidos Conformes a Android/Play, Extensión M3 Calmo y Auditoría Adversa Dual (v3.0.0+)
+
+### Qué cambió
+Se ejecutó de forma íntegra el plan aprobado de la **Fase 3** sin añadir dependencias externas, respetando las políticas de Android y Google Play Store y manteniendo aislamiento estricto entre la edición Estándar y la edición Power Root:
+
+1. **Pulido del Visor PDF Flotante (`PdfPageViewerSession.kt`, `PdfViewerControls.kt`, `PdfPageViewerDialog.kt`):**
+   - Añadidos **modos de lectura por matriz GPU 4×5** (`PdfReadingMode`: *Normal / Nocturno / Sepia*) sin duplicar bitmaps en RAM, adaptando también el fondo de la hoja en modo Nocturno.
+   - Añadido diálogo **«Ir a página»** con validación estricta `PdfPageCachePolicy.parsePageJumpInput(...)` (rechaza vacío, letras, negativos, inyección, desbordamiento `Int` y valores fuera de rango) y `clampPageIndex` + protección contra `Float.NaN` / `Infinity` en `clampZoomScale`.
+   - Extraídos los controles de barra a `PdfViewerControls.kt` con objetivos táctiles `≥ 48 dp` y `testTag` dedicados (`pdf_mode_normal`, `pdf_mode_nocturno`, `pdf_mode_sepia`, `pdf_jump_page_button`, `pdf_jump_input`, `pdf_jump_confirm_button`).
+2. **Restricción por Lote Seguro en el Radar de 2º Plano (`PrivilegeCommandPolicy.kt`, `AutostartBatchRestrictionPolicy.kt`, `SystemGovernanceRepository.kt`, `HardwareAutostartRadarCard.kt`, `HardwareSecurityTab.kt`):**
+   - Ampliada la lista blanca estricta `PrivilegeCommandPolicy` para incluir el comando oficial Android 9+ `cmd appops set <pkg> RUN_ANY_IN_BACKGROUND deny|ignore|allow` (protegido por sintaxis anti-inyección y `UadSafetyCatalog`), reforzando `SystemGovernanceRepository.setAppBackgroundRestriction(...)`.
+   - Nuevo `AutostartBatchRestrictionPolicy` con tope duro `MAX_SAFE_BATCH_SIZE = 8`, deduplicación, bloqueo del propio paquete/Shizuku/componentes críticos, revalidación Zero-Trust justo antes de cada app, propagación limpia de `CancellationException` y detención inmediata ante pérdida de Shizuku/Root a mitad de lote.
+   - Diálogo explícito `AutostartBatchConfirmDialog` mostrando la lista exacta de aplicaciones y paquetes antes de aplicar el lote seguro (`autostart_batch_restrict_button` / `autostart_batch_confirm_button`).
+3. **Perfiles Rápidos de Optimización Conformes a Android y Google Play (`QuickOptimizationProfilePolicy.kt`, `QuickOptimizationProfileRepository.kt`, `QuickOptimizationProfilesCard.kt`, `AppContainer.kt`, `HardwareMaintenanceViewModel.kt`, `HardwareHealthTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`):**
+   - Tres perfiles reales (*Ahorro* / *Equilibrado* / *Juego*) sincronizados mediante `StateFlow` único y `Mutex` anti-carreras tanto en **Mi Equipo → Salud** (*Energía y estado*) como en **Mi Equipo → Limpieza y Juegos**.
+   - **Nivel 1 (sin Shizuku ni Root):** aplica ajustes locales reales (`WifiLock` de baja latencia en *Juego*, activación del cuidado de carga al 80 % en *Ahorro*, liberación de bloqueos en *Ahorro/Equilibrado*) y ofrece accesos oficiales de Android en 1 toque (*Ahorro de batería* / *No Molestar*) con respaldo seguro a `android.settings.SETTINGS`.
+   - **Nivel 2/3 (opcional):** añade `pm trim-caches` cuando hay privilegio activo y gobernador CPU validado en `SAFE_GOVERNOR_ALLOWLIST` **exclusivamente** en compilación Power Root con el candado `advancedSystemWritesUnlocked` desbloqueado. Respeta siempre Modo 100 % Offline y protección en emergencia de RAM (`ResourceTier.EMERGENCY_THROTTLE`).
+4. **Extensión del Estilo Material 3 Calmo (`HardwareMaintenanceCalmCards.kt`, `HardwareMaintenanceTab.kt`, `SensorsUtilitiesCalmSection.kt`, `SensorsTabsContent.kt`, `NetworkProbesCalmSection.kt`, `NetworkScreen.kt`):**
+   - Unificación visual con `CalmSectionHeader`, `CalmGroupedCard` y `CalmGroupDivider` en *Limpieza y Juegos*, *Utilidades* (preservando el encabezado `"Linterna LED y Altavoz 165 Hz"` y el aviso de audio Android 17) e *Internet* (*Estado* y *Pruebas*), manteniendo adaptabilidad en 2 columnas (`AdaptiveTwoColumnCardPair`) y todos los archivos `.kt` por debajo de `450` líneas.
+5. **Pruebas Adversas / Peores Escenarios y Auditoría Dual (`Phase3OptimizationAndChaosAuditTest.kt` + actualización de `Phase2AuditAndFeaturesV320Test.kt`, `Android17Sdk37ComplianceTest.kt`, `EnergyEfficiencyAndAdaptiveUiAuditTest.kt`):**
+   - 8 pruebas adversarias cubriendo entradas hostiles/overflow/NaN en PDF, matrices GPU, inyección/forja Zero-Trust/tope 8/caída de binder/cancelación en lote seguro, aislamiento Standard vs Power Root/candado/Offline/emergencia RAM en Perfiles Rápidos y auditoría estática Google Play Policy + cableado dual.
+
+### Por qué cambió
+El usuario aprobó el plan de la Fase 3 para pulir el visor PDF, potenciar el Radar de 2º plano con lote seguro confirmado, introducir Perfiles Rápidos de Optimización conformes a Android y Google Play en *Salud* y *Limpieza y Juegos*, extender la interfaz Material 3 Calmo al resto de secciones y someter todo el sistema a pruebas exhaustivas pensando en los peores escenarios posibles.
+
+### Archivos afectados
+- **Nuevos:** `PdfViewerControls.kt`, `AutostartBatchRestrictionPolicy.kt`, `QuickOptimizationProfilePolicy.kt`, `QuickOptimizationProfileRepository.kt`, `QuickOptimizationProfilesCard.kt`, `HardwareMaintenanceCalmCards.kt`, `SensorsUtilitiesCalmSection.kt`, `NetworkProbesCalmSection.kt`, `Phase3OptimizationAndChaosAuditTest.kt`.
+- **Modificados:** `PdfPageViewerSession.kt`, `PdfPageViewerDialog.kt`, `PrivilegeCommandPolicy.kt`, `SystemGovernanceRepository.kt`, `HardwareAutostartRadarCard.kt`, `HardwareSecurityTab.kt`, `AppContainer.kt`, `HardwareMaintenanceViewModel.kt`, `HardwareHealthTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `SensorsTabsContent.kt`, `NetworkScreen.kt`, `Phase2AuditAndFeaturesV320Test.kt`, `Android17Sdk37ComplianceTest.kt`, `EnergyEfficiencyAndAdaptiveUiAuditTest.kt`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **`QuickProfileBindings` en `QuickOptimizationProfilePolicy.kt`:** Cumple la regla Detekt `MatchingDeclarationName` manteniendo `QuickOptimizationProfilesCard.kt` puramente con Composables y reduciendo acoplamiento.
+- **`Mutex` + política pura en Perfiles Rápidos:** Evita condiciones de carrera al tocar rápido entre perfiles y permite probar en JVM pura todos los cruces de privilegio, candado Root, Modo Offline y emergencia de RAM.
+- **Revalidación Zero-Trust por paquete en `executeSafeBatch`:** Incluso si se forjara un `SafeBatchRestrictionPlan` con paquetes críticos o > 8 elementos, la ejecución vuelve a filtrar y acotar antes de invocar cualquier comando.
+
+### Estado actual del sistema
+- **Conteo arquitectónico (`≤ 450` líneas `.kt`):** ✅ Verificado (`max = 447` líneas en `app/src/main/kotlin/` y `app/src/power/kotlin/`).
+- **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**245/245 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**245/245 pruebas aprobadas**, **0 incidencias Detekt**).
+- **Compilación final (`compile_applet`):** ✅ Verificada en verde.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+

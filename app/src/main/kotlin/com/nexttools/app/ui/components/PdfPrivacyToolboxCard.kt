@@ -152,8 +152,8 @@ fun PdfPrivacyToolboxCard(
 
   CollapsibleGlassCard(
     title = "Caja PDF local",
-    subtitle = "Visor y limpieza sin anuncios",
-    summaryBadge = report?.let { if (it.isValidPdf) "${it.pageCount} pág." else "PDF" } ?: "Visor",
+    subtitle = "Visor, limpieza, fotos a PDF y unir",
+    summaryBadge = report?.let { if (it.isValidPdf) "${it.pageCount} pág." else "PDF" } ?: "PDF",
     initialExpanded = initialExpanded,
     externalExpandNonce = externalExpandNonce,
     modifier = modifier,
@@ -278,6 +278,10 @@ fun PdfPrivacyToolboxCard(
         }
       }
     }
+    PdfComposeToolsSection(
+      isParentBusy = isBusy,
+      onNotify = onNotify,
+    )
   }
 
   val activeUri = selectedUri

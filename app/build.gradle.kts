@@ -49,7 +49,10 @@ android {
       // Aislamiento estricto en tiempo de compilación: el APK estándar de Google Play jamás compila invocaciones 'su' ni escrituras sysfs
       kotlin.directories.add(if (enablePowerRoot) "src/power/kotlin" else "src/standard/kotlin")
     }
-    if (enableDirectInstaller) {
+    if (enablePowerRoot) {
+      getByName("debug").manifest.srcFile("src/power/AndroidManifest.xml")
+      getByName("release").manifest.srcFile("src/power/AndroidManifest.xml")
+    } else if (enableDirectInstaller) {
       getByName("debug").manifest.srcFile("src/installer/AndroidManifest.xml")
       getByName("release").manifest.srcFile("src/installer/AndroidManifest.xml")
     }

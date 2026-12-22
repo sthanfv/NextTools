@@ -95,18 +95,18 @@ fun CollapsibleGlassCard(
   val borderColor by
     animateColorAsState(
       targetValue =
-        if (expanded) primaryAccent.copy(alpha = if (isDark) 0.42f else 0.30f) else surfaces.cardBorder,
+        if (expanded) primaryAccent.copy(alpha = if (isDark) 0.28f else 0.22f) else surfaces.cardBorder,
       animationSpec = colorSpec,
       label = "BordeAcordeon",
     )
-  val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
+  val border = remember(borderColor) { BorderStroke(0.75.dp, borderColor) }
   val elevation = NextToolsMotion.resolveCardElevationDp(expanded, isDark).dp
 
   val chevronContainerColor by
     animateColorAsState(
       targetValue =
-        if (expanded) primaryAccent.copy(alpha = 0.14f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
+        if (expanded) primaryAccent.copy(alpha = 0.12f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.28f else 0.45f),
       animationSpec = colorSpec,
       label = "FondoChevronAcordeon",
     )

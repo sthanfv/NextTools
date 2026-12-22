@@ -212,7 +212,7 @@ class StorageCleanerRepository(
     }
 
   companion object {
-    const val LARGE_FILE_THRESHOLD_BYTES = 25L * 1024L * 1024L // 25 MB
+    const val LARGE_FILE_THRESHOLD_BYTES = SafHeavyFilesAnalyzer.HEAVY_THRESHOLD_BYTES // 20 MB
     const val WALK_INCOMPLETE_OR_UNREADABLE = -1
     private const val MAX_SCAN_DEPTH = 4
     private const val MAX_FILES_TO_SCAN = 1200

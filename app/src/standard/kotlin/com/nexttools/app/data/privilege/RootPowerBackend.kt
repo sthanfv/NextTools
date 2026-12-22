@@ -1,6 +1,7 @@
 package com.nexttools.app.data.privilege
 
 import android.content.Context
+import android.content.Intent
 import com.nexttools.app.domain.model.PowerRootStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,11 @@ class RootPowerBackend(@Suppress("UNUSED_PARAMETER") private val context: Contex
 
   private val _status = MutableStateFlow(PowerRootStatus(isPowerBuild = false))
   val status: StateFlow<PowerRootStatus> = _status.asStateFlow()
+
+  fun detectRootEnvironmentPassively(): PowerRootStatus = _status.value
+
+  @Suppress("FunctionOnlyReturningConstant")
+  fun createOpenRootManagerIntent(): Intent? = null
 
   suspend fun refreshRootStatus(): PowerRootStatus = _status.value
 

@@ -225,13 +225,13 @@ class EnergyEfficiencyAndAdaptiveUiAuditTest {
     assertTrue("Emparejado en 2 columnas de Historial debe estar memoizado", recordsScreen.contains("remember(filteredRecords)"))
 
     val maintTab = File(root, "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareMaintenanceTab.kt").readText()
-    assertTrue("hardwareMaintenanceItems debe delegar tarjetas para cumplir LongMethod", maintTab.contains("private fun StorageCleanerAndDuplicatesCard("))
+    assertTrue("hardwareMaintenanceItems debe delegar tarjetas para cumplir LongMethod", maintTab.contains("StorageCleanerCalmCard("))
 
     listOf(
       "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareSpecsTab.kt",
       "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareDeepTelemetryCards.kt",
       "app/src/main/kotlin/com/nexttools/app/ui/screens/HardwareMaintenanceTab.kt",
-      "app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkScreen.kt",
+      "app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkProbesCalmSection.kt",
       "app/src/main/kotlin/com/nexttools/app/ui/screens/NetworkSpectrumAndCellCards.kt",
       "app/src/main/kotlin/com/nexttools/app/ui/screens/RecordsScreen.kt",
     ).forEach { rel ->

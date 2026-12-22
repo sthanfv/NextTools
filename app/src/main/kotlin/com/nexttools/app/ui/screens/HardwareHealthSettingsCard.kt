@@ -431,4 +431,10 @@ internal fun HealthAlertsAndAppearanceSection(
       )
     }
   }
+  HardwareSmartChargeSettingsSection(
+    alertConfig = alertConfig,
+    notifHelper = notifHelper,
+    notifLauncher = notifLauncher,
+    onUpdateAlertConfig = onUpdateAlertConfig,
+  )
 }

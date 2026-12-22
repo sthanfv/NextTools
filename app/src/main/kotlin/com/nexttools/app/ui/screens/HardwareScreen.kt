@@ -43,11 +43,13 @@ import com.nexttools.app.domain.model.SecurityRiskLevel
 import com.nexttools.app.domain.model.SoundMeterSnapshot
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanReport
+import com.nexttools.app.data.security.SafeBatchRestrictionPlan
 import com.nexttools.app.ui.components.AdaptiveScreenContainer
 import com.nexttools.app.ui.components.CircularRevealPolicy
 import com.nexttools.app.ui.components.GlassSegmentedControl
 import com.nexttools.app.ui.components.HardwareCheckDialog
 import com.nexttools.app.ui.components.LiquidGlassBackground
+import com.nexttools.app.domain.governance.QuickProfileBindings
 import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
@@ -92,6 +94,7 @@ fun HardwareScreen(
   onOpenAppDetailsClick: (String) -> Unit = onStopAppClick,
   onFreezeOrAdbAppClick: (String) -> Unit = {},
   onRestrictBackgroundClick: (String) -> Unit = {},
+  onRestrictBackgroundBatchClick: (SafeBatchRestrictionPlan) -> Unit = {},
   onRestoreAppClick: (String) -> Unit = {},
   onUninstallAppClick: (String) -> Unit,
   onRefreshAppsClick: () -> Unit,
@@ -129,6 +132,7 @@ fun HardwareScreen(
   onApplyRootGovernor: (String) -> Unit = {},
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  quickProfile: QuickProfileBindings = QuickProfileBindings(),
   networkSnapshot: NetworkSnapshot = NetworkSnapshot(),
   onOpenNetworkStatus: () -> Unit = {},
   onNavigateToTool: ((com.nexttools.app.ui.components.QuickToolCatalogItem) -> Unit)? = null,
@@ -308,40 +312,36 @@ fun HardwareScreen(
             networkSnapshot = networkSnapshot,
             securityFindingsCount = securityFindings.size,
             onOpenNetworkStatus = onOpenNetworkStatus,
+            quickProfile = quickProfile,
             onExecuteCureAction = { action ->
               when (action) {
                 HealthCureAction.OPTIMIZE_MEMORY -> onOptimizeMemoryClick()
                 HealthCureAction.OPEN_POWER_MONITOR -> onOpenPowerMonitor()
                 HealthCureAction.OPEN_CLEANER_APPS -> {
-                  appSearchQuery = ""
-                  appFilterMode = 0
-                  pendingMaintenanceScrollIndex = 3
-                  subTab = 2
+                  appSearchQuery = ""; appFilterMode = 0; pendingMaintenanceScrollIndex = 3; subTab = 2
                 }
                 HealthCureAction.OPEN_CLEANER_STORAGE -> {
-                  appSearchQuery = ""
-                  appFilterMode = 3
-                  pendingMaintenanceScrollIndex = 2
-                  subTab = 2
+                  appSearchQuery = ""; appFilterMode = 3; pendingMaintenanceScrollIndex = 2; subTab = 2
                 }
                 HealthCureAction.OPEN_SECURITY_SHIELD -> {
-                  securityOnlyFindings = securityFindings.isNotEmpty()
-                  subTab = 1
+                  securityOnlyFindings = securityFindings.isNotEmpty(); subTab = 1
                 }
                 HealthCureAction.OPEN_BATTERY_SAVER -> {
                   runCatching {
                     context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                   }.onFailure {
-                    runCatching {
-                      context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                   }
                 }
               }
             },
           )
 
-        1 ->
+        1 -> {
+          val secPrivileged =
+            (privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted) ||
+              governance.hasRootAccess ||
+              powerRootStatus.rootGranted
           hardwareSecurityItems(
             context = context,
             report = securityAuditReport,
@@ -356,8 +356,12 @@ fun HardwareScreen(
             onClearExternalApkAudit = onClearExternalApkAudit,
             onOpenAppDetailsClick = onOpenAppDetailsClick,
             onUninstallAppClick = onUninstallAppClick,
+            privilegedReady = secPrivileged,
+            onRestrictBackgroundClick = onRestrictBackgroundClick,
+            onRestrictBackgroundBatchClick = onRestrictBackgroundBatchClick,
             onNotify = onNotifyMessage,
           )
+        }
 
         2 -> {
           val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
@@ -366,6 +370,7 @@ fun HardwareScreen(
             isTablet = isTablet,
             governance = governance,
             gameBoosterState = gameBoosterState,
+            quickProfile = quickProfile,
             storageCleanReport = storageCleanReport,
             duplicateScanReport = duplicateScanReport,
             appStorageSummary = appStorageSummary,

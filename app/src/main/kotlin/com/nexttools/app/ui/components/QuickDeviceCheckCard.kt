@@ -248,21 +248,13 @@ fun QuickDeviceCheckCard(
   onOpenSecurity: () -> Unit,
   onSaveQuickCheck: () -> Unit,
   modifier: Modifier = Modifier,
+  embeddedInGroup: Boolean = false,
 ) {
-  val summary =
-    remember(hardware, network, securityFindingsCount) {
-      QuickHealthCheckPolicy.evaluate(hardware, network, securityFindingsCount)
-    }
-
-  GlassCard(
-    title = summary.headline,
-    subtitle = summary.subtitle,
-    modifier = modifier,
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+  val summary = remember(hardware, network, securityFindingsCount) {
+    QuickHealthCheckPolicy.evaluate(hardware, network, securityFindingsCount)
+  }
+  val body: @Composable () -> Unit = {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       summary.pillars.forEach { pillar ->
         val pillarClick =
           when (pillar.id) {
@@ -270,14 +262,9 @@ fun QuickDeviceCheckCard(
             QuickHealthCheckPolicy.PILLAR_STORAGE -> onOpenStorage
             else -> onOpenNetwork
           }
-        QuickCheckPillarTile(
-          pillar = pillar,
-          onClick = pillarClick,
-          modifier = Modifier.weight(1f),
-        )
+        QuickCheckPillarTile(pillar = pillar, onClick = pillarClick, modifier = Modifier.weight(1f))
       }
     }
-
     Spacer(modifier = Modifier.height(10.dp))
     val primaryClick =
       when (summary.primaryActionId) {
@@ -287,25 +274,20 @@ fun QuickDeviceCheckCard(
         QuickHealthCheckPolicy.ACTION_SECURITY -> onOpenSecurity
         else -> onSaveQuickCheck
       }
-    TactileFilledTonalButton(
-      onClick = primaryClick,
-      modifier = Modifier.fillMaxWidth(),
-      contentPadding = CompactButtonPadding,
-    ) {
+    TactileFilledTonalButton(onClick = primaryClick, modifier = Modifier.fillMaxWidth(), contentPadding = CompactButtonPadding) {
       Icon(
         imageVector = if (summary.overallStatus == QuickCheckStatus.OPTIMO) NextToolsIcons.Verified else NextToolsIcons.Warning,
         contentDescription = null,
         modifier = Modifier.size(18.dp),
       )
       Spacer(modifier = Modifier.size(8.dp))
-      Text(
-        text = summary.primaryActionLabel,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Text(summary.primaryActionLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
+  }
+  if (embeddedInGroup) {
+    Column(modifier = modifier.fillMaxWidth()) { body() }
+  } else {
+    GlassCard(title = summary.headline, subtitle = summary.subtitle, modifier = modifier) { body() }
   }
 }
 
@@ -406,8 +388,9 @@ private fun resolveQuickCheckColors(status: QuickCheckStatus): Pair<Color, Color
 fun BatteryHealthSummaryCard(
   snapshot: HardwareSnapshot,
   onOpenPowerMonitor: () -> Unit = {},
+  embeddedInGroup: Boolean = false,
 ) {
-  GlassCard(title = "Salud de Batería") {
+  val body: @Composable () -> Unit = {
     val capacityValue =
       when {
         snapshot.batteryEstimatedFullMah > 0 &&
@@ -425,25 +408,24 @@ fun BatteryHealthSummaryCard(
         else -> "No disponible en este modelo"
       }
     MetricKeyValueRow("Capacidad", capacityValue)
-
-    val healthAndCycles =
-      snapshot.batteryCycleCount?.let { "${snapshot.batteryHealth} • $it ciclos" } ?: snapshot.batteryHealth
+    val healthAndCycles = snapshot.batteryCycleCount?.let { "${snapshot.batteryHealth} • $it ciclos" } ?: snapshot.batteryHealth
     MetricKeyValueRow("Estado físico", healthAndCycles)
-
     val locale = LocalLocale.current.platformLocale
     val electricalInfo = buildString {
       snapshot.batteryRatePercentPerHour?.let { append(String.format(locale, "%+.1f %%/h • ", it)) }
       append(String.format(locale, "%.2f V", snapshot.batteryVoltageMv / 1000f))
     }
     MetricKeyValueRow("Ritmo de carga", electricalInfo)
-
-    Spacer(modifier = Modifier.height(12.dp))
-    TactileFilledTonalButton(
-      onClick = onOpenPowerMonitor,
-      modifier = Modifier.fillMaxWidth(),
-      contentPadding = CompactButtonPadding,
-    ) {
-      Text("Monitor de Energía y Procesador", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (!embeddedInGroup) {
+      Spacer(modifier = Modifier.height(12.dp))
+      TactileFilledTonalButton(onClick = onOpenPowerMonitor, modifier = Modifier.fillMaxWidth(), contentPadding = CompactButtonPadding) {
+        Text("Monitor de Energía y Procesador", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
     }
+  }
+  if (embeddedInGroup) {
+    Column(modifier = Modifier.fillMaxWidth()) { body() }
+  } else {
+    GlassCard(title = "Salud de Batería") { body() }
   }
 }

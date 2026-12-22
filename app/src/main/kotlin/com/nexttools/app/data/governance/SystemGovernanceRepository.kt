@@ -213,6 +213,10 @@ class SystemGovernanceRepository(
       val verb = if (restrict) "limitada" else "restaurada"
       if (shizukuBridge?.isShizukuReady() == true) {
         val (ok, detail) = shizukuBridge.setBackgroundRestricted(packageName, restrict)
+        if (ok && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          val anyMode = if (restrict) "deny" else "allow"
+          shizukuBridge.executeSafe(arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode))
+        }
         return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
       }
       val rootBackend = activeRootBackend()
@@ -222,9 +226,29 @@ class SystemGovernanceRepository(
           rootBackend.executeGovernanceCommand(
             arrayOf("cmd", "appops", "set", packageName, "RUN_IN_BACKGROUND", mode),
           )
+        if (ok && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          val anyMode = if (restrict) "deny" else "allow"
+          rootBackend.executeGovernanceCommand(
+            arrayOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", anyMode),
+          )
+        }
         return@withContext if (ok) true to "Actividad en segundo plano $verb para $packageName." else false to detail
       }
       false to "Activa el modo avanzado para limitar apps en segundo plano."
+    }
+
+  /**
+   * Restringe en lote un conjunto ya confirmado de apps de usuario (tope duro 8, revalidado en frontera).
+   */
+  suspend fun restrictBackgroundBatch(
+    plan: com.nexttools.app.data.security.SafeBatchRestrictionPlan,
+  ): com.nexttools.app.data.security.BatchRestrictionOutcome =
+    withContext(Dispatchers.IO) {
+      com.nexttools.app.data.security.AutostartBatchRestrictionPolicy.executeSafeBatch(
+        plan = plan,
+        ownPackage = context.packageName,
+        restrictAction = { pkg -> setAppBackgroundRestriction(pkg, restrict = true) },
+      )
     }
 
   /**

@@ -34,6 +34,18 @@ internal object RootPowerBackendHelpers {
       "me.bmax.apatch",
     )
 
+  private val PASSIVE_SU_CANDIDATE_PATHS =
+    listOf(
+      "/system/bin/su",
+      "/system/xbin/su",
+      "/sbin/su",
+      "/su/bin/su",
+      "/vendor/bin/su",
+      "/data/adb/ksu/bin/su",
+      "/data/adb/ap/bin/su",
+      "/data/adb/magisk",
+    )
+
   private const val EXIT_NOT_FOUND = 44
   private const val EXIT_SYMLINK = 45
   private const val EXIT_CANONICAL_FAIL = 46
@@ -46,6 +58,27 @@ internal object RootPowerBackendHelpers {
         true
       }.getOrDefault(false)
     }
+
+  fun findPrimaryRootManagerPackage(installedPackages: Set<String>): String? =
+    KNOWN_ROOT_MANAGER_PACKAGES.firstOrNull { installedPackages.contains(it) }
+
+  /**
+   * Comprueba de forma estrictamente pasiva (sin ejecutar procesos ni lanzar diálogos)
+   * si existe un binario `su` o directorio estándar de gestor Root accesible en el sistema.
+   */
+  fun hasPassiveSuBinary(): Boolean =
+    PASSIVE_SU_CANDIDATE_PATHS.any { path ->
+      runCatching { java.io.File(path).exists() }.getOrDefault(false)
+    }
+
+  fun createOpenManagerIntent(context: Context, packageName: String?): Intent? {
+    if (packageName.isNullOrBlank()) return null
+    return runCatching {
+      context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    }.getOrNull()
+  }
 
   fun buildDeniedRootReason(
     failureKind: ExecutionFailureKind,

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import com.nexttools.app.domain.model.DeepBatteryReport
 import com.nexttools.app.domain.model.PowerRootStatus
 import com.nexttools.app.domain.model.PrivilegeBridgeState
 import com.nexttools.app.ui.components.AdaptiveActionRow
+import com.nexttools.app.ui.components.CalmExpandableRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.ExpandableTechnicalSection
@@ -33,63 +33,8 @@ import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
 
 /**
- * Agrupa en LazyListScope las tarjetas colapsables de herramientas avanzadas y cuidado de batería.
- */
-internal fun LazyListScope.hardwarePrivilegeSectionItems(
-  privilegeState: PrivilegeBridgeState,
-  deepBatteryReport: DeepBatteryReport,
-  isRunningDeepBattery: Boolean,
-  powerRootStatus: PowerRootStatus,
-  isRunningPowerRoot: Boolean,
-  onRequestShizukuPermission: () -> Unit,
-  onRefreshPrivilegeState: () -> Unit,
-  onRunDeepBatteryAudit: () -> Unit,
-  onRefreshRootStatus: () -> Unit,
-  onToggleRootAdvancedWrites: (Boolean) -> Unit = {},
-  onApplyChargeLimit: (Int) -> Unit,
-  onScanRootOrphans: () -> Unit,
-  onDeleteRootOrphan: (String) -> Unit,
-  onApplyRootGovernor: (String) -> Unit,
-) {
-  val rootReady = powerRootStatus.isPowerBuild && powerRootStatus.rootGranted
-  val shizukuReady = privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted
-  item(key = "privilege_center_card", contentType = "collapsible_card") {
-    PrivilegeCenterCard(
-      privilegeState = privilegeState,
-      powerRootStatus = powerRootStatus,
-      isRunningPowerRoot = isRunningPowerRoot,
-      onRequestShizukuPermission = onRequestShizukuPermission,
-      onRefreshPrivilegeState = onRefreshPrivilegeState,
-      onRefreshRootStatus = onRefreshRootStatus,
-    )
-  }
-  item(key = "deep_battery_card", contentType = "collapsible_card") {
-    DeepBatteryDiagnosticsCard(
-      report = deepBatteryReport,
-      isRunningAudit = isRunningDeepBattery,
-      shizukuReady = shizukuReady,
-      rootReady = rootReady,
-      onRunDeepBatteryAudit = onRunDeepBatteryAudit,
-    )
-  }
-  if (powerRootStatus.isPowerBuild) {
-    item(key = "power_root_card", contentType = "collapsible_card") {
-      PowerRootControlCard(
-        status = powerRootStatus,
-        isBusy = isRunningPowerRoot,
-        onRefreshRoot = onRefreshRootStatus,
-        onToggleAdvancedWrites = onToggleRootAdvancedWrites,
-        onApplyChargeLimit = onApplyChargeLimit,
-        onScanOrphans = onScanRootOrphans,
-        onDeleteOrphan = onDeleteRootOrphan,
-        onApplyGovernor = onApplyRootGovernor,
-      )
-    }
-  }
-}
-
-/**
- * Tarjeta colapsable de funciones según los permisos activos del teléfono.
+ * Sección unificada de permisos y privilegios (Normal, Shizuku Nivel 2 y Root Nivel 3).
+ * Diseñada para incrustarse dentro de un [CalmGroupedCard] sin duplicar botones ni guías.
  */
 @Composable
 internal fun PrivilegeCenterCard(
@@ -99,18 +44,17 @@ internal fun PrivilegeCenterCard(
   onRequestShizukuPermission: () -> Unit,
   onRefreshPrivilegeState: () -> Unit,
   onRefreshRootStatus: () -> Unit = {},
+  onOpenRootManager: () -> Unit = {},
+  embeddedInGroup: Boolean = true,
 ) {
-  CollapsibleGlassCard(
-    title = "Funciones avanzadas",
-    subtitle = privilegeState.statusSummary,
-    summaryBadge = privilegeState.activeTier.label,
-    initialExpanded =
-      (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) ||
-        (privilegeState.rootBuildEnabled && !privilegeState.rootGranted),
-  ) {
+  val expandInitially =
+    (privilegeState.shizukuBinderAlive && !privilegeState.shizukuPermissionGranted) ||
+      (privilegeState.rootBuildEnabled && !privilegeState.rootGranted && powerRootStatus.detectedRootManagerPackage != null)
+
+  val body: @Composable () -> Unit = {
     PrivilegeStatusBanner(privilegeState = privilegeState)
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-    MetricKeyValueRow("Modo normal", "Listo (espacio por app, Wi-Fi, señal móvil y bloqueo de Internet)")
+    MetricKeyValueRow("Modo normal", "Listo (espacio por app, Wi-Fi, señal móvil y bloqueo local)")
     val shizukuStatusText =
       when {
         privilegeState.shizukuBinderAlive && privilegeState.shizukuPermissionGranted -> "Activo y listo (Nivel 2)"
@@ -126,7 +70,11 @@ internal fun PrivilegeCenterCard(
             "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Ajustes avanzados)"
           privilegeState.rootGranted ->
             "Activo (uid 0 • ${powerRootStatus.detectedRootManagerLabel} • Solo diagnóstico)"
-          else -> "Listo para probar (${powerRootStatus.detectedRootManagerLabel})"
+          powerRootStatus.detectedRootManagerPackage != null ->
+            "${powerRootStatus.detectedRootManagerLabel} detectado (sin autorizar)"
+          powerRootStatus.passiveSuBinaryDetected -> "Entorno su visible (sin autorizar)"
+          powerRootStatus.passiveDetectionChecked -> "No detectado en este equipo"
+          else -> "Listo para comprobar"
         }
       MetricKeyValueRow("Acceso Root (Nivel 3)", rootModeText)
     } else {
@@ -142,13 +90,7 @@ internal fun PrivilegeCenterCard(
             modifier = mod.testTag("privilege_activate_shizuku_button"),
             contentPadding = CompactButtonPadding,
           ) {
-            Text(
-              "Activar permiso",
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Text("Activar permiso", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         },
         secondary = { mod ->
@@ -157,13 +99,7 @@ internal fun PrivilegeCenterCard(
             modifier = mod.testTag("privilege_refresh_button"),
             contentPadding = CompactButtonPadding,
           ) {
-            Text(
-              "Comprobar estado",
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Text("Comprobar estado", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         },
       )
@@ -177,9 +113,7 @@ internal fun PrivilegeCenterCard(
             contentPadding = CompactButtonPadding,
           ) {
             Text(
-              text =
-                if (privilegeState.rootGranted) "Verificar Root"
-                else "Probar y solicitar Root",
+              text = if (privilegeState.rootGranted) "Verificar Root" else "Probar y solicitar Root",
               style = MaterialTheme.typography.labelLarge,
               maxLines = 1,
               softWrap = false,
@@ -188,18 +122,28 @@ internal fun PrivilegeCenterCard(
           }
         },
         secondary = { mod ->
-          TactileOutlinedButton(
-            onClick = onRefreshPrivilegeState,
-            modifier = mod.testTag("privilege_refresh_button"),
-            contentPadding = CompactButtonPadding,
-          ) {
-            Text(
-              "Comprobar estado",
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              softWrap = false,
-              overflow = TextOverflow.Ellipsis,
-            )
+          if (powerRootStatus.detectedRootManagerPackage != null && !privilegeState.rootGranted) {
+            TactileOutlinedButton(
+              onClick = onOpenRootManager,
+              modifier = mod.testTag("privilege_open_root_manager_button"),
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text(
+                text = "Abrir ${powerRootStatus.detectedRootManagerLabel}",
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          } else {
+            TactileOutlinedButton(
+              onClick = onRefreshPrivilegeState,
+              modifier = mod.testTag("privilege_refresh_button"),
+              contentPadding = CompactButtonPadding,
+            ) {
+              Text("Comprobar estado", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
           }
         },
       )
@@ -209,19 +153,11 @@ internal fun PrivilegeCenterCard(
         modifier = Modifier.fillMaxWidth().testTag("privilege_refresh_button"),
         contentPadding = CompactButtonPadding,
       ) {
-        Text(
-          "Comprobar estado",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Text("Comprobar estado", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
 
-    if (privilegeState.rootBuildEnabled) {
-      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-      RootManagerGuideSection()
-    } else {
+    if (!privilegeState.rootBuildEnabled) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
       ExpandableTechnicalSection(toggleTitle = "¿Tu teléfono tiene Root? Opciones disponibles") {
         Text(
@@ -234,7 +170,7 @@ internal fun PrivilegeCenterCard(
 
     if (!privilegeState.shizukuPermissionGranted && !privilegeState.rootGranted) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-      ExpandableTechnicalSection(toggleTitle = "Guía rápida: cómo activar Shizuku en 3 pasos") {
+      ExpandableTechnicalSection(toggleTitle = "Guía rápida: activar Shizuku en 3 pasos") {
         Text(
           text =
             "1. Instala Shizuku (Play Store o GitHub) y abre Opciones de desarrollador en tu teléfono.\n" +
@@ -247,7 +183,7 @@ internal fun PrivilegeCenterCard(
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-    ExpandableTechnicalSection(toggleTitle = "Configuración avanzada: permisos y UID en vivo") {
+    ExpandableTechnicalSection(toggleTitle = "Permisos y UID en vivo") {
       val appUidText = if (privilegeState.appProcessUid >= 0) "uid ${privilegeState.appProcessUid} (app normal)" else "Pendiente"
       val shizukuUidText =
         when (privilegeState.shizukuUid) {
@@ -268,9 +204,9 @@ internal fun PrivilegeCenterCard(
       Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
       TactileFilledTonalButton(
         onClick = {
-          onRefreshPrivilegeState()
-          if (privilegeState.rootBuildEnabled) onRefreshRootStatus()
+          if (privilegeState.rootBuildEnabled) onRefreshRootStatus() else onRefreshPrivilegeState()
         },
+        enabled = !isRunningPowerRoot,
         modifier = Modifier.fillMaxWidth().testTag("privilege_verify_uid_button"),
         contentPadding = CompactButtonPadding,
       ) {
@@ -278,10 +214,26 @@ internal fun PrivilegeCenterCard(
       }
     }
   }
+
+  if (embeddedInGroup) {
+    CalmExpandableRow(
+      title = "Centro de permisos",
+      subtitle = privilegeState.statusSummary,
+      summaryBadge = privilegeState.activeTier.label,
+      initialExpanded = expandInitially,
+    ) { body() }
+  } else {
+    CollapsibleGlassCard(
+      title = "Funciones avanzadas",
+      subtitle = privilegeState.statusSummary,
+      summaryBadge = privilegeState.activeTier.label,
+      initialExpanded = expandInitially,
+    ) { body() }
+  }
 }
 
 /**
- * Tarjeta colapsable de desgaste real de batería y apps que la gastan con la pantalla apagada.
+ * Fila expandible de desgaste real de batería y apps que la gastan con la pantalla apagada.
  */
 @Composable
 internal fun DeepBatteryDiagnosticsCard(
@@ -290,6 +242,7 @@ internal fun DeepBatteryDiagnosticsCard(
   shizukuReady: Boolean,
   rootReady: Boolean = false,
   onRunDeepBatteryAudit: () -> Unit,
+  embeddedInGroup: Boolean = true,
 ) {
   val canRunAudit = shizukuReady || rootReady
   val badge =
@@ -301,12 +254,7 @@ internal fun DeepBatteryDiagnosticsCard(
         else -> "Opcional"
       }
 
-  CollapsibleGlassCard(
-    title = "Desgaste de batería y gasto en reposo",
-    subtitle = report.statusMessage,
-    summaryBadge = badge,
-    initialExpanded = report.availableViaShizuku,
-  ) {
+  val body: @Composable () -> Unit = {
     TactileFilledTonalButton(
       onClick = onRunDeepBatteryAudit,
       enabled = canRunAudit && !isRunningAudit,
@@ -325,16 +273,10 @@ internal fun DeepBatteryDiagnosticsCard(
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
       report.cycleCount?.let { MetricKeyValueRow("Cargas completas registradas", "$it ciclos") }
       report.estimatedHealthPercent?.let { pct ->
-        MetricKeyValueRow(
-          "Vida útil estimada",
-          "$pct % • ${HumanFriendlyLabels.describeBatteryHealthVerdict(pct)}",
-        )
+        MetricKeyValueRow("Vida útil estimada", "$pct % • ${HumanFriendlyLabels.describeBatteryHealthVerdict(pct)}")
       }
       if (report.fullChargeCapacityMah != null && report.designCapacityMah != null) {
-        MetricKeyValueRow(
-          "Capacidad actual / nueva",
-          "${report.fullChargeCapacityMah} / ${report.designCapacityMah} mAh",
-        )
+        MetricKeyValueRow("Capacidad actual / nueva", "${report.fullChargeCapacityMah} / ${report.designCapacityMah} mAh")
       }
       MetricKeyValueRow("Lectura", report.sourceLabel)
     }
@@ -371,5 +313,21 @@ internal fun DeepBatteryDiagnosticsCard(
         }
       }
     }
+  }
+
+  if (embeddedInGroup) {
+    CalmExpandableRow(
+      title = "Desgaste de batería y reposo",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.availableViaShizuku,
+    ) { body() }
+  } else {
+    CollapsibleGlassCard(
+      title = "Desgaste de batería y gasto en reposo",
+      subtitle = report.statusMessage,
+      summaryBadge = badge,
+      initialExpanded = report.availableViaShizuku,
+    ) { body() }
   }
 }

@@ -115,10 +115,13 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       },
     ) {
       val rootStatus =
-        if (probeRoot && powerRootStatus.value.isPowerBuild) {
-          container.rootPowerBackend.refreshRootStatus()
-        } else {
-          powerRootStatus.value
+        when {
+          probeRoot && powerRootStatus.value.isPowerBuild -> container.rootPowerBackend.refreshRootStatus()
+          powerRootStatus.value.isPowerBuild ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+              container.rootPowerBackend.detectRootEnvironmentPassively()
+            }
+          else -> powerRootStatus.value
         }
       val updated = container.shizukuPrivilegeBridge.refreshState(rootGranted = rootStatus.rootGranted)
       onNotify?.invoke(updated.statusSummary)
@@ -306,6 +309,38 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       val status = container.rootPowerBackend.refreshRootStatus()
       container.shizukuPrivilegeBridge.refreshState(rootGranted = status.rootGranted)
       status.lastActionReport
+    }
+  }
+
+  fun openDetectedRootManager(onNotify: (String) -> Unit) {
+    val intent = container.rootPowerBackend.createOpenRootManagerIntent()
+    if (intent == null) {
+      onNotify("No se encontró la app gestora Root instalada para abrir directamente.")
+      return
+    }
+    runCatching { getApplication<Application>().startActivity(intent) }
+      .onFailure { onNotify("No se pudo abrir el gestor Root desde el sistema.") }
+  }
+
+  fun stopProcessFromTelemetry(rawProcessName: String, onNotify: (String) -> Unit) {
+    val pkg = rawProcessName.substringBefore(':').trim()
+    runPowerRootAction("Detener $pkg", TaskOrchestrator.SHELL_TIMEOUT_MS, 0, onNotify) {
+      val (stopped, fallbackIntent) = container.governanceRepository.stopAppAction(pkg)
+      if (stopped) {
+        "Proceso $pkg detenido de forma segura."
+      } else if (fallbackIntent != null) {
+        runCatching { getApplication<Application>().startActivity(fallbackIntent) }
+        "Abriendo información de $pkg para detenerla desde Android."
+      } else {
+        "Protegido por el escudo anti-bootloop: $pkg es esencial del sistema."
+      }
+    }
+  }
+
+  fun restrictProcessBackgroundFromTelemetry(rawProcessName: String, onNotify: (String) -> Unit) {
+    val pkg = rawProcessName.substringBefore(':').trim()
+    runPowerRootAction("Limitar 2º plano ($pkg)", TaskOrchestrator.SHELL_TIMEOUT_MS, 0, onNotify) {
+      container.governanceRepository.setAppBackgroundRestriction(pkg, restrict = true).second
     }
   }
 

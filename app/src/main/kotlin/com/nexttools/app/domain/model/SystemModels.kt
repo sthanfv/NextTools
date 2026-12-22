@@ -90,6 +90,8 @@ data class LocalAlertConfig(
   val proactiveWifiPromptKnownNetworks: Boolean = false,
   val proactiveHealthCheckEnabled: Boolean = false,
   val amoledBlackEnabled: Boolean = false,
+  val smartChargeAlertEnabled: Boolean = false,
+  val smartChargeTargetPercent: Int = 80,
 )
 
 /**

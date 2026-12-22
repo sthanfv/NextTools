@@ -217,7 +217,7 @@ fun GlassCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val surfaces = nextToolsSurfaceColors()
-  val border = remember(surfaces.cardBorder) { BorderStroke(1.dp, surfaces.cardBorder) }
+  val border = remember(surfaces.cardBorder) { BorderStroke(0.75.dp, surfaces.cardBorder) }
   val animatorsOn = if (animateSizeChanges) LocalSystemAnimatorsEnabled.current else false
 
   val cardModifier =

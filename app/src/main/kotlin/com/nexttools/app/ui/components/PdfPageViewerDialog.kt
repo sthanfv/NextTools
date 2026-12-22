@@ -4,11 +4,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,28 +27,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nexttools.app.data.storage.PdfPageCachePolicy
 import com.nexttools.app.data.storage.PdfPageViewerSession
+import com.nexttools.app.data.storage.PdfReadingMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
  * Visor PDF nativo ligero y sin anuncios basado en [android.graphics.pdf.PdfRenderer],
- * con caché LRU de páginas adyacentes y manejo limpio de errores de renderizado o contraseña.
+ * con zoom interactivo (pellizco, doble toque y botones − / +), re-renderizado HD nítido,
+ * modos de lectura por GPU (Normal / Nocturno / Sepia) y salto rápido de página.
  */
 @Composable
 internal fun NativePdfPageViewerDialog(
@@ -55,6 +71,7 @@ internal fun NativePdfPageViewerDialog(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
+  val safePageCount = pageCount.coerceAtLeast(1)
   val scrollState = rememberScrollState()
   val session = remember(uri) { PdfPageViewerSession(context, uri) }
   var currentPage by remember(uri) { mutableIntStateOf(0) }
@@ -63,28 +80,78 @@ internal fun NativePdfPageViewerDialog(
   var renderFailed by remember(uri) { mutableStateOf(false) }
   var renderErrorDetail by remember(uri) { mutableStateOf<String?>(null) }
 
+  var zoomScale by remember(uri) { mutableFloatStateOf(PdfPageCachePolicy.MIN_ZOOM_SCALE) }
+  var panOffset by remember(uri) { mutableStateOf(Offset.Zero) }
+  var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+  var hdRenderedForPage by remember(uri) { mutableIntStateOf(-1) }
+  var readingMode by remember(uri) { mutableStateOf(PdfReadingMode.NORMAL) }
+  var showJumpDialog by remember(uri) { mutableStateOf(false) }
+
+  val pageColorFilter =
+    remember(readingMode) {
+      PdfPageCachePolicy.colorMatrixForReadingMode(readingMode)?.let { matrix ->
+        ColorFilter.colorMatrix(ColorMatrix(matrix))
+      }
+    }
+
+  fun applyZoom(nextRaw: Float) {
+    val clamped = PdfPageCachePolicy.clampZoomScale(nextRaw)
+    zoomScale = clamped
+    panOffset = clampPanOffset(panOffset, clamped, viewportSize)
+  }
+
   DisposableEffect(session) { onDispose { session.close() } }
 
   LaunchedEffect(session, currentPage) {
+    zoomScale = PdfPageCachePolicy.MIN_ZOOM_SCALE
+    panOffset = Offset.Zero
+    hdRenderedForPage = -1
+
     val cached = session.getCachedPage(currentPage)
     if (cached != null) {
-      pageBitmap = cached; renderFailed = false; renderErrorDetail = null; isLoadingPage = false
+      pageBitmap = cached
+      renderFailed = false
+      renderErrorDetail = null
+      isLoadingPage = false
       scrollState.scrollTo(0)
-      withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
+      withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, safePageCount, targetWidthPx = 1280) }
       return@LaunchedEffect
     }
     // Mantiene visible la página previa mientras se renderiza la nueva para evitar parpadeos
     isLoadingPage = true
-    val result = withContext(Dispatchers.IO) { session.renderPageWithDiagnostics(currentPage) }
+    val result = withContext(Dispatchers.IO) { session.renderPageWithDiagnostics(currentPage, targetWidthPx = 1280) }
     val rendered = result.bitmap
     if (rendered != null) {
-      pageBitmap = rendered; renderFailed = false; renderErrorDetail = null
+      pageBitmap = rendered
+      renderFailed = false
+      renderErrorDetail = null
       scrollState.scrollTo(0)
     } else if (pageBitmap == null) {
-      renderFailed = true; renderErrorDetail = result.errorDetail
+      renderFailed = true
+      renderErrorDetail = result.errorDetail
     }
     isLoadingPage = false
-    withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, pageCount) }
+    withContext(Dispatchers.IO) { session.prefetchAdjacent(currentPage, safePageCount, targetWidthPx = 1280) }
+  }
+
+  // Re-renderizado nítido HD puntual cuando el usuario acerca la letra para leer sin pixelado
+  LaunchedEffect(session, currentPage, zoomScale) {
+    if (zoomScale < PdfPageCachePolicy.HD_ZOOM_TRIGGER_SCALE || hdRenderedForPage == currentPage) return@LaunchedEffect
+    delay(180L)
+    val hdResult = withContext(Dispatchers.IO) { session.renderHighDetailPage(currentPage, zoomScale) }
+    hdResult.bitmap?.let { crisp ->
+      pageBitmap = crisp
+      hdRenderedForPage = currentPage
+    }
+  }
+
+  if (showJumpDialog && safePageCount > 1) {
+    PdfJumpToPageDialog(
+      currentPage = currentPage,
+      pageCount = safePageCount,
+      onJumpToZeroBasedPage = { target -> currentPage = PdfPageCachePolicy.clampPageIndex(target, safePageCount) },
+      onDismiss = { showJumpDialog = false },
+    )
   }
 
   Dialog(
@@ -95,15 +162,15 @@ internal fun NativePdfPageViewerDialog(
       shape = MaterialTheme.shapes.large,
       color = MaterialTheme.colorScheme.surface,
       border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      modifier = Modifier.fillMaxWidth(0.95f).padding(vertical = 16.dp),
+      modifier = Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.91f),
     ) {
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column(modifier = Modifier.weight(1f)) {
+          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
               text = fileName,
               style = MaterialTheme.typography.titleMedium,
@@ -112,35 +179,93 @@ internal fun NativePdfPageViewerDialog(
               overflow = TextOverflow.Ellipsis,
             )
             Text(
-              text = "Página ${currentPage + 1} de $pageCount • Visor local",
+              text = "Página ${currentPage + 1} de $safePageCount • Pellizca o doble toque para zoom",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           TactileTextButton(onClick = onDismiss) { Text("Cerrar") }
         }
 
+        PdfZoomControlsBar(
+          zoomScale = zoomScale,
+          onZoomOut = { applyZoom(zoomScale - PdfPageCachePolicy.ZOOM_STEP) },
+          onResetZoom = { applyZoom(PdfPageCachePolicy.MIN_ZOOM_SCALE) },
+          onZoomIn = { applyZoom(zoomScale + PdfPageCachePolicy.ZOOM_STEP) },
+        )
+
+        PdfReadingModeBar(selectedMode = readingMode, onSelectMode = { readingMode = it })
+
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          modifier = Modifier.fillMaxWidth().height(430.dp),
+          modifier = Modifier.fillMaxWidth().weight(1f),
         ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .onSizeChanged { viewportSize = it }
+                .pointerInput(currentPage) {
+                  detectTapGestures(
+                    onDoubleTap = {
+                      val target =
+                        if (zoomScale > 1.15f) PdfPageCachePolicy.MIN_ZOOM_SCALE
+                        else PdfPageCachePolicy.DOUBLE_TAP_ZOOM_SCALE
+                      applyZoom(target)
+                    },
+                  )
+                }
+                .pointerInput(currentPage, viewportSize) {
+                  detectTransformGestures { _, pan, zoom, _ ->
+                    val nextScale = PdfPageCachePolicy.clampZoomScale(zoomScale * zoom)
+                    zoomScale = nextScale
+                    panOffset =
+                      if (nextScale <= 1.01f) {
+                        Offset.Zero
+                      } else {
+                        clampPanOffset(panOffset + pan, nextScale, viewportSize)
+                      }
+                  }
+                },
+            contentAlignment = Alignment.Center,
+          ) {
             val bmp = pageBitmap
             when {
               bmp != null -> {
-                Box(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(8.dp)) {
+                val contentModifier =
+                  if (zoomScale <= 1.01f) {
+                    Modifier.fillMaxSize().verticalScroll(scrollState).padding(6.dp)
+                  } else {
+                    Modifier.fillMaxSize().padding(6.dp)
+                  }
+                val sheetColor =
+                  if (readingMode == PdfReadingMode.NOCTURNO) MaterialTheme.colorScheme.surfaceContainerLowest
+                  else Color.White
+                Box(modifier = contentModifier, contentAlignment = Alignment.TopCenter) {
                   Surface(
-                    color = Color.White,
+                    color = sheetColor,
                     shape = MaterialTheme.shapes.small,
                     shadowElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                      Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                          scaleX = zoomScale
+                          scaleY = zoomScale
+                          translationX = panOffset.x
+                          translationY = panOffset.y
+                        },
                   ) {
                     Image(
                       bitmap = bmp.asImageBitmap(),
                       contentDescription = "Página ${currentPage + 1} de $fileName",
                       contentScale = ContentScale.FillWidth,
+                      colorFilter = pageColorFilter,
                       modifier = Modifier.fillMaxWidth(),
                     )
                   }
@@ -164,27 +289,30 @@ internal fun NativePdfPageViewerDialog(
           }
         }
 
-        if (pageCount > 1) {
-          AdaptiveActionRow(
-            primary = { mod ->
-              TactileOutlinedButton(
-                onClick = { if (currentPage > 0) currentPage -= 1 },
-                enabled = currentPage > 0,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Anterior", maxLines = 1) }
-            },
-            secondary = { mod ->
-              TactileFilledTonalButton(
-                onClick = { if (currentPage < pageCount - 1) currentPage += 1 },
-                enabled = currentPage < pageCount - 1,
-                modifier = mod,
-                contentPadding = CompactButtonPadding,
-              ) { Text("Siguiente", maxLines = 1) }
-            },
+        if (safePageCount > 1) {
+          PdfPageNavigationBar(
+            currentPage = currentPage,
+            pageCount = safePageCount,
+            onPrevious = { if (currentPage > 0) currentPage -= 1 },
+            onOpenJumpDialog = { showJumpDialog = true },
+            onNext = { if (currentPage < safePageCount - 1) currentPage += 1 },
           )
         }
       }
     }
   }
+}
+
+private fun clampPanOffset(
+  candidate: Offset,
+  scale: Float,
+  viewport: IntSize,
+): Offset {
+  if (scale <= 1.01f || viewport.width <= 0 || viewport.height <= 0) return Offset.Zero
+  val maxX = ((viewport.width * (scale - 1f)) / 2f).coerceAtLeast(0f)
+  val maxY = ((viewport.height * (scale - 0.65f))).coerceAtLeast(0f)
+  return Offset(
+    x = candidate.x.coerceIn(-maxX, maxX),
+    y = candidate.y.coerceIn(-maxY, maxY),
+  )
 }

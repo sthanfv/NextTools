@@ -7,7 +7,11 @@ import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.execution.TaskLane
 import com.nexttools.app.core.notification.SystemNotificationHelper
+import com.nexttools.app.data.security.SafeBatchRestrictionPlan
 import com.nexttools.app.data.storage.DiagnosticDatabase
+import com.nexttools.app.domain.governance.AndroidProfileShortcut
+import com.nexttools.app.domain.governance.QuickOptimizationProfile
+import com.nexttools.app.domain.governance.QuickProfileUiState
 import com.nexttools.app.domain.insights.DeviceHealthRemediationEngine
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
@@ -17,6 +21,7 @@ import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareCheckState
 import com.nexttools.app.domain.model.HardwareChecklistReport
 import com.nexttools.app.domain.model.HardwareSnapshot
+import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ManagedAppItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,7 +88,7 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   private val _gameBoosterState = MutableStateFlow(GameBoosterState())
   val gameBoosterState: StateFlow<GameBoosterState> = _gameBoosterState.asStateFlow()
-
+  val quickProfileState: StateFlow<QuickProfileUiState> = container.quickOptimizationProfileRepository.state
   private val _hardwareChecklist = MutableStateFlow(HardwareChecklistReport())
   val hardwareChecklist: StateFlow<HardwareChecklistReport> = _hardwareChecklist.asStateFlow()
 
@@ -234,18 +239,13 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
     if (active) {
       onHaptic()
       onNotify("Modo Juegos Wi-Fi Baja Latencia activado (se libera automáticamente al minimizar).")
-    } else {
-      onNotify("Modo Wi-Fi Baja Latencia desactivado.")
-    }
+    } else onNotify("Modo Wi-Fi Baja Latencia desactivado.")
   }
 
   fun optimizeGamePackage(packageName: String, onNotify: (String) -> Unit) {
     orchestrator.launchTracked(
       scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 20_000L, maxRetries = 0,
-      onTimeoutOrError = {
-        _gameBoosterState.update { it.copy(isOptimizingGame = false) }
-        onNotify("Optimización de juego detenida por timeout.")
-      },
+      onTimeoutOrError = { _gameBoosterState.update { it.copy(isOptimizingGame = false) }; onNotify("Optimización de juego detenida por timeout.") },
     ) {
       _gameBoosterState.update { it.copy(isOptimizingGame = true) }
       try {
@@ -253,20 +253,11 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         var notifyMsg = reportOrScript
         _gameBoosterState.update { cur ->
           val (nextState, msg) =
-            HardwareMaintenanceHelpers.resolveGameBoostOutcome(
-              context = getApplication(),
-              current = cur,
-              packageName = packageName,
-              applied = applied,
-              reportOrScript = reportOrScript,
-            )
-          notifyMsg = msg
-          nextState
+            HardwareMaintenanceHelpers.resolveGameBoostOutcome(getApplication(), cur, packageName, applied, reportOrScript)
+          notifyMsg = msg; nextState
         }
         onNotify(notifyMsg)
-      } finally {
-        _gameBoosterState.update { it.copy(isOptimizingGame = false) }
-      }
+      } finally { _gameBoosterState.update { it.copy(isOptimizingGame = false) } }
     }
   }
 
@@ -364,14 +355,35 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun requestRestrictBackground(packageName: String, onNotify: (String) -> Unit) {
     val canPrivileged = _governanceState.value.hasRootAccess || container.shizukuPrivilegeBridge.isShizukuReady()
-    if (!canPrivileged) {
-      openAppDetailsSettings(packageName, onNotify)
-      return
-    }
+    if (!canPrivileged) { openAppDetailsSettings(packageName, onNotify); return }
     launchGovernanceAction(10_000L, "Limitar segundo plano", "Restricción interrumpida", onNotify) {
-      val (_, msg) = container.governanceRepository.setAppBackgroundRestriction(packageName = packageName, restrict = true)
-      onNotify(msg)
+      onNotify(container.governanceRepository.setAppBackgroundRestriction(packageName, restrict = true).second)
     }
+  }
+
+  fun requestRestrictBackgroundBatch(plan: SafeBatchRestrictionPlan, onNotify: (String) -> Unit) {
+    val canPrivileged = _governanceState.value.hasRootAccess || container.shizukuPrivilegeBridge.isShizukuReady()
+    if (!canPrivileged) { onNotify("Activa Shizuku o Root para aplicar restricciones por lote."); return }
+    launchGovernanceAction(25_000L, "Limitar lote en 2º plano", "Lote interrumpido", onNotify) {
+      onNotify(container.governanceRepository.restrictBackgroundBatch(plan).formatUserSummary())
+    }
+  }
+
+  fun applyQuickOptimizationProfile(
+    profile: QuickOptimizationProfile,
+    offlineModeEnabled: Boolean,
+    onAlertConfigSynced: (LocalAlertConfig) -> Unit,
+    onNotify: (String) -> Unit,
+  ) {
+    launchGovernanceAction(15_000L, "Aplicar perfil ${profile.label}", "Perfil interrumpido", onNotify) {
+      val state = container.quickOptimizationProfileRepository.applyProfile(profile, offlineModeEnabled, onAlertConfigSynced)
+      _gameBoosterState.update { it.copy(isWifiLowLatencyActive = container.gameBoosterRepository.isWifiLowLatencyHeld()) }
+      state.statusSummary?.let(onNotify)
+    }
+  }
+
+  fun openQuickProfileShortcut(shortcut: AndroidProfileShortcut, onNotify: (String) -> Unit) {
+    onNotify(container.quickOptimizationProfileRepository.openAndroidShortcut(shortcut).second)
   }
 
   fun requestRestoreApp(packageName: String, onNotify: (String) -> Unit) {
@@ -412,9 +424,9 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
 
   fun onAppBackgrounded() {
     orchestrator.cancelLane(TaskLane.GOVERNANCE)
-    storageSpeedJob?.cancel()
-    storageSpeedJob = null
+    storageSpeedJob?.cancel(); storageSpeedJob = null
     container.gameBoosterRepository.releaseAll()
+    container.quickOptimizationProfileRepository.onAppBackgrounded()
     _governanceState.update { it.copy(isExecutingAction = false) }
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = false, isOptimizingGame = false) }
     _isRunningStorageSpeedTest.value = false

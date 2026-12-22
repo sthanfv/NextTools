@@ -112,6 +112,9 @@ class AlertPreferencesRepository(context: Context) {
     val proactiveWifiKnown = prefs.getBoolean(KEY_PROACTIVE_WIFI_KNOWN, false)
     val proactiveHealth = prefs.getBoolean(KEY_PROACTIVE_HEALTH, false)
     val amoledBlack = prefs.getBoolean(KEY_AMOLED_BLACK, false)
+    val smartChargeEnabled = prefs.getBoolean(KEY_SMART_CHARGE_ENABLED, false)
+    val smartChargeTarget = prefs.getInt(KEY_SMART_CHARGE_TARGET, DEFAULT_SMART_CHARGE_PCT)
+      .coerceIn(MIN_SMART_CHARGE_PCT, MAX_SMART_CHARGE_PCT)
     return LocalAlertConfig(
       alertsEnabled = enabled,
       thermalThresholdCelsius = thermal,
@@ -123,6 +126,8 @@ class AlertPreferencesRepository(context: Context) {
       proactiveWifiPromptKnownNetworks = proactiveWifiKnown,
       proactiveHealthCheckEnabled = proactiveHealth,
       amoledBlackEnabled = amoledBlack,
+      smartChargeAlertEnabled = smartChargeEnabled,
+      smartChargeTargetPercent = smartChargeTarget,
     )
   }
 
@@ -139,6 +144,8 @@ class AlertPreferencesRepository(context: Context) {
       putBoolean(KEY_PROACTIVE_WIFI_KNOWN, sanitized.proactiveWifiPromptKnownNetworks)
       putBoolean(KEY_PROACTIVE_HEALTH, sanitized.proactiveHealthCheckEnabled)
       putBoolean(KEY_AMOLED_BLACK, sanitized.amoledBlackEnabled)
+      putBoolean(KEY_SMART_CHARGE_ENABLED, sanitized.smartChargeAlertEnabled)
+      putInt(KEY_SMART_CHARGE_TARGET, sanitized.smartChargeTargetPercent)
     }
     return sanitized
   }
@@ -155,16 +162,22 @@ class AlertPreferencesRepository(context: Context) {
     private const val KEY_PROACTIVE_WIFI_KNOWN = "proactive_wifi_prompt_known_networks"
     private const val KEY_PROACTIVE_HEALTH = "proactive_health_check_enabled"
     private const val KEY_AMOLED_BLACK = "amoled_black_enabled"
+    private const val KEY_SMART_CHARGE_ENABLED = "smart_charge_alert_enabled"
+    private const val KEY_SMART_CHARGE_TARGET = "smart_charge_target_percent"
 
     const val MIN_THERMAL_C = 36.0f
     const val MAX_THERMAL_C = 50.0f
     const val MIN_CHARGER_W = 3.0f
     const val MAX_CHARGER_W = 30.0f
+    const val MIN_SMART_CHARGE_PCT = 75
+    const val MAX_SMART_CHARGE_PCT = 95
+    const val DEFAULT_SMART_CHARGE_PCT = 80
 
     fun sanitizeConfig(config: LocalAlertConfig): LocalAlertConfig =
       config.copy(
         thermalThresholdCelsius = config.thermalThresholdCelsius.coerceIn(MIN_THERMAL_C, MAX_THERMAL_C),
         minChargerWattsThreshold = config.minChargerWattsThreshold.coerceIn(MIN_CHARGER_W, MAX_CHARGER_W),
+        smartChargeTargetPercent = config.smartChargeTargetPercent.coerceIn(MIN_SMART_CHARGE_PCT, MAX_SMART_CHARGE_PCT),
       )
   }
 }

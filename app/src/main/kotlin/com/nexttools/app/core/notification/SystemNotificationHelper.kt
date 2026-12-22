@@ -35,6 +35,9 @@ class SystemNotificationHelper(private val context: Context) {
   private val snoozedUntilByKey = ConcurrentHashMap<String, Long>()
   private val appInForeground = AtomicBoolean(true)
 
+  internal val appContext: Context
+    get() = context.applicationContext
+
   init {
     ensureChannelsCreated()
   }
@@ -375,6 +378,7 @@ class SystemNotificationHelper(private val context: Context) {
     const val ID_TEST_ALERT = 1103
     const val ID_STORAGE_SCAN = 1104
     const val ID_REPORT_EXPORT = 1108
+    const val ID_SMART_CHARGE_PILL = 1109
 
     private const val RESULT_TIMEOUT_MS = 6L * 60L * 60L * 1000L
     private const val COLOR_BRAND_CYAN = 0xFF0EA5E9.toInt()

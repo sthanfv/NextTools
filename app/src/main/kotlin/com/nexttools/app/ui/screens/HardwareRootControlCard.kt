@@ -53,11 +53,13 @@ internal fun PowerRootControlCard(
   status: PowerRootStatus,
   isBusy: Boolean,
   onRefreshRoot: () -> Unit,
+  onOpenRootManager: () -> Unit = {},
   onToggleAdvancedWrites: (Boolean) -> Unit,
   onApplyChargeLimit: (Int) -> Unit,
   onScanOrphans: () -> Unit,
   onDeleteOrphan: (String) -> Unit,
   onApplyGovernor: (String) -> Unit,
+  embeddedInGroup: Boolean = true,
 ) {
   if (!status.isPowerBuild) return
 
@@ -66,50 +68,96 @@ internal fun PowerRootControlCard(
   }
   val modeBadge =
     when {
-      !status.rootGranted -> "Sin probar"
-      status.advancedSystemWritesUnlocked -> "Escrituras activas"
-      else -> "Solo diagnóstico"
+      status.rootGranted && status.advancedSystemWritesUnlocked -> "Escrituras activas"
+      status.rootGranted -> "Solo diagnóstico"
+      status.detectedRootManagerPackage != null -> status.detectedRootManagerLabel
+      status.passiveSuBinaryDetected -> "Entorno su"
+      status.passiveDetectionChecked -> "Sin Root"
+      else -> "Sin probar"
     }
 
-  CollapsibleGlassCard(
-    title = "Modo Root seguro (Nivel 3)",
-    subtitle = status.lastActionReport,
-    summaryBadge = modeBadge,
-    initialExpanded = !status.rootGranted,
-  ) {
-    MetricKeyValueRow("Gestor Root detectado", status.detectedRootManagerLabel)
+  val body: @Composable () -> Unit = {
+    val passiveDetail =
+      when {
+        status.rootGranted -> "Autorizado (uid 0 • ${status.detectedRootManagerLabel})"
+        status.detectedRootManagerPackage != null ->
+          "${status.detectedRootManagerLabel} instalado${if (status.passiveSuBinaryDetected) " • binario su visible" else ""}"
+        status.passiveSuBinaryDetected -> "Binario su visible en el sistema"
+        status.passiveDetectionChecked -> "No se detectó gestor ni binario su visible"
+        else -> status.detectedRootManagerLabel
+      }
+    MetricKeyValueRow("Entorno Root detectado", passiveDetail)
     MetricKeyValueRow(
       "Alcance activo",
       if (status.rootGranted) {
         if (status.advancedSystemWritesUnlocked) "Diagnóstico, detener apps y ajustes del sistema"
         else "Diagnóstico profundo y detención segura de apps"
       } else {
-        "Esperando prueba manual del usuario"
+        "Comprobación pasiva (sin ventanas sorpresa)"
       },
     )
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-    TactileButton(
-      onClick = onRefreshRoot,
-      enabled = !isBusy,
-      modifier = Modifier.fillMaxWidth().testTag("root_probe_button"),
-      contentPadding = CompactButtonPadding,
-    ) {
-      Text(
-        text =
-          when {
-            isBusy -> "Comprobando permiso Root..."
-            status.rootGranted -> "Volver a verificar acceso Root"
-            else -> "Probar y solicitar acceso Root"
-          },
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    if (status.detectedRootManagerPackage != null && !status.rootGranted) {
+      com.nexttools.app.ui.components.AdaptiveActionRow(
+        primary = { mod ->
+          TactileButton(
+            onClick = onRefreshRoot,
+            enabled = !isBusy,
+            modifier = mod.testTag("root_probe_button"),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              text = if (isBusy) "Comprobando..." else "Probar y solicitar Root",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
+        secondary = { mod ->
+          TactileOutlinedButton(
+            onClick = onOpenRootManager,
+            enabled = !isBusy,
+            modifier = mod.testTag("root_open_manager_button"),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text(
+              text = "Abrir ${status.detectedRootManagerLabel}",
+              style = MaterialTheme.typography.labelLarge,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        },
       )
+    } else {
+      TactileButton(
+        onClick = onRefreshRoot,
+        enabled = !isBusy,
+        modifier = Modifier.fillMaxWidth().testTag("root_probe_button"),
+        contentPadding = CompactButtonPadding,
+      ) {
+        Text(
+          text =
+            when {
+              isBusy -> "Comprobando permiso Root..."
+              status.rootGranted -> "Volver a verificar acceso Root"
+              else -> "Probar y solicitar acceso Root"
+            },
+          style = MaterialTheme.typography.labelLarge,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
 
-    Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
-    RootManagerGuideSection()
+    if (!status.rootGranted) {
+      Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+      RootManagerGuideSection()
+    }
 
     if (status.rootGranted) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
@@ -157,6 +205,22 @@ internal fun PowerRootControlCard(
         )
       }
     }
+  }
+
+  if (embeddedInGroup) {
+    com.nexttools.app.ui.components.CalmExpandableRow(
+      title = "Modo Root seguro (Nivel 3)",
+      subtitle = status.lastActionReport,
+      summaryBadge = modeBadge,
+      initialExpanded = false,
+    ) { body() }
+  } else {
+    CollapsibleGlassCard(
+      title = "Modo Root seguro (Nivel 3)",
+      subtitle = status.lastActionReport,
+      summaryBadge = modeBadge,
+      initialExpanded = !status.rootGranted,
+    ) { body() }
   }
 }
 

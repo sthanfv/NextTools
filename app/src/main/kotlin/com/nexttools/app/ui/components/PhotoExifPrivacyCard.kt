@@ -156,8 +156,8 @@ fun PhotoExifPrivacyCard(
 
   CollapsibleGlassCard(
     title = "Privacidad de Fotos",
-    subtitle = "Borra GPS y datos ocultos",
-    summaryBadge = if (auditReport != null) "Lista" else "EXIF / GPS",
+    subtitle = "Borra GPS, metadatos y comprime offline",
+    summaryBadge = if (auditReport != null) "Lista" else "EXIF / WebP",
     initialExpanded = initialExpanded,
     externalExpandNonce = externalExpandNonce,
   ) {
@@ -297,6 +297,13 @@ fun PhotoExifPrivacyCard(
             Text("Compartir limpia", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         },
+      )
+
+      PhotoCompressionPanel(
+        sourceUri = srcUri,
+        report = report,
+        isParentProcessing = isProcessing,
+        onNotify = onNotify,
       )
     }
   }

@@ -25,12 +25,12 @@ import com.nexttools.app.domain.model.FlashlightMode
 import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.SensorsSnapshot
 import com.nexttools.app.domain.model.SoundMeterSnapshot
-import com.nexttools.app.ui.components.AcousticWaveCanvas
 import com.nexttools.app.ui.components.AdaptiveActionRow
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
 import com.nexttools.app.ui.components.AudioSpectrumCanvas
 import com.nexttools.app.ui.components.BentoGlassTile
 import com.nexttools.app.ui.components.BubbleLevelCanvas
+import com.nexttools.app.ui.components.CalmSectionHeader
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
 import com.nexttools.app.ui.components.CompassDialCanvas
@@ -54,8 +54,6 @@ import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import java.util.Locale
 import kotlin.math.abs
 
-private val FlashlightActionModes = listOf(FlashlightMode.FIJA, FlashlightMode.SOS, FlashlightMode.ESTROBO)
-
 /**
  * Sub-pestaña Utilidades Físicas con diseño "Dato primero" sin texto redundante:
  * 1) Linterna LED + Altavoz 165 Hz · 2) Bento 2x2 · 3) Sonómetro Ambiental (dB).
@@ -73,64 +71,11 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   item(key = "util_flashlight_speaker", contentType = "flashlight_card") {
-    GlassCard(title = "Linterna LED y Altavoz 165 Hz") {
-      if (!governance.hasFlashlightHardware) {
-        MissingHardwareNotice(
-          title = "Flash LED no incluido",
-          explanation = "Este equipo no reporta flash trasero. La limpieza de altavoz y el resto de herramientas siguen disponibles.",
-        )
-      } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FlashlightActionModes.forEach { mode ->
-            val active = governance.flashlightMode == mode
-            if (active) {
-              TactileButton(
-                onClick = { onSetFlashlightMode(mode) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                hapticType = TactileFeedbackType.TOGGLE_OFF,
-              ) {
-                Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-            } else {
-              TactileFilledTonalButton(
-                onClick = { onSetFlashlightMode(mode) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                hapticType = TactileFeedbackType.TOGGLE_ON,
-              ) {
-                Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-            }
-          }
-        }
-        if (governance.flashlightMode == FlashlightMode.SOS || governance.flashlightMode == FlashlightMode.ESTROBO) {
-          Spacer(modifier = Modifier.height(6.dp))
-          val modeTip =
-            if (governance.flashlightMode == FlashlightMode.SOS) "SOS emite auxilio en clave Morse con el flash trasero."
-            else "Estrobo parpadea rápido (evita mirarlo si hay fotosensibilidad)."
-          Text(modeTip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-      Spacer(modifier = Modifier.height(10.dp))
-      if (governance.isSpeakerCleaning) {
-        AcousticWaveCanvas()
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-          "Mantén NextTools en pantalla: Android 17 pausa el audio al pasar a segundo plano.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        TactileButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_OFF) {
-          Text("Detener expulsión", maxLines = 1)
-        }
-      } else {
-        TactileOutlinedButton(onClick = onToggleSpeakerCleaner, modifier = Modifier.fillMaxWidth(), hapticType = TactileFeedbackType.TOGGLE_ON) {
-          Text("Expulsar agua / polvo (165 Hz)", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
-    }
+    UtilitiesQuickHardwareCalmGroup(
+      governance = governance,
+      onSetFlashlightMode = onSetFlashlightMode,
+      onToggleSpeakerCleaner = onToggleSpeakerCleaner,
+    )
   }
 
   val torchMain =
@@ -175,6 +120,10 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
         BentoGlassTile("Pico", peakMain, peakNote, Modifier.weight(1f))
       }
     }
+  }
+
+  item(key = "util_tools_calm_header", contentType = "section_header") {
+    CalmSectionHeader("Medición y privacidad local")
   }
 
   item(key = "util_sound_and_exif_pair", contentType = "adaptive_pair") {

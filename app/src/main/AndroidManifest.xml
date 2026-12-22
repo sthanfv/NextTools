@@ -187,6 +187,30 @@
             </intent-filter>
         </service>
 
+        <!-- Acceso rápido en la barra de Android para alternar o abrir el Cortafuegos Local -->
+        <service
+            android:name=".service.NextToolsFirewallTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_firewall"
+            android:label="@string/tile_firewall_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Acceso rápido en la barra de Android para abrir directamente el Monitor de Batería y CPU -->
+        <service
+            android:name=".service.NextToolsQuickCheckTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_health"
+            android:label="@string/tile_health_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Tarea proactiva ligera (JobScheduler opt-in: despertar, revisar, avisar y apagarse) -->
         <service
             android:name=".service.NextToolsProactiveJobService"

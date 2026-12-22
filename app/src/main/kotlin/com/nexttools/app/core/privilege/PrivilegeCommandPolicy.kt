@@ -87,8 +87,10 @@ object PrivilegeCommandPolicy {
         args.size == 6 &&
           args[2] == "set" &&
           isSafeManagedPackage(args[3], ownPackageName) &&
-          args[4] == "RUN_IN_BACKGROUND" &&
-          (args[5] == "ignore" || args[5] == "allow")
+          (
+            (args[4] == "RUN_IN_BACKGROUND" && (args[5] == "ignore" || args[5] == "allow")) ||
+              (args[4] == "RUN_ANY_IN_BACKGROUND" && (args[5] == "deny" || args[5] == "ignore" || args[5] == "allow"))
+          )
       else -> false
     }
   }

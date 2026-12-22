@@ -1,6 +1,7 @@
 package com.nexttools.app.data.privilege
 
 import android.content.Context
+import android.content.Intent
 import com.nexttools.app.core.execution.ExecutionFailureKind
 import com.nexttools.app.core.execution.ProcessWatchdogExecutor
 import com.nexttools.app.core.execution.WatchedProcessResult
@@ -32,19 +33,40 @@ class RootPowerBackend(private val context: Context) {
     MutableStateFlow(
       PowerRootStatus(
         isPowerBuild = true,
-        lastActionReport =
-          "Edición Power Root lista. Pulsa «Probar y solicitar acceso Root» para activar el modo diagnóstico seguro.",
+        lastActionReport = "Edición Power Root lista. Comprobando entorno de forma pasiva sin abrir ventanas.",
       ),
     )
   val status: StateFlow<PowerRootStatus> = _status.asStateFlow()
 
+  /** Detecta gestor Root y presencia de `su` sin ejecutar procesos ni lanzar diálogos. */
+  fun detectRootEnvironmentPassively(): PowerRootStatus {
+    val installed = RootPowerBackendHelpers.detectInstalledRootManagerPackages(context)
+    val pkg = RootPowerBackendHelpers.findPrimaryRootManagerPackage(installed)
+    val label = PowerRootGuard.classifyRootManagerLabel(installed)
+    val suVisible = RootPowerBackendHelpers.hasPassiveSuBinary()
+    _status.update { cur ->
+      val effectiveLabel = if (cur.rootGranted && cur.detectedRootManagerLabel != "Sin comprobar") cur.detectedRootManagerLabel else label
+      cur.copy(
+        isPowerBuild = true,
+        detectedRootManagerLabel = effectiveLabel,
+        detectedRootManagerPackage = pkg ?: cur.detectedRootManagerPackage,
+        passiveSuBinaryDetected = suVisible || cur.rootGranted,
+        passiveDetectionChecked = true,
+        lastActionReport =
+          if (cur.rootGranted) cur.lastActionReport
+          else PowerRootGuard.buildPassiveRootStatusMessage(effectiveLabel, suVisible, rootGranted = false),
+      )
+    }
+    return _status.value
+  }
+
+  fun createOpenRootManagerIntent(): Intent? =
+    RootPowerBackendHelpers.createOpenManagerIntent(context, _status.value.detectedRootManagerPackage)
+
   fun setAdvancedSystemWritesUnlocked(unlocked: Boolean): PowerRootStatus {
     val msg =
-      if (unlocked) {
-        "Ajustes avanzados del sistema desbloqueados manualmente. Límite de carga, gobernador CPU y limpieza de residuos disponibles."
-      } else {
-        "Modo diagnóstico seguro activado. Las escrituras directas en el sistema vuelven a estar bloqueadas."
-      }
+      if (unlocked) "Ajustes avanzados del sistema desbloqueados manualmente. Límite de carga, gobernador CPU y limpieza disponibles."
+      else "Modo diagnóstico seguro activado. Las escrituras directas en el sistema vuelven a estar bloqueadas."
     _status.update { it.copy(advancedSystemWritesUnlocked = unlocked, lastActionReport = msg) }
     return _status.value
   }
@@ -53,6 +75,8 @@ class RootPowerBackend(private val context: Context) {
     withContext(Dispatchers.IO) {
       currentCoroutineContext().ensureActive()
       val installedManagers = RootPowerBackendHelpers.detectInstalledRootManagerPackages(context)
+      val managerPkg = RootPowerBackendHelpers.findPrimaryRootManagerPackage(installedManagers)
+      val suVisible = RootPowerBackendHelpers.hasPassiveSuBinary()
       val identity = runRootCommand("id", timeoutMs = RootPowerBackendHelpers.ROOT_PROBE_TIMEOUT_MS)
       val hasRoot = identity.succeeded && identity.output.contains("uid=0")
       if (!hasRoot) {
@@ -62,6 +86,9 @@ class RootPowerBackend(private val context: Context) {
             isPowerBuild = true,
             rootGranted = false,
             detectedRootManagerLabel = managerLabel,
+            detectedRootManagerPackage = managerPkg,
+            passiveSuBinaryDetected = suVisible,
+            passiveDetectionChecked = true,
             advancedSystemWritesUnlocked = false,
             lastActionReport =
               RootPowerBackendHelpers.buildDeniedRootReason(
@@ -92,6 +119,9 @@ class RootPowerBackend(private val context: Context) {
           isPowerBuild = true,
           rootGranted = true,
           detectedRootManagerLabel = managerLabel,
+          detectedRootManagerPackage = managerPkg,
+          passiveSuBinaryDetected = true,
+          passiveDetectionChecked = true,
           chargeLimitSupported = chargeNode != null,
           detectedChargeNode = chargeNode,
           availableGovernors = governors,

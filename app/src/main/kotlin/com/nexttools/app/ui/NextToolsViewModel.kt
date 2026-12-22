@@ -229,6 +229,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       SHORTCUT_NETWORK_TEST -> navigateToTool(NextToolsTab.RED, subTab = 1)
       SHORTCUT_SOUND_METER -> navigateToTool(NextToolsTab.SENSORES, subTab = 0)
       SHORTCUT_QR_SCANNER -> navigateToTool(NextToolsTab.SENSORES, subTab = 1)
+      SHORTCUT_FIREWALL -> navigateToTool(NextToolsTab.RED, subTab = 3)
       ROUTE_NOTIF_HEALTH -> navigateToTool(NextToolsTab.HARDWARE, subTab = 0)
       ROUTE_NOTIF_SECURITY_SHIELD -> navigateToTool(NextToolsTab.HARDWARE, subTab = 1)
       ROUTE_NOTIF_MAINTENANCE -> navigateToTool(NextToolsTab.HARDWARE, subTab = 2)
@@ -270,6 +271,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
     const val SHORTCUT_NETWORK_TEST = "shortcut_network_test"
     const val SHORTCUT_SOUND_METER = "shortcut_sound_meter"
     const val SHORTCUT_QR_SCANNER = "shortcut_qr_scanner"
+    const val SHORTCUT_FIREWALL = "shortcut_firewall"
 
     // Rutas de navegación profunda al pulsar una notificación nativa de NextTools
     const val ROUTE_NOTIF_HEALTH = "notif_route_health"
@@ -294,6 +296,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
         SHORTCUT_NETWORK_TEST,
         SHORTCUT_SOUND_METER,
         SHORTCUT_QR_SCANNER,
+        SHORTCUT_FIREWALL,
         ROUTE_NOTIF_HEALTH,
         ROUTE_NOTIF_SECURITY_SHIELD,
         ROUTE_NOTIF_MAINTENANCE,
