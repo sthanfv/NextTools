@@ -58,12 +58,6 @@ Respuesta directa a las dos prioridades señaladas por el usuario: (1) impedir q
 - **Edición Power Root (`./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
 - **APK Release R8 + Baseline Profile (`./gradlew :app:assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`):** ✅ Verificado `< 3.5 MB` con `baseline.prof` empaquetado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -105,12 +99,6 @@ El usuario solicitó una pantalla dedicada de monitoreo de batería y consumo en
 - **Edición Power Root (`./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:detekt -PenablePowerRoot=true --no-daemon`):** ✅ `BUILD SUCCESSFUL`.
 - **APK Release R8 + LintVital + Baseline Profile (`./gradlew :app:assembleRelease :app:verifyBaselineProfilePackaging -PallowUnsignedReleaseCheck=true --no-daemon`):** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.06 MB`, `< 3.5 MB`).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -155,12 +143,6 @@ El usuario solicitó explícitamente una auditoría forense completa del paquete
 - **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
 - **APK Release R8 + LintVital + Baseline Profile:** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.09 MB < 3.5 MB`, `assets/dexopt/baseline.prof` verificado).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -207,12 +189,6 @@ El usuario reportó tirones graves al cambiar de pestaña y toggles de tema torc
 - **Edición Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`79/79` pruebas, `0` incidencias Detekt).
 - **APK Release R8 + LintVital + Baseline Profile:** ✅ `BUILD SUCCESSFUL` (`app-release-unsigned.apk = 2.09 MB < 3.5 MB`, `assets/dexopt/baseline.prof` verificado).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -285,12 +261,6 @@ Solicitud del usuario para descargar los últimos cambios subidos a `main`, veri
 - **Puerta Integral (`verifyPerformanceAndQuality`):** ✅ `BUILD SUCCESSFUL` (76/76 pruebas unitarias, Detekt 0 incidencias, Lint y Baseline Profile).
 - **Release `v2.4.0` en GitHub:** ✅ Publicado con `NextTools-v2.4.0-R8-instalable.apk` y `NextTools-v2.4.0-debug.apk`.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -318,12 +288,6 @@ Solicitud del usuario para verificar los últimos cambios subidos a `main` sigui
 - **Puerta Integral (`verifyPerformanceAndQuality` + `:app:verifyBaselineProfilePackaging`):** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.1` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -378,12 +342,6 @@ Solicitud directa del usuario para remediar de forma integral las vulnerabilidad
 - **Auditoría estática automatizada completa (`118` archivos `.kt` + `22` archivos `.xml` + `swappy_frame_pacer.cpp`):** ✅ `0` errores y `0` advertencias (`≤ 450` líneas, `≤ 160` caracteres, delimitadores balanceados, `0` wildcard/unused imports, `0` controles Material crudos en `ui/`, paridad exacta de `6` firmas públicas entre `src/power` y `src/standard`, cero `su`/`ProcessBuilder` en `standard`).
 - **Compilación Gradle/APK y ejecución JVM/Instrumentada:** ⚠️ Pendiente de ejecutar en máquina Android/CI (este contenedor no dispone de JDK, Android SDK ni repositorio `.git`). Comandos recomendados (dirigido o completo): `./gradlew :app:testDebugUnitTest --tests "com.nexttools.app.SecurityAndResilienceAuditTest"` y `./gradlew verifyPerformanceAndQuality`.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -461,12 +419,6 @@ Remediación quirúrgica del informe forense pre-release (`nexttools_informe_for
 - **Auditoría estática completa sobre todo `app/src` (incl. `main`, `power`, `standard`, `test`, `androidTest`) y `swappy_frame_pacer.cpp`:** ✅ `0` archivos `> 450` líneas, `0` líneas `> 160` caracteres, `0` saltos EOF faltantes, `0` imports wildcard/duplicados, `0` referencias obsoletas a firmas antiguas o a `swappyVersion`/`nativeGetSwappyVersion`.
 - **Compilación Gradle / pruebas JVM e instrumentadas:** ⚠️ Pendiente de ejecutar en entorno con JDK 17 + Android SDK/NDK o en GitHub Actions (este contenedor no dispone de JDK, Android SDK, Gradle ni `.git`).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -510,12 +462,6 @@ A solicitud explícita del usuario tras detectar 8 brechas residuales de ciclo d
 - **Auditoría estática automatizada completa (`119` archivos `.kt`, `codemagic.yaml`, `scripts/verify-baseline-and-startup.sh`):** ✅ `0` errores (`0` archivos `> 450` líneas, `0` líneas `> 160` caracteres fuera de íconos vectoriales, `0` violaciones `ComplexCondition`, `0` wildcard imports, `0` `;` innecesarios, sintaxis Bash válida).
 - **Compilación Gradle / Detekt / pruebas JVM en entorno Android:** ⚠️ Pendiente de ejecutar en tu equipo Android o CI (este contenedor no dispone de JDK, Android SDK, Gradle ni `.git`). Comando dirigido: `./gradlew :app:testDebugUnitTest --tests "com.nexttools.app.SecurityAndResilienceAuditTest" :app:detekt`.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -571,12 +517,6 @@ Solicitud del usuario tras corregir múltiples hallazgos de auditoría y añadir
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.2` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -605,12 +545,6 @@ Solicitud del usuario tras subir nuevos ajustes visuales y de lenguaje cotidiano
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.4.3` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -692,12 +626,6 @@ El usuario solicitó aplicar de forma completa todas las mejoras y correcciones 
 - **Auditoría estática de estándares (≤ 450 líneas por archivo `.kt`, ≤ 160 chars/línea, EOF, balance sintáctico, cero imports wildcard, cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material sin `Tactile*`, aislamiento Play Store sin `su`, cero secretos):** ✅ `0` infracciones (máx. `446` líneas en `HardwareMaintenanceViewModel.kt`).
 - **Compilación Gradle / Detekt / JUnit en este contenedor:** ⚠️ El contenedor de ejecución carece de JDK/Android SDK (`java: not found`); la compilación dual (`./gradlew verifyPerformanceAndQuality` y `-PenablePowerRoot=true`) debe ejecutarse en el entorno con JDK 21 + Android SDK 36 o en GitHub Actions / Codemagic.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 
 ---
@@ -736,12 +664,6 @@ El usuario solicitó dotar al escáner QR de historial persistente visible (incl
 - **Auditoría estática integral (Python lexer + estándares `ArchitectureStandardsTest` + `config/detekt/detekt.yml`):** ✅ `0` infracciones en los 11 archivos nuevos/modificados y en toda la base `app/src/main/kotlin` (`≤ 450` líneas por archivo, máx. `443` en modificados, `≤ 160` chars/línea, EOF, balance léxico 100 %, firmas cruzadas verificadas, todos los iconos existentes en `NextToolsIcons`, cero imports sin uso/wildcard, cero `RoundedCornerShape(` fuera de `Theme.kt`, cero controles Material sin `Tactile*`, aislamiento Play Store intacto, cero secretos).
 - **Compilación Gradle / Detekt / JUnit en este contenedor:** ⚠️ El entorno carece de JDK/Android SDK (`java: not found`); el usuario compilará y correrá `./gradlew verifyPerformanceAndQuality` y `-PenablePowerRoot=true` en su computador local o GitHub Actions.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -773,12 +695,6 @@ Solicitud del usuario tras subir nuevos ajustes y funcionalidades a `main` para 
 - **Puerta Integral Estándar + Power Root (`-PenablePowerRoot=true`) + Baseline Profile:** ✅ `BUILD SUCCESSFUL`.
 - **Release `v2.5.0` en GitHub:** ✅ Publicado y verificado.
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -816,12 +732,6 @@ Los evaluadores reportaron mayor carga de CPU/batería al activar múltiples sub
 ### Estado actual del sistema
 - **Auditoría estática integral (129 archivos `.kt` principales + pruebas):** ✅ `0` errores (`máx. 447 líneas` en `SystemNotificationHelper.kt` y `HardwareMaintenanceViewModel.kt`, `0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` imports sin uso ni comodín, `0` controles Material crudos, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, todas las aserciones de `EnergyEfficiencyAndAdaptiveUiAuditTest` y `UiFluidityAndThemeToggleAuditTest` verificadas). Compilación Gradle/APK pendiente en PC local del usuario (`./gradlew verifyPerformanceAndQuality`).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -909,12 +819,6 @@ El usuario detectó que la app asumía dispositivos nuevos y 100 % sanos: sin Go
 - **Auditoría estática integral (161 archivos `.kt` + `AndroidManifest.xml` + íconos + reglas Detekt 2.0 + aserciones de pruebas):** ✅ `0` errores (`0` archivos > 450 líneas, `0` líneas > 160 caracteres, `0` `LongMethod > 300`, `0` imports sin uso ni comodín, `0` privados sin uso, `0` `BoxWithConstraints`, `0` `RoundedCornerShape(` fuera de `Theme.kt`, `0` referencias a íconos inexistentes).
 - **Compilación y pruebas Gradle en PC local del usuario:** Pendiente de ejecutar `./gradlew verifyPerformanceAndQuality` (entorno sin JDK/Android SDK en el contenedor).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -2139,12 +2043,6 @@ El usuario exigió revisar de forma exhaustiva el resto del repositorio para ase
 - **Estado actual del sistema:**
   - **Validación AAR SDK 36 + Pruebas Unitarias + Detekt (`:app` y `:baselineprofile`) + AndroidTest + Benchmark + Power Root (`-PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt).
   - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -2436,12 +2334,6 @@ El usuario solicitó realizar una auditoría forense completa de la Fase 1, corr
 - **Edición Estándar (`:app:detekt :baselineprofile:detekt :app:testDebugUnitTest`):** ✅ `BUILD SUCCESSFUL` (**235/235 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Edición Power Root (`:app:detekt :app:compileDebugKotlin :app:testDebugUnitTest -PenablePowerRoot=true`):** ✅ `BUILD SUCCESSFUL` (**235/235 pruebas aprobadas**, **0 incidencias Detekt**).
 - **Documentación (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
-- **Promoción y compilación oficial firmada en PC (`v3.1.0` • Compilación `41`):**
-  - Se promovió a `versionName = "3.1.0"` (`versionCode = 41`) con novedades en `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `fastlane/metadata/android/es-ES/changelogs/41.txt`, `README.md` y `ARCHITECTURE.md`.
-  - `verifyQuickLocal` (inicial sobre `919ea96`): ✅ `BUILD SUCCESSFUL in 4m 5s`.
-  - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
-  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
-    - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
 
 ---
 
@@ -2515,4 +2407,3 @@ El usuario aprobó el plan de la Fase 3 para pulir el visor PDF, potenciar el Ra
   - `verifyQuickLocal assembleRelease` (sobre `v3.1.0` / `41`): ✅ `BUILD SUCCESSFUL in 10m 30s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %, R8 Full Mode + `lintVitalRelease` + firma oficial v2).
   - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
     - `app-release.apk`: `3,104,395` bytes (`2.96 MB`) | SHA-256 `E0093842A9CC1106510206F76E617600297673D3D65B372F7F6B107EB9E68725`
-
