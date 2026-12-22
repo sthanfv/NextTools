@@ -2561,3 +2561,8 @@ El usuario solicitó un resumen claro en lenguaje cotidiano del estado actual de
 ### Estado actual del sistema
 - **Compilación y pruebas (`v3.1.3` / Compilación `43`):** ✅ Intactas y verificadas tras el cierre previo y validación de documentación.
 - **Documentación:** ✅ 100 % sincronizada en español.
+- **Compilación oficial firmada en PC (`v3.1.3` • Compilación `43`):**
+  - `verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 2m 52s` (Detekt `0` incidencias, pruebas unitarias JVM al 100 %).
+  - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 12s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
+  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+    - `app-release.apk`: `3,137,251` bytes (`2.99 MB`) | SHA-256 `45DB8EED7E11CFCE5A2C65DE9161331BC017AC8F39C22EB87AB0D900D21A3745`
