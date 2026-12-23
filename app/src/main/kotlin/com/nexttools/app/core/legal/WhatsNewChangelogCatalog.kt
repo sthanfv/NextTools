@@ -43,6 +43,93 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 50,
+        versionName = "3.1.10",
+        headline = "Blindaje de seguridad en bóveda, QR, archivos compartidos y reportes",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Bóveda",
+              title = "Llave ligada al bloqueo físico del teléfono y borrado instantáneo",
+              detail =
+                "Las claves guardadas ahora se descifran únicamente con la verificación física " +
+                  "de tu teléfono, y al salir de la app se cancelan al instante los descifrados " +
+                  "en curso para que ningún texto privado reaparezca en pantalla.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Códigos QR",
+              title = "Protección de contraseñas Wi-Fi y bloqueo de enlaces engañosos",
+              detail =
+                "Oculta automáticamente las contraseñas Wi-Fi y bloquea capturas de pantalla " +
+                  "mientras las muestras o generas un QR Wi-Fi, y frena códigos telefónicos o " +
+                  "SMS con codificación doble sospechosa.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Revisión más estricta al abrir archivos y exportar reportes privados",
+              detail =
+                "Comprueba el origen de cada archivo compartido antes de leerlo y oculta también " +
+                  "direcciones de red modernas, títulos y claves Wi-Fi al activar la exportación " +
+                  "privada.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Estabilidad",
+              title = "Botones protegidos contra toques repetidos",
+              detail =
+                "Evita guardar copias duplicadas en el historial de QR, abrir varios selectores " +
+                  "de archivo a la vez o desordenar tu lista de claves si tocas rápido dos veces.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
+        versionCode = 49,
+        versionName = "3.1.9",
+        headline = "Bóveda más fiable, capturas sin bloqueos extra y pulido general",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Bloqueo de capturas solo cuando abres Claves y Mensajes",
+              detail =
+                "Ahora las capturas de pantalla solo se bloquean mientras tienes abierta la " +
+                  "tarjeta de claves o mensajes privados, devolviendo capturas normales en el " +
+                  "resto de la aplicación.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Bóveda",
+              title = "Desbloqueo con PIN corregido, confirmación y protección extra",
+              detail =
+                "Cambiar de huella a PIN o patrón ya no cancela el acceso en equipos Xiaomi ni " +
+                  "otros fabricantes, se pide confirmación antes de vaciar todas las claves y " +
+                  "jamás se sobrescriben tus claves anteriores si hay un error al abrirlas.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Claves",
+              title = "Frases de hasta 10 palabras y búsqueda sin tildes",
+              detail =
+                "El generador de frases memorables ahora crea y evalúa hasta 10 palabras reales, " +
+                  "ajusta el largo automáticamente al salir de PIN y busca claves guardadas sin " +
+                  "importar tildes ni mayúsculas.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Pulido",
+              title = "Radar Bluetooth, barra inferior y pruebas de audio más estables",
+              detail =
+                "Muestra siempre el aviso si el escáner Bluetooth no puede iniciar, evita toques " +
+                  "bloqueados cuando ocultas la barra sin animaciones y detiene cualquier prueba " +
+                  "de auricular al iniciar el limpiador o la prueba estéreo.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 48,
         versionName = "3.1.8",
         headline = "Bóveda más fluida, micrófono protegido y campos seguros modernos",
@@ -306,86 +393,6 @@ object WhatsNewChangelogCatalog {
                 "Evita bloqueos largos si tu router tarda en responder al comparar servidores DNS y te " +
                   "muestra cuántas apps siguen bloqueadas activamente sin Internet.",
               category = WhatsNewCategory.CORRECCION,
-            ),
-          ),
-      ),
-      WhatsNewEntry(
-        versionCode = 40,
-        versionName = "3.0.0",
-        headline = "NextTools 3.0: listo para Android 17, mayor privacidad y fluidez",
-        highlights =
-          listOf(
-            WhatsNewHighlight(
-              badge = "Android 17",
-              title = "Compatibilidad completa de Android 8 a Android 17",
-              detail =
-                "Incluye permiso guiado de Red local para revisar tu Wi-Fi y dispositivos cercanos, " +
-                  "avisos de progreso en vivo y soporte para ventanas redimensionables.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
-              badge = "Privacidad",
-              title = "Archivos compartidos seguros y sin permiso de galería",
-              detail =
-                "Protege los archivos que abres desde otras apps, elige fotos con el selector oficial de " +
-                  "Android sin pedir permiso a toda tu galería y mantiene los permisos al mínimo.",
-              category = WhatsNewCategory.SEGURIDAD,
-            ),
-            WhatsNewHighlight(
-              badge = "Fluidez",
-              title = "Mayor estabilidad y mejor respuesta en toda la app",
-              detail =
-                "Ajusta la vista al cambiar de orientación o tamaño de pantalla, guarda tus accesos " +
-                  "favoritos sin trabas y pule la estabilidad general en teléfonos de cualquier gama.",
-              category = WhatsNewCategory.CORRECCION,
-            ),
-            WhatsNewHighlight(
-              badge = "Guías",
-              title = "Explicaciones claras en cada herramienta",
-              detail =
-                "Actualiza textos en el buscador rápido, chequeo técnico de 10 pruebas, bloqueo local de " +
-                  "Internet y sección de privacidad.",
-              category = WhatsNewCategory.MEJORA,
-            ),
-          ),
-      ),
-      WhatsNewEntry(
-        versionCode = 39,
-        versionName = "2.9.8",
-        headline = "Modo Negro Puro AMOLED, notificaciones ordenadas y velocidad real",
-        highlights =
-          listOf(
-            WhatsNewHighlight(
-              badge = "AMOLED",
-              title = "Modo Negro Puro para ahorrar batería en pantallas OLED",
-              detail =
-                "Activa fondos en negro absoluto en Apariencia conservando colores vivos y texto nítido " +
-                  "sin cambiar el modo claro.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
-              badge = "Sistema",
-              title = "Avisos agrupados, progreso en vivo y pantallas grandes",
-              detail =
-                "Ordena las notificaciones para no llenar tu barra superior, muestra escaneos en curso " +
-                  "y adapta el diseño a tablets, plegables y ventanas libres.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
-              badge = "Internet",
-              title = "Respuesta real al router y velocidad en MB/s",
-              detail =
-                "Mide el tiempo real de respuesta hacia tu router y muestra la velocidad de descarga en " +
-                  "MB/s y Mbps para entender mejor tu conexión.",
-              category = WhatsNewCategory.MEJORA,
-            ),
-            WhatsNewHighlight(
-              badge = "Diseño",
-              title = "Transiciones suaves y guías antes de cada escaneo",
-              detail =
-                "Mejora la fluidez de la ventana de novedades, añade herramientas favoritas y muestra " +
-                  "explicaciones claras antes de iniciar análisis.",
-              category = WhatsNewCategory.MEJORA,
             ),
           ),
       ),

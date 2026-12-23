@@ -1,0 +1,169 @@
+# Guía de Entrega para Compilación y QA en PC — NextTools `v3.1.10` (Compilación `50`)
+
+Este documento concentra **toda la información técnica, cambios aplicados, validaciones ya ejecutadas y pasos exactos de compilación, firma y pruebas en dispositivo real** para el colaborador que generará el APK/AAB final de **NextTools `v3.1.10` (`versionCode = 50`)** en su computador.
+
+---
+
+## 1. Resumen Ejecutivo de la Entrega
+
+- **Aplicación:** NextTools (`com.nexttools.app`)
+- **Versión:** `3.1.10` (`versionCode = 50`) — definida en `app/build.gradle.kts`
+- **Tipo de actualización:** Parche de endurecimiento forense DevSecOps, criptografía vinculada a hardware/biometría y concurrencia QA (7 hallazgos remediados + 6 pruebas de regresión).
+- **Estado actual del código fuente:**
+  - `./gradlew verifyQuickLocal` (Edición Completa / Power Root por defecto): ✅ **Aprobado** (`0` incidencias Detekt, `0` advertencias de compilación Kotlin main/test, **`285/285` pruebas unitarias aprobadas**).
+  - `./gradlew verifyQuickLocal -PplayStoreStrict=true` (Edición Google Play estricta): ✅ **Aprobado** (`0` incidencias Detekt, `0` advertencias, **`285/285` pruebas unitarias aprobadas**).
+  - Regla arquitectónica `≤ 450` líneas por archivo `.kt`: ✅ **100 % cumplida** (máximo `447` líneas en `BarcodeSecurityAnalyzer.kt`).
+  - Documentación y notas de versión sincronizadas 100 % en español (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/50.txt`).
+
+---
+
+## 2. Detalle de las 7 Remediaciones Aplicadas en `v3.1.10`
+
+1. **Bóveda de Mensajes solo en RAM y anti-carreras (`PrivateMessageVaultSection.kt`):**
+   - Las llaves `masterKeyState` y `extraKeyState` usan `remember { TextFieldState() }` exclusivo en RAM (sin persistencia en `Bundle` / `savedInstanceState`).
+   - Control de época `wipeEpoch: AtomicLong` y cancelación inmediata de `activeCryptoJob` al limpiar o salir a segundo plano (`ON_PAUSE` / `ON_STOP`), evitando que un descifrado tardío escriba texto en claro después de la limpieza.
+   - `FLAG_SECURE` incluye también `inputText.isNotEmpty()` y `onDispose` solo limpia la bandera si este componente la activó.
+
+2. **Cifrado Híbrido `NTKV2` vinculado a autenticación del teléfono + candados anti-carreras (`LocalPasswordVaultCrypto.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `SavedPasswordEntryCard.kt`):**
+   - Sobre cifrado híbrido `NTKV2`: clave simétrica efímera `AES-256-GCM` envuelta con par `RSA-2048 OAEP` en `AndroidKeyStore` configurado con `setUserAuthenticationRequired(true)` y ventana autenticada de `30 s` (`AUTH_BIOMETRIC_STRONG or AUTH_DEVICE_CREDENTIAL` en API 30+ y `setUserAuthenticationValidityDurationSeconds(30)` en API 26–29).
+   - **Migración transparente `v1 → v2`:** al desbloquear una bóveda creada en versiones anteriores (`v3.1.6`–`v3.1.9`), se descifra automáticamente con la clave heredada `v1`, se re-cifra atómicamente en `NTKV2` y se elimina la clave `v1` del almacén.
+   - **Buzón cifrado asíncrono (`local_password_vault_inbox.enc`):** al copiar una clave nueva en el generador, se cifra con la clave pública RSA sin interrumpir al usuario con un diálogo biométrico ni sobrescribir el archivo principal; al abrir *Guardadas*, el buzón se drena, deduplica y sella atómicamente.
+   - Nuevo estado `VaultReadResult.AuthRequired` ante `UserNotAuthenticatedException`, control `lockEpoch` + cancelación de `activeVaultJob` en `ON_PAUSE`/`onDispose`, extracción de `SavedPasswordEntryCard.kt` (`135` líneas) y candado `isMutating` que deshabilita renombrar/eliminar/vaciar durante mutaciones en curso.
+
+3. **Validación estricta de URIs compartidas antes de `ContentResolver` (`IncomingShareIntentResolver.kt`, `MainActivity.kt`):**
+   - `MainActivity.extractSafeSharePayloadIo` ejecuta `IncomingShareIntentResolver.isSafeShareUri(uri, packageName)` **antes** de consultar `contentResolver.getType(uri)` o leer `OpenableColumns.DISPLAY_NAME`, neutralizando el acceso prematuro a proveedores internos o rutas maliciosas.
+
+4. **Defensa reforzada contra doble/triple codificación en QR `tel:` y `sms:` (`QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`):**
+   - Nuevos utilitarios `decodePercentIteratively(raw, maxRounds = 3)`, `hasControlChars(...)` e `isSafePhoneRecipient(...)`.
+   - `auditTelScheme` y `auditSmsScheme` bloquean caracteres de control, códigos USSD camuflados con doble/triple codificación (`%2523`, `%252A`) y sintaxis telefónica inválida anulando `actionableUrl = null`.
+
+5. **Privacidad de pantalla y control anti-doble toque en Escáner y Generador QR (`QrScannerResultCards.kt`, `QrGeneratorCard.kt`):**
+   - `QrScannerResultCards`: activa `FLAG_SECURE` al revelar una contraseña Wi-Fi escaneada, la oculta automáticamente en `ON_PAUSE`/`ON_STOP` y bloquea copias repetidas en el botón *«Guardar copia»* (`savedCurrentPayload`).
+   - `QrGeneratorCard`: todos los campos viven exclusivamente en RAM (`remember`), la contraseña Wi-Fi migra a `OutlinedSecureTextField` con `remember { TextFieldState() }` (cero deprecaciones), activa `FLAG_SECURE` + limpieza en `ON_STOP` si hay secreto Wi-Fi visible (sin interferir con el selector SAF) y congela la instantánea `pendingSaveBitmap` + bandera `isSavePickerOpen` al pulsar *«Guardar PNG»*.
+
+6. **Redacción IPv6 RFC 5952, títulos de registro y reglas R8 precisas (`ExportPrivacyRedactor.kt`, `app/proguard-rules.pro`):**
+   - `ExportPrivacyRedactor` cubre direcciones IPv6 comprimidas (`fe80::1a2b:3c4d`, `2001:db8::1`, `::1`), contraseñas Wi-Fi embebidas (`;P:...`) y también redacta `record.title` al exportar o compartir.
+   - `app/proguard-rules.pro` incorpora `-keep` explícitos para `NextToolsFirewallTileService` y `NextToolsQuickCheckTileService`, y acota `ShizukuShellUserService` exclusivamente a su contrato AIDL (`<init>`, `destroy()`, `executeCommand(java.lang.String)`).
+
+7. **Pruebas forenses automatizadas (`Patch3110ForensicSecurityAuditTest.kt`):**
+   - 6 pruebas deterministas JVM que validan los 7 hallazgos, más sincronización de `Patch312SecurityQaAuditTest`, `Patch313RootAndClarityAuditTest`, `WhatsNewChangelogTest` y `Patch319BugfixAuditTest`.
+
+---
+
+## 3. Inventario de Archivos Tocados en esta Entrega
+
+### Archivos nuevos (`5`)
+- `app/src/main/kotlin/com/nexttools/app/data/security/LocalPasswordVaultCrypto.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/components/SavedPasswordEntryCard.kt`
+- `app/src/test/kotlin/com/nexttools/app/Patch3110ForensicSecurityAuditTest.kt`
+- `fastlane/metadata/android/es-ES/changelogs/50.txt`
+- `ENTREGA_COLABORADOR_V3_1_10.md` *(este documento)*
+
+### Archivos modificados (`22`)
+- **Código fuente (`app/src/main`):** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`.
+- **Compilación y R8:** `app/build.gradle.kts`, `app/proguard-rules.pro`.
+- **Pruebas:** `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`.
+- **Documentación:** `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `LEEME_PRIMERO_COMPILACION.md`.
+
+---
+
+## 4. Requisitos Previos en el PC del Colaborador
+
+Consulta [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) si es la primera vez que compilas en esa máquina. Resumen obligatorio:
+
+1. **Java (JDK 21):** requerido por Gradle `9.3.1` + AGP `9.1.1` (el bytecode generado sigue siendo JVM 17).
+2. **Android SDK `37` (`compileSdk = 37`, `targetSdk = 37`)** y Build-Tools actualizados.
+3. **NDK + CMake `>= 3.22.1`** *(recomendado para producción)*: permite compilar `libnexttools_swappy.so` (Android Frame Pacing 120 FPS). Si no están instalados, el proyecto compila automáticamente usando el motor nativo de respaldo salvo que pases `-PrequireSwappyNative=true`.
+4. **Firma Release (fuera de Git):** configurar `keystore.properties` en la raíz (ignorado por `.gitignore`) **o** las variables de entorno `NEXTTOOLS_KEYSTORE_PATH`, `NEXTTOOLS_KEYSTORE_PASSWORD`, `NEXTTOOLS_KEY_ALIAS` y `NEXTTOOLS_KEY_PASSWORD`.
+   - **Nunca** subir `keystore.properties`, `.jks`, `.keystore` ni `.env` al repositorio.
+
+---
+
+## 5. Comandos Exactos de Compilación, Verificación y Firma
+
+> **Nota para Windows:** sustituye `./gradlew` por `.\gradlew.bat`.
+
+### Paso 1 — Validación completa previa al empaquetado
+```bash
+# Puerta completa de calidad, seguridad, Detekt, 285 tests, Lint y Baseline Profile:
+./gradlew verifyPerformanceAndQuality
+
+# Validación en edición estricta de Google Play (sin Root ni REQUEST_INSTALL_PACKAGES):
+./gradlew verifyQuickLocal -PplayStoreStrict=true
+```
+
+### Paso 2 — Compilación de artefactos Release R8 firmados
+
+**A) APK oficial para GitHub Releases / instalación directa (Edición Completa con Root opcional):**
+```bash
+./gradlew assembleRelease -PrequireSwappyNative=true
+./gradlew :app:verifyBaselineProfilePackaging
+```
+- **Salida:** `app/build/outputs/apk/release/app-release.apk`
+- **Nombre sugerido para publicación:** `NextTools-v3.1.10-R8-instalable.apk`
+- *(Si solo deseas probar R8 sin configurar el keystore todavía, añade `-PallowUnsignedReleaseCheck=true`.)*
+
+**B) Bundle `.aab` estricto para Google Play Console (excluye `su`, `sysfs` y `REQUEST_INSTALL_PACKAGES`):**
+```bash
+./gradlew bundleRelease -PplayStoreStrict=true -PrequireSwappyNative=true
+```
+- **Salida:** `app/build/outputs/bundle/release/app-release.aab`
+
+**C) APK Debug (solo para pruebas rápidas sin firma Release):**
+```bash
+./gradlew assembleDebug
+```
+- **Salida:** `app/build/outputs/apk/debug/app-debug.apk`
+
+### Paso 3 — Verificación de tamaño, firma e integridad SHA-256
+
+1. **Tamaño R8 esperado:** `< 3.5 MB` (línea base reciente `~3.0 MB`).
+2. **Verificar firma con `apksigner`:**
+   ```bash
+   apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+   ```
+   Confirmar que coincide con la huella oficial del proyecto (`CN=sthanfv`, SHA-256 `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`).
+3. **Generar hash SHA-256 del APK final para adjuntar en GitHub Releases:**
+   - **Linux/macOS:** `sha256sum app/build/outputs/apk/release/app-release.apk`
+   - **Windows PowerShell:** `Get-FileHash app\build\outputs\apk\release\app-release.apk -Algorithm SHA256`
+
+---
+
+## 6. Checklist QA Obligatorio en Teléfono Físico (`v3.1.10`)
+
+Antes de publicar el APK final, verificar manualmente estos 7 escenarios en un dispositivo real (idealmente actualizando sobre `v3.1.9` para probar la migración en caliente):
+
+- [ ] **1. Migración `v1 → v2` de la Bóveda de Claves (CRÍTICO):**
+  - Tener al menos 1 clave guardada desde `v3.1.9` → actualizar encima con `v3.1.10` → abrir *Herramientas → Utilidades → Claves y Mensajes → Guardadas* → pulsar *Desbloquear* con huella/rostro o PIN del teléfono → comprobar que todas las claves previas siguen intactas y visibles.
+- [ ] **2. Guardado silencioso + fusión del buzón cifrado:**
+  - Con la bóveda bloqueada, ir a *Crear*, generar una clave y pulsar *Copiar* (NO debe pedir biometría en ese momento) → abrir *Guardadas* y desbloquear → la clave recién copiada debe aparecer automáticamente en la lista.
+- [ ] **3. Bloqueo inmediato y anti-doble toque en Bóveda:**
+  - Con la bóveda abierta, minimizar la app (`Home`) y volver → la bóveda debe aparecer bloqueada de nuevo.
+  - Al renombrar o eliminar una entrada, los botones deben bloquearse durante la operación sin duplicar ni fallar con toques rápidos repetidos.
+- [ ] **4. Bóveda de Mensajes (`FLAG_SECURE` y limpieza en segundo plano):**
+  - Escribir texto secreto o llave en *Proteger texto* → intentar tomar captura de pantalla (debe bloquearse) → minimizar la app y volver → llaves, texto de entrada y resultado deben estar limpios.
+- [ ] **5. Escáner y Generador QR (privacidad Wi-Fi y anti-duplicados):**
+  - Escanear un QR Wi-Fi → al mostrar la contraseña, intentar captura de pantalla (bloqueada) y comprobar que al minimizar se oculta; pulsar *Guardar copia* y confirmar que cambia a *Guardado* sin duplicar registros.
+  - En *Generar QR → Wi-Fi*, escribir contraseña (campo seguro oculto), generar QR y pulsar *Guardar PNG* varias veces rápido → debe abrir un único selector del sistema sin apilar diálogos.
+- [ ] **6. Códigos QR maliciosos `tel:` / `sms:`:**
+  - Probar escaneo de un QR con `tel:%252a%252306%2523` o `sms:+5215512345678?body=hola%0Aataque` → debe clasificarse como riesgo alto/revisión sin habilitar botón de llamada/envío directo.
+- [ ] **7. Exportación privada y Mosaicos Rápidos (R8):**
+  - Exportar/compartir un registro del *Historial* con privacidad activada y confirmar que oculta direcciones IPv6 comprimidas, contraseñas Wi-Fi y datos sensibles en el título.
+  - Probar los 4 Mosaicos Rápidos en el panel de Android (*SOS*, *Escáner QR*, *Cortafuegos* y *Monitor Batería/CPU*) en el APK Release R8 para confirmar que ninguno falla por ofuscación.
+
+---
+
+## 7. Commit Sugerido en Español (Política del Repositorio)
+
+> **Recordatorio:** En este repositorio **todos** los mensajes de commit deben escribirse en español (`seguridad:`, `corrección:`, `característica:`, `documentación:`, `refactorización:`). No usar prefijos en inglés (`feat:`, `fix:`, `chore:`).
+
+```bash
+git status
+git add .
+git commit -m "seguridad: aplicar remediaciones forenses DevSecOps y QA del parche v3.1.10 (compilación 50)"
+```
+
+Si también creas etiqueta de lanzamiento tras verificar el APK firmado en teléfono real:
+```bash
+git tag -a v3.1.10 -m "lanzamiento: NextTools v3.1.10 (compilación 50) — endurecimiento forense DevSecOps y QA"
+```

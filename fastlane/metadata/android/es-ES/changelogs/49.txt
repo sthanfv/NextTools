@@ -1,0 +1,5 @@
+Parche 3.1.9 (estabilidad y pulido):
+- Bloqueo de capturas activo solo al desplegar Claves y Mensajes.
+- Desbloqueo de bóveda corregido al pasar de huella a PIN o patrón, refresco tras ajustes de seguridad y confirmación antes de vaciar claves.
+- Protección contra sobrescritura ante error de lectura en bóveda y búsqueda sin tildes.
+- Frases de hasta 10 palabras reales, avisos en Radar Bluetooth, barra inferior sin bloqueos y audio unificado.

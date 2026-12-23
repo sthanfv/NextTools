@@ -99,6 +99,7 @@ fun BleRadarCard(
         stopActiveScan()
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val sessionAlive = AtomicBoolean(true)
+        val errorHandled = AtomicBoolean(false)
         val seenMap = LinkedHashMap<String, BleDeviceItem>()
         bleDevices = emptyList()
         val handle =
@@ -115,25 +116,30 @@ fun BleRadarCard(
               }
             },
             onError = { err ->
-              if (!sessionAlive.get()) return@startBoundedScan
-              mainExecutor.execute {
-                if (!sessionAlive.get()) return@execute
+              if (errorHandled.compareAndSet(false, true)) {
                 sessionAlive.set(false)
-                statusNote = err
-                stopActiveScan()
-                onNotify(err)
+                mainExecutor.execute {
+                  statusNote = err
+                  stopActiveScan()
+                  onNotify(err)
+                }
               }
             },
           )
         if (handle != null) {
           stopHandle = {
             sessionAlive.set(false)
+            errorHandled.set(true)
             handle()
           }
           isScanning = true
           statusNote = "Buscando dispositivos Bluetooth BLE cercanos..."
         } else {
           sessionAlive.set(false)
+          if (errorHandled.compareAndSet(false, true)) {
+            statusNote = "No se pudo iniciar el radar Bluetooth BLE."
+            onNotify(statusNote)
+          }
         }
       }
     }

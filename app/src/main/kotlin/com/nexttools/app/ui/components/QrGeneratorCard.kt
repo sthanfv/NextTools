@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -17,12 +18,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,11 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.scanner.QrCodeGeneratorEngine
 import com.nexttools.app.data.scanner.QrGeneratorType
 import com.nexttools.app.data.scanner.QrWifiSecurity
@@ -71,21 +80,50 @@ fun QrCodeGeneratorCard(
 
   var selectedTypeIndex by rememberSaveable { mutableIntStateOf(0) }
   var urlInput by rememberSaveable { mutableStateOf("") }
-  var textInput by rememberSaveable { mutableStateOf("") }
-  var wifiSsid by rememberSaveable { mutableStateOf("") }
-  // Se mantiene exclusivamente en RAM (sin persistir en Bundle de estado de Activity)
-  var wifiPassword by remember { mutableStateOf("") }
+  // Datos personales (PII) y credenciales Wi-Fi se mantienen exclusivamente en RAM (sin Bundle de Activity)
+  var textInput by remember { mutableStateOf("") }
+  var wifiSsid by remember { mutableStateOf("") }
+  val wifiPasswordState = remember { TextFieldState() }
   var wifiSecurityIndex by rememberSaveable { mutableIntStateOf(0) }
   var showWifiPassword by remember { mutableStateOf(false) }
-  var contactName by rememberSaveable { mutableStateOf("") }
-  var contactPhone by rememberSaveable { mutableStateOf("") }
-  var contactEmail by rememberSaveable { mutableStateOf("") }
+  var contactName by remember { mutableStateOf("") }
+  var contactPhone by remember { mutableStateOf("") }
+  var contactEmail by remember { mutableStateOf("") }
 
   var generatedPayload by remember { mutableStateOf<String?>(null) }
   var generatedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var pendingSaveBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var isSavePickerOpen by remember { mutableStateOf(false) }
   var validationError by remember { mutableStateOf<String?>(null) }
   var isExporting by remember { mutableStateOf(false) }
   val exportLock = remember { AtomicBoolean(false) }
+
+  val currentType = QrGeneratorType.entries[selectedTypeIndex.coerceIn(0, QrGeneratorType.entries.lastIndex)]
+  val currentWifiSecurity = WifiSecurityOptions[wifiSecurityIndex.coerceIn(0, WifiSecurityOptions.lastIndex)]
+  val hasWifiSecretVisible =
+    (currentType == QrGeneratorType.WIFI && (wifiPasswordState.text.isNotEmpty() || showWifiPassword)) ||
+      (generatedPayload?.startsWith("WIFI:", ignoreCase = true) == true && generatedPayload?.contains(";P:") == true)
+
+  val hostWindow = context.findActivityWindow()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(hostWindow, hasWifiSecretVisible) {
+    if (hasWifiSecretVisible) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose {
+      if (hasWifiSecretVisible) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+  }
+  DisposableEffect(lifecycleOwner, hasWifiSecretVisible) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_STOP && hasWifiSecretVisible && !isSavePickerOpen) {
+        wifiPasswordState.clearText()
+        showWifiPassword = false
+        generatedPayload = null
+        generatedBitmap = null
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   LaunchedEffect(generatedPayload) {
     val payload = generatedPayload
@@ -103,7 +141,9 @@ fun QrCodeGeneratorCard(
 
   val savePngLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-      val bmp = generatedBitmap
+      isSavePickerOpen = false
+      val bmp = pendingSaveBitmap ?: generatedBitmap
+      pendingSaveBitmap = null
       if (uri == null || bmp == null || bmp.isRecycled || !exportLock.compareAndSet(false, true)) {
         return@rememberLauncherForActivityResult
       }
@@ -132,9 +172,6 @@ fun QrCodeGeneratorCard(
         }
       }
     }
-
-  val currentType = QrGeneratorType.entries[selectedTypeIndex.coerceIn(0, QrGeneratorType.entries.lastIndex)]
-  val currentWifiSecurity = WifiSecurityOptions[wifiSecurityIndex.coerceIn(0, WifiSecurityOptions.lastIndex)]
 
   GlassCard(
     title = "Crear Código QR (100 % Offline)",
@@ -198,13 +235,12 @@ fun QrCodeGeneratorCard(
         }
         if (currentWifiSecurity != QrWifiSecurity.OPEN) {
           Spacer(modifier = Modifier.height(8.dp))
-          OutlinedTextField(
-            value = wifiPassword,
-            onValueChange = { wifiPassword = it; validationError = null },
+          OutlinedSecureTextField(
+            state = wifiPasswordState,
             label = { Text("Contraseña Wi-Fi") },
-            singleLine = true,
-            visualTransformation =
-              if (showWifiPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            inputTransformation = InputTransformation.maxLengthTrim(128),
+            textObfuscationMode =
+              if (showWifiPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
             modifier = Modifier.fillMaxWidth(),
           )
           TactileTextButton(
@@ -267,7 +303,12 @@ fun QrCodeGeneratorCard(
         val buildResult =
           when (currentType) {
             QrGeneratorType.URL -> QrCodeGeneratorEngine.buildUrlPayload(urlInput)
-            QrGeneratorType.WIFI -> QrCodeGeneratorEngine.buildWifiPayload(wifiSsid, wifiPassword, currentWifiSecurity)
+            QrGeneratorType.WIFI ->
+              QrCodeGeneratorEngine.buildWifiPayload(
+                wifiSsid,
+                wifiPasswordState.text.toString(),
+                currentWifiSecurity,
+              )
             QrGeneratorType.TEXT -> QrCodeGeneratorEngine.buildTextPayload(textInput)
             QrGeneratorType.CONTACT -> QrCodeGeneratorEngine.buildContactPayload(contactName, contactPhone, contactEmail)
           }
@@ -314,8 +355,14 @@ fun QrCodeGeneratorCard(
       AdaptiveActionRow(
         primary = { mod ->
           TactileFilledTonalButton(
-            enabled = !isExporting,
-            onClick = { savePngLauncher.launch("nexttools_qr_${System.currentTimeMillis()}.png") },
+            enabled = !isExporting && !isSavePickerOpen,
+            onClick = {
+              if (isExporting || isSavePickerOpen) return@TactileFilledTonalButton
+              val snap = generatedBitmap?.takeUnless { it.isRecycled } ?: return@TactileFilledTonalButton
+              pendingSaveBitmap = snap
+              isSavePickerOpen = true
+              savePngLauncher.launch("nexttools_qr_${System.currentTimeMillis()}.png")
+            },
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {

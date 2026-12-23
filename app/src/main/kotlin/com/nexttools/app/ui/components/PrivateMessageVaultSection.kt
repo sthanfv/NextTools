@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthTrim
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
@@ -34,8 +34,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.security.PasswordAndVaultCryptoEngine
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,7 +47,7 @@ private const val MAX_EXTRA_KEY_CHARS = 128
 
 /**
  * Sección «Cifrar» de *Claves y Mensajes*: cifra y abre mensajes privados localmente con doble
- * candado (`NX2`) y borrado automático al pausar o salir de la pantalla.
+ * candado (`NX2`), bloqueo `FLAG_SECURE` y borrado automático al pausar o salir de la pantalla.
  */
 @Composable
 internal fun PrivateMessageVaultSection(
@@ -58,10 +60,13 @@ internal fun PrivateMessageVaultSection(
   val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
   val cryptoLock = remember { AtomicBoolean(false) }
+  val wipeEpoch = remember { AtomicLong(0L) }
+  var activeCryptoJob by remember { mutableStateOf<Job?>(null) }
   var inputText by remember { mutableStateOf("") }
-  val masterKeyState = rememberTextFieldState()
+  // Llaves estrictamente en RAM (sin Saver ni serialización en Bundle de Activity)
+  val masterKeyState = remember { TextFieldState() }
   var useExtraKey by remember { mutableStateOf(false) }
-  val extraKeyState = rememberTextFieldState()
+  val extraKeyState = remember { TextFieldState() }
   var showKey by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
   var statusNote by remember { mutableStateOf<String?>(null) }
@@ -77,51 +82,80 @@ internal fun PrivateMessageVaultSection(
   }
 
   fun wipeSensitiveState() {
-    inputText = ""; masterKeyState.clearText(); extraKeyState.clearText(); useExtraKey = false
-    resultText = ""; showKey = false; statusNote = null
+    wipeEpoch.incrementAndGet()
+    activeCryptoJob?.cancel()
+    activeCryptoJob = null
+    inputText = ""
+    masterKeyState.clearText()
+    extraKeyState.clearText()
+    useExtraKey = false
+    resultText = ""
+    showKey = false
+    statusNote = null
+    cryptoLock.set(false)
+    isWorking = false
   }
 
   val hostWindow = LocalContext.current.findActivityWindow()
-  val hasSensitiveContent = resultText.isNotEmpty() || masterKeyState.text.isNotEmpty() || extraKeyState.text.isNotEmpty()
+  val hasSensitiveContent =
+    inputText.isNotEmpty() ||
+      resultText.isNotEmpty() ||
+      masterKeyState.text.isNotEmpty() ||
+      extraKeyState.text.isNotEmpty()
   DisposableEffect(hostWindow, hasSensitiveContent) {
     if (hasSensitiveContent) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    onDispose { hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    onDispose {
+      if (hasSensitiveContent) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
   }
 
-  // Borra claves y mensajes al pausar/salir para impedir capturas en la vista de Apps Recientes
+  // Borra claves y mensajes al pausar/salir e invalida cualquier operación PBKDF2 en vuelo
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) wipeSensitiveState()
     }
     lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    onDispose {
+      wipeSensitiveState()
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
   }
 
   fun runVaultOp(openMessage: Boolean) {
     if (!cryptoLock.compareAndSet(false, true)) return
+    val opEpoch = wipeEpoch.get()
     val textSnap = inputText
     val keySnap = masterKeyState.text.toString()
     val extraSnap = if (useExtraKey) extraKeyState.text.toString() else ""
     isWorking = true
-    scope.launch {
-      try {
-        val res = withContext(Dispatchers.Default) {
-          if (openMessage) PasswordAndVaultCryptoEngine.decryptLocalText(textSnap, keySnap, extraSnap)
-          else PasswordAndVaultCryptoEngine.encryptLocalText(textSnap, keySnap, extraSnap)
+    activeCryptoJob =
+      scope.launch {
+        try {
+          val res =
+            withContext(Dispatchers.Default) {
+              if (openMessage) PasswordAndVaultCryptoEngine.decryptLocalText(textSnap, keySnap, extraSnap)
+              else PasswordAndVaultCryptoEngine.encryptLocalText(textSnap, keySnap, extraSnap)
+            }
+          // Descarta el resultado si ocurrió un borrado por ciclo de vida mientras se calculaba PBKDF2
+          if (wipeEpoch.get() != opEpoch) return@launch
+          if (res.success) resultText = res.outputText
+          statusNote = res.message
+          onNotify(res.message)
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (_: Exception) {
+          if (wipeEpoch.get() == opEpoch) {
+            statusNote = "No se pudo completar la operación en este momento."
+            onNotify("No se pudo completar la operación en este momento.")
+          }
+        } finally {
+          if (wipeEpoch.get() == opEpoch) {
+            cryptoLock.set(false)
+            isWorking = false
+            activeCryptoJob = null
+          }
         }
-        if (res.success) resultText = res.outputText
-        statusNote = res.message
-        onNotify(res.message)
-      } catch (ce: CancellationException) {
-        throw ce
-      } catch (_: Exception) {
-        statusNote = "No se pudo completar la operación en este momento."
-        onNotify("No se pudo completar la operación en este momento.")
-      } finally {
-        cryptoLock.set(false)
-        isWorking = false
       }
-    }
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

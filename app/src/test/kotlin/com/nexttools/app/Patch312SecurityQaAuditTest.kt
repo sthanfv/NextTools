@@ -62,10 +62,13 @@ class Patch312SecurityQaAuditTest {
     )
     assertTrue("El helper de portapapeles debe delegar en AppContainer", vaultClip.contains("scheduleSensitiveClipboardClear"))
     assertFalse("AppContainer no debe leer primaryClip en 2º plano para comparar texto", appContainer.contains("cb.primaryClip?.getItemAt"))
-    assertTrue("La clave Wi-Fi QR debe vivir solo en RAM (remember)", qrCard.contains("var wifiPassword by remember { mutableStateOf(\"\") }"))
+    assertTrue(
+      "La clave Wi-Fi QR debe vivir solo en RAM (remember { TextFieldState() })",
+      qrCard.contains("val wifiPasswordState = remember { TextFieldState() }"),
+    )
     assertFalse(
-      "La clave Wi-Fi QR no debe guardarse en rememberSaveable",
-      qrCard.contains("var wifiPassword by rememberSaveable"),
+      "La clave Wi-Fi QR no debe guardarse en rememberSaveable ni rememberTextFieldState",
+      qrCard.contains("var wifiPassword by rememberSaveable") || qrCard.contains("rememberTextFieldState("),
     )
   }
 

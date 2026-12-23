@@ -21,6 +21,14 @@ internal object QrPayloadParsers {
     return SHORTHAND_OR_NUMERIC_IP_REGEX.matches(clean)
   }
 
+  private val SAFE_PHONE_RECIPIENT_REGEX = Regex("^[+0-9\\s().-]{3,24}$")
+
+  fun hasControlChars(raw: String): Boolean =
+    raw.any { it.code < 0x20 || it.code == 0x7F }
+
+  fun isSafePhoneRecipient(raw: String): Boolean =
+    SAFE_PHONE_RECIPIENT_REGEX.matches(raw.trim())
+
   fun decodePercentBasic(raw: String): String {
     val out = StringBuilder(raw.length)
     var i = 0
@@ -37,6 +45,17 @@ internal object QrPayloadParsers {
       i++
     }
     return out.toString()
+  }
+
+  /** Decodifica porcentajes iterativamente (máx. 3 rondas) para detectar doble o triple codificación. */
+  fun decodePercentIteratively(raw: String, maxRounds: Int = 3): String {
+    var current = raw
+    repeat(maxRounds) {
+      val next = decodePercentBasic(current)
+      if (next == current) return current
+      current = next
+    }
+    return current
   }
 
   fun escapeJsonText(raw: String): String =

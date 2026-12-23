@@ -254,16 +254,10 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   fun toggleSpeakerWaterCleaner(onNotify: (String) -> Unit) {
     if (_isSpeakerCleaning.value) {
-      speakerCleanJob?.cancel()
-      speakerCleanJob = null
-      container.governanceRepository.stopSpeakerWaterEjection()
-      _isSpeakerCleaning.value = false
+      stopActiveAudioJobs()
       return
     }
-    stereoTestJob?.cancel()
-    stereoTestJob = null
-    container.governanceRepository.stopSpeakerWaterEjection()
-    _isStereoTesting.value = false
+    stopActiveAudioJobs()
     var launchedJob: Job? = null
     launchedJob =
       viewModelScope.launch {
@@ -283,16 +277,10 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
 
   fun runStereoSpeakerTest(onNotify: (String) -> Unit, onCompleted: () -> Unit = {}) {
     if (_isStereoTesting.value) {
-      stereoTestJob?.cancel()
-      stereoTestJob = null
-      container.governanceRepository.stopSpeakerWaterEjection()
-      _isStereoTesting.value = false
+      stopActiveAudioJobs()
       return
     }
-    speakerCleanJob?.cancel()
-    speakerCleanJob = null
-    container.governanceRepository.stopSpeakerWaterEjection()
-    _isSpeakerCleaning.value = false
+    stopActiveAudioJobs()
     var launchedJob: Job? = null
     launchedJob =
       viewModelScope.launch {

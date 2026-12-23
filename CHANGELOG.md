@@ -11,7 +11,39 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.8] — Compilación `48` (Actual)
+## [3.1.10] — Compilación `50` (Actual)
+
+### Parche de Endurecimiento Forense DevSecOps, Criptografía Hardware y Concurrencia QA
+- **Bóveda de mensajes sin persistencia en `Bundle` y anti-carreras (`PrivateMessageVaultSection.kt`):** sustituye `rememberTextFieldState()` por `remember { TextFieldState() }` exclusivo en RAM para llaves, introduce control de época `wipeEpoch` + cancelación de `activeCryptoJob` al salir a segundo plano (`ON_PAUSE`/`ON_STOP`) para evitar que un descifrado tardío reescriba texto en claro tras la limpieza, incluye `inputText` dentro de `FLAG_SECURE` y condiciona `clearFlags(FLAG_SECURE)` en `onDispose`.
+- **Cifrado híbrido v2 vinculado a autenticación del dispositivo y anti-carreras en bóveda de claves (`LocalPasswordVaultCrypto.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `SavedPasswordEntryCard.kt`):**
+  - Introduce formato de sobre cifrado híbrido `NTKV2` (`AES-256-GCM` efímero envuelto con par `RSA-2048 OAEP` en `AndroidKeyStore` con `setUserAuthenticationRequired(true)` y ventana autenticada de 30 s) con migración transparente desde el formato anterior `v1`.
+  - El guardado automático al copiar claves nuevas cifra de forma asíncrona con la clave pública hacia un buzón cifrado (`local_password_vault_inbox.enc`) sin exigir biometría en ese instante ni sobrescribir el archivo principal bloqueado; al desbloquear, el buzón se fusiona y sella atómicamente con la clave privada autenticada por hardware.
+  - Introduce `VaultReadResult.AuthRequired` ante `UserNotAuthenticatedException`, bloquea doble toque destructivo en renombrar/eliminar/vaciar mediante candado `isMutating` y cancela lecturas/mutaciones pendientes en `ON_PAUSE` y `onDispose` con `lockEpoch`.
+- **Validación estricta de URIs compartidas antes de consultar `ContentResolver` (`IncomingShareIntentResolver.kt`, `MainActivity.kt`):** exige `IncomingShareIntentResolver.isSafeShareUri(uri, packageName)` antes de invocar `contentResolver.getType(...)` o leer `OpenableColumns.DISPLAY_NAME`, neutralizando el acceso anticipado a proveedores internos o rutas anómalas.
+- **Defensa reforzada en códigos QR de llamada y SMS (`QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`):** añade decodificación iterativa (`decodePercentIteratively` hasta 3 rondas), detección de caracteres de control y validación estricta de sintaxis telefónica (`isSafePhoneRecipient`), anulando `actionableUrl` ante doble codificación o símbolos USSD camuflados.
+- **Privacidad de pantalla y control anti-doble toque en QR (`QrScannerResultCards.kt`, `QrGeneratorCard.kt`):** activa `FLAG_SECURE` mientras se muestra una contraseña Wi-Fi escaneada o se genera un QR de red Wi-Fi (con ocultamiento automático en `ON_PAUSE`/`ON_STOP`), migra todos los campos del generador QR a estado efímero en RAM (con `OutlinedSecureTextField` para clave Wi-Fi), evita copias duplicadas en «Guardar copia» y congela el bitmap + selector SAF en «Guardar PNG» para impedir ventanas apiladas.
+- **Redacción IPv6 completa, títulos de registro y reglas R8 precisas (`ExportPrivacyRedactor.kt`, `app/proguard-rules.pro`):** amplía `IPV6_REGEX` para cubrir formatos comprimidos RFC 5952 (`fe80::1a2b:3c4d`, `2001:db8::1`, `::1`), redacta contraseñas Wi-Fi embebidas (`;P:...`) y el campo `title` de los registros exportados; añade reglas `-keep` explícitas para `NextToolsFirewallTileService` y `NextToolsQuickCheckTileService` y acota `ShizukuShellUserService` exclusivamente a su contrato AIDL.
+
+---
+
+## [3.1.9] — Compilación `49`
+
+### Parche de Estabilidad, Privacidad de Pantalla y Pulido Integral
+- **Protección anti-capturas acotada a la tarjeta abierta (`PasswordAndVaultCard.kt`):** mueve `FLAG_SECURE` dentro del cuerpo desplegado de `CollapsibleGlassCard` para evitar bloquear capturas de pantalla en *Equipo* o *Red* mientras *Claves y Mensajes* permanece plegada.
+- **Desbloqueo fiable en MIUI/HyperOS, confirmación y recuperación de bóveda (`SavedPasswordsVaultSection.kt`, `LocalPasswordVaultStore.kt`):**
+  - `ON_PAUSE` bloquea únicamente una bóveda ya abierta sin cancelar un `BiometricPrompt` en curso (evita abortar el cambio de huella a PIN/patrón en MIUI/HyperOS y otros OEMs); `ON_STOP` y `onDispose` mantienen la cancelación y limpieza total.
+  - Refresca `isDeviceSecure` en `ON_RESUME` al volver desde *Ajustes de seguridad*.
+  - Añade diálogo `AlertDialog` de confirmación antes de vaciar todas las claves guardadas.
+  - Introduce `VaultReadResult` (`Success` / `ReadError`) para impedir sobrescribir un archivo cifrado existente si falla el descifrado, borra a ceros los búferes en claro en memoria (`Arrays.fill`), normaliza búsqueda sin tildes y adopta `LocalLocale.current.platformLocale`.
+- **Generador de claves coherente (`PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`):** amplía el tope interno de frases memorables a `10` palabras (alineado con el deslizador `4..10`) y normaliza automáticamente el largo mediante `normalizeConfigForMode` al cambiar entre *Clave*, *Frase* y *PIN*.
+- **Radar Bluetooth BLE, barra inferior y pruebas de audio (`BleRadarCard.kt`, `NavigationBars.kt`, `ToolsSensorsViewModel.kt`):**
+  - Separa `errorHandled` de `sessionAlive` en `BleRadarCard` para no perder mensajes de error síncronos al iniciar el escáner BLE.
+  - Desplaza la barra inferior completamente fuera del área táctil (`resolveDockHiddenTranslationY`) cuando se oculta con animaciones desactivadas, manteniendo la composición intacta a 60/120 FPS.
+  - Unifica `stopActiveAudioJobs()` en `toggleSpeakerWaterCleaner` y `runStereoSpeakerTest` para cancelar cualquier prueba previa del auricular superior.
+
+---
+
+## [3.1.8] — Compilación `48`
 
 ### Auditoría Proactiva de Resiliencia y Campos Seguros Modernos
 - **Desbloqueo y bóveda cifrada más sólidos (`DeviceLockAuthenticator.kt`, `LocalPasswordVaultStore.kt`, `PasswordAndVaultCard.kt`):** envuelve `BiometricPrompt.Builder(...).build()` dentro del `try/catch` para garantizar el respaldo a `KeyguardManager`, protege `writeEntriesLocked` con `runCatching` y limpieza de `.tmp`, y mueve `saveEntry(...)` a `Dispatchers.IO` para evitar trabajo de `AndroidKeyStore`/`StrongBox` en el hilo principal.

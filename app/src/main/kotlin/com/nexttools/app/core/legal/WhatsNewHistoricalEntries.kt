@@ -1,13 +1,93 @@
 package com.nexttools.app.core.legal
 
 /**
- * Entradas históricas del catálogo «¿Qué hay de nuevo?» (compilaciones 29–36) redactadas
+ * Entradas históricas del catálogo «¿Qué hay de nuevo?» (compilaciones 29–40) redactadas
  * en español cotidiano comprensible para cualquier usuario y separadas por modularidad.
  */
 internal object WhatsNewHistoricalEntries {
 
   val LEGACY_ENTRIES: List<WhatsNewEntry> =
     listOf(
+      WhatsNewEntry(
+        versionCode = 40,
+        versionName = "3.0.0",
+        headline = "NextTools 3.0: listo para Android 17, mayor privacidad y fluidez",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Android 17",
+              title = "Compatibilidad completa de Android 8 a Android 17",
+              detail =
+                "Incluye permiso guiado de Red local para revisar tu Wi-Fi y dispositivos cercanos, " +
+                  "avisos de progreso en vivo y soporte para ventanas redimensionables.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Privacidad",
+              title = "Archivos compartidos seguros y sin permiso de galería",
+              detail =
+                "Protege los archivos que abres desde otras apps, elige fotos con el selector oficial de " +
+                  "Android sin pedir permiso a toda tu galería y mantiene los permisos al mínimo.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Fluidez",
+              title = "Mayor estabilidad y mejor respuesta en toda la app",
+              detail =
+                "Ajusta la vista al cambiar de orientación o tamaño de pantalla, guarda tus accesos " +
+                  "favoritos sin trabas y pule la estabilidad general en teléfonos de cualquier gama.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Guías",
+              title = "Explicaciones claras en cada herramienta",
+              detail =
+                "Actualiza textos en el buscador rápido, chequeo técnico de 10 pruebas, bloqueo local de " +
+                  "Internet y sección de privacidad.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
+        versionCode = 39,
+        versionName = "2.9.8",
+        headline = "Modo Negro Puro AMOLED, notificaciones ordenadas y velocidad real",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "AMOLED",
+              title = "Modo Negro Puro para ahorrar batería en pantallas OLED",
+              detail =
+                "Activa fondos en negro absoluto en Apariencia conservando colores vivos y texto nítido " +
+                  "sin cambiar el modo claro.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Sistema",
+              title = "Avisos agrupados, progreso en vivo y pantallas grandes",
+              detail =
+                "Ordena las notificaciones para no llenar tu barra superior, muestra escaneos en curso " +
+                  "y adapta el diseño a tablets, plegables y ventanas libres.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Internet",
+              title = "Respuesta real al router y velocidad en MB/s",
+              detail =
+                "Mide el tiempo real de respuesta hacia tu router y muestra la velocidad de descarga en " +
+                  "MB/s y Mbps para entender mejor tu conexión.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Diseño",
+              title = "Transiciones suaves y guías antes de cada escaneo",
+              detail =
+                "Mejora la fluidez de la ventana de novedades, añade herramientas favoritas y muestra " +
+                  "explicaciones claras antes de iniciar análisis.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+          ),
+      ),
       WhatsNewEntry(
         versionCode = 38,
         versionName = "2.9.8",

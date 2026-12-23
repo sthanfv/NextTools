@@ -94,13 +94,6 @@ fun PasswordAndVaultCard(
     generatedSecret = PasswordAndVaultCryptoEngine.generate(next)
   }
 
-  val hostWindow = context.findActivityWindow()
-  // Bloqueo anti-capturas y anti-grabación (igual que WhatsApp/bancos) en Crear y Guardadas
-  DisposableEffect(hostWindow, activeSection) {
-    if (activeSection == 0 || activeSection == 2) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    onDispose { hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-  }
-
   CollapsibleGlassCard(
     title = "Claves y Mensajes",
     subtitle = "Generador poscuántico, bóveda y cifrado local",
@@ -109,6 +102,16 @@ fun PasswordAndVaultCard(
     externalExpandNonce = externalExpandNonce,
     modifier = modifier,
   ) {
+    val hostWindow = context.findActivityWindow()
+    val applyCardSecureFlag = activeSection == 0 || activeSection == 2
+    // Bloqueo anti-capturas solo mientras la tarjeta está desplegada en Crear o Guardadas
+    DisposableEffect(hostWindow, applyCardSecureFlag) {
+      if (applyCardSecureFlag) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      onDispose {
+        if (applyCardSecureFlag) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
+    }
+
     val sectionLabels = listOf("Crear", "Cifrar", "Guardadas")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       sectionLabels.forEachIndexed { index, label ->
@@ -133,7 +136,7 @@ fun PasswordAndVaultCard(
           PasswordGeneratorMode.entries.forEach { mode ->
             TactileFilterChip(
               selected = config.mode == mode,
-              onClick = { updateConfigAndRegenerate(config.copy(mode = mode)) },
+              onClick = { updateConfigAndRegenerate(PasswordAndVaultCryptoEngine.normalizeConfigForMode(config, mode)) },
               label = { Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
               modifier = Modifier.weight(1f),
             )
@@ -160,15 +163,19 @@ fun PasswordAndVaultCard(
               val entropySnap = strength.entropyBits
               copyVaultSecretWithAutoClear(context, secretSnap, "Clave NextTools")
               scope.launch {
-                val saved =
+                val (saved, vaultNeedsReview) =
                   withContext(Dispatchers.IO) {
                     if (DeviceLockAuthenticator.isDeviceSecure(context)) {
-                      LocalPasswordVaultStore.saveEntry(context, secretSnap, modeLabelSnap, entropySnap) != null
-                    } else false
+                      val stored = LocalPasswordVaultStore.saveEntry(context, secretSnap, modeLabelSnap, entropySnap) != null
+                      stored to (!stored && LocalPasswordVaultStore.hasSavedFile(context))
+                    } else false to false
                   }
                 onNotify(
-                  if (saved) "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
-                  else "Copiada. Se borrará sola del portapapeles en 45 s.",
+                  when {
+                    saved -> "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
+                    vaultNeedsReview -> "Copiada (se borra en 45 s). Revisa «Guardadas» antes de añadir nuevas claves."
+                    else -> "Copiada. Se borrará sola del portapapeles en 45 s."
+                  },
                 )
               }
             },

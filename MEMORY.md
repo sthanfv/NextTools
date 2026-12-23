@@ -2729,3 +2729,116 @@ Auditoría proactiva de fallas escondidas en llamadas nativas del SDK Android y 
 - `.\gradlew.bat assembleRelease`: ✅ `BUILD SUCCESSFUL in 7m 23s` (R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`, `C:/Users/Sthan/nexttools-release.jks`):**
   - `NextTools-v3.1.8-R8-instalable.apk`: `3,170,063` bytes (`3.02 MB`) | SHA-256 `C58A4D4DC1374E841434743763F8A73458C809457511257994D4B402BDF63926`.
+
+---
+
+## Registro de Cierre — Auditoría Integral y Parche de Estabilidad v3.1.9 (Compilación 49)
+
+### Qué cambió
+1. **Protección anti-capturas acotada al contenido desplegado (`PasswordAndVaultCard.kt`):**
+   - Movido `DisposableEffect` de `WindowManager.LayoutParams.FLAG_SECURE` dentro del cuerpo expandido de `CollapsibleGlassCard` (condicionado a `applyCardSecureFlag = activeSection == 0 || activeSection == 2` tanto al añadir como al limpiar), evitando bloquear capturas de pantalla en *Equipo* o *Red* mientras *Claves y Mensajes* permanece plegada (con `beyondViewportPageCount = 1`).
+2. **Desbloqueo de bóveda compatible con MIUI/HyperOS, confirmación y recuperación (`SavedPasswordsVaultSection.kt`, `LocalPasswordVaultStore.kt`):**
+   - En `ON_PAUSE`, solo se bloquea una bóveda ya abierta (`if (isUnlocked) lockVaultInMemory()`) sin cancelar `activeSignal`, evitando abortar el `BiometricPrompt` al pasar de huella a PIN/patrón en MIUI/HyperOS y otros fabricantes; `ON_STOP` y `onDispose` conservan la cancelación y limpieza total.
+   - `isDeviceSecure` pasa a estado reactivo refrescado en `ON_RESUME` al volver desde *Ajustes de seguridad*.
+   - Añadido `AlertDialog` de confirmación explícita antes de ejecutar `LocalPasswordVaultStore.clearAll(context)`.
+   - Introducido `sealed class VaultReadResult` (`Success` / `ReadError`) en `LocalPasswordVaultStore` para impedir sobrescribir un archivo cifrado existente cuando falla el descifrado, con tarjeta de aviso y opción consciente de restablecimiento en pantalla; limpieza a ceros (`Arrays.fill`) de búferes temporales en claro tanto al leer como al cifrar.
+   - Búsqueda interna de la bóveda normalizada sin tildes (`LocalPasswordVaultStore.normalizeSearchText`) y formato de fecha migrado a `LocalLocale.current.platformLocale`.
+3. **Coherencia del generador de claves (`PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`):**
+   - Ampliado el límite superior de frases memorables de `8` a `10` palabras en `generatePassphrase` y `evaluateStrength` para coincidir con el deslizador `4..10`.
+   - Añadido `normalizeConfigForMode(...)` para ajustar automáticamente `length` y `wordCount` a rangos válidos al alternar entre *Clave* (`12..64`), *Frase* (`4..10`) y *PIN* (`4..12`).
+4. **Radar Bluetooth BLE, barra inferior sin animaciones y audio unificado (`BleRadarCard.kt`, `NavigationBars.kt`, `ToolsSensorsViewModel.kt`):**
+   - Separada la bandera atómica `errorHandled` de `sessionAlive` en `BleRadarCard` para que errores síncronos al iniciar el escáner BLE nunca se silencien antes de llegar al hilo principal.
+   - Extraída la función pura `resolveDockHiddenTranslationY` en `NavigationBars.kt` para desplazar la barra inferior completamente fuera del área táctil al ocultarse incluso con animaciones desactivadas (manteniendo cero destrucción de composición a 60/120 FPS).
+   - Unificadas las cancelaciones en `toggleSpeakerWaterCleaner` y `runStereoSpeakerTest` mediante `stopActiveAudioJobs()` para cancelar también cualquier prueba activa del auricular superior.
+5. **Versionado, Novedades y pruebas de regresión (`app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `Patch319BugfixAuditTest.kt`):**
+   - Subida a `3.1.9` (`versionCode = 49`), entrada de novedades en español cotidiano sin tecnicismos (moviendo `2.9.8 / 39` a `WhatsNewHistoricalEntries.kt` para mantener todos los archivos `≤ 450` líneas), notas Fastlane `49.txt` (≤ 500 caracteres) y nueva suite `Patch319BugfixAuditTest`.
+
+### Por qué cambió
+Auditoría proactiva completa del proyecto orientada al parche `3.1.9` (Compilación `49`) para eliminar 7 fallos reales de privacidad, pérdida potencial de datos en bóveda, compatibilidad OEM de autenticación, coherencia del generador de claves, notificaciones de error BLE, toques interceptados en dock invisible y concurrencia de pruebas de audio.
+
+### Archivos afectados
+- **Nuevos:** `app/src/test/kotlin/com/nexttools/app/Patch319BugfixAuditTest.kt`, `fastlane/metadata/android/es-ES/changelogs/49.txt`.
+- **Modificados:** `app/build.gradle.kts`, `LocalPasswordVaultStore.kt`, `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`, `BleRadarCard.kt`, `NavigationBars.kt`, `ToolsSensorsViewModel.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Mantener la arquitectura de composición viva en `NextToolsBottomDock` (sin `early return`) para conservar compatibilidad con `UiFluidityAndThemeToggleAuditTest` y fluidez 60/120 FPS, resolviendo el bloqueo táctil mediante desplazamiento fuera de pantalla al concluir el desvanecimiento (`hideProgress >= 0.99f`).
+- Trasladar la entrada histórica `2.9.8` (`versionCode = 39`) a `WhatsNewHistoricalEntries.kt` para mantener `WhatsNewChangelogCatalog.kt` (`424` líneas) y `WhatsNewHistoricalEntries.kt` (`315` líneas) holgadamente por debajo del tope inmutable de `450` líneas.
+
+### Estado actual del sistema
+- **Versión:** `3.1.9` (`versionCode = 49`) — Validado localmente en ambas ediciones (Completa con Root opcional y Estricta Google Play).
+- `./gradlew verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 2m 7s` (`0` incidencias Detekt, `0` warnings en `:app:compileDebugKotlin`, 100 % pruebas unitarias/Robolectric/Compose aprobadas).
+- `./gradlew verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 1m 5s` (`0` incidencias Detekt, 100 % pruebas aprobadas en edición estándar Google Play).
+- `compile_applet`: ✅ Compilación satisfactoria verificada.
+- Todos los archivos `.kt` modificados cumplen `≤ 450` líneas (máximo `434` en `SavedPasswordsVaultSection.kt`).
+
+
+---
+
+## Registro de Cierre — Remediación Forense DevSecOps y QA v3.1.10 (Compilación 50)
+
+### Qué cambió
+Se implementaron y verificaron de extremo a extremo las **7 remediaciones** identificadas en la auditoría forense de hacking ético (DevSecOps) y QA sobre flujos de interfaz, criptografía local, concurrencia y exportación:
+
+1. **Bóveda de mensajes solo en RAM y anti-carreras (`PrivateMessageVaultSection.kt`):**
+   - Sustituido `rememberTextFieldState()` por `remember { TextFieldState() }` exclusivo en RAM para `masterKeyState` y `extraKeyState`, evitando persistencia de llaves en el `Bundle` de `savedInstanceState`.
+   - Añadidos `wipeEpoch: AtomicLong` y cancelación de `activeCryptoJob` dentro de `wipeSensitiveState()` (disparado en `ON_PAUSE`/`ON_STOP` y botón *Limpiar*) para impedir que un descifrado asíncrono tardío sobreescriba texto en claro tras la limpieza.
+   - Incorporado `inputText.isNotEmpty()` en `hasSensitiveContent` para `FLAG_SECURE` y limpieza condicionada en `onDispose` (`if (hasSensitiveContent) hostWindow?.clearFlags(FLAG_SECURE)`).
+2. **Criptografía híbrida `NTKV2` vinculada a hardware/biometría y candados anti-carreras en Bóveda de Claves (`LocalPasswordVaultCrypto.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `SavedPasswordEntryCard.kt`):**
+   - Nuevo módulo `LocalPasswordVaultCrypto` con formato híbrido `NTKV2` (`AES-256-GCM` efímero envuelto por par `RSA-2048 OAEP` en `AndroidKeyStore` con `setUserAuthenticationRequired(true)` y ventana autenticada de 30 s) más descifrado/migración automática transparente desde `v1` y eliminación de la clave heredada.
+   - `LocalPasswordVaultStore.saveEntry(...)` cifra cada nueva clave copiada con la clave pública hacia un buzón cifrado (`local_password_vault_inbox.enc`) sin exigir biometría en el acto ni sobrescribir el archivo principal; al desbloquear (`loadEntriesResult()`), el buzón se drena, deduplica y sella atómicamente con la clave privada autenticada.
+   - Añadido `VaultReadResult.AuthRequired` ante `UserNotAuthenticatedException`, `lockEpoch` + cancelación de `activeVaultJob` en `ON_PAUSE`/`onDispose`, extracción de `SavedPasswordEntryCard.kt` (`≤ 450` líneas) y candado `isMutating` para impedir dobles toques destructivos en renombrar/eliminar/vaciar.
+3. **Validación estricta de URIs compartidas previa a `ContentResolver` (`IncomingShareIntentResolver.kt`, `MainActivity.kt`):**
+   - `IncomingShareIntentResolver.resolvePayload` ahora recibe `ownPackageName` y lo propaga a `isSafeShareUri(...)`.
+   - `MainActivity.extractSafeSharePayloadIo` valida cada URI con `IncomingShareIntentResolver.isSafeShareUri(uri, packageName)` **antes** de consultar `contentResolver.getType(uri)` o `OpenableColumns.DISPLAY_NAME`.
+4. **Defensa contra doble/triple codificación y caracteres de control en QR `tel:` / `sms:` (`QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`):**
+   - Añadidos `decodePercentIteratively(raw, maxRounds = 3)`, `hasControlChars(...)` e `isSafePhoneRecipient(...)`.
+   - `auditTelScheme` y `auditSmsScheme` bloquean códigos USSD camuflados, caracteres de control y sintaxis telefónica inválida anulando `actionableUrl = null`.
+5. **Privacidad de pantalla y control anti-doble toque en Escáner y Generador QR (`QrScannerResultCards.kt`, `QrGeneratorCard.kt`):**
+   - `QrScannerResultCards`: `FLAG_SECURE` activo al revelar contraseña Wi-Fi, ocultamiento automático en `ON_PAUSE`/`ON_STOP` y candado `savedCurrentPayload` en *«Guardar copia»* para evitar registros duplicados.
+   - `QrGeneratorCard`: todos los campos migrados a estado efímero solo en RAM (`remember`), contraseña Wi-Fi migrada a `OutlinedSecureTextField` con `remember { TextFieldState() }` (cero deprecaciones), `FLAG_SECURE` + limpieza en `ON_STOP` cuando hay secreto Wi-Fi visible (sin interferir con el selector SAF) y candado `isSavePickerOpen` + instantánea `pendingSaveBitmap` en *«Guardar PNG»*.
+6. **Redacción IPv6 RFC 5952, contraseñas Wi-Fi, títulos de registro y reglas R8 precisas (`ExportPrivacyRedactor.kt`, `app/proguard-rules.pro`):**
+   - `ExportPrivacyRedactor` amplía `IPV6_REGEX` para cubrir formatos comprimidos (`fe80::1a2b:3c4d`, `2001:db8::1`, `::1`), añade `WIFI_PASS_INLINE_REGEX` (`;P:...`) y redacta también `record.title` al exportar o compartir.
+   - `app/proguard-rules.pro` agrega reglas `-keep` explícitas para `NextToolsFirewallTileService` y `NextToolsQuickCheckTileService` y acota `ShizukuShellUserService` exclusivamente a sus constructores, `destroy()` y `executeCommand(java.lang.String)`.
+7. **Versionado, Novedades y Pruebas de Regresión (`app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `Patch3110ForensicSecurityAuditTest.kt`):**
+   - Subida a `3.1.10` (`versionCode = 50`), entrada en español cotidiano sin tecnicismos (moviendo `3.0.0 / 40` a `WhatsNewHistoricalEntries.kt`), notas Fastlane `50.txt` y 6 nuevas pruebas en `Patch3110ForensicSecurityAuditTest`.
+
+### Por qué cambió
+Respuesta directa a la solicitud del usuario para remediar de forma integral las 7 vulnerabilidades y riesgos de concurrencia QA detectados en la auditoría forense DevSecOps de NextTools.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/data/security/LocalPasswordVaultCrypto.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/SavedPasswordEntryCard.kt`, `app/src/test/kotlin/com/nexttools/app/Patch3110ForensicSecurityAuditTest.kt`, `fastlane/metadata/android/es-ES/changelogs/50.txt`.
+- **Modificados:** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `app/proguard-rules.pro`, `app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`, `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Buzón cifrado con clave pública (`local_password_vault_inbox.enc`) + sobre híbrido `NTKV2`:** Permite seguir guardando automáticamente en segundo plano cada clave nueva copiada sin interrumpir al usuario con un prompt biométrico, manteniendo las claves privadas de lectura estrictamente protegidas por `AndroidKeyStore` con autenticación del dispositivo (`setUserAuthenticationRequired(true)`).
+- **Extracción de `SavedPasswordEntryCard.kt` y traslado de `3.0.0 / 40` a `WhatsNewHistoricalEntries.kt`:** Garantiza el cumplimiento estricto de `≤ 450` líneas por archivo `.kt` (máximo `447` en `BarcodeSecurityAnalyzer.kt`) y baja complejidad en Detekt.
+- **Actualización de `Patch312SecurityQaAuditTest` para `OutlinedSecureTextField` en `QrGeneratorCard`:** Conserva el contrato de clave Wi-Fi exclusiva en RAM (`remember { TextFieldState() }`, prohibiendo `rememberSaveable` y `rememberTextFieldState`) mientras elimina el último uso heredado de `PasswordVisualTransformation`.
+
+### Estado actual del sistema
+- **Versión:** `3.1.10` (`versionCode = 50`) — Validado localmente en edición Completa (Root opcional) y edición Estricta Google Play.
+- `./gradlew verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 38s` (`0` incidencias Detekt, `0` warnings en compilación Kotlin main/test, `285/285` pruebas unitarias aprobadas).
+- `./gradlew verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 47s` (`0` incidencias Detekt, `0` warnings, `285/285` pruebas aprobadas en edición estándar Google Play).
+- `compile_applet`: ✅ Compilación satisfactoria verificada (`Build succeeded - the applet is compiled`).
+- **Regla arquitectónica (`≤ 450` líneas `.kt`):** ✅ 100 % cumplida (máximo `447` líneas en `BarcodeSecurityAnalyzer.kt`).
+- **Documentación (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `fastlane/metadata/android/es-ES/changelogs/50.txt`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Guía de Entrega para Colaborador en PC (`v3.1.10` / Compilación 50)
+
+### Qué cambió
+- **Nuevo documento `ENTREGA_COLABORADOR_V3_1_10.md`:** consolida en un solo instructivo en español el estado verificado del parche `v3.1.10` (`versionCode = 50`), el detalle de las 7 remediaciones forenses DevSecOps/QA, el inventario de archivos nuevos y modificados, los requisitos de entorno en PC (JDK 21, SDK 37, NDK/CMake y keystore fuera de Git), los comandos exactos para compilar y firmar tanto el APK oficial como el `.aab` estricto de Google Play (`-PplayStoreStrict=true`), la verificación `apksigner`/SHA-256, el checklist QA de 7 puntos en teléfono físico (incluyendo la migración `v1 → v2` de la bóveda) y el comando de commit en español.
+- **Actualizado `LEEME_PRIMERO_COMPILACION.md`:** enlazada la nueva guía de entrega en primer lugar y sincronizadas las referencias de versión (`v3.1.10` / `versionCode = 50`) y SDK (`Android SDK 37`).
+
+### Por qué cambió
+El usuario solicitó dejar toda la guía de compilación, verificación, firma y QA documentada en el repositorio porque otro colaborador compilará el paquete final en su PC.
+
+### Archivos afectados
+- **Nuevo:** `ENTREGA_COLABORADOR_V3_1_10.md`.
+- **Modificados:** `LEEME_PRIMERO_COMPILACION.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Ubicar `ENTREGA_COLABORADOR_V3_1_10.md` en la raíz del repositorio y referenciarlo al inicio de `LEEME_PRIMERO_COMPILACION.md` para descubrimiento inmediato sin alterar los estándares permanentes (`BUILD_AND_OPTIMIZATION_STANDARDS.md`, `VERIFICATION_AND_APK_QA_GUIDE.md`).
+
+### Estado actual del sistema
+- Cambio exclusivamente documental (cero archivos de código o configuración modificados); las verificaciones vigentes (`./gradlew verifyQuickLocal`, `./gradlew verifyQuickLocal -PplayStoreStrict=true` con `285/285` pruebas y `0` incidencias Detekt, y `compile_applet`) permanecen intactas y válidas.

@@ -184,6 +184,12 @@
 -keep public class com.nexttools.app.service.NextToolsQrTileService {
     public <init>();
 }
+-keep public class com.nexttools.app.service.NextToolsFirewallTileService {
+    public <init>();
+}
+-keep public class com.nexttools.app.service.NextToolsQuickCheckTileService {
+    public <init>();
+}
 -keep public class com.nexttools.app.core.notification.NotificationActionReceiver {
     public <init>();
 }
@@ -230,7 +236,8 @@
 -keep class com.nexttools.app.core.privilege.ShizukuShellUserService {
     public <init>();
     public <init>(android.content.Context);
-    *;
+    public void destroy();
+    public java.lang.String executeCommand(java.lang.String);
 }
 -dontwarn rikka.shizuku.**
 -dontwarn moe.shizuku.**

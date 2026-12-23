@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import android.view.WindowManager
 import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
@@ -73,9 +78,29 @@ fun QrAuditResultCard(
   sourceLabel: String? = null,
 ) {
   var revealWifiPassword by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
+  var savedCurrentPayload by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
   var isInspectingRedirect by remember(current.rawValue, current.timestampMs) { mutableStateOf(false) }
   var redirectResult by remember(current.rawValue, current.timestampMs) {
     mutableStateOf<QrRedirectInspectionResult?>(null)
+  }
+
+  val hostWindow = context.findActivityWindow()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  // Bloquea capturas y miniaturas únicamente mientras la contraseña Wi-Fi del QR esté visible
+  DisposableEffect(hostWindow, revealWifiPassword) {
+    if (revealWifiPassword) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose {
+      if (revealWifiPassword) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+  }
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+        revealWifiPassword = false
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   LaunchedEffect(isInspectingRedirect, current.rawValue) {
@@ -379,7 +404,10 @@ fun QrAuditResultCard(
       }
 
       TactileOutlinedButton(
+        enabled = !savedCurrentPayload,
         onClick = {
+          if (savedCurrentPayload) return@TactileOutlinedButton
+          savedCurrentPayload = true
           val (safeSummary, safeJson) = BarcodeSecurityAnalyzer.sanitizeQrForHistoryPersistence(current)
           onSaveScanToHistory(
             "${current.formatLabel} • ${current.semanticCategory}",
@@ -391,7 +419,7 @@ fun QrAuditResultCard(
       ) {
         Icon(NextToolsIcons.SaveRecord, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text("Guardar copia", maxLines = 1)
+        Text(if (savedCurrentPayload) "Guardado" else "Guardar copia", maxLines = 1)
       }
     }
   }

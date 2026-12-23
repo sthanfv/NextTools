@@ -32,8 +32,13 @@ object ExportPrivacyRedactor {
 
   private val IPV4_REGEX = Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b")
   private val MAC_BSSID_REGEX = Regex("\\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\\b")
-  private val IPV6_REGEX = Regex("\\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\\b")
+  // Cubre direcciones IPv6 completas y comprimidas RFC 5952 (ej. fe80::1a2b:3c4d, 2001:db8::1)
+  private val IPV6_REGEX =
+    Regex(
+      "(?i)(?<![0-9a-f:])(?:(?:[0-9a-f]{1,4}:){1,7}:[0-9a-f:]{0,30}|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4})(?![0-9a-f:])",
+    )
   private val GPS_PAIR_REGEX = Regex("-?\\d{1,2}\\.\\d{3,}\\s*,\\s*-?\\d{1,3}\\.\\d{3,}")
+  private val WIFI_PASS_INLINE_REGEX = Regex("(?i)(;P:)([^;\\r\\n]+)")
 
   /**
    * Devuelve una copia de [obj] con los campos de ubicación y topología de red sustituidos por
@@ -79,20 +84,24 @@ object ExportPrivacyRedactor {
       .getOrElse { redactSummaryText(payloadJson) }
 
   /**
-   * Oculta direcciones MAC/BSSID, IPv4, IPv6 y pares de coordenadas decimales dentro de textos planos.
+   * Oculta contraseñas Wi-Fi embebidas, direcciones MAC/BSSID, IPv4, IPv6 (completas o comprimidas)
+   * y pares de coordenadas decimales dentro de textos planos.
    */
   fun redactSummaryText(text: String): String =
     text
+      .replace(WIFI_PASS_INLINE_REGEX, "$1$REDACTED_PLACEHOLDER")
       .replace(GPS_PAIR_REGEX, REDACTED_PLACEHOLDER)
       .replace(MAC_BSSID_REGEX, REDACTED_PLACEHOLDER)
       .replace(IPV4_REGEX, REDACTED_PLACEHOLDER)
       .replace(IPV6_REGEX, REDACTED_PLACEHOLDER)
 
   /**
-   * Devuelve una copia del registro diagnóstico lista para exportación privada.
+   * Devuelve una copia del registro diagnóstico (incluyendo título, resumen y JSON) lista para
+   * exportación privada.
    */
   fun redactRecord(record: DiagnosticRecord): DiagnosticRecord =
     record.copy(
+      title = redactSummaryText(record.title),
       summary = redactSummaryText(record.summary),
       payloadJson = redactPayloadJson(record.payloadJson),
     )

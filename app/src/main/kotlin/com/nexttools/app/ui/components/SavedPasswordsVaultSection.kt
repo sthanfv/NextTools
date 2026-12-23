@@ -7,13 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,17 +37,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.data.security.DeviceLockAuthenticator
 import com.nexttools.app.data.security.LocalPasswordVaultStore
 import com.nexttools.app.data.security.SavedPasswordEntry
+import com.nexttools.app.data.security.VaultReadResult
 import com.nexttools.app.ui.theme.NextToolsSpacing
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Pestaña «Guardadas» de *Claves y Mensajes*: bóveda 100 % local cifrada con `AndroidKeyStore`
- * (`AES-256-GCM`) protegida por el mismo desbloqueo del teléfono (huella, rostro, PIN o patrón).
+ * (`AES-256-GCM + RSA-2048 OAEP`) protegida por el mismo desbloqueo del teléfono (huella, rostro, PIN o patrón).
  */
 @Composable
 internal fun SavedPasswordsVaultSection(
@@ -59,20 +57,80 @@ internal fun SavedPasswordsVaultSection(
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
-  val isDeviceSecure = remember { DeviceLockAuthenticator.isDeviceSecure(context) }
+  val lockEpoch = remember { AtomicLong(0L) }
+  var activeVaultJob by remember { mutableStateOf<Job?>(null) }
+  var isMutating by remember { mutableStateOf(false) }
+  var isDeviceSecure by remember { mutableStateOf(DeviceLockAuthenticator.isDeviceSecure(context)) }
   var isUnlocked by remember { mutableStateOf(false) }
   var entries by remember { mutableStateOf<List<SavedPasswordEntry>>(emptyList()) }
+  var vaultReadError by remember { mutableStateOf<String?>(null) }
   var searchQuery by remember { mutableStateOf("") }
   var revealedId by remember { mutableStateOf<String?>(null) }
   var editingId by remember { mutableStateOf<String?>(null) }
   var editingLabel by remember { mutableStateOf("") }
+  var showClearAllConfirm by remember { mutableStateOf(false) }
   var activeSignal by remember { mutableStateOf<CancellationSignal?>(null) }
 
-  fun loadUnlockedEntries() {
-    scope.launch {
-      entries = withContext(Dispatchers.IO) { LocalPasswordVaultStore.loadEntries(context) }
-      isUnlocked = true
+  fun lockVaultInMemory() {
+    lockEpoch.incrementAndGet()
+    activeVaultJob?.cancel()
+    activeVaultJob = null
+    isMutating = false
+    isUnlocked = false
+    entries = emptyList()
+    vaultReadError = null
+    revealedId = null
+    editingId = null
+    showClearAllConfirm = false
+  }
+
+  fun applyVaultResult(result: VaultReadResult, onSuccessExtra: () -> Unit = {}) {
+    when (result) {
+      is VaultReadResult.Success -> {
+        vaultReadError = null
+        entries = result.entries
+        isUnlocked = true
+        onSuccessExtra()
+      }
+      is VaultReadResult.AuthRequired -> {
+        lockVaultInMemory()
+        onNotify(result.reason)
+      }
+      is VaultReadResult.ReadError -> {
+        vaultReadError = result.reason
+        entries = emptyList()
+        isUnlocked = true
+      }
     }
+  }
+
+  fun loadUnlockedEntries() {
+    val opEpoch = lockEpoch.get()
+    activeVaultJob?.cancel()
+    activeVaultJob =
+      scope.launch {
+        val result = withContext(Dispatchers.IO) { LocalPasswordVaultStore.loadEntriesResult(context) }
+        if (lockEpoch.get() != opEpoch) return@launch
+        applyVaultResult(result)
+      }
+  }
+
+  fun runVaultMutation(action: () -> VaultReadResult, onSuccessExtra: () -> Unit = {}) {
+    if (isMutating) return
+    val opEpoch = lockEpoch.get()
+    isMutating = true
+    activeVaultJob =
+      scope.launch {
+        try {
+          val result = withContext(Dispatchers.IO) { action() }
+          if (lockEpoch.get() != opEpoch) return@launch
+          applyVaultResult(result, onSuccessExtra)
+        } finally {
+          if (lockEpoch.get() == opEpoch) {
+            isMutating = false
+          }
+        }
+      }
   }
 
   val legacyAuthLauncher =
@@ -86,24 +144,33 @@ internal fun SavedPasswordsVaultSection(
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-        activeSignal?.cancel()
-        activeSignal = null
-        isUnlocked = false
-        entries = emptyList()
-        revealedId = null
-        editingId = null
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> isDeviceSecure = DeviceLockAuthenticator.isDeviceSecure(context)
+        Lifecycle.Event.ON_PAUSE -> {
+          // Solo bloquea una bóveda ya abierta o con carga activa; evita cancelar BiometricPrompt en MIUI/HyperOS
+          if (isUnlocked || activeVaultJob?.isActive == true) lockVaultInMemory()
+        }
+        Lifecycle.Event.ON_STOP -> {
+          activeSignal?.cancel()
+          activeSignal = null
+          lockVaultInMemory()
+        }
+        else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
       activeSignal?.cancel()
+      activeSignal = null
+      lockVaultInMemory()
       lifecycleOwner.lifecycle.removeObserver(observer)
     }
   }
 
   fun requestUnlock() {
-    if (!DeviceLockAuthenticator.isDeviceSecure(context)) {
+    val secureNow = DeviceLockAuthenticator.isDeviceSecure(context)
+    isDeviceSecure = secureNow
+    if (!secureNow) {
       onNotify("Activa primero una huella, PIN o patrón en los ajustes de tu teléfono.")
       return
     }
@@ -136,6 +203,44 @@ internal fun SavedPasswordsVaultSection(
     } else {
       onNotify("No se pudo abrir el desbloqueo del sistema.")
     }
+  }
+
+  if (showClearAllConfirm) {
+    AlertDialog(
+      onDismissRequest = { showClearAllConfirm = false },
+      title = { Text("¿Vaciar toda la bóveda?") },
+      text = {
+        Text(
+          "Se eliminarán permanentemente todas las claves guardadas en este teléfono. Esta acción no se puede deshacer.",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      },
+      confirmButton = {
+        TactileButton(
+          enabled = !isMutating,
+          onClick = {
+            if (isMutating) return@TactileButton
+            showClearAllConfirm = false
+            runVaultMutation(
+              action = {
+                LocalPasswordVaultStore.clearAll(context)
+                VaultReadResult.Success(emptyList())
+              },
+              onSuccessExtra = {
+                revealedId = null
+                editingId = null
+                onNotify("Bóveda local vaciada por completo.")
+              },
+            )
+          },
+        ) {
+          Text("Sí, vaciar")
+        }
+      },
+      dismissButton = {
+        TactileTextButton(onClick = { showClearAllConfirm = false }) { Text("Cancelar") }
+      },
+    )
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,6 +300,30 @@ internal fun SavedPasswordsVaultSection(
       return@Column
     }
 
+    if (vaultReadError != null) {
+      Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = vaultReadError.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+          )
+          TactileOutlinedButton(
+            onClick = { showClearAllConfirm = true },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = CompactButtonPadding,
+          ) {
+            Text("Restablecer bóveda cifrada", maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+      return@Column
+    }
+
     if (entries.isEmpty()) {
       Text(
         text = "Aún no tienes claves guardadas. Cuando generes una clave y pulses «Copiar», se guardará aquí cifrada automáticamente.",
@@ -215,8 +344,14 @@ internal fun SavedPasswordsVaultSection(
 
     val filtered =
       remember(entries, searchQuery) {
-        val q = searchQuery.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) entries else entries.filter { it.label.lowercase(Locale.ROOT).contains(q) || it.modeLabel.lowercase(Locale.ROOT).contains(q) }
+        val q = LocalPasswordVaultStore.normalizeSearchText(searchQuery)
+        if (q.isEmpty()) entries
+        else {
+          entries.filter {
+            LocalPasswordVaultStore.normalizeSearchText(it.label).contains(q) ||
+              LocalPasswordVaultStore.normalizeSearchText(it.modeLabel).contains(q)
+          }
+        }
       }
 
     filtered.forEach { entry ->
@@ -224,41 +359,42 @@ internal fun SavedPasswordsVaultSection(
         entry = entry,
         isRevealed = revealedId == entry.id,
         isEditing = editingId == entry.id,
+        isMutating = isMutating,
         editingLabel = editingLabel,
         onToggleReveal = { revealedId = if (revealedId == entry.id) null else entry.id },
         onCopy = {
           onCopySensitive(entry.secret, entry.label)
           onNotify("Copiada. Se borrará sola del portapapeles en 45 s.")
         },
-        onStartEdit = { editingId = entry.id; editingLabel = entry.label },
+        onStartEdit = {
+          editingId = entry.id
+          editingLabel = entry.label
+        },
         onEditingLabelChange = { editingLabel = it.take(48) },
         onSaveEdit = {
-          scope.launch {
-            entries = withContext(Dispatchers.IO) { LocalPasswordVaultStore.renameEntry(context, entry.id, editingLabel) }
-            editingId = null
-          }
+          val labelSnap = editingLabel
+          runVaultMutation(
+            action = { LocalPasswordVaultStore.renameEntryResult(context, entry.id, labelSnap) },
+            onSuccessExtra = { editingId = null },
+          )
         },
         onCancelEdit = { editingId = null },
         onDelete = {
-          scope.launch {
-            entries = withContext(Dispatchers.IO) { LocalPasswordVaultStore.deleteEntry(context, entry.id) }
-            if (revealedId == entry.id) revealedId = null
-            onNotify("Clave eliminada de la bóveda.")
-          }
+          runVaultMutation(
+            action = { LocalPasswordVaultStore.deleteEntryResult(context, entry.id) },
+            onSuccessExtra = {
+              if (revealedId == entry.id) revealedId = null
+              onNotify("Clave eliminada de la bóveda.")
+            },
+          )
         },
       )
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
     TactileOutlinedButton(
-      onClick = {
-        scope.launch {
-          withContext(Dispatchers.IO) { LocalPasswordVaultStore.clearAll(context) }
-          entries = emptyList()
-          revealedId = null
-          onNotify("Bóveda local vaciada por completo.")
-        }
-      },
+      enabled = !isMutating,
+      onClick = { showClearAllConfirm = true },
       modifier = Modifier.fillMaxWidth(),
       contentPadding = CompactButtonPadding,
     ) {
@@ -269,78 +405,5 @@ internal fun SavedPasswordsVaultSection(
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-  }
-}
-
-@Composable
-private fun SavedPasswordEntryCard(
-  entry: SavedPasswordEntry,
-  isRevealed: Boolean,
-  isEditing: Boolean,
-  editingLabel: String,
-  onToggleReveal: () -> Unit,
-  onCopy: () -> Unit,
-  onStartEdit: () -> Unit,
-  onEditingLabelChange: (String) -> Unit,
-  onSaveEdit: () -> Unit,
-  onCancelEdit: () -> Unit,
-  onDelete: () -> Unit,
-) {
-  val dateText = remember(entry.createdAtMs) {
-    SimpleDateFormat("d MMM yyyy • HH:mm", Locale.getDefault()).format(Date(entry.createdAtMs))
-  }
-  Surface(
-    shape = MaterialTheme.shapes.small,
-    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      if (isEditing) {
-        OutlinedTextField(
-          value = editingLabel,
-          onValueChange = onEditingLabelChange,
-          label = { Text("Nombre (ej. Correo, Banco)") },
-          singleLine = true,
-          shape = MaterialTheme.shapes.small,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          TactileFilledTonalButton(onClick = onSaveEdit, contentPadding = CompactButtonPadding) { Text("Guardar", maxLines = 1) }
-          TactileTextButton(onClick = onCancelEdit) { Text("Cancelar", maxLines = 1) }
-        }
-      } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(entry.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-              "${entry.modeLabel} • ${entry.entropyBits} bits • $dateText",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-          TactileTextButton(onClick = onStartEdit) { Text("Nombre", style = MaterialTheme.typography.labelSmall) }
-        }
-      }
-      Text(
-        text = if (isRevealed) entry.secret else "•".repeat(entry.secret.length.coerceIn(10, 20)),
-        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-        color = MaterialTheme.colorScheme.onSurface,
-      )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TactileFilledTonalButton(onClick = onCopy, modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding) {
-          Icon(NextToolsIcons.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("Copiar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
-        TactileOutlinedButton(onClick = onToggleReveal, modifier = Modifier.weight(1f), contentPadding = CompactButtonPadding) {
-          Text(if (isRevealed) "Ocultar" else "Ver", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
-        TactileTextButton(onClick = onDelete) {
-          Text("Borrar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
-        }
-      }
-    }
   }
 }

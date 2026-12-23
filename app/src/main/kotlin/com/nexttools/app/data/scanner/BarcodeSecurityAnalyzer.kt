@@ -214,19 +214,22 @@ object BarcodeSecurityAnalyzer {
 
   private fun auditTelScheme(raw: String, formatLabel: String): QrBarcodeAuditResult {
     val rawNumber = raw.substringAfter(':', "").trim()
-    val decodedNumber = QrPayloadParsers.decodePercentBasic(rawNumber)
+    val onceDecoded = QrPayloadParsers.decodePercentBasic(rawNumber)
+    val fullyDecoded = QrPayloadParsers.decodePercentIteratively(rawNumber)
+    val isDoubleEncoded = onceDecoded != fullyDecoded
+    val hasControl = QrPayloadParsers.hasControlChars(raw) || QrPayloadParsers.hasControlChars(fullyDecoded)
     val isUssdOrMmi =
-      decodedNumber.contains('*') || decodedNumber.contains('#') || rawNumber.contains('*') || rawNumber.contains('#')
-    val hasDialerInjection = decodedNumber.contains(';') || decodedNumber.contains(',')
+      fullyDecoded.contains('*') || fullyDecoded.contains('#') || rawNumber.contains('*') || rawNumber.contains('#')
+    val hasDialerInjection = fullyDecoded.contains(';') || fullyDecoded.contains(',')
     return when {
-      isUssdOrMmi ->
+      isUssdOrMmi || isDoubleEncoded || hasControl ->
         QrBarcodeAuditResult(
           rawValue = raw,
           formatLabel = formatLabel,
           semanticCategory = "Código USSD / servicio telefónico",
           securityRisk = SecurityRiskLevel.ALTO,
-          securitySummary = "Riesgo alto: bloqueado código USSD/MMI (* o #) para evitar acciones no deseadas.",
-          securityWarnings = listOf("Contiene símbolos de servicio telefónico (* o #), incluso codificados."),
+          securitySummary = "Riesgo alto: bloqueado código USSD/MMI, doble codificación o caracteres de control.",
+          securityWarnings = listOf("Contiene símbolos de servicio (* o #), codificación anidada o caracteres no permitidos."),
           actionableUrl = null,
         )
       hasDialerInjection ->
@@ -239,6 +242,16 @@ object BarcodeSecurityAnalyzer {
           securityWarnings = listOf("Revisa el número completo antes de marcar (contiene ',' o ';')."),
           actionableUrl = raw,
         )
+      !QrPayloadParsers.isSafePhoneRecipient(fullyDecoded) ->
+        QrBarcodeAuditResult(
+          rawValue = raw,
+          formatLabel = formatLabel,
+          semanticCategory = "Teléfono con formato inusual",
+          securityRisk = SecurityRiskLevel.REVISION,
+          securitySummary = "Precaución: el número contiene caracteres ajenos a un teléfono estándar.",
+          securityWarnings = listOf("Se bloqueó la apertura directa; verifica el número manualmente."),
+          actionableUrl = null,
+        )
       else ->
         QrBarcodeAuditResult(
           rawValue = raw,
@@ -246,7 +259,7 @@ object BarcodeSecurityAnalyzer {
           semanticCategory = "Acción de llamada",
           securityRisk = SecurityRiskLevel.SEGURO,
           securitySummary = "Acceso directo de llamada telefónica sin códigos ocultos.",
-          actionableUrl = raw,
+          actionableUrl = "tel:${fullyDecoded.filter { it.isDigit() || it == '+' }}",
         )
     }
   }
@@ -254,17 +267,20 @@ object BarcodeSecurityAnalyzer {
   private fun auditSmsScheme(raw: String, formatLabel: String): QrBarcodeAuditResult {
     val payload = raw.substringAfter(':', "")
     val recipientRaw = payload.substringBefore(':').substringBefore('?').trim()
-    val decodedRecipient = QrPayloadParsers.decodePercentBasic(recipientRaw)
-    if (decodedRecipient.contains('*') || decodedRecipient.contains('#') ||
-      recipientRaw.contains('*') || recipientRaw.contains('#')
-    ) {
+    val onceDecoded = QrPayloadParsers.decodePercentBasic(recipientRaw)
+    val fullyDecoded = QrPayloadParsers.decodePercentIteratively(recipientRaw)
+    val isDoubleEncoded = onceDecoded != fullyDecoded
+    val hasControl = QrPayloadParsers.hasControlChars(raw) || QrPayloadParsers.hasControlChars(fullyDecoded)
+    val hasUssd =
+      fullyDecoded.contains('*') || fullyDecoded.contains('#') || recipientRaw.contains('*') || recipientRaw.contains('#')
+    if (hasUssd || isDoubleEncoded || hasControl) {
       return QrBarcodeAuditResult(
         rawValue = raw,
         formatLabel = formatLabel,
         semanticCategory = "Código USSD / servicio en esquema SMS",
         securityRisk = SecurityRiskLevel.ALTO,
-        securitySummary = "Riesgo alto: bloqueado destinatario con símbolos de servicio (* o #).",
-        securityWarnings = listOf("El destinatario contiene símbolos USSD/MMI (* o #), incluso codificados."),
+        securitySummary = "Riesgo alto: bloqueado destinatario con símbolos de servicio, doble codificación o caracteres de control.",
+        securityWarnings = listOf("El destinatario contiene símbolos USSD/MMI (* o #) o codificación sospechosa."),
         actionableUrl = null,
       )
     }

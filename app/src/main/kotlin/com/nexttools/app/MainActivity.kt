@@ -214,18 +214,23 @@ class MainActivity : ComponentActivity() {
           @Suppress("DEPRECATION")
           intentRef.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         }
-      val resolvedUri = streamUri ?: intentRef.data
+      val rawUri = streamUri ?: intentRef.data
+      // Defensa en profundidad: valida esquema content:// y autoridad antes de consultar ContentResolver
+      val safeUri =
+        rawUri?.takeIf { IncomingShareIntentResolver.isSafeShareUri(it.toString(), packageName) }
+      if (rawUri != null && safeUri == null) return@runCatching null
+
       val rawMime =
         intentRef.type?.takeIf { it.isNotBlank() }
-          ?: resolvedUri?.let { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() }
-      val effectiveMime = inferBundleMimeFromDisplayName(resolvedUri, rawMime)
+          ?: safeUri?.let { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() }
+      val effectiveMime = inferBundleMimeFromDisplayName(safeUri, rawMime)
 
       val inlineText = intentRef.getStringExtra(Intent.EXTRA_TEXT)
       val effectiveText =
         if (!inlineText.isNullOrBlank()) {
           inlineText
-        } else if (effectiveMime?.startsWith("text/", ignoreCase = true) == true && resolvedUri != null) {
-          readBoundedTextFromUri(resolvedUri)
+        } else if (effectiveMime?.startsWith("text/", ignoreCase = true) == true && safeUri != null) {
+          readBoundedTextFromUri(safeUri)
         } else {
           null
         }
@@ -234,12 +239,13 @@ class MainActivity : ComponentActivity() {
         action = intentRef.action,
         mimeType = effectiveMime,
         sharedText = effectiveText,
-        sharedUriString = resolvedUri?.toString(),
+        sharedUriString = safeUri?.toString(),
+        ownPackageName = packageName,
       )
     }.getOrNull()
 
   private fun readBoundedTextFromUri(uri: Uri): String? {
-    if (!IncomingShareIntentResolver.isSafeShareUri(uri.toString())) return null
+    if (!IncomingShareIntentResolver.isSafeShareUri(uri.toString(), packageName)) return null
     return runCatching {
       contentResolver.openInputStream(uri)?.use { input ->
         val out = ByteArrayOutputStream()

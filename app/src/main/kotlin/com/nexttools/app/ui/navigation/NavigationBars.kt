@@ -208,8 +208,7 @@ fun NextToolsBottomDock(
         .fillMaxWidth()
         .graphicsLayer {
           val progress = hideProgressState.value
-          // Con animaciones reducidas usa un desvanecimiento suave con mínima deriva en vez de un salto brusco de 0 ms
-          translationY = if (animatorsOn) progress * (size.height + 24f) else progress * 12f
+          translationY = resolveDockHiddenTranslationY(progress, size.height, animatorsOn)
           alpha = (1f - progress * if (animatorsOn) 0.8f else 1f).coerceIn(0f, 1f)
         },
     shape = NextToolsDockShape,
@@ -295,5 +294,24 @@ fun NextToolsBottomDock(
         }
       }
     }
+  }
+}
+
+/**
+ * Calcula el desplazamiento vertical de la barra inferior al ocultarse: con animaciones activas se
+ * desliza fuera de pantalla gradualmente; sin animaciones realiza un desvanecimiento breve y al
+ * completarse (>= 0.99) sale por completo del área táctil para no interceptar toques invisibles.
+ */
+internal fun resolveDockHiddenTranslationY(
+  hideProgress: Float,
+  dockHeightPx: Float,
+  animatorsEnabled: Boolean,
+): Float {
+  val clamped = hideProgress.coerceIn(0f, 1f)
+  val offscreenOffset = dockHeightPx.coerceAtLeast(0f) + 24f
+  return when {
+    animatorsEnabled -> clamped * offscreenOffset
+    clamped >= 0.99f -> offscreenOffset
+    else -> clamped * 12f
   }
 }

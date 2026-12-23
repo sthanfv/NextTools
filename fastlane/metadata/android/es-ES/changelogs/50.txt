@@ -1,0 +1,5 @@
+Parche 3.1.10 (auditoría de seguridad y QA):
+- Bóveda de claves ligada al bloqueo físico del teléfono y cancelación instantánea al salir de la app.
+- Contraseñas Wi-Fi en escáner y generador QR protegidas contra capturas y ocultas automáticamente al pausar.
+- Validación previa de archivos compartidos y bloqueo de códigos tel:/sms: con doble codificación.
+- Redacción privada ampliada (IPv6 comprimidas, títulos y claves Wi-Fi) y botones protegidos contra doble toque.

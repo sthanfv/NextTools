@@ -109,6 +109,29 @@ object PasswordAndVaultCryptoEngine {
   /** Indica si el texto pegado corresponde a un mensaje protegido listo para abrirse. */
   fun isProtectedMessage(rawText: String): Boolean = MultiLayerVaultCipher.isProtectedMessage(rawText)
 
+  /** Ajusta largo y cantidad de palabras a rangos válidos al cambiar de modo de generación. */
+  fun normalizeConfigForMode(
+    config: PasswordGeneratorConfig,
+    targetMode: PasswordGeneratorMode,
+  ): PasswordGeneratorConfig =
+    when (targetMode) {
+      PasswordGeneratorMode.ALEATORIA ->
+        config.copy(
+          mode = targetMode,
+          length = if (config.length in 12..64) config.length else 18,
+        )
+      PasswordGeneratorMode.FRASE_MEMORABLE ->
+        config.copy(
+          mode = targetMode,
+          wordCount = config.wordCount.coerceIn(4, 10),
+        )
+      PasswordGeneratorMode.PIN ->
+        config.copy(
+          mode = targetMode,
+          length = if (config.length in 4..12) config.length else 6,
+        )
+    }
+
   /** Evalúa la resistencia real de una clave expresándola en lenguaje cotidiano claro. */
   fun evaluateStrength(secret: String, config: PasswordGeneratorConfig? = null): PasswordStrengthReport {
     if (secret.isEmpty()) {
@@ -116,7 +139,7 @@ object PasswordAndVaultCryptoEngine {
     }
     val bits =
       if (config?.mode == PasswordGeneratorMode.FRASE_MEMORABLE) {
-        val words = config.wordCount.coerceIn(3, 8)
+        val words = config.wordCount.coerceIn(3, 10)
         val wordBits = words * log2(PASSPHRASE_WORDLIST.size.toDouble())
         val extraBits = if (config.appendNumberToPassphrase) log2(100.0 * words) else 0.0
         (wordBits + extraBits).toInt()
@@ -199,7 +222,7 @@ object PasswordAndVaultCryptoEngine {
   }
 
   private fun generatePassphrase(config: PasswordGeneratorConfig): String {
-    val count = config.wordCount.coerceIn(3, 8)
+    val count = config.wordCount.coerceIn(3, 10)
     val words =
       MutableList(count) {
         val raw = PASSPHRASE_WORDLIST[secureRandom.nextInt(PASSPHRASE_WORDLIST.size)]

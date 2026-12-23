@@ -110,9 +110,10 @@ object IncomingShareIntentResolver {
     sharedText: String? = null,
     sharedUriString: String? = null,
     nonce: Long = System.nanoTime(),
+    ownPackageName: String = DEFAULT_OWN_PACKAGE_NAME,
   ): PendingSharePayload? {
     val request = resolve(action = action, mimeType = mimeType, sharedText = sharedText) ?: return null
-    val safeUri = sharedUriString?.takeIf { isSafeShareUri(it) }
+    val safeUri = sharedUriString?.takeIf { isSafeShareUri(it, ownPackageName) }
     val safeText = extractSafeSharedText(sharedText)
     val usesUriTarget =
       request.target == IncomingShareTarget.PHOTO_EXIF ||
