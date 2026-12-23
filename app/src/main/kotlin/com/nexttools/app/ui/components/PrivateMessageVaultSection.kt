@@ -6,7 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,8 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -55,9 +59,9 @@ internal fun PrivateMessageVaultSection(
   val lifecycleOwner = LocalLifecycleOwner.current
   val cryptoLock = remember { AtomicBoolean(false) }
   var inputText by remember { mutableStateOf("") }
-  var masterKey by remember { mutableStateOf("") }
+  val masterKeyState = rememberTextFieldState()
   var useExtraKey by remember { mutableStateOf(false) }
-  var extraKey by remember { mutableStateOf("") }
+  val extraKeyState = rememberTextFieldState()
   var showKey by remember { mutableStateOf(false) }
   var resultText by remember { mutableStateOf("") }
   var statusNote by remember { mutableStateOf<String?>(null) }
@@ -73,12 +77,12 @@ internal fun PrivateMessageVaultSection(
   }
 
   fun wipeSensitiveState() {
-    inputText = ""; masterKey = ""; extraKey = ""; useExtraKey = false
+    inputText = ""; masterKeyState.clearText(); extraKeyState.clearText(); useExtraKey = false
     resultText = ""; showKey = false; statusNote = null
   }
 
   val hostWindow = LocalContext.current.findActivityWindow()
-  val hasSensitiveContent = resultText.isNotEmpty() || masterKey.isNotEmpty() || extraKey.isNotEmpty()
+  val hasSensitiveContent = resultText.isNotEmpty() || masterKeyState.text.isNotEmpty() || extraKeyState.text.isNotEmpty()
   DisposableEffect(hostWindow, hasSensitiveContent) {
     if (hasSensitiveContent) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     onDispose { hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -96,8 +100,8 @@ internal fun PrivateMessageVaultSection(
   fun runVaultOp(openMessage: Boolean) {
     if (!cryptoLock.compareAndSet(false, true)) return
     val textSnap = inputText
-    val keySnap = masterKey
-    val extraSnap = if (useExtraKey) extraKey else ""
+    val keySnap = masterKeyState.text.toString()
+    val extraSnap = if (useExtraKey) extraKeyState.text.toString() else ""
     isWorking = true
     scope.launch {
       try {
@@ -142,35 +146,33 @@ internal fun PrivateMessageVaultSection(
         color = MaterialTheme.colorScheme.primary,
       )
     }
-    OutlinedTextField(
-      value = masterKey,
-      onValueChange = { masterKey = it.take(MAX_MASTER_KEY_CHARS) },
+    OutlinedSecureTextField(
+      state = masterKeyState,
       label = { Text("2. Clave secreta (mínimo 6 caracteres)") },
-      singleLine = true,
-      visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+      textObfuscationMode = if (showKey) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+      inputTransformation = InputTransformation.maxLengthTrim(MAX_MASTER_KEY_CHARS),
       shape = MaterialTheme.shapes.small,
       modifier = Modifier.fillMaxWidth(),
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       TactileFilterChip(
         selected = useExtraKey,
-        onClick = { useExtraKey = !useExtraKey; if (!useExtraKey) extraKey = "" },
+        onClick = { useExtraKey = !useExtraKey; if (!useExtraKey) extraKeyState.clearText() },
         label = { Text("Doble llave (extra)", maxLines = 1) },
       )
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TactileTextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Ocultar" else "Ver", style = MaterialTheme.typography.labelMedium) }
-        if (inputText.isNotEmpty() || resultText.isNotEmpty() || masterKey.isNotEmpty()) {
+        if (inputText.isNotEmpty() || resultText.isNotEmpty() || masterKeyState.text.isNotEmpty()) {
           TactileTextButton(onClick = ::wipeSensitiveState) { Text("Borrar todo", style = MaterialTheme.typography.labelMedium) }
         }
       }
     }
     if (useExtraKey) {
-      OutlinedTextField(
-        value = extraKey,
-        onValueChange = { extraKey = it.take(MAX_EXTRA_KEY_CHARS) },
+      OutlinedSecureTextField(
+        state = extraKeyState,
         label = { Text("Segunda llave o código acordado aparte") },
-        singleLine = true,
-        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+        textObfuscationMode = if (showKey) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+        inputTransformation = InputTransformation.maxLengthTrim(MAX_EXTRA_KEY_CHARS),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
       )

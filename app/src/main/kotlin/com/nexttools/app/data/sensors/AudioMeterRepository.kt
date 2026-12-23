@@ -15,6 +15,7 @@ import com.nexttools.app.domain.model.SoundMeterSnapshot
 import kotlin.coroutines.coroutineContext
 import kotlin.math.log10
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -169,6 +170,28 @@ class AudioMeterRepository(private val context: Context) {
               }
             }
           }
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (_: SecurityException) {
+          emit(
+            SoundMeterSnapshot(
+              hasAudioPermission = false,
+              hasMicrophoneHardware = true,
+              isRunning = false,
+              environmentLabel = "Permiso de micrófono revocado",
+              statusAdvice = "Android bloqueó el acceso al micrófono. Concede el permiso e intenta de nuevo.",
+            )
+          )
+        } catch (_: IllegalStateException) {
+          emit(
+            SoundMeterSnapshot(
+              hasAudioPermission = true,
+              hasMicrophoneHardware = true,
+              isRunning = false,
+              environmentLabel = "Micrófono ocupado",
+              statusAdvice = "Otra aplicación o llamada tomó el micrófono. Ciérrala e intenta de nuevo.",
+            )
+          )
         } finally {
           runCatching {
             if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {

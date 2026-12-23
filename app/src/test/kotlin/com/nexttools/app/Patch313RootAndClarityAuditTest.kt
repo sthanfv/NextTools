@@ -30,8 +30,8 @@ class Patch313RootAndClarityAuditTest {
   fun rootDirectoActivoPorDefectoYExcluidoEnPlayStoreStrict() {
     val root = projectRoot()
     val gradle = File(root, "app/build.gradle.kts").readText()
-    assertTrue("app/build.gradle.kts debe fijar versionCode = 47", gradle.contains("versionCode = 47"))
-    assertTrue("app/build.gradle.kts debe fijar versionName = \"3.1.7\"", gradle.contains("versionName = \"3.1.7\""))
+    assertTrue("app/build.gradle.kts debe fijar versionCode = 48", gradle.contains("versionCode = 48"))
+    assertTrue("app/build.gradle.kts debe fijar versionName = \"3.1.8\"", gradle.contains("versionName = \"3.1.8\""))
     assertTrue("playStoreStrict debe apagar enablePowerRoot", gradle.contains("playStoreStrict -> false"))
     assertTrue("Por defecto enablePowerRoot debe ser true", gradle.contains("else -> true"))
 
@@ -76,8 +76,8 @@ class Patch313RootAndClarityAuditTest {
       )
 
     val latest = WhatsNewChangelogCatalog.ENTRIES.first()
-    assertEquals(47, latest.versionCode)
-    assertEquals("3.1.7", latest.versionName)
+    assertEquals(48, latest.versionCode)
+    assertEquals("3.1.8", latest.versionName)
 
     WhatsNewChangelogCatalog.ENTRIES.forEach { entry ->
       val fullText =

@@ -9,6 +9,46 @@ internal object WhatsNewHistoricalEntries {
   val LEGACY_ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 38,
+        versionName = "2.9.8",
+        headline = "Chequeo Rápido en 1 toque, favoritas y revisión de redes Wi-Fi",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Novedades",
+              title = "Ventana con pestañas e índice de todas las herramientas",
+              detail =
+                "Explora lo nuevo de esta versión, abre cualquier herramienta desde el índice «Funciones» " +
+                  "y consulta el historial de actualizaciones.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Inicio",
+              title = "Chequeo Rápido, favoritas y recientes",
+              detail =
+                "Resume batería, espacio y red en un toque desde Inicio y guarda tus herramientas más " +
+                  "usadas en el buscador rápido.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Wi-Fi",
+              title = "Aviso de seguridad al conectarte a redes nuevas",
+              detail =
+                "Al entrar a una red Wi-Fi desconocida te indica su nivel de riesgo, fuerza de señal " +
+                  "y te permite marcar tus redes habituales como confiables.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Permisos",
+              title = "Indicador claro de modo básico, Shizuku o Root",
+              detail =
+                "Muestra de forma visual qué nivel de acceso está activo y mejora la limpieza de archivos " +
+                  "temporales al instalar aplicaciones.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 36,
         versionName = "2.9.7",
         headline = "Escudo de apps sin falsas alertas y estado de apps optimizadas",

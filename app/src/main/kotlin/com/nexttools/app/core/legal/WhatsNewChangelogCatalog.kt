@@ -43,6 +43,31 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 48,
+        versionName = "3.1.8",
+        headline = "Bóveda más fluida, micrófono protegido y campos seguros modernos",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Bóveda",
+              title = "Guardado más fluido sin trabas",
+              detail =
+                "Al copiar una clave generada, ahora se cifra y guarda en segundo plano sin " +
+                  "frenar la pantalla, con respaldo automático al PIN o patrón si el lector " +
+                  "biométrico falla.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Audio y Privacidad",
+              title = "Sonómetro y mensajes más sólidos",
+              detail =
+                "El sonómetro avisa de forma clara si otra app ocupa el micrófono, y los " +
+                  "campos de clave privada usan el nuevo teclado seguro nativo de Android.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 47,
         versionName = "3.1.7",
         headline = "Corrección al desbloquear claves guardadas con huella o PIN",
@@ -360,46 +385,6 @@ object WhatsNewChangelogCatalog {
               detail =
                 "Mejora la fluidez de la ventana de novedades, añade herramientas favoritas y muestra " +
                   "explicaciones claras antes de iniciar análisis.",
-              category = WhatsNewCategory.MEJORA,
-            ),
-          ),
-      ),
-      WhatsNewEntry(
-        versionCode = 38,
-        versionName = "2.9.8",
-        headline = "Chequeo Rápido en 1 toque, favoritas y revisión de redes Wi-Fi",
-        highlights =
-          listOf(
-            WhatsNewHighlight(
-              badge = "Novedades",
-              title = "Ventana con pestañas e índice de todas las herramientas",
-              detail =
-                "Explora lo nuevo de esta versión, abre cualquier herramienta desde el índice «Funciones» " +
-                  "y consulta el historial de actualizaciones.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
-              badge = "Inicio",
-              title = "Chequeo Rápido, favoritas y recientes",
-              detail =
-                "Resume batería, espacio y red en un toque desde Inicio y guarda tus herramientas más " +
-                  "usadas en el buscador rápido.",
-              category = WhatsNewCategory.NUEVO,
-            ),
-            WhatsNewHighlight(
-              badge = "Wi-Fi",
-              title = "Aviso de seguridad al conectarte a redes nuevas",
-              detail =
-                "Al entrar a una red Wi-Fi desconocida te indica su nivel de riesgo, fuerza de señal " +
-                  "y te permite marcar tus redes habituales como confiables.",
-              category = WhatsNewCategory.SEGURIDAD,
-            ),
-            WhatsNewHighlight(
-              badge = "Permisos",
-              title = "Indicador claro de modo básico, Shizuku o Root",
-              detail =
-                "Muestra de forma visual qué nivel de acceso está activo y mejora la limpieza de archivos " +
-                  "temporales al instalar aplicaciones.",
               category = WhatsNewCategory.MEJORA,
             ),
           ),

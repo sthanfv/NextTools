@@ -2696,3 +2696,36 @@ Eliminar de inmediato el cierre forzoso reportado por el usuario al desbloquear 
 - `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 22s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
   - `NextTools-v3.1.7-R8-instalable.apk`: `3,153,683` bytes (`3.01 MB`) | SHA-256 `BE1835DD9D46F4EDBA795A1E1EA404DC2BFACCEB50D14FF56F2418DFEDDB070F`.
+
+---
+
+## Registro de Cierre — Auditoría Proactiva de Resiliencia, Campos Seguros Modernos y Release v3.1.8 (Compilación 48)
+
+### Qué cambió
+1. **Endurecimiento del desbloqueo nativo (`DeviceLockAuthenticator.kt`):**
+   - Movido `BiometricPrompt.Builder(context)...build()` dentro del bloque `try/catch (Throwable)` en `authenticateWithBiometricPrompt` para garantizar la caída segura al respaldo `KeyguardManager.createConfirmDeviceCredentialIntent` si el constructor biométrico falla.
+2. **Bóveda cifrada fuera del hilo principal y tolerante a fallos (`LocalPasswordVaultStore.kt`, `PasswordAndVaultCard.kt`):**
+   - `LocalPasswordVaultStore.writeEntriesLocked` ahora está protegido con `runCatching` y limpieza garantizada del archivo temporal `.tmp`, devolviendo `Boolean` para que `saveEntry`, `renameEntry` y `deleteEntry` degraden sin lanzar excepciones ante errores de `AndroidKeyStore`/`StrongBox` o E/S.
+   - `PasswordAndVaultCard.kt` ejecuta `LocalPasswordVaultStore.saveEntry(...)` en `Dispatchers.IO` mediante `rememberCoroutineScope()`, evitando bloqueos de UI y violaciones `StrictMode` al copiar claves generadas.
+3. **Contención de excepciones al iniciar micrófono (`AudioMeterRepository.kt`):**
+   - Agregados `catch` explícitos para `CancellationException` (re-lanzada), `SecurityException` e `IllegalStateException` alrededor de `recorder.startRecording()` en `observeSoundLevel()`, emitiendo un `SoundMeterSnapshot` descriptivo en español si el sistema revoca o bloquea el micrófono al iniciar.
+4. **Migración de deprecación (`PrivateMessageVaultSection.kt`):**
+   - Reemplazado `OutlinedTextField` + `PasswordVisualTransformation` por `OutlinedSecureTextField` (`Material 3 1.5.0`) con `rememberTextFieldState()`, `TextObfuscationMode.Visible` / `RevealLastTyped` y `InputTransformation.maxLengthTrim(...)`, eliminando los avisos de deprecación en la bóveda de mensajes.
+
+### Por qué cambió
+Auditoría proactiva de fallas escondidas en llamadas nativas del SDK Android y eliminación de avisos de deprecación en campos de clave tras `v3.1.7`. La prueba en vivo en `583dcc77` (`M2101K6R`) quedó pendiente porque `adb devices -l` no detectó dicho dispositivo en línea durante la sesión.
+
+### Archivos afectados
+- **Modificados:** `DeviceLockAuthenticator.kt`, `LocalPasswordVaultStore.kt`, `PasswordAndVaultCard.kt`, `AudioMeterRepository.kt`, `PrivateMessageVaultSection.kt`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Mantener `QrGeneratorCard.kt` sin cambios estructurales en `wifiPassword` porque `Patch312SecurityQaAuditTest` verifica explícitamente `var wifiPassword by remember { mutableStateOf("") }`.
+- Usar `OutlinedSecureTextField` con `InputTransformation.maxLengthTrim` (en lugar de `maxLength` deprecado) para compilar con cero warnings.
+
+### Estado actual del sistema
+- **Versión:** `3.1.8` (`versionCode = 48`) — Release oficial publicado en GitHub (`Latest`).
+- `.\gradlew.bat verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 1m 27s` (`0` incidencias Detekt, `0` warnings en `:app:compileDebugKotlin`, 275 pruebas aprobadas).
+- `.\gradlew.bat verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 1m 33s` (`0` incidencias Detekt, 275 pruebas aprobadas).
+- `.\gradlew.bat assembleRelease`: ✅ `BUILD SUCCESSFUL in 7m 23s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`, `C:/Users/Sthan/nexttools-release.jks`):**
+  - `NextTools-v3.1.8-R8-instalable.apk`: `3,170,063` bytes (`3.02 MB`) | SHA-256 `C58A4D4DC1374E841434743763F8A73458C809457511257994D4B402BDF63926`.

@@ -59,17 +59,16 @@ object DeviceLockAuthenticator {
   ): CancellationSignal? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     val cancellation = CancellationSignal()
-    val prompt =
-      BiometricPrompt.Builder(context)
-        .setTitle(title)
-        .setSubtitle(subtitle)
-        .setAllowedAuthenticators(
-          BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-        )
-        .build()
-
     return try {
+      val prompt =
+        BiometricPrompt.Builder(context)
+          .setTitle(title)
+          .setSubtitle(subtitle)
+          .setAllowedAuthenticators(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+              BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+          )
+          .build()
       prompt.authenticate(
         cancellation,
         ContextCompat.getMainExecutor(context),

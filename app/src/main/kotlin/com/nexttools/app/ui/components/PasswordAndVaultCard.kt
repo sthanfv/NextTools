@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,9 @@ import com.nexttools.app.data.security.PasswordGeneratorMode
 import com.nexttools.app.data.security.PasswordStrengthReport
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val MAX_VAULT_TEXT_CHARS = 32_768
 
@@ -62,6 +66,7 @@ fun PasswordAndVaultCard(
   onConsumeSharePayload: (Long) -> Unit = {},
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   var activeSection by rememberSaveable { mutableIntStateOf(0) }
   var config by remember { mutableStateOf(PasswordGeneratorConfig()) }
   var generatedSecret by remember { mutableStateOf(PasswordAndVaultCryptoEngine.generate(config)) }
@@ -150,15 +155,22 @@ fun PasswordAndVaultCard(
           }
           TactileFilledTonalButton(
             onClick = {
-              copyVaultSecretWithAutoClear(context, generatedSecret, "Clave NextTools")
-              val saved =
-                if (DeviceLockAuthenticator.isDeviceSecure(context)) {
-                  LocalPasswordVaultStore.saveEntry(context, generatedSecret, config.mode.label, strength.entropyBits) != null
-                } else false
-              onNotify(
-                if (saved) "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
-                else "Copiada. Se borrará sola del portapapeles en 45 s.",
-              )
+              val secretSnap = generatedSecret
+              val modeLabelSnap = config.mode.label
+              val entropySnap = strength.entropyBits
+              copyVaultSecretWithAutoClear(context, secretSnap, "Clave NextTools")
+              scope.launch {
+                val saved =
+                  withContext(Dispatchers.IO) {
+                    if (DeviceLockAuthenticator.isDeviceSecure(context)) {
+                      LocalPasswordVaultStore.saveEntry(context, secretSnap, modeLabelSnap, entropySnap) != null
+                    } else false
+                  }
+                onNotify(
+                  if (saved) "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
+                  else "Copiada. Se borrará sola del portapapeles en 45 s.",
+                )
+              }
             },
             modifier = Modifier.weight(0.9f),
             contentPadding = CompactButtonPadding,

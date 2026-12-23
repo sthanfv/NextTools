@@ -11,7 +11,16 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.7] — Compilación `47` (Actual)
+## [3.1.8] — Compilación `48` (Actual)
+
+### Auditoría Proactiva de Resiliencia y Campos Seguros Modernos
+- **Desbloqueo y bóveda cifrada más sólidos (`DeviceLockAuthenticator.kt`, `LocalPasswordVaultStore.kt`, `PasswordAndVaultCard.kt`):** envuelve `BiometricPrompt.Builder(...).build()` dentro del `try/catch` para garantizar el respaldo a `KeyguardManager`, protege `writeEntriesLocked` con `runCatching` y limpieza de `.tmp`, y mueve `saveEntry(...)` a `Dispatchers.IO` para evitar trabajo de `AndroidKeyStore`/`StrongBox` en el hilo principal.
+- **Sonómetro protegido al iniciar (`AudioMeterRepository.kt`):** captura `SecurityException` e `IllegalStateException` alrededor de `recorder.startRecording()` emitiendo un estado claro en español si el micrófono es ocupado o revocado.
+- **Campos de clave actualizados (`PrivateMessageVaultSection.kt`):** migra `PasswordVisualTransformation` a `OutlinedSecureTextField` con `InputTransformation.maxLengthTrim`, compilando con cero avisos de deprecación.
+
+---
+
+## [3.1.7] — Compilación `47`
 
 ### Parche Urgente: Permiso Oficial de Biometría en «Guardadas»
 - **Corrección de cierre inesperado (`AndroidManifest.xml`, `DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`):** añade el permiso normal oficial `android.permission.USE_BIOMETRIC` requerido por `BiometricPrompt` en Android 11–17 y respaldo automático al PIN/patrón del teléfono (`KeyguardManager`) si el lector biométrico lanza excepción.

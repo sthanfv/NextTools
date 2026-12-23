@@ -72,7 +72,7 @@ object LocalPasswordVaultStore {
           createdAtMs = System.currentTimeMillis(),
         )
       current.add(0, entry)
-      writeEntriesLocked(context, current.take(MAX_ENTRIES))
+      if (!writeEntriesLocked(context, current.take(MAX_ENTRIES))) return null
       return entry
     }
   }
@@ -85,21 +85,22 @@ object LocalPasswordVaultStore {
   fun renameEntry(context: Context, id: String, newLabel: String): List<SavedPasswordEntry> =
     synchronized(vaultLock) {
       val cleanLabel = newLabel.trim().take(MAX_LABEL_CHARS).ifEmpty { "Clave guardada" }
-      val updated = readEntriesLocked(context).map { if (it.id == id) it.copy(label = cleanLabel) else it }
-      writeEntriesLocked(context, updated)
-      updated
+      val current = readEntriesLocked(context)
+      val updated = current.map { if (it.id == id) it.copy(label = cleanLabel) else it }
+      if (writeEntriesLocked(context, updated)) updated else current
     }
 
   /** Elimina una clave individual de la bóveda cifrada. */
   fun deleteEntry(context: Context, id: String): List<SavedPasswordEntry> =
     synchronized(vaultLock) {
-      val updated = readEntriesLocked(context).filterNot { it.id == id }
+      val current = readEntriesLocked(context)
+      val updated = current.filterNot { it.id == id }
       if (updated.isEmpty()) {
-        vaultFile(context).delete()
+        runCatching { vaultFile(context).delete() }
+        updated
       } else {
-        writeEntriesLocked(context, updated)
+        if (writeEntriesLocked(context, updated)) updated else current
       }
-      updated
     }
 
   /** Borra por completo la bóveda cifrada del dispositivo. */
@@ -172,34 +173,40 @@ object LocalPasswordVaultStore {
     }.getOrDefault(emptyList())
   }
 
-  private fun writeEntriesLocked(context: Context, entries: List<SavedPasswordEntry>) {
-    val array = JSONArray()
-    entries.forEach { entry ->
-      array.put(
-        JSONObject()
-          .put("id", entry.id)
-          .put("label", entry.label)
-          .put("secret", entry.secret)
-          .put("modeLabel", entry.modeLabel)
-          .put("entropyBits", entry.entropyBits)
-          .put("createdAtMs", entry.createdAtMs),
-      )
-    }
-    val plainBytes = array.toString().toByteArray(Charsets.UTF_8)
-    val cipher = Cipher.getInstance(TRANSFORMATION)
-    cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-    val iv = cipher.iv
-    val encrypted = cipher.doFinal(plainBytes)
-    val payload = ByteArray(iv.size + encrypted.size)
-    System.arraycopy(iv, 0, payload, 0, iv.size)
-    System.arraycopy(encrypted, 0, payload, iv.size, encrypted.size)
-
+  private fun writeEntriesLocked(context: Context, entries: List<SavedPasswordEntry>): Boolean {
     val target = vaultFile(context)
     val tmp = File(target.parentFile, "$VAULT_FILE_NAME.tmp")
-    tmp.writeBytes(payload)
-    if (!tmp.renameTo(target)) {
-      target.writeBytes(payload)
-      tmp.delete()
+    return runCatching {
+      val array = JSONArray()
+      entries.forEach { entry ->
+        array.put(
+          JSONObject()
+            .put("id", entry.id)
+            .put("label", entry.label)
+            .put("secret", entry.secret)
+            .put("modeLabel", entry.modeLabel)
+            .put("entropyBits", entry.entropyBits)
+            .put("createdAtMs", entry.createdAtMs),
+        )
+      }
+      val plainBytes = array.toString().toByteArray(Charsets.UTF_8)
+      val cipher = Cipher.getInstance(TRANSFORMATION)
+      cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+      val iv = cipher.iv
+      val encrypted = cipher.doFinal(plainBytes)
+      val payload = ByteArray(iv.size + encrypted.size)
+      System.arraycopy(iv, 0, payload, 0, iv.size)
+      System.arraycopy(encrypted, 0, payload, iv.size, encrypted.size)
+
+      tmp.writeBytes(payload)
+      if (!tmp.renameTo(target)) {
+        target.writeBytes(payload)
+        tmp.delete()
+      }
+      true
+    }.getOrElse {
+      runCatching { tmp.delete() }
+      false
     }
   }
 }
