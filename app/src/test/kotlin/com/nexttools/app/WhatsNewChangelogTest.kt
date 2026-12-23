@@ -24,13 +24,17 @@ class WhatsNewChangelogTest {
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 39, currentVersionCode = 40))
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 38, currentVersionCode = 39))
     assertTrue(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 31, currentVersionCode = 32))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 44, currentVersionCode = 44))
-    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 45, currentVersionCode = 44))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 45, currentVersionCode = 45))
+    assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 46, currentVersionCode = 45))
     assertFalse(WhatsNewChangelogCatalog.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
   }
 
   @Test
   fun resuelveEntradaExactaConFallbackALaMasReciente() {
+    val comp45 = WhatsNewChangelogCatalog.resolveForVersion(45)
+    assertEquals("3.1.5", comp45.versionName)
+    assertTrue(comp45.highlights.size >= 4)
+
     val comp44 = WhatsNewChangelogCatalog.resolveForVersion(44)
     assertEquals("3.1.4", comp44.versionName)
     assertTrue(comp44.highlights.size >= 3)

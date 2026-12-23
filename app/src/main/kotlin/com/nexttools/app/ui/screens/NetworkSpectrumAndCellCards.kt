@@ -333,9 +333,12 @@ internal fun CellularInspectorCard(
   onRefreshCellular: () -> Unit,
 ) {
   val badge =
-    report.servingCell?.let {
-      "${HumanFriendlyLabels.describeCellularGeneration(it.generation)} • ${it.qualityLabel}"
-    } ?: "4G / 5G"
+    when {
+      report.isAirplaneModeEnabled -> "Modo avión"
+      report.servingCell != null ->
+        "${HumanFriendlyLabels.describeCellularGeneration(report.servingCell.generation)} • ${report.servingCell.qualityLabel}"
+      else -> "4G / 5G"
+    }
 
   CollapsibleGlassCard(
     title = "Calidad de tu señal móvil",
@@ -373,7 +376,12 @@ internal fun CellularInspectorCard(
     }
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-    MetricKeyValueRow("Compañía", report.operatorName)
+    if (report.isAirplaneModeEnabled) {
+      MetricKeyValueRow("Estado", "Modo avión activado")
+      MetricKeyValueRow("Radio móvil", "Apagada por el sistema")
+    } else {
+      MetricKeyValueRow("Compañía", report.operatorName)
+    }
 
     val serving = report.servingCell
     if (serving != null) {

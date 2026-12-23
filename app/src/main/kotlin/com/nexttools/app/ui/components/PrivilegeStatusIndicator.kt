@@ -91,7 +91,7 @@ object PrivilegeVisualPolicy {
           status = PrivilegeVisualStatus.ROOT_ACTIVE,
           showInTopBar = true,
           topBarShortLabel = "Acceso Root activo",
-          topBarDetail = "Diagnóstico profundo, control de apps y ajustes de energía listos",
+          topBarDetail = "Diagnóstico, control de apps y ajustes de energía",
           bannerTitle = "Acceso Root activo",
           bannerDetail = "Límite de carga, ritmo del procesador, limpieza profunda y diagnóstico completo listos.",
           badgeTag = "Root",
@@ -304,7 +304,7 @@ fun PrivilegeTopStatusStrip(
                 text = animatedSpec.topBarDetail,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
               )
             }

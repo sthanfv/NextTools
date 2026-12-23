@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.model.NetworkDiagnosticResult
@@ -26,6 +30,8 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
+import java.util.Locale
 
 /**
  * Sección Material 3 Calma para la pestaña Internet → Pruebas (calidad 8×, velocidad, Ping, DNS y HTTPS).
@@ -95,7 +101,7 @@ internal fun NetworkProbesCalmWorkspace(
                   contentPadding = CompactButtonPadding,
                 ) {
                   Text(
-                    text = "Velocidad",
+                    text = if (isRunningDiagnostic) "Midiendo..." else "Velocidad",
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     softWrap = false,
@@ -104,6 +110,19 @@ internal fun NetworkProbesCalmWorkspace(
                 }
               },
             )
+            if (isRunningDiagnostic) {
+              Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+              LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                strokeCap = StrokeCap.Round,
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = "Ejecutando medición real de red, espera unos segundos...",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
               value = targetHost,
@@ -162,6 +181,10 @@ internal fun NetworkProbesCalmWorkspace(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
               )
+              lastDiagnostic.downloadSpeedMbps?.takeIf { it > 0f }?.let { mbps ->
+                Spacer(modifier = Modifier.height(8.dp))
+                SpeedTestSummaryBadge(mbps = mbps)
+              }
               Spacer(modifier = Modifier.height(10.dp))
               Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -188,5 +211,56 @@ internal fun NetworkProbesCalmWorkspace(
         }
       },
     )
+  }
+}
+
+@Composable
+private fun SpeedTestSummaryBadge(mbps: Float) {
+  val semantic = nextToolsSemanticColors()
+  val (verdict, detail, color) =
+    when {
+      mbps >= 50f -> Triple("Excelente", "Listo para 4K, descargas rápidas y juegos en línea", semantic.success)
+      mbps >= 25f -> Triple("Muy buena", "Fluido para video 4K y videollamadas HD", semantic.success)
+      mbps >= 10f -> Triple("Buena", "Ideal para HD, redes sociales y videollamadas", MaterialTheme.colorScheme.primary)
+      mbps >= 3f -> Triple("Básica", "Suficiente para mensajería y navegación ligera", semantic.warning)
+      else -> Triple("Lenta", "Puede haber cortes en video o llamadas", MaterialTheme.colorScheme.error)
+    }
+  val progress = (mbps / 100f).coerceIn(0.05f, 1f)
+  Surface(
+    shape = MaterialTheme.shapes.small,
+    color = color.copy(alpha = 0.12f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = String.format(Locale.getDefault(), "%.1f Mbps (%.1f MB/s)", mbps, mbps / 8f),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = verdict,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = color,
+        )
+      }
+      LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth().height(6.dp),
+        strokeCap = StrokeCap.Round,
+        color = color,
+      )
+      Text(
+        text = detail,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }

@@ -11,7 +11,20 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.4] — Compilación `44` (Actual)
+## [3.1.5] — Compilación `45` (Actual)
+
+### Pulido Quirúrgico de Interfaz, Modo Avión, Velocidad y Claves Rápidas
+- **Detección explícita de Modo Avión en señal móvil (`CellularInspector`, `AdvancedToolsModels`, `NetworkSpectrumAndCellCards`):** muestra *«Modo avión activado — radio móvil apagada»* en vez de celdas en caché o «Sin SIM».
+- **Sincronización silenciosa de Acceso de Uso (`NetworkDiagnosticsViewModel`):** oculta automáticamente la guía visual de permiso en *Red → Consumo por app* cuando ya está otorgado.
+- **Pruebas de velocidad mejoradas (`NetworkProbesCalmSection`):** barra de progreso en vivo y resumen visual (`Mbps`, `MB/s` y veredicto cotidiano).
+- **Contraste semántico en Chequeo rápido (`QuickDeviceCheckCard`):** colores claros (verde = Óptimo, ámbar = Revisar, rojo = Alerta) con mejor relleno y borde en modo oscuro/AMOLED.
+- **Reducción global de textos truncados (`CollapsibleCards`, `CalmGroupedSection`, `PrivilegeStatusIndicator`):** títulos y subtítulos ampliados a 2 líneas y barra Root sin corte `ajustes de ener...`.
+- **Presets rápidos en Claves y Mensajes (`PasswordQuickPresetsRow`, `PasswordAndVaultCard`):** ajustes en 1 toque (*Rápida*, *Fuerte*, *Máxima*, *Frase*, *PIN 6*), entropía en `bits` y migración de `Slider` a `SliderState` (Material 3 `1.5.0`).
+- **Auditoría confirmada del Modo Seguro Root (`RootPowerBackend`):** verificado que el candado `advancedSystemWritesUnlocked` arranca en `false` y bloquea escrituras del sistema hasta que el usuario lo desbloquea manualmente.
+
+---
+
+## [3.1.4] — Compilación `44`
 
 ### Estandarización Real de Pruebas Android (Robolectric + Compose UI Test) y Correcciones Reales
 - **Corrección real en decodificación de imágenes (`QrImageDecodeSupport`):** añade respaldo automático hacia `BitmapFactory` con submuestreo cuando `ImageDecoder` falla en API 28+ (evita fallos silenciosos en compresión/limpieza de fotos).

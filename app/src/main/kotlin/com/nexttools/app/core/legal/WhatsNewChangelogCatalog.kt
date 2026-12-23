@@ -43,6 +43,46 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 45,
+        versionName = "3.1.5",
+        headline = "Pulido visual, Modo Avión claro y ajustes rápidos en Claves",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Señal",
+              title = "Detecta el Modo Avión en señal móvil",
+              detail =
+                "Cuando el teléfono está en Modo Avión, la sección de señal móvil lo indica " +
+                  "claramente en lugar de mostrar datos anteriores o sin chip.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Lectura",
+              title = "Menos textos cortados y mejor contraste",
+              detail =
+                "Los títulos y descripciones de las tarjetas y la barra de acceso avanzado ahora " +
+                  "se leen completos, y el Chequeo rápido resalta mejor en modo oscuro.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Internet",
+              title = "Progreso en velocidad y permiso al día",
+              detail =
+                "La prueba de velocidad ahora muestra barra de progreso y un veredicto claro, y " +
+                  "la guía de Acceso de uso se oculta sola en cuanto ya diste el permiso.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+            WhatsNewHighlight(
+              badge = "Claves",
+              title = "Ajustes rápidos en un toque",
+              detail =
+                "Crea al instante claves Rápida, Fuerte, Máxima, Frase o PIN 6, y consulta la " +
+                  "fortaleza estimada con controles renovados.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 44,
         versionName = "3.1.4",
         headline = "Mayor fiabilidad en fotos, visor PDF y verificación real",

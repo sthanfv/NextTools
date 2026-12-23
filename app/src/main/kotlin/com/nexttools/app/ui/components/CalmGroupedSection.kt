@@ -143,7 +143,7 @@ fun CalmActionRow(
         text = title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
       if (!subtitle.isNullOrBlank()) {
@@ -243,7 +243,7 @@ fun CalmExpandableRow(
           text = title,
           style = MaterialTheme.typography.titleSmall,
           color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
         if (!subtitle.isNullOrBlank()) {

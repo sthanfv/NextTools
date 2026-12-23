@@ -37,6 +37,7 @@ import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.domain.model.NetworkSnapshot
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 import java.util.Locale
 
@@ -319,7 +320,7 @@ private fun QuickCheckPillarTile(
     shape = MaterialTheme.shapes.medium,
     color = containerColor,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    border = BorderStroke(1.dp, headerColor.copy(alpha = if (isDark) 0.42f else 0.28f)),
+    border = BorderStroke(1.25.dp, headerColor.copy(alpha = if (isDark) 0.58f else 0.36f)),
     modifier =
       modifier
         .tactilePressScale(interaction, pressedScale = 0.97f)
@@ -370,14 +371,15 @@ private fun QuickCheckPillarTile(
 @Composable
 private fun resolveQuickCheckColors(status: QuickCheckStatus): Pair<Color, Color> {
   val isDark = isNextToolsDarkTheme()
+  val semantic = nextToolsSemanticColors()
   val accent =
     when (status) {
-      QuickCheckStatus.OPTIMO -> MaterialTheme.colorScheme.primary
-      QuickCheckStatus.REVISAR -> MaterialTheme.colorScheme.tertiary
+      QuickCheckStatus.OPTIMO -> semantic.success
+      QuickCheckStatus.REVISAR -> semantic.warning
       QuickCheckStatus.ALERTA -> MaterialTheme.colorScheme.error
     }
-  val container = lerp(nextToolsSurfaceColors().cardSurfaceExpanded, accent, if (isDark) 0.13f else 0.08f)
-  val headerColor = if (isDark) accent else lerp(accent, MaterialTheme.colorScheme.onSurface, 0.20f)
+  val container = lerp(nextToolsSurfaceColors().cardSurfaceExpanded, accent, if (isDark) 0.22f else 0.11f)
+  val headerColor = if (isDark) lerp(accent, Color.White, 0.18f) else lerp(accent, MaterialTheme.colorScheme.onSurface, 0.18f)
   return container to headerColor
 }
 

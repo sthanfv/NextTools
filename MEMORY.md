@@ -2595,3 +2595,47 @@ El usuario solicitó un resumen claro en lenguaje cotidiano del estado actual de
   - `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 12m 37s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpio + firma oficial v2).
   - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
     - `app-release.apk`: `3,137,247` bytes (`2.99 MB`) | SHA-256 `A7F8496190DF1B25C1C9063DFDA4EB7B1CD5A3FC2CA47ED420330D4A85225500`
+
+---
+
+## Registro de Cierre — Pulido Quirúrgico de Red, Equipo, Root y Claves/Mensajes (post-v3.1.4)
+
+### Qué cambió
+Se ejecutó el pulido quirúrgico solicitado tras el monitoreo en vivo en el teléfono `M2101K6R` (sin añadir funciones de relleno):
+1. **Modo Avión explícito en *Red → Calidad de señal móvil*:**
+   - Añadido `isAirplaneModeEnabled: Boolean = false` a `CellularInspectorReport`.
+   - `CellularInspector` ahora detecta `Settings.Global.AIRPLANE_MODE_ON` y responde claramente *«Modo avión activado — radio móvil apagada»* sin listar celdas cacheadas ni decir «Sin SIM».
+   - `NetworkSpectrumAndCellCards` muestra insignia `Modo avión` y estado claro del sistema.
+2. **Sincronización silenciosa de *Acceso de uso* en *Red → Consumo por app*:**
+   - Añadido `syncUsageAccessPermissionSilently()` al activar la pestaña *Red* en `NetworkDiagnosticsViewModel`, ocultando automáticamente la guía visual de permiso en cuanto ya está otorgado sin obligar al usuario a pulsar el botón primero.
+3. **Pulido visual de *Red → Pruebas de velocidad*:**
+   - Añadida barra de progreso animada durante la medición activa (`isRunningDiagnostic`) y bloque visual `SpeedTestSummaryBadge` con velocidad en `Mbps` y `MB/s`, barra proporcional y veredicto cotidiano (Excelente / Muy buena / Buena / Básica / Lenta).
+4. **Contraste semántico en *Equipo → Chequeo rápido* (cápsulas bento):**
+   - `QuickDeviceCheckCard` ahora usa colores semánticos reales (`success` verde para Óptimo, `warning` ámbar para Revisar, `error` rojo para Alerta) con mayor contraste de relleno (`0.22f` en oscuro/AMOLED, `0.11f` en claro) y borde (`1.25.dp`) para lectura inmediata sobre fondo oscuro.
+5. **Eliminación de truncado en barra de estado Root:**
+   - En `PrivilegeStatusIndicator.kt`, `topBarDetail` pasa de `maxLines = 1` a `maxLines = 2` y se ajusta a *«Diagnóstico, control de apps y ajustes de energía»* para evitar el corte `ajustes de ener...`.
+6. **Pulido de *Útiles → Claves y Mensajes* y limpieza de `Slider` obsoleto:**
+   - Nuevo componente modular `PasswordQuickPresetsRow.kt` con presets rápidos en 1 toque (*Rápida*, *Fuerte*, *Máxima*, *Frase*, *PIN 6*) y `PasswordLengthSlider` migrado a `SliderState(trackRange = ...)` de Material 3 `1.5.0`.
+   - `GeneratedSecretDisplayBox` muestra además los bits de fortaleza (`entropyBits`).
+7. **Verificación del Modo Seguro Root (`RootPowerBackend.kt`):**
+   - Confirmado en código que `advancedSystemWritesUnlocked` arranca en `false`, vuelve a `false` si se revoca/niega Root y bloquea `applyChargeLimit` y `deleteSafeOrphan` con `LOCKED_WRITES_MESSAGE` mientras el candado esté activo.
+
+### Por qué cambió
+Resolver los puntos exactos de fricción visual y funcional detectados por el usuario durante la prueba real en `M2101K6R` y mantener la app pulida, clara y con cero errores bajo las pruebas automatizadas.
+
+### Archivos afectados
+- **Nuevo:** `app/src/main/kotlin/com/nexttools/app/ui/components/PasswordQuickPresetsRow.kt`
+- **Modificados:** `AdvancedToolsModels.kt`, `CellularInspector.kt`, `NetworkSpectrumAndCellCards.kt`, `NetworkProbesCalmSection.kt`, `NetworkDiagnosticsViewModel.kt`, `QuickDeviceCheckCard.kt`, `PrivilegeStatusIndicator.kt`, `PasswordAndVaultCard.kt`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Se extrajo `PasswordQuickPresetsRow.kt` para mantener `PasswordAndVaultCard.kt` en `446` líneas (`≤ 450`).
+- Todos los archivos modificados cumplen `≤ 450` líneas (`NetworkDiagnosticsViewModel.kt = 447`, `NetworkSpectrumAndCellCards.kt = 450`, `PrivilegeStatusIndicator.kt = 449`, `QuickDeviceCheckCard.kt = 433`).
+- Se dejaron sin migrar aún los avisos de `PasswordVisualTransformation` (`OutlinedTextField` → `BasicSecureTextField`) para no alterar el comportamiento de teclado/accesibilidad hasta validarlo aparte en dispositivo real.
+
+### Estado actual del sistema
+- **Versión:** `3.1.5` (`versionCode = 45`) — Release oficial publicado en GitHub (`Latest`).
+- `verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 2m 2s` (`0` incidencias Detekt, 275 pruebas aprobadas).
+- `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 11m 49s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpio + firma oficial).
+- **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+  - `NextTools-v3.1.5-R8-instalable.apk`: `3,153,635` bytes (`3.01 MB`) | SHA-256 `150A48DE3DFB3F31A1919BE7197656132350B49B566FD81CF064C5E66A66A33D`.
+- **Pulido adicional incluido antes de compilar:** `CollapsibleCards.kt` (`title` y `subtitle` a `maxLines = 2`) y `CalmGroupedSection.kt` (`title` a `maxLines = 2`) para eliminar truncados con `...` en toda la app; sincronizados `app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `Patch313RootAndClarityAuditTest.kt`, `fastlane/.../45.txt`, `CHANGELOG.md`, `README.md` y `ARCHITECTURE.md`.

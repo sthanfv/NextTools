@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,10 +61,7 @@ private const val MAX_VAULT_TEXT_CHARS = 32_768
 private const val MAX_MASTER_KEY_CHARS = 256
 private const val MAX_EXTRA_KEY_CHARS = 128
 
-/**
- * Tarjeta intuitiva sin conexión para crear contraseñas seguras y proteger o abrir mensajes
- * privados con doble candado criptográfico local.
- */
+/** Tarjeta local para crear claves seguras y proteger o abrir mensajes privados con doble candado. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PasswordAndVaultCard(
@@ -168,6 +164,7 @@ fun PasswordAndVaultCard(
         }
       }
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
+      PasswordQuickPresetsRow(currentConfig = config, onSelectPreset = ::updateConfigAndRegenerate)
       GeneratorOptionsBlock(config = config, onUpdate = ::updateConfigAndRegenerate)
     } else {
       PrivateMessageVaultSection(
@@ -202,7 +199,8 @@ private fun GeneratedSecretDisplayBox(secret: String, strength: PasswordStrength
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          strength.strengthLabel, style = MaterialTheme.typography.labelMedium, color = strengthColor,
+          "${strength.strengthLabel} • ${strength.entropyBits} bits",
+          style = MaterialTheme.typography.labelMedium, color = strengthColor,
           fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
         )
         Text(
@@ -220,7 +218,7 @@ private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (Pa
   when (config.mode) {
     PasswordGeneratorMode.ALEATORIA -> {
       MetricKeyValueRow("Largo", "${config.length} caracteres")
-      Slider(value = config.length.toFloat(), onValueChange = { onUpdate(config.copy(length = it.roundToInt().coerceIn(8, 64))) }, valueRange = 8f..64f)
+      PasswordLengthSlider(value = config.length, range = 8..64, onValueChange = { onUpdate(config.copy(length = it)) })
       ExpandableTechnicalSection(toggleTitle = "Personalizar caracteres") {
         FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           TactileFilterChip(
@@ -241,7 +239,7 @@ private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (Pa
     }
     PasswordGeneratorMode.FRASE_MEMORABLE -> {
       MetricKeyValueRow("Cantidad", "${config.wordCount} palabras")
-      Slider(value = config.wordCount.toFloat(), onValueChange = { onUpdate(config.copy(wordCount = it.roundToInt().coerceIn(3, 8))) }, valueRange = 3f..8f)
+      PasswordLengthSlider(value = config.wordCount, range = 3..8, onValueChange = { onUpdate(config.copy(wordCount = it)) })
       ExpandableTechnicalSection(toggleTitle = "Personalizar frase") {
         FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           TactileFilterChip(config.capitalizeWords, { onUpdate(config.copy(capitalizeWords = !config.capitalizeWords)) }, { Text("Mayúsculas", maxLines = 1) })
@@ -259,7 +257,7 @@ private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (Pa
     PasswordGeneratorMode.PIN -> {
       val pinLen = config.length.coerceIn(4, 12)
       MetricKeyValueRow("Largo del PIN", "$pinLen dígitos")
-      Slider(value = pinLen.toFloat(), onValueChange = { onUpdate(config.copy(length = it.roundToInt().coerceIn(4, 12))) }, valueRange = 4f..12f)
+      PasswordLengthSlider(value = pinLen, range = 4..12, onValueChange = { onUpdate(config.copy(length = it)) })
     }
   }
 }

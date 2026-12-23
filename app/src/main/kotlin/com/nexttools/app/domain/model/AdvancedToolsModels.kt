@@ -103,6 +103,7 @@ data class CellularCellSnapshot(
 @Immutable
 data class CellularInspectorReport(
   val hasLocationPermission: Boolean = false,
+  val isAirplaneModeEnabled: Boolean = false,
   val operatorName: String = "Sin chip SIM o sin señal",
   val networkGeneration: String = "Sin datos",
   val servingCell: CellularCellSnapshot? = null,

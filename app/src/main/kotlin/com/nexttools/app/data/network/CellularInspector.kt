@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import android.provider.Settings
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
@@ -52,6 +53,11 @@ class CellularInspector(private val context: Context) {
     }
   }
 
+  private fun isAirplaneModeOn(): Boolean =
+    runCatching {
+      Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+    }.getOrDefault(false)
+
   /**
    * Consulta las celdas celulares visibles y clasifica calidad RF de la torre servidora.
    */
@@ -59,6 +65,17 @@ class CellularInspector(private val context: Context) {
   suspend fun inspectCells(): CellularInspectorReport =
     withContext(Dispatchers.IO) {
       ensureActive()
+      if (isAirplaneModeOn()) {
+        return@withContext CellularInspectorReport(
+          hasLocationPermission = hasLocationPermission(),
+          isAirplaneModeEnabled = true,
+          operatorName = "Modo avión activado",
+          networkGeneration = "Radio móvil apagada",
+          servingCell = null,
+          neighborCells = emptyList(),
+          statusMessage = "Modo avión activado — radio móvil apagada. Desactívalo para medir la señal 4G / 5G.",
+        )
+      }
       val manager = telephonyManager
       val operator = manager?.networkOperatorName?.takeIf { it.isNotBlank() } ?: "Sin SIM / sin servicio"
 

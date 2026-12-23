@@ -40,9 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * ViewModel dedicado a la pestaña Internet:
- * Conectividad reactiva, sondas con reintento exponencial/timeout, escáner LAN cancelable
- * y notificaciones nativas de estado 100 % en español.
+ * ViewModel de la pestaña Internet: conectividad reactiva, sondas, escáner LAN y avisos en español.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(application) {
@@ -127,7 +125,24 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
 
   fun setTabActive(active: Boolean) {
     isTabActive.value = active
-    if (active) ensureFirewallLoaded()
+    if (active) { ensureFirewallLoaded(); syncUsageAccessPermissionSilently() }
+  }
+
+  private fun syncUsageAccessPermissionSilently() {
+    viewModelScope.launch {
+      val granted = withContext(Dispatchers.IO) {
+        container.appNetworkUsageRepository.hasUsageAccessPermission()
+      }
+      _appDataUsageReport.update { cur ->
+        if (cur.hasUsageAccessPermission == granted) cur
+        else {
+          val msg =
+            if (granted && cur.topApps.isEmpty()) "Permiso activo. Pulsa para ver tu consumo."
+            else cur.statusMessage
+          cur.copy(hasUsageAccessPermission = granted, statusMessage = msg)
+        }
+      }
+    }
   }
 
   /** Captura puntual en IO + ping local al router para Chequeo Rápido sin encender el sondeo de 3.5 s. */
@@ -409,39 +424,24 @@ class NetworkDiagnosticsViewModel(application: Application) : AndroidViewModel(a
     }
   }
 
-  fun toggleFirewallPackage(packageName: String) {
-    viewModelScope.launch { container.localFirewallRepository.togglePackageBlocked(packageName) }
-  }
-
+  fun toggleFirewallPackage(packageName: String) { viewModelScope.launch { container.localFirewallRepository.togglePackageBlocked(packageName) } }
   fun prepareFirewallVpnIntent(): Intent? = container.localFirewallRepository.createVpnConsentIntent()
-
   fun startFirewall(onNotify: (String) -> Unit) {
     if (!container.localFirewallRepository.startFirewall()) onNotify(container.localFirewallRepository.state.value.lastStatusMessage)
   }
-
   fun stopFirewall(onNotify: (String) -> Unit) {
-    container.localFirewallRepository.stopFirewall()
-    onNotify("Cortafuegos local detenido.")
+    container.localFirewallRepository.stopFirewall(); onNotify("Cortafuegos local detenido.")
   }
-
   fun clearFirewallRules(onNotify: (String) -> Unit) {
-    viewModelScope.launch {
-      container.localFirewallRepository.clearAllBlockedPackages()
-      onNotify("Reglas del cortafuegos local restablecidas.")
-    }
+    viewModelScope.launch { container.localFirewallRepository.clearAllBlockedPackages(); onNotify("Reglas del cortafuegos local restablecidas.") }
   }
-
-  /** El flujo reactivo de red se detiene al quedar inactiva la pestaña; el escaneo LAN sigue con aviso cancelable. */
+  /** El flujo reactivo se detiene al quedar inactiva la pestaña; el escaneo LAN sigue con aviso cancelable. */
   fun onAppBackgrounded() = Unit
-
   override fun onCleared() {
     orchestrator.cancelLane(TaskLane.NETWORK)
     container.notificationHelper.cancelNotification(SystemNotificationHelper.ID_LAN_SCAN)
     isRefreshingForLanScan.set(false)
-    _isScanningLan.value = false
-    _diagnosticRunning.value = false
-    _isScanningSpectrum.value = false
-    _isInspectingCellular.value = false
-    _isLoadingDataUsage.value = false
+    _isScanningLan.value = false; _diagnosticRunning.value = false
+    _isScanningSpectrum.value = false; _isInspectingCellular.value = false; _isLoadingDataUsage.value = false
   }
 }
