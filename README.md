@@ -1,6 +1,6 @@
-# NextTools v3.1.6
+# NextTools v3.1.7
 
-![Versión](https://img.shields.io/badge/versión-v3.1.6-2563EB?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v3.1.7-2563EB?style=flat-square)
 [![Último Release](https://img.shields.io/github/v/release/sthanfv/NextTools?label=release&color=2563EB&style=flat-square)](https://github.com/sthanfv/NextTools/releases/latest)
 [![Descargas](https://img.shields.io/github/downloads/sthanfv/NextTools/total?label=descargas&color=16A34A&style=flat-square)](https://github.com/sthanfv/NextTools/releases)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-16A34A?style=flat-square)
@@ -90,7 +90,7 @@
 | **Cámara / Frame Pacing / AOT** | CameraX `1.7.0` + Android Frame Pacing (Swappy) `2.1.3` (Prefab/JNI) + ZXing Core `3.6.0` + ProfileInstaller `1.4.1` + Baseline Profile Plugin `1.5.0` |
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
-| **Versión de la app** | `3.1.6` (`versionCode = 46`, política de parches `3.1.x` en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/changelogs/46.txt`) |
+| **Versión de la app** | `3.1.7` (`versionCode = 47`, política de parches `3.1.x` en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/changelogs/47.txt`) |
 | **Estándares y guías oficiales** | [`docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`](docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md) (guía sencilla para usuarios) · [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
 | **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 

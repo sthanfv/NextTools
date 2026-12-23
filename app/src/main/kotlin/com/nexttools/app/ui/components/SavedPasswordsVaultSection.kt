@@ -111,7 +111,7 @@ internal fun SavedPasswordsVaultSection(
     val subtitle = "Usa tu huella, rostro, PIN o patrón del teléfono"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       activeSignal?.cancel()
-      activeSignal =
+      val signal =
         DeviceLockAuthenticator.authenticateWithBiometricPrompt(
           context = context,
           title = title,
@@ -125,13 +125,16 @@ internal fun SavedPasswordsVaultSection(
             if (!err.isNullOrBlank()) onNotify(err)
           },
         )
-    } else {
-      val intent = DeviceLockAuthenticator.createLegacyConfirmIntent(context, title, subtitle)
-      if (intent != null) {
-        legacyAuthLauncher.launch(intent)
-      } else {
-        onNotify("No se pudo abrir el desbloqueo del sistema.")
+      if (signal != null) {
+        activeSignal = signal
+        return
       }
+    }
+    val intent = DeviceLockAuthenticator.createLegacyConfirmIntent(context, title, subtitle)
+    if (intent != null) {
+      legacyAuthLauncher.launch(intent)
+    } else {
+      onNotify("No se pudo abrir el desbloqueo del sistema.")
     }
   }
 

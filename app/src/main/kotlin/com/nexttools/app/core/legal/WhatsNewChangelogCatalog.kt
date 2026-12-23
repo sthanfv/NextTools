@@ -43,6 +43,23 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 47,
+        versionName = "3.1.7",
+        headline = "Corrección al desbloquear claves guardadas con huella o PIN",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Bóveda",
+              title = "Desbloqueo corregido y blindado",
+              detail =
+                "Se añadió el permiso oficial del sistema para huella/rostro y respaldo " +
+                  "automático al PIN o patrón del teléfono, eliminando el cierre inesperado " +
+                  "al abrir «Guardadas».",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 46,
         versionName = "3.1.6",
         headline = "Claves poscuánticas, bóveda cifrada local y barra inferior limpia",

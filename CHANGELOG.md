@@ -11,7 +11,14 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.6] — Compilación `46` (Actual)
+## [3.1.7] — Compilación `47` (Actual)
+
+### Parche Urgente: Permiso Oficial de Biometría en «Guardadas»
+- **Corrección de cierre inesperado (`AndroidManifest.xml`, `DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`):** añade el permiso normal oficial `android.permission.USE_BIOMETRIC` requerido por `BiometricPrompt` en Android 11–17 y respaldo automático al PIN/patrón del teléfono (`KeyguardManager`) si el lector biométrico lanza excepción.
+
+---
+
+## [3.1.6] — Compilación `46`
 
 ### Claves Poscuánticas, Bóveda Cifrada con Bloqueo del Teléfono y Barra Inferior sin Borde
 - **Estándares serios y nivel poscuántico (`PasswordQuickPresetsRow`, `PasswordAndVaultCryptoEngine`, `PasswordAndVaultCard`):** presets `Estándar 16`, `Alta 24`, `Máxima 32`, `Poscuántica 44` (≥ 256 bits) y `Frase 6` garantizando mayúscula, minúscula, número y símbolo; mínimo de clave subido a 12 caracteres y advertencia clara en modo PIN.

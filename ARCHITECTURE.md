@@ -1,4 +1,4 @@
-# Arquitectura Técnica — NextTools v3.1.6
+# Arquitectura Técnica — NextTools v3.1.7
 
 Este documento describe la arquitectura oficial por capas, el núcleo de concurrencia y caché, los módulos de mantenimiento activo y las salvaguardas inmutables de **NextTools** (`com.nexttools.app`).
 

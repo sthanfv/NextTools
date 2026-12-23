@@ -2673,3 +2673,26 @@ Elevar *Claves y Mensajes* a un estándar criptográfico real y usable (sin perd
 - `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 11m 32s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpios).
 - **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
   - `NextTools-v3.1.6-R8-instalable.apk`: `3,153,635` bytes (`3.01 MB`) | SHA-256 `8CBBEAD58C1367E308FF08B47EE73CB79DD81A039300C9B43A183C13BD4C5465`.
+
+---
+
+## Registro de Cierre — Parche Urgente Permiso `USE_BIOMETRIC` (v3.1.7 / Compilación 47)
+
+### Qué cambió
+- **Causa raíz detectada en `logcat` de `M2101K6R` (Android 17):** `SecurityException: Must have USE_BIOMETRIC permission` al pulsar *«Desbloquear con tu teléfono»* en *Claves y Mensajes → Guardadas* (al usar `android.hardware.biometrics.BiometricPrompt` nativo sin `androidx.biometric`).
+- **Corrección (`app/src/main/AndroidManifest.xml`):** añadido permiso normal oficial `<uses-permission android:name="android.permission.USE_BIOMETRIC" />`.
+- **Blindaje adicional (`DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`):** envuelto `prompt.authenticate(...)` en `try/catch (Throwable)` con respaldo automático a `KeyguardManager.createConfirmDeviceCredentialIntent` si el diálogo biométrico falla.
+
+### Por qué cambió
+Eliminar de inmediato el cierre forzoso reportado por el usuario al desbloquear la nueva bóveda local de claves en `v3.1.6`.
+
+### Archivos afectados
+- **Nuevo:** `fastlane/metadata/android/es-ES/changelogs/47.txt`.
+- **Modificados:** `AndroidManifest.xml`, `DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`, `app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Estado actual del sistema
+- **Versión:** `3.1.7` (`versionCode = 47`) — Release oficial publicado en GitHub (`Latest`).
+- `verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 3m 8s` (`0` incidencias Detekt, 275 pruebas aprobadas).
+- `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 22s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+  - `NextTools-v3.1.7-R8-instalable.apk`: `3,153,683` bytes (`3.01 MB`) | SHA-256 `BE1835DD9D46F4EDBA795A1E1EA404DC2BFACCEB50D14FF56F2418DFEDDB070F`.

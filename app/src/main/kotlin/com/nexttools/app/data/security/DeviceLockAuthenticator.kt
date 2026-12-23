@@ -69,26 +69,30 @@ object DeviceLockAuthenticator {
         )
         .build()
 
-    prompt.authenticate(
-      cancellation,
-      ContextCompat.getMainExecutor(context),
-      object : BiometricPrompt.AuthenticationCallback() {
-        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-          onAuthenticated()
-        }
+    return try {
+      prompt.authenticate(
+        cancellation,
+        ContextCompat.getMainExecutor(context),
+        object : BiometricPrompt.AuthenticationCallback() {
+          override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+            onAuthenticated()
+          }
 
-        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-          val isCancel =
-            errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
-              errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
-          onFailedOrCancelled(if (isCancel) null else errString?.toString())
-        }
+          override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+            val isCancel =
+              errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+            onFailedOrCancelled(if (isCancel) null else errString?.toString())
+          }
 
-        override fun onAuthenticationFailed() {
-          // El propio diálogo del sistema muestra el reintento de huella
-        }
-      },
-    )
-    return cancellation
+          override fun onAuthenticationFailed() {
+            // El propio diálogo del sistema muestra el reintento de huella
+          }
+        },
+      )
+      cancellation
+    } catch (_: Throwable) {
+      null
+    }
   }
 }
