@@ -146,7 +146,10 @@ class RecordsAndSearchPolishTest {
     val root = locateProjectRoot()
     val pwdCard = File(root, "app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt").readText()
     assertTrue("PasswordAndVaultCard debe usar CollapsibleGlassCard", pwdCard.contains("CollapsibleGlassCard("))
-    assertTrue("Debe incluir pestañas Crear clave / Proteger texto", pwdCard.contains("\"Crear clave\"") && pwdCard.contains("\"Proteger texto\""))
+    assertTrue(
+      "Debe incluir pestañas Crear / Cifrar / Guardadas",
+      pwdCard.contains("\"Crear\"") && pwdCard.contains("\"Cifrar\"") && pwdCard.contains("\"Guardadas\""),
+    )
     assertFalse("El Slider no debe mostrar 55 puntos en línea", pwdCard.contains("steps = 55"))
 
     val engine = File(root, "app/src/main/kotlin/com/nexttools/app/data/security/PasswordAndVaultCryptoEngine.kt").readText()

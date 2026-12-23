@@ -2639,3 +2639,37 @@ Resolver los puntos exactos de fricción visual y funcional detectados por el us
 - **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
   - `NextTools-v3.1.5-R8-instalable.apk`: `3,153,635` bytes (`3.01 MB`) | SHA-256 `150A48DE3DFB3F31A1919BE7197656132350B49B566FD81CF064C5E66A66A33D`.
 - **Pulido adicional incluido antes de compilar:** `CollapsibleCards.kt` (`title` y `subtitle` a `maxLines = 2`) y `CalmGroupedSection.kt` (`title` a `maxLines = 2`) para eliminar truncados con `...` en toda la app; sincronizados `app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `Patch313RootAndClarityAuditTest.kt`, `fastlane/.../45.txt`, `CHANGELOG.md`, `README.md` y `ARCHITECTURE.md`.
+
+---
+
+## Registro de Cierre — Claves Poscuánticas, Bóveda Cifrada Keystore y Dock sin Borde (v3.1.6 / Compilación 46)
+
+### Qué cambió
+1. **Claves de estándar serio / poscuántico (`PasswordQuickPresetsRow.kt`, `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`):**
+   - Presets actualizados a `Estándar 16`, `Alta 24`, `Máxima 32`, `Poscuántica 44` (≥ 256 bits) y `Frase 6` garantizando mayúscula, minúscula, número y símbolo.
+   - Rango mínimo de clave subido a `12..64` y frase a `4..10`; aviso explícito en modo `PIN` (*solo bloqueo de pantalla o cajero, no cuentas web*).
+   - Etiquetas de fortaleza actualizadas hasta `Poscuántica` (`bits >= 256`).
+2. **Bóveda cifrada local «Guardadas» con el desbloqueo del propio teléfono (`LocalPasswordVaultStore.kt`, `DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`):**
+   - Guardado automático cifrado (`AES-256-GCM` con llave hardware `AndroidKeyStore` / `StrongBox` y fallback TEE) en `filesDir/local_password_vault.enc` al pulsar **Copiar** en *Crear*.
+   - Desbloqueo nativo sin dependencias externas estilo Nequi: `BiometricPrompt` (`BIOMETRIC_STRONG or DEVICE_CREDENTIAL`) en API 30+ y `KeyguardManager.createConfirmDeviceCredentialIntent` en API 26–29.
+   - Auto-bloqueo en `ON_PAUSE` / `ON_STOP`, búsqueda por etiqueta, edición de nombre, ver/ocultar, copiar (auto-borrado 45 s), borrar individual y vaciar bóveda.
+3. **Protección anti-capturas (`FLAG_SECURE`) en `Crear` y `Guardadas`:** igual que apps bancarias/WhatsApp.
+4. **Modularización `PrivateMessageVaultSection.kt`:** extraída de `PasswordAndVaultCard.kt` para mantener todos los archivos `.kt` estrictamente `≤ 450` líneas.
+5. **Barra inferior sin línea de contorno (`NavigationBars.kt`):** eliminado `border = dockBorder` (`border = null`) y aplicada sutil transparencia glassmorphism (`alpha = 0.90f`).
+
+### Por qué cambió
+Elevar *Claves y Mensajes* a un estándar criptográfico real y usable (sin perder claves copiadas y usando el mismo bloqueo del teléfono para evitar fricción), y atender la mejora visual pedida sobre el borde del dock inferior.
+
+### Archivos afectados
+- **Nuevos:** `LocalPasswordVaultStore.kt`, `DeviceLockAuthenticator.kt`, `SavedPasswordsVaultSection.kt`, `PrivateMessageVaultSection.kt`, `fastlane/metadata/android/es-ES/changelogs/46.txt`.
+- **Modificados:** `NavigationBars.kt`, `PasswordAndVaultCard.kt`, `PasswordQuickPresetsRow.kt`, `PasswordAndVaultCryptoEngine.kt`, `WhatsNewChangelogCatalog.kt`, `app/build.gradle.kts`, `Patch313RootAndClarityAuditTest.kt`, `Patch312SecurityQaAuditTest.kt`, `PrivacyToolboxAndV280AuditTest.kt`, `RealComposeUiScreensTest.kt`, `RecordsAndSearchPolishTest.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Usar APIs nativas de Android (`AndroidKeyStore` + `BiometricPrompt` / `KeyguardManager`) en lugar de añadir `androidx.biometric`, manteniendo `MainActivity` como `ComponentActivity` y `0` KB extra en el APK (`3.01 MB` exactos).
+
+### Estado actual del sistema
+- **Versión:** `3.1.6` (`versionCode = 46`) — Release oficial publicado en GitHub (`Latest`).
+- `verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 1m 39s` (`0` incidencias Detekt, 275 pruebas aprobadas).
+- `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 11m 32s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+  - `NextTools-v3.1.6-R8-instalable.apk`: `3,153,635` bytes (`3.01 MB`) | SHA-256 `8CBBEAD58C1367E308FF08B47EE73CB79DD81A039300C9B43A183C13BD4C5465`.

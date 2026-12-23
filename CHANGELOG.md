@@ -11,7 +11,17 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.5] — Compilación `45` (Actual)
+## [3.1.6] — Compilación `46` (Actual)
+
+### Claves Poscuánticas, Bóveda Cifrada con Bloqueo del Teléfono y Barra Inferior sin Borde
+- **Estándares serios y nivel poscuántico (`PasswordQuickPresetsRow`, `PasswordAndVaultCryptoEngine`, `PasswordAndVaultCard`):** presets `Estándar 16`, `Alta 24`, `Máxima 32`, `Poscuántica 44` (≥ 256 bits) y `Frase 6` garantizando mayúscula, minúscula, número y símbolo; mínimo de clave subido a 12 caracteres y advertencia clara en modo PIN.
+- **Bóveda cifrada local «Guardadas» (`LocalPasswordVaultStore`, `DeviceLockAuthenticator`, `SavedPasswordsVaultSection`):** guardado automático cifrado (`AES-256-GCM` en `AndroidKeyStore` / `StrongBox`) al copiar una clave generada; desbloqueo nativo con el mismo método de seguridad del teléfono (`BiometricPrompt` huella/rostro o PIN/patrón/contraseña, con respaldo `KeyguardManager` en API 26–29) y auto-bloqueo en `ON_PAUSE` / `ON_STOP`.
+- **Protección anti-capturas (`FLAG_SECURE`):** activa dentro de `Crear` y `Guardadas` igual que apps bancarias/WhatsApp.
+- **Barra inferior flotante limpia (`NavigationBars.kt`):** eliminada la línea de contorno (`border = null`) y añadida sutil transparencia glassmorphism (`alpha = 0.90f`).
+
+---
+
+## [3.1.5] — Compilación `45`
 
 ### Pulido Quirúrgico de Interfaz, Modo Avión, Velocidad y Claves Rápidas
 - **Detección explícita de Modo Avión en señal móvil (`CellularInspector`, `AdvancedToolsModels`, `NetworkSpectrumAndCellCards`):** muestra *«Modo avión activado — radio móvil apagada»* en vez de celdas en caché o «Sin SIM».

@@ -92,11 +92,12 @@ class RealComposeUiScreensTest {
       }
     }
 
-    composeRule.onNodeWithText("Crear clave").assertIsDisplayed()
+    composeRule.onNodeWithText("Crear").assertIsDisplayed()
     composeRule.onNodeWithText("Nueva clave").performClick()
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("Proteger texto").performClick()
+    composeRule.onNodeWithText("Guardadas").assertIsDisplayed()
+    composeRule.onNodeWithText("Cifrar").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithText("1. Escribe tu mensaje o pega uno protegido").assertExists()
     composeRule.onNodeWithText("Abrir mensaje").assertExists()

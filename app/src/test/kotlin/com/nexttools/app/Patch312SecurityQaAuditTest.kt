@@ -46,7 +46,10 @@ class Patch312SecurityQaAuditTest {
 
   @Test
   fun hallazgo1_bovedaAplicaFlagSecureLimpiezaOnPauseBloqueaCompartirEnClaroYWifiSoloRam() {
-    val vaultCard = readMain("kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt")
+    val vaultCard =
+      readMain("kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt") +
+        "\n" +
+        readMain("kotlin/com/nexttools/app/ui/components/PrivateMessageVaultSection.kt")
     val vaultClip = readMain("kotlin/com/nexttools/app/ui/components/VaultClipboardSupport.kt")
     val qrCard = readMain("kotlin/com/nexttools/app/ui/components/QrGeneratorCard.kt")
     val appContainer = readMain("kotlin/com/nexttools/app/core/di/AppContainer.kt")

@@ -180,7 +180,12 @@ class PrivacyToolboxAndV280AuditTest {
       listOf(
         File("src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt"),
         File("app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt"),
-      ).first { it.exists() }.readText()
+      ).first { it.exists() }.readText() +
+        "\n" +
+        listOf(
+          File("src/main/kotlin/com/nexttools/app/ui/components/PrivateMessageVaultSection.kt"),
+          File("app/src/main/kotlin/com/nexttools/app/ui/components/PrivateMessageVaultSection.kt"),
+        ).first { it.exists() }.readText()
     assertTrue("La bóveda debe limpiar secretos en ON_STOP", vaultCard.contains("Lifecycle.Event.ON_STOP"))
     assertTrue("La bóveda debe proteger concurrencia con AtomicBoolean", vaultCard.contains("AtomicBoolean"))
     assertFalse("La interfaz no debe mencionar marcas ajenas", vaultCard.contains("Proton", ignoreCase = true))

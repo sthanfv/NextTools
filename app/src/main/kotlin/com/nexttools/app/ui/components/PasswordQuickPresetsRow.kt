@@ -30,16 +30,56 @@ internal fun PasswordQuickPresetsRow(
 ) {
   val presets =
     listOf(
-      "Rápida" to PasswordGeneratorConfig(mode = PasswordGeneratorMode.ALEATORIA, length = 14, includeSymbols = false),
-      "Fuerte" to PasswordGeneratorConfig(mode = PasswordGeneratorMode.ALEATORIA, length = 22, includeSymbols = true),
-      "Máxima" to PasswordGeneratorConfig(mode = PasswordGeneratorMode.ALEATORIA, length = 32, includeSymbols = true, avoidAmbiguous = false),
-      "Frase" to PasswordGeneratorConfig(mode = PasswordGeneratorMode.FRASE_MEMORABLE, wordCount = 4),
-      "PIN 6" to PasswordGeneratorConfig(mode = PasswordGeneratorMode.PIN, length = 6),
+      "Estándar 16" to
+        PasswordGeneratorConfig(
+          mode = PasswordGeneratorMode.ALEATORIA,
+          length = 16,
+          includeUppercase = true,
+          includeLowercase = true,
+          includeDigits = true,
+          includeSymbols = true,
+        ),
+      "Alta 24" to
+        PasswordGeneratorConfig(
+          mode = PasswordGeneratorMode.ALEATORIA,
+          length = 24,
+          includeUppercase = true,
+          includeLowercase = true,
+          includeDigits = true,
+          includeSymbols = true,
+        ),
+      "Máxima 32" to
+        PasswordGeneratorConfig(
+          mode = PasswordGeneratorMode.ALEATORIA,
+          length = 32,
+          includeUppercase = true,
+          includeLowercase = true,
+          includeDigits = true,
+          includeSymbols = true,
+          avoidAmbiguous = false,
+        ),
+      "Poscuántica 44" to
+        PasswordGeneratorConfig(
+          mode = PasswordGeneratorMode.ALEATORIA,
+          length = 44,
+          includeUppercase = true,
+          includeLowercase = true,
+          includeDigits = true,
+          includeSymbols = true,
+          avoidAmbiguous = false,
+        ),
+      "Frase 6" to
+        PasswordGeneratorConfig(
+          mode = PasswordGeneratorMode.FRASE_MEMORABLE,
+          wordCount = 6,
+          capitalizeWords = true,
+          appendNumberToPassphrase = true,
+        ),
     )
 
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(
-      text = "Ajustes rápidos",
+      text = "Estándares de seguridad (mayúscula, número y símbolo)",
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

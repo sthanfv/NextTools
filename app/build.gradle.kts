@@ -36,8 +36,8 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 37
-    versionCode = 45
-    versionName = "3.1.5"
+    versionCode = 46
+    versionName = "3.1.6"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())

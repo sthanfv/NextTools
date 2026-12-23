@@ -43,6 +43,39 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 46,
+        versionName = "3.1.6",
+        headline = "Claves poscuánticas, bóveda cifrada local y barra inferior limpia",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Claves",
+              title = "Estándares reales y opción Poscuántica (44 caracteres)",
+              detail =
+                "Nuevos perfiles rápidos desde 16 hasta 44 caracteres siempre con mayúscula, " +
+                  "número y símbolo, y aviso claro de que un PIN es solo para pantalla o cajero.",
+              category = WhatsNewCategory.SEGURIDAD,
+            ),
+            WhatsNewHighlight(
+              badge = "Bóveda",
+              title = "Guardado automático cifrado con el desbloqueo de tu teléfono",
+              detail =
+                "Cada vez que copias una clave generada se guarda cifrada solo en tu equipo. " +
+                  "En «Guardadas» la abres con tu misma huella, rostro, PIN o patrón, sin crear " +
+                  "otra contraseña nueva y con bloqueo contra capturas de pantalla.",
+              category = WhatsNewCategory.NUEVO,
+            ),
+            WhatsNewHighlight(
+              badge = "Diseño",
+              title = "Barra inferior flotante sin línea de contorno",
+              detail =
+                "Se quitó el borde de la barra de 4 pestañas principales y se le dio una " +
+                  "transparencia sutil más limpia sobre modo oscuro y claro.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 45,
         versionName = "3.1.5",
         headline = "Pulido visual, Modo Avión claro y ajustes rápidos en Claves",

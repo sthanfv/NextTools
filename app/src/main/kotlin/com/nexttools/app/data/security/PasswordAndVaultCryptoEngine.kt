@@ -131,11 +131,12 @@ object PasswordAndVaultCryptoEngine {
 
     val (label, crackTime, progress) =
       when {
-        bits < 40 -> Triple("Corta", "Fácil de adivinar", 0.24f)
-        bits < 60 -> Triple("Aceptable", "Mejor más larga", 0.48f)
-        bits < 80 -> Triple("Segura", "Muy difícil", 0.74f)
-        bits < 105 -> Triple("Muy segura", "Siglos", 0.90f)
-        else -> Triple("Máxima", "Práct. imposible", 1.0f)
+        bits < 40 -> Triple("Débil", "No usar en cuentas", 0.20f)
+        bits < 60 -> Triple("Básica", "Mejor más larga", 0.40f)
+        bits < 80 -> Triple("Buena", "Dificultad media", 0.60f)
+        bits < 128 -> Triple("Fuerte", "Siglos", 0.78f)
+        bits < 256 -> Triple("Máxima", "Grado militar", 0.90f)
+        else -> Triple("Poscuántica", "Resiste cuántica", 1.0f)
       }
     return PasswordStrengthReport(bits, label, crackTime, progress)
   }

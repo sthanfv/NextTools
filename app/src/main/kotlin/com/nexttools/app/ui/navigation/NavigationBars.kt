@@ -5,7 +5,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -186,7 +185,6 @@ fun NextToolsBottomDock(
   val view = LocalView.current
   val animatorsOn = LocalSystemAnimatorsEnabled.current
   val surfaces = nextToolsSurfaceColors()
-  val dockBorder = remember(surfaces.dockBorder) { BorderStroke(1.dp, surfaces.dockBorder) }
   val tabs = NextToolsTab.entries
   val targetPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
   val visible = visibleProvider()
@@ -215,10 +213,11 @@ fun NextToolsBottomDock(
           alpha = (1f - progress * if (animatorsOn) 0.8f else 1f).coerceIn(0f, 1f)
         },
     shape = NextToolsDockShape,
-    color = surfaces.dockSurface,
+    // Sin línea de contorno y con sutil transparencia estilo glassmorphism
+    color = surfaces.dockSurface.copy(alpha = 0.90f),
     contentColor = MaterialTheme.colorScheme.onSurface,
-    border = dockBorder,
-    shadowElevation = surfaces.dockShadowElevation,
+    border = null,
+    shadowElevation = if (surfaces.dockShadowElevation > 0.dp) surfaces.dockShadowElevation else 6.dp,
     tonalElevation = 0.dp,
   ) {
     Box(
