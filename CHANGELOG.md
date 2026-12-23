@@ -11,7 +11,16 @@ Este proyecto sigue estrictamente **Versionado Semántico (`SemVer 2.0.0`)** y e
 
 ---
 
-## [3.1.3] — Compilación `43` (Actual)
+## [3.1.4] — Compilación `44` (Actual)
+
+### Estandarización Real de Pruebas Android (Robolectric + Compose UI Test) y Correcciones Reales
+- **Corrección real en decodificación de imágenes (`QrImageDecodeSupport`):** añade respaldo automático hacia `BitmapFactory` con submuestreo cuando `ImageDecoder` falla en API 28+ (evita fallos silenciosos en compresión/limpieza de fotos).
+- **Blindaje del visor PDF (`PdfPageViewerSession`):** captura `Throwable` al inicializar `PdfRenderer` para devolver diagnóstico legible sin cerrar la aplicación ante errores nativos o archivos corruptos.
+- **5 suites reales de integración, caos y UI Compose (`RealDatabaseAndPrefsIntegrationTest`, `RealSafAndStorageChaosTest`, `RealMediaPdfAndQrIntegrationTest`, `RealSecurityApkAndGovernanceTest`, `RealComposeUiScreensTest`):** cubren SQLite WAL, proveedor SAF con falsos éxitos OEM y rollback de `0 bytes`, EXIF/GPS real, PDF 1.4, decodificación inversa QR con ZXing, bóveda `NX2`, APK/ZIP concurrente, cortafuegos/lote seguro y clics reales en Compose UI.
+
+---
+
+## [3.1.3] — Compilación `43`
 
 ### Parche de Acceso Root Directo por Defecto (Excluido Solo para Google Play) y Lenguaje Cotidiano sin Tecnicismos
 - **Acceso Root directo activo por defecto con exclusión exclusiva para Google Play (`app/build.gradle.kts`, `RootPowerBackendHelpers.kt`, `RootPowerBackend.kt`, `PowerRootGuard.kt`):**

@@ -43,6 +43,38 @@ object WhatsNewChangelogCatalog {
   val ENTRIES: List<WhatsNewEntry> =
     listOf(
       WhatsNewEntry(
+        versionCode = 44,
+        versionName = "3.1.4",
+        headline = "Mayor fiabilidad en fotos, visor PDF y verificación real",
+        highlights =
+          listOf(
+            WhatsNewHighlight(
+              badge = "Fotos",
+              title = "Respaldo automático al abrir imágenes",
+              detail =
+                "Si el lector principal de tu teléfono falla con una foto de galería o carpeta, " +
+                  "NextTools cambia al lector clásico automáticamente para evitar bloqueos.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Visor PDF",
+              title = "Protección ante archivos PDF dañados",
+              detail =
+                "Al intentar abrir un documento corrupto o incompatible, el visor muestra un " +
+                  "aviso claro sin cerrar la aplicación.",
+              category = WhatsNewCategory.CORRECCION,
+            ),
+            WhatsNewHighlight(
+              badge = "Calidad",
+              title = "Pruebas reales de funcionamiento",
+              detail =
+                "Verificación automática real sobre limpieza de carpetas, borrado de ubicación en " +
+                  "fotos, códigos QR, mensajes protegidos y botones en pantalla.",
+              category = WhatsNewCategory.MEJORA,
+            ),
+          ),
+      ),
+      WhatsNewEntry(
         versionCode = 43,
         versionName = "3.1.3",
         headline = "Parche 3.1.3: acceso directo con Magisk y textos claros para todos",

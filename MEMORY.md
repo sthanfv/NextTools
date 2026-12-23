@@ -2566,3 +2566,32 @@ El usuario solicitó un resumen claro en lenguaje cotidiano del estado actual de
   - `assembleRelease`: ✅ `BUILD SUCCESSFUL in 9m 12s` (R8 Full Mode + `lintVitalRelease` + firma oficial v2).
   - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
     - `app-release.apk`: `3,137,251` bytes (`2.99 MB`) | SHA-256 `45DB8EED7E11CFCE5A2C65DE9161331BC017AC8F39C22EB87AB0D900D21A3745`
+
+---
+
+## Estandarización Real de Pruebas Android (Robolectric + Compose UI Test) y Correcciones — Release v3.1.4 (Compilación 44) — 2026-12-22
+
+- **Qué cambió:**
+  - **Infraestructura de pruebas reales (`gradle/libs.versions.toml`, `app/build.gradle.kts`):** habilitado `isIncludeAndroidResources = true`, Robolectric `4.14.1` (fijado en API 35 sobre `targetSdk = 37`), `kotlinx-coroutines-test 1.10.1` y `androidx-compose-ui-test-junit4` en JVM.
+  - **5 suites reales de integración, caos y UI Compose:**
+    - `RealDatabaseAndPrefsIntegrationTest`: SQLite WAL real (inserción, paginación, categoría, redacción CSV/JSON) + `AlertPreferencesRepository` + `BatteryHistoryRepository` atómico en disco.
+    - `RealSafAndStorageChaosTest`: `FakeChaosSafProvider` inyectando borrados reales, falsos éxitos OEM (`STILL_PRESENT`), permisos revocados (`PERMISSION_DENIED`) y rollback automático de archivos vacíos de `0 bytes` en `SafVerifiedDocumentWriter`.
+    - `RealMediaPdfAndQrIntegrationTest`: JPEG con EXIF/GPS real + limpieza sin pérdidas + compresión real, PDF 1.4 + limpieza `/Info` + PDF corrupto sin crash y lectura inversa de QR PNG con ZXing `MultiFormatReader`.
+    - `RealSecurityApkAndGovernanceTest`: bóveda `NX2` + detección de alteración, inspector APK/ZIP bajo concurrencia paralela sin residuos `apk_stage/job_*`, cortafuegos local persistente, lote seguro y `PowerRootGuard`.
+    - `RealComposeUiScreensTest`: clics reales con `createComposeRule()` sobre `WhatsNewChangelogDialog`, `VpnProminentDisclosureDialog`, `PasswordAndVaultCard` y `QuickDeviceCheckCard`.
+  - **2 fallos reales en producción detectados y corregidos:**
+    - `QrImageDecodeSupport.decodeGalleryBitmapSafely`: añadido respaldo automático a `BitmapFactory` con submuestreo cuando `ImageDecoder` falla en API 28+.
+    - `PdfPageViewerSession.ensureRendererLocked`: captura `Throwable` al abrir `PdfRenderer` evitando cierres forzosos ante errores nativos/Linkage.
+  - **Versionado y documentación (`v3.1.4` / Compilación `44`):** `app/build.gradle.kts`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `fastlane/.../44.txt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Por qué cambió:**
+  - Elevar la verificación de NextTools al estándar real de la Pirámide de Pruebas Android y corregir cualquier fallo real destapado en producción.
+- **Archivos afectados:**
+  - **Nuevos:** `RealDatabaseAndPrefsIntegrationTest.kt`, `RealSafAndStorageChaosTest.kt`, `RealMediaPdfAndQrIntegrationTest.kt`, `RealSecurityApkAndGovernanceTest.kt`, `RealComposeUiScreensTest.kt`, `fastlane/metadata/android/es-ES/changelogs/44.txt`.
+  - **Modificados:** `gradle/libs.versions.toml`, `app/build.gradle.kts`, `QrImageDecodeSupport.kt`, `PdfPageViewerSession.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewChangelogTest.kt`, `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`.
+- **Decisiones técnicas tomadas:**
+  - Robolectric fijado en `@Config(sdk = [35])` sobre `targetSdk = 37` para ejecutar recursos, SQLite, ContentProviders y Compose UI Test directamente en JVM en ~1–2 minutos.
+- **Estado actual del sistema:**
+  - `verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 1m 59s` (`0` incidencias Detekt, todas las pruebas reales y de tienda aprobadas).
+  - `verifyQuickLocal assembleRelease`: ✅ `BUILD SUCCESSFUL in 12m 37s` (`0` incidencias Detekt, R8 Full Mode + `lintVitalRelease` limpio + firma oficial v2).
+  - **Firma oficial v2 (`CN=sthanfv`, huella `b5bac7d7b77286369eb4c7132bbb233f214269f1a9e9a2e6d6b85e7e9d9dbb55`):**
+    - `app-release.apk`: `3,137,247` bytes (`2.99 MB`) | SHA-256 `A7F8496190DF1B25C1C9063DFDA4EB7B1CD5A3FC2CA47ED420330D4A85225500`

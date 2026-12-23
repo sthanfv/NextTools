@@ -36,8 +36,8 @@ android {
     applicationId = "com.nexttools.app"
     minSdk = 26
     targetSdk = 37
-    versionCode = 43
-    versionName = "3.1.3"
+    versionCode = 44
+    versionName = "3.1.4"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())
@@ -133,7 +133,12 @@ android {
   }
 
   testOptions {
-    unitTests.isIncludeAndroidResources = false
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.maxHeapSize = "1536m"
+      }
+    }
   }
 
   val localPropertiesFile = rootProject.file("local.properties")
@@ -215,6 +220,7 @@ kotlin {
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
+  testImplementation(composeBom)
   androidTestImplementation(composeBom)
 
   // Dependencias principales del sistema Android y Splash Screen oficial (Android 8–17)
@@ -253,9 +259,13 @@ dependencies {
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Pruebas unitarias locales (org.json centralizado en libs.versions.toml)
+  // Pruebas unitarias locales + Robolectric + Compose UI Test + Coroutines Test
   testImplementation(libs.junit)
   testImplementation(libs.org.json)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.test.ext.junit)
 
   // Pruebas instrumentadas en Android (JUnit4 + Compose Test Rule)
   androidTestImplementation(libs.androidx.test.ext.junit)

@@ -41,33 +41,36 @@ object QrImageDecodeSupport {
     uri: Uri,
     maxSide: Int = DEFAULT_MAX_GALLERY_SIDE,
   ): Bitmap? {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      val source = ImageDecoder.createSource(contentResolver, uri)
-      ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        decoder.isMutableRequired = false
-        val w = info.size.width
-        val h = info.size.height
-        val maxCurrent = maxOf(w, h)
-        if (maxCurrent > maxSide && maxCurrent > 0) {
-          val ratio = maxSide.toFloat() / maxCurrent.toFloat()
-          decoder.setTargetSize(
-            (w * ratio).toInt().coerceAtLeast(1),
-            (h * ratio).toInt().coerceAtLeast(1),
-          )
-        }
-      }
-    } else {
-      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-      contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-      val decodeOpts =
-        BitmapFactory.Options().apply {
-          inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
-          inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-      contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      val decoded =
+        runCatching {
+          val source = ImageDecoder.createSource(contentResolver, uri)
+          ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            val w = info.size.width
+            val h = info.size.height
+            val maxCurrent = maxOf(w, h)
+            if (maxCurrent > maxSide && maxCurrent > 0) {
+              val ratio = maxSide.toFloat() / maxCurrent.toFloat()
+              decoder.setTargetSize(
+                (w * ratio).toInt().coerceAtLeast(1),
+                (h * ratio).toInt().coerceAtLeast(1),
+              )
+            }
+          }
+        }.getOrNull()
+      if (decoded != null) return decoded
     }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val decodeOpts =
+      BitmapFactory.Options().apply {
+        inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+      }
+    return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
   }
 
   fun compactYPlane(yBytes: ByteArray, width: Int, height: Int, rowStride: Int): ByteArray {

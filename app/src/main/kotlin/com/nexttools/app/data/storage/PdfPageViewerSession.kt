@@ -298,7 +298,7 @@ class PdfPageViewerSession(
       fileDescriptor = pfd
       renderer = created
       created to null
-    } catch (err: Exception) {
+    } catch (err: Throwable) {
       runCatching { pfd.close() }
       val detail = PdfPageCachePolicy.formatRenderError(err)
       logDebugWarn("PdfRenderer rechazó el archivo: $detail", err)
