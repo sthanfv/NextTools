@@ -27,12 +27,12 @@ data class SavedPasswordEntry(
  * Resultado estructurado al leer o mutar la bóveda local cifrada: distingue bóveda vacía,
  * sesión expirada que exige nueva autenticación hardware y archivo dañado sin sobrescribir datos.
  */
-sealed class VaultReadResult {
-  data class Success(val entries: List<SavedPasswordEntry>) : VaultReadResult()
+sealed interface VaultReadResult {
+  data class Success(val entries: List<SavedPasswordEntry>) : VaultReadResult
 
-  data class AuthRequired(val reason: String) : VaultReadResult()
+  data class AuthRequired(val reason: String) : VaultReadResult
 
-  data class ReadError(val reason: String) : VaultReadResult()
+  data class ReadError(val reason: String) : VaultReadResult
 }
 
 /**
@@ -370,14 +370,14 @@ object LocalPasswordVaultStore {
     return false
   }
 
-  private sealed class MainReadOutcome {
-    data class Ok(val entries: List<SavedPasswordEntry>, val wasLegacyV1: Boolean) : MainReadOutcome()
-    data class AuthExpired(val reason: String) : MainReadOutcome()
-    data class Corrupt(val reason: String) : MainReadOutcome()
+  private sealed interface MainReadOutcome {
+    data class Ok(val entries: List<SavedPasswordEntry>, val wasLegacyV1: Boolean) : MainReadOutcome
+    data class AuthExpired(val reason: String) : MainReadOutcome
+    data class Corrupt(val reason: String) : MainReadOutcome
   }
 
-  private sealed class InboxReadOutcome {
-    data class Ok(val entries: List<SavedPasswordEntry>) : InboxReadOutcome()
-    data class AuthExpired(val reason: String) : InboxReadOutcome()
+  private sealed interface InboxReadOutcome {
+    data class Ok(val entries: List<SavedPasswordEntry>) : InboxReadOutcome
+    data class AuthExpired(val reason: String) : InboxReadOutcome
   }
 }

@@ -65,9 +65,9 @@ fun resolveRuntimeAppVersion(): AppVersionMetadata =
  */
 @Composable
 fun AboutAndLegalCard(
+  modifier: Modifier = Modifier,
   onNotify: (String) -> Unit = {},
   onOpenTool: ((QuickToolCatalogItem) -> Unit)? = null,
-  modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val version = remember { resolveRuntimeAppVersion() }

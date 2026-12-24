@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -247,7 +249,7 @@ internal fun RootManagerGuideSection() {
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun PowerRootAdvancedWritesSection(
   status: PowerRootStatus,
@@ -267,12 +269,18 @@ private fun PowerRootAdvancedWritesSection(
         PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT,
       )
     MetricKeyValueRow("Cuidar batería al cargar", "Detener al $roundedLimit %")
+    val limitRange =
+      PowerRootGuard.MIN_CHARGE_LIMIT_PERCENT.toFloat()..PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT.toFloat()
+    val chargeSliderState = remember { SliderState(value = sliderLimit, steps = 7, trackRange = limitRange) }
+    if (chargeSliderState.value != sliderLimit) {
+      chargeSliderState.value = sliderLimit
+    }
     Slider(
-      value = sliderLimit,
-      onValueChange = onSliderLimitChange,
-      valueRange =
-        PowerRootGuard.MIN_CHARGE_LIMIT_PERCENT.toFloat()..PowerRootGuard.MAX_CHARGE_LIMIT_PERCENT.toFloat(),
-      steps = 7,
+      state = chargeSliderState,
+      onValueChange = { raw ->
+        chargeSliderState.value = raw
+        onSliderLimitChange(raw)
+      },
     )
     TactileFilledTonalButton(
       onClick = { onApplyChargeLimit(roundedLimit) },

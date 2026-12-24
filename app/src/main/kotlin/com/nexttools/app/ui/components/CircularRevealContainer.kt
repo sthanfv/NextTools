@@ -322,8 +322,8 @@ fun <T> CircularRevealContainer(
 @Composable
 fun CircularRevealSection(
   visible: Boolean,
-  origin: CircularRevealOrigin = CircularRevealOrigin(xFraction = 0.92f, yFraction = 0f),
   modifier: Modifier = Modifier,
+  origin: CircularRevealOrigin = CircularRevealOrigin(xFraction = 0.92f, yFraction = 0f),
   durationMs: Int = CircularRevealPolicy.SECTION_DURATION_MS,
   waveColor: Color = MaterialTheme.colorScheme.primary,
   content: @Composable () -> Unit,

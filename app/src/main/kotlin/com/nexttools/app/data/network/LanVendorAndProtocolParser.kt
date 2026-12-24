@@ -80,14 +80,14 @@ internal object LanVendorAndProtocolParser {
     val numNames = buf[56].toInt() and 0xFF
     var offset = 57
     var workstationName = ""
-    for (i in 0 until numNames) {
-      if (offset + 18 > length) break
+    repeat(numNames) {
+      if (offset + 18 > length) return@repeat
       val rawName = String(buf, offset, 15, Charsets.US_ASCII).trim()
       val suffixType = buf[offset + 15].toInt() and 0xFF
       val flags = ((buf[offset + 16].toInt() and 0xFF) shl 8) or (buf[offset + 17].toInt() and 0xFF)
       val isGroup = (flags and 0x8000) != 0
       if (!isGroup && (suffixType == 0x00 || suffixType == 0x20) && workstationName.isEmpty()) {
-        workstationName = rawName.filter { it.code in 32..126 }.trim()
+        workstationName = rawName.filter { ch -> ch.code in 32..126 }.trim()
       }
       offset += 18
     }

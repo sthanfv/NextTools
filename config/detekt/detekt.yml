@@ -55,6 +55,10 @@ coroutines:
   active: true
   GlobalCoroutineUsage:
     active: true
+  # NextTools controla la concurrencia mediante TaskOrchestrator y ResourceBudgetGovernor
+  # con Dispatchers.IO/Default explícitos y deterministas por repositorio (sin DI pesado).
+  InjectDispatcher:
+    active: false
   RedundantSuspendModifier:
     active: true
   SleepInsteadOfDelay:

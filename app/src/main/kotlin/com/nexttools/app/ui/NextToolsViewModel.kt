@@ -216,7 +216,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
    * Resuelve accesos directos nativos (App Shortcuts) y rutas profundas de notificaciones sin disparar
    * actuadores físicos sin confirmación para impedir abusos desde Intents externos (OWASP MASVS-PLATFORM).
    */
-  fun applyLaunchShortcut(shortcutAction: String?, onTriggerSos: () -> Unit = {}) {
+  fun applyLaunchShortcut(shortcutAction: String?) {
     when (sanitizeLaunchShortcut(shortcutAction)) {
       SHORTCUT_FLASHLIGHT_SOS -> {
         navigateToTool(NextToolsTab.SENSORES, subTab = 0)

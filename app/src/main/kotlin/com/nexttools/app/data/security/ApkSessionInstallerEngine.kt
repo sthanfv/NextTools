@@ -176,8 +176,8 @@ object ApkSessionInstallerEngine {
                   out.write(buffer, 0, read)
                   written += read
                 }
-                if (written != expectedLen) {
-                  throw IllegalStateException("Escritura incompleta en el módulo $idx ($written de $expectedLen bytes).")
+                check(written == expectedLen) {
+                  "Escritura incompleta en el módulo $idx ($written de $expectedLen bytes)."
                 }
               }
               session.fsync(out)

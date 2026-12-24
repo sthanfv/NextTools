@@ -213,7 +213,7 @@ class RootPowerBackend(private val context: Context) {
       updated
     }
 
-  private suspend fun scanOrphanAndroidData(
+  @android.annotation.SuppressLint("QueryPermissionsNeeded") private suspend fun scanOrphanAndroidData(
     rootInstalledPackages: Set<String>,
     candidates: MutableList<RootOrphanCandidate>,
   ): Int {

@@ -110,7 +110,8 @@ class NetworkRepository(
         val processorJob =
           launch(Dispatchers.IO) {
             var lastEmitMs = 0L
-            for (signal in refreshTriggers) {
+            while (isActive) {
+              refreshTriggers.receiveCatching().getOrNull() ?: break
               val now = SystemClock.elapsedRealtime()
               val waitMs = MIN_NETWORK_EMIT_INTERVAL_MS - (now - lastEmitMs)
               if (waitMs > 0L) delay(waitMs)

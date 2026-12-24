@@ -58,11 +58,11 @@ import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 @Composable
 fun CollapsibleGlassCard(
   title: String,
+  modifier: Modifier = Modifier,
   summaryBadge: String? = null,
   subtitle: String? = null,
   initialExpanded: Boolean = false,
   externalExpandNonce: Long = 0L,
-  modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val view = LocalView.current
@@ -231,9 +231,9 @@ fun CollapsibleGlassCard(
  */
 @Composable
 fun ExpandableTechnicalSection(
+  modifier: Modifier = Modifier,
   toggleTitle: String = "Ver detalles técnicos",
   initialExpanded: Boolean = false,
-  modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val view = LocalView.current

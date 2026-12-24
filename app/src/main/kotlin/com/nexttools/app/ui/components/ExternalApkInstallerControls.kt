@@ -38,7 +38,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.MainActivity
-import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.data.security.ApkSessionInstallerEngine
 import com.nexttools.app.data.security.SignatureTrustStatus
 import com.nexttools.app.data.security.VersionTransitionStatus
@@ -88,7 +87,7 @@ internal fun ExternalApkInstallerActionBlock(
     val hasNewTerminalMsg = isTerminal && !msg.isNullOrBlank() && sessionKey != lastNotifiedSessionKey
     if (matchesCurrentPkg && hasNewTerminalMsg) {
       lastNotifiedSessionKey = sessionKey
-      currentOnNotify(msg.orEmpty())
+      currentOnNotify(msg)
     }
   }
   if (matchesCurrentPkg && !sessionState.statusMessage.isNullOrBlank()) {

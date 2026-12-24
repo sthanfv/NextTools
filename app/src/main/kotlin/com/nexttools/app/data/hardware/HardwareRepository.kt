@@ -329,7 +329,8 @@ class HardwareRepository(private val context: Context) {
               it.startsWith("model name", ignoreCase = true)
           }
           ?.substringAfter(":")
-          ?.trim() ?: ""
+          ?.trim()
+          .orEmpty()
       }
     } catch (_: Exception) {
       ""

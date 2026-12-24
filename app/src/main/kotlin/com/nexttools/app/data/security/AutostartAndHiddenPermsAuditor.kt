@@ -100,6 +100,7 @@ object AutostartAndHiddenPermsAuditor {
   /**
    * Escanea las aplicaciones instaladas por el usuario usando únicamente APIs públicas de Android.
    */
+  @android.annotation.SuppressLint("QueryPermissionsNeeded")
   suspend fun scanInstalledUserApps(context: Context): AutostartRadarReport =
     withContext(Dispatchers.IO) {
       val pm = context.packageManager

@@ -41,6 +41,8 @@ class AppSecurityScannerRepository(
   /**
    * Escanea aplicaciones instaladas emitiendo progreso real y respetando cancelación cooperativa.
    */
+  // Consulta acotada intencionalmente por <queries> en el Manifiesto (sin QUERY_ALL_PACKAGES por política Play Store)
+  @android.annotation.SuppressLint("QueryPermissionsNeeded")
   suspend fun scanInstalledApps(
     includeSystemApps: Boolean = false,
     onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> },

@@ -121,7 +121,7 @@ class Patch319BugfixAuditTest {
     )
 
     val vaultStore = readMain("data/security/LocalPasswordVaultStore.kt")
-    assertTrue("LocalPasswordVaultStore debe exponer VaultReadResult", vaultStore.contains("sealed class VaultReadResult"))
+    assertTrue("LocalPasswordVaultStore debe exponer VaultReadResult", vaultStore.contains("sealed interface VaultReadResult"))
     assertTrue("LocalPasswordVaultStore debe limpiar búferes en claro con Arrays.fill", vaultStore.contains("Arrays.fill("))
 
     val bleCard = readMain("ui/components/BleRadarCard.kt")

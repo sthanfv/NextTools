@@ -267,7 +267,7 @@ fun QrAuditResultCard(
           transitionSpec = { NextToolsMotion.qrInlineSwapTransitionSpec(animatorsEnabled) },
           label = "qrWifiPasswordSwap",
         ) { revealed ->
-          MetricKeyValueRow("Contraseña", if (revealed) current.wifiPassword.orEmpty() else "••••••••")
+          MetricKeyValueRow("Contraseña", if (revealed) current.wifiPassword else "••••••••")
         }
         TactileTextButton(
           onClick = { revealWifiPassword = !revealWifiPassword },

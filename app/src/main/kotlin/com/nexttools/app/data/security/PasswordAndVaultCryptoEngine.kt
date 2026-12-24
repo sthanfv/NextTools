@@ -226,7 +226,7 @@ object PasswordAndVaultCryptoEngine {
     val words =
       MutableList(count) {
         val raw = PASSPHRASE_WORDLIST[secureRandom.nextInt(PASSPHRASE_WORDLIST.size)]
-        if (config.capitalizeWords) raw.replaceFirstChar { it.titlecase(Locale.ROOT) } else raw
+        if (config.capitalizeWords) raw.replaceFirstChar { ch -> ch.titlecase(Locale.ROOT) } else raw
       }
     if (config.appendNumberToPassphrase) {
       val targetPos = secureRandom.nextInt(count)

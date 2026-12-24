@@ -260,9 +260,7 @@ class AppContainer(val application: Application) {
         delay(ttlMs)
         runCatching {
           val cb = application.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runCatching
-          val descTimestamp =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) cb.primaryClipDescription?.timestamp ?: 0L
-            else 0L
+          val descTimestamp = cb.primaryClipDescription?.timestamp ?: 0L
           if (shouldClearClipboardOnTimer(copyStamp, lastSensitiveCopyTimestampMs, descTimestamp)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
               cb.clearPrimaryClip()

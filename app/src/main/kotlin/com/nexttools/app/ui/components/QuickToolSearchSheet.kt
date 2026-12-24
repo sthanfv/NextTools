@@ -16,9 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -314,7 +315,11 @@ fun QuickToolSearchSheet(
   val favoriteSet = remember(favoriteIds) { favoriteIds.toSet() }
   val favoriteTools = remember(favoriteIds, catalogById) { QuickToolUsagePolicy.resolveItemsByIds(favoriteIds, catalogById) }
   val recentTools = remember(recentIds, catalogById) { QuickToolUsagePolicy.resolveItemsByIds(recentIds, catalogById) }
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val sheetState =
+    rememberBottomSheetState(
+      initialValue = SheetValue.Hidden,
+      confirmValueChange = { it != SheetValue.PartiallyExpanded },
+    )
 
   val openAndRememberTool: (QuickToolCatalogItem) -> Unit = { tool ->
     val nextRecents = QuickToolUsagePolicy.recordRecent(recentIds, tool.id)

@@ -151,7 +151,6 @@ internal fun HardwareTabPage(
     requestedSubTab = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.subTab,
     requestedSubTabNonce = subTabRequest?.takeIf { it.tab == NextToolsTab.HARDWARE }?.nonce ?: 0L,
     onOptimizeMemoryClick = { hardwareVm.runSafeMemoryOptimization(haptic, notify) },
-    onSelectCpuProfile = { hardwareVm.applyCpuGovernorProfile(it, notify) },
     onStopAppClick = { hardwareVm.requestStopApp(it, notify) },
     onOpenAppDetailsClick = { hardwareVm.openAppDetailsSettings(it, notify) },
     onFreezeOrAdbAppClick = { hardwareVm.requestFreezeOrCopyAdb(it, notify) },

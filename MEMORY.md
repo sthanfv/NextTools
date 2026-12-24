@@ -2842,3 +2842,45 @@ El usuario solicitó dejar toda la guía de compilación, verificación, firma y
 
 ### Estado actual del sistema
 - Cambio exclusivamente documental (cero archivos de código o configuración modificados); las verificaciones vigentes (`./gradlew verifyQuickLocal`, `./gradlew verifyQuickLocal -PplayStoreStrict=true` con `285/285` pruebas y `0` incidencias Detekt, y `compile_applet`) permanecen intactas y válidas.
+
+---
+
+## Registro de Cierre — Auditoría Integral Detekt (Resolución de Tipos), Android Lint y Catálogo Android 17 (`v3.1.10`)
+
+### Qué cambió
+Se ejecutó una auditoría exhaustiva de calidad estática (Detekt sintáctico y con resolución de tipos `:app:detektDebug`), Android Lint (`:app:lintDebug` y `:app:lintVitalRelease`), advertencias del compilador Kotlin/Compose y vigencia de `gradle/libs.versions.toml` para Android 17 (API 37):
+
+1. **Android Lint y Deprecaciones Kotlin / Material 3 (`1 error + 33 advertencias` → `0 errores + 0 advertencias de código`):**
+   - Corregido error `[NonObservableLocale]` en `NetworkProbesCalmSection.kt` usando `LocalLocale.current.platformLocale`.
+   - Eliminada comprobación obsoleta `[ObsoleteSdkInt]` en `AppContainer.kt` (`minSdk = 26`).
+   - Migrados 2 usos deprecados de Material 3 1.5+: `Slider(state = ...)` en `HardwareRootControlCard.kt` y `rememberBottomSheetState(...)` en `QuickToolSearchSheet.kt` (logrando `0` advertencias en `:app:compileDebugKotlin` y `:app:compileReleaseKotlin`).
+   - Reordenadas las firmas de los **16 Composables** señalados por `[ModifierParameter]` para posicionar `modifier: Modifier = Modifier` como primer parámetro opcional (`HardwareScreen`, `BatteryPowerMonitorScreen`, `NetworkScreen`, `RecordsScreen`, `SensorsScreen`, `AboutAndLegalCard`, `CalmActionRow`, `CalmExpandableRow`, `LiveSparklineCanvas`, `CircularRevealSection`, `CollapsibleGlassCard`, `ExpandableTechnicalSection`, `LiquidGlassBackground`, `GlassCard`, `HealthCurePlanInlinePanel`, `QrThumbnailPreview`).
+   - Anotado `@SuppressLint("QueryPermissionsNeeded")` en los 5 repositorios que operan legítimamente con `<queries>` (sin `QUERY_ALL_PACKAGES`) y añadidos atributos `tools:targetApi`/`tools:ignore` en `AndroidManifest.xml`, `nexttools_widget_info.xml` e `ic_splash_logo.xml`.
+2. **Detekt 2.0 con Resolución de Tipos (`151` hallazgos en `:app:detektDebug` → `0` hallazgos):**
+   - Corregidas las **23 incidencias reales** de código muerto y estilo Kotlin: retirada de código muerto (`applyCpuGovernorProfile` en `HardwareMaintenanceViewModel.kt`, `onSelectCpuProfile` en `HardwareScreen.kt` y llamadas, `onTriggerSos` en `NextToolsViewModel.kt`, `governance` sin uso en `HardwareMaintenanceTab.kt`/`HardwareSpecsTab.kt`), conversión de `VaultReadResult`, `MainReadOutcome`, `InboxReadOutcome` y `SafWriteResult` a `sealed interface`, corrección de `NoNameShadowing` (`PasswordAndVaultCryptoEngine.kt`, `HardwareMaintenanceViewModel.kt`, `LanVendorAndProtocolParser.kt`), tipo explícito `ExecutorService` (`HasPlatformType` en `FirewallPersistenceReceiver.kt`), `check(...)` (`UseCheckOrError` en `ApkSessionInstallerEngine.kt`), `.orEmpty()` (`UseOrEmpty` en `HardwareRepository.kt`), SAM lambda `LocationListener` (`ObjectLiteralToLambda` en `SensorsRepository.kt`), eliminación de variables/importaciones/llamadas redundantes (`UnusedImport`, `UnusedVariable`, `UselessCallOnNotNull`).
+   - Documentado `InjectDispatcher: active: false` en `config/detekt/detekt.yml` (128 avisos de inyección de dispatchers frente a `Dispatchers.IO`/`Default` explícitos gobernados por `TaskOrchestrator` y `ResourceBudgetGovernor`).
+3. **Auditoría y Actualización de `gradle/libs.versions.toml` para Android 17 (API 37) y Compose Compiler:**
+   - Verificado que **todas** las dependencias AndroidX (`Compose BOM 2026.12.00`, `Core 1.20.0`, `Lifecycle 2.11.1`, `Activity 1.13.1`, `CameraX 1.7.0`, `Swappy 2.1.3`, `BaselineProfile/Benchmark 1.5.0`, `Shizuku 13.1.5`, `ZXing 3.6.0`) ya están en sus últimas versiones estables para SDK 37 (`0` advertencias `GradleDependency`).
+   - Actualizado `kotlinxCoroutinesTest` de `1.10.1` → **`1.11.0`**.
+   - Evaluados y mantenidos con comentarios técnicos explícitos en español: `androidGradlePlugin = "9.1.1"` (`Gradle 9.3.1`, soporte completo API 37 sin exigir migración a Gradle `>= 9.6`), `kotlin = "2.3.20"` (alineación sin advertencias con AGP `9.1.1`; se comprobó que `2.5.0` dispara cientos de advertencias del checker de valor de retorno en `runCatching` y rompe `ForensicAuditV298ComplianceTest`) y `robolectric = "4.14.1"` (se comprobó que `4.18.1` excede tiempos de descarga de `android-all-instrumented` en CI/contenedores).
+
+### Por qué cambió
+El usuario solicitó ejecutar y depurar todas las reglas de Detekt y Android Lint para eliminar código muerto o malas prácticas en Kotlin, y revisar/actualizar `gradle/libs.versions.toml` para asegurar compatibilidad óptima con Android 17 y Compose Compiler.
+
+### Archivos afectados
+- **Configuración y dependencias:** `config/detekt/detekt.yml`, `gradle/libs.versions.toml`.
+- **Código fuente y recursos (`app/src/main` y `app/src/power`):** `AppContainer.kt`, `HardwareRepository.kt`, `LanVendorAndProtocolParser.kt`, `NetworkRepository.kt`, `SensorsRepository.kt`, `ApkSessionInstallerEngine.kt`, `AppSecurityScannerRepository.kt`, `AutostartAndHiddenPermsAuditor.kt`, `PasswordAndVaultCryptoEngine.kt`, `LocalPasswordVaultStore.kt`, `SafVerifiedDocumentWriter.kt`, `ProactiveCheckRunner.kt`, `SystemGovernanceRepository.kt`, `RootPowerBackend.kt`, `FirewallPersistenceReceiver.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NavigationTabPages.kt`, `AboutAndLegalSection.kt`, `CalmGroupedSection.kt`, `ChartsAndWaves.kt`, `CircularRevealContainer.kt`, `CollapsibleCards.kt`, `ExternalApkInstallerControls.kt`, `GlassPrimitives.kt`, `HealthCurePlanSection.kt`, `QrHistorySectionCard.kt`, `QrScannerResultCards.kt`, `QuickToolSearchSheet.kt`, `BatteryPowerMonitorScreen.kt`, `HardwareHealthTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareRootControlCard.kt`, `HardwareScreen.kt`, `HardwareSpecsTab.kt`, `NetworkProbesCalmSection.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `AndroidManifest.xml`, `nexttools_widget_info.xml`, `ic_splash_logo.xml`.
+- **Pruebas:** `Patch319BugfixAuditTest.kt`, `NextToolsScreensTest.kt`, `NextToolsThemeAndPowerScreensTest.kt`.
+- **Documentación:** `CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Mantener `AGP 9.1.1` + `Kotlin/Compose Compiler 2.3.20` + `Robolectric 4.14.1` tras pruebas empíricas reales:** Se validó en terminal que `Kotlin 2.5.0` introduce ruido masivo del nuevo checker de retorno sobre `runCatching` y rompe la aserción de compatibilidad vigente, mientras `Robolectric 4.18.1` dispara descargas lentas de artefactos SDK instrumentados. Conservar la matriz verificada y actualizar `kotlinx-coroutines-test` a `1.11.0` garantiza compilación limpia sin advertencias y compatibilidad plena con Android 17 (API 37).
+- **Activar análisis de resolución de tipos limpio (`:app:detektDebug` = 0 hallazgos):** Documentar `InjectDispatcher: active: false` en `detekt.yml` permite que cualquier ejecución futura de `:app:detektDebug` falle únicamente ante código muerto o errores reales de tipos en Kotlin.
+
+### Estado actual del sistema
+- `:app:detekt`, `:baselineprofile:detekt` y `:app:detektDebug`: ✅ `BUILD SUCCESSFUL` (`0` hallazgos).
+- `:app:lintDebug` y `:app:lintVitalRelease`: ✅ `BUILD SUCCESSFUL` (`0` errores, `0` advertencias de código/XML/Compose; solo `5` avisos informativos de versiones fijadas en `libs.versions.toml` y `gradle-wrapper.properties`).
+- `:app:compileDebugKotlin`, `:app:compileReleaseKotlin`, `:app:compileDebugAndroidTestKotlin`, `:baselineprofile:compileBenchmarkReleaseKotlin` y `:app:testDebugUnitTest`: ✅ `BUILD SUCCESSFUL` (`0` advertencias de deprecación, 100 % pruebas aprobadas).
+- `compile_applet`: ✅ Verificado al cierre de esta tarea.
+- **Documentación (`CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+

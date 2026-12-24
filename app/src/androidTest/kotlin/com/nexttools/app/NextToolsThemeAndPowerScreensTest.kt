@@ -70,7 +70,6 @@ class NextToolsThemeAndPowerScreensTest {
           alertConfig = LocalAlertConfig(themePreference = ThemePreference.SISTEMA),
           onUpdateAlertConfig = { updatedConfig = it },
           onOptimizeMemoryClick = {},
-          onSelectCpuProfile = {},
           onStopAppClick = {},
           onUninstallAppClick = {},
           onRefreshAppsClick = {},

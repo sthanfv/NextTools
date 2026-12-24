@@ -64,13 +64,14 @@ private val PowerMonitorSections = listOf("Resumen", "Segundo plano", "Procesado
 fun BatteryPowerMonitorScreen(
   snapshot: HardwareSnapshot,
   report: PowerConsumptionReport,
+  onNavigateBack: () -> Unit,
+  onRunAudit: () -> Unit,
+  modifier: Modifier = Modifier,
   batteryPowerHistory: List<Float> = emptyList(),
   batteryTempHistory: List<Float> = emptyList(),
   cpuLoadHistory: List<Float> = emptyList(),
   batteryHistorySamples: List<BatteryHistorySample> = emptyList(),
   shizukuReady: Boolean = false,
-  onNavigateBack: () -> Unit,
-  onRunAudit: () -> Unit,
   onRecordBatterySampleNow: () -> Unit = {},
   onStopAppClick: (String) -> Unit = {},
   onRestrictBackgroundClick: (String) -> Unit = {},
@@ -78,7 +79,6 @@ fun BatteryPowerMonitorScreen(
   onRequestShizukuPermission: () -> Unit = {},
   onOpenBatterySaverSettings: () -> Unit = {},
   onOpenBatteryOptimizationSettings: () -> Unit = {},
-  modifier: Modifier = Modifier,
 ) {
   var selectedSection by rememberSaveable { mutableIntStateOf(0) }
   var backgroundFilter by rememberSaveable { mutableIntStateOf(0) }

@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
 import com.nexttools.app.domain.model.DeviceCapabilitiesSnapshot
-import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.HardwareSnapshot
 import com.nexttools.app.ui.components.AboutAndLegalCard
 import com.nexttools.app.ui.components.AdaptiveTwoColumnCardPair
@@ -28,7 +27,6 @@ import com.nexttools.app.ui.components.QuickToolCatalogItem
 fun LazyListScope.hardwareSpecsItems(
   isTablet: Boolean,
   snapshot: HardwareSnapshot,
-  governance: GovernanceStatus,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
   onNavigateToTool: ((QuickToolCatalogItem) -> Unit)? = null,

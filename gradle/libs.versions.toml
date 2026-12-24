@@ -1,9 +1,10 @@
-# Catálogo de dependencias verificado para NextTools v3.0.0 (compileSdk/targetSdk = 37, minSdk = 26).
-# Auditoría forense de compatibilidad: AGP 9.1.1 + Kotlin 2.3.20 + Gradle 9.3.1 + Detekt 2.0.0-alpha.8.
+# Catálogo de dependencias verificado para NextTools v3.1.10 (compileSdk/targetSdk = 37, minSdk = 26).
+# Auditoría forense de compatibilidad: AGP 9.1.1 + Kotlin/Compose Compiler 2.3.20 + Gradle 9.3.1 + Detekt 2.0.0-alpha.8.
 # Todas las librerías AndroidX y de terceros están en versiones estables verificadas para Android 17 (API 37)
 # y cumplimiento de Google Play (sin SDKs de anuncios, sin rastreadores ni permisos amplios innecesarios).
 
 [versions]
+# Fijado en 9.1.1 (soporte oficial completo Android 17 / API 37 con Gradle 9.3.1 y Kotlin integrado; AGP 9.5+ exige Gradle >= 9.6).
 androidGradlePlugin = "9.1.1"
 androidxCore = "1.20.0"
 androidxCoreSplashscreen = "1.2.0"
@@ -18,9 +19,11 @@ androidxBenchmark = "1.5.0"
 androidxUiautomator = "2.4.1"
 detekt = "2.0.0-alpha.8"
 junit = "4.13.2"
+# Fijado en 2.3.20 para alinear Compose Compiler con AGP 9.1.1 sin advertencias de compilación (Kotlin 2.5 activa return-value-checker sobre runCatching).
 kotlin = "2.3.20"
-kotlinxCoroutinesTest = "1.10.1"
+kotlinxCoroutinesTest = "1.11.0"
 orgJson = "20261213"
+# Fijado en 4.14.1 por estabilidad y caché determinista de SDK 35 en pruebas locales JVM/CI.
 robolectric = "4.14.1"
 camerax = "1.7.0"
 gamesFramePacing = "2.1.3"

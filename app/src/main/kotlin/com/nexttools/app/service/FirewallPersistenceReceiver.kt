@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.VpnService
 import androidx.core.content.ContextCompat
 import com.nexttools.app.data.network.LocalFirewallRepository
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -73,11 +74,11 @@ class FirewallPersistenceReceiver : BroadcastReceiver() {
   private companion object {
     const val RESTORE_TIMEOUT_MS = 4_000L
     val restoreInFlight = AtomicBoolean(false)
-    val restoreExecutor =
+    val restoreExecutor: ExecutorService =
       Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "NextTools-FirewallRestore").apply { isDaemon = true }
       }
-    val watchdogExecutor =
+    val watchdogExecutor: ExecutorService =
       Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "NextTools-FirewallWatchdog").apply { isDaemon = true }
       }

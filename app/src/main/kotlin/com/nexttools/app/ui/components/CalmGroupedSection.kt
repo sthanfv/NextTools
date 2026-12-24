@@ -108,10 +108,10 @@ fun CalmGroupDivider(modifier: Modifier = Modifier) {
 @Composable
 fun CalmActionRow(
   title: String,
-  subtitle: String? = null,
-  badge: String? = null,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  subtitle: String? = null,
+  badge: String? = null,
   testTagName: String? = null,
   trailingContent: (@Composable () -> Unit)? = null,
 ) {
@@ -199,10 +199,10 @@ fun CalmActionRow(
 @Composable
 fun CalmExpandableRow(
   title: String,
+  modifier: Modifier = Modifier,
   subtitle: String? = null,
   summaryBadge: String? = null,
   initialExpanded: Boolean = false,
-  modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val view = LocalView.current

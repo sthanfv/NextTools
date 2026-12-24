@@ -110,8 +110,8 @@ class SystemGovernanceRepository(
         res.activityInfo?.applicationInfo?.let(::appendAppInfo)
       }
 
-      // Incluye apps pausadas/desactivadas y candidatos de bloatware/servicios sin ícono en el lanzador
-      val extraApps =
+      // Incluye apps pausadas/desactivadas visibles por <queries> (sin QUERY_ALL_PACKAGES)
+      @android.annotation.SuppressLint("QueryPermissionsNeeded") val extraApps =
         runCatching { pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS) }
           .getOrDefault(emptyList())
           .filter { appInfo ->

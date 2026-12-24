@@ -23,10 +23,10 @@ enum class WriteVerificationDecision {
 /**
  * Resultado verificado de una operación de escritura sobre un documento SAF.
  */
-sealed class SafWriteResult<out T> {
-  data class Verified<T>(val payload: T, val verifiedBytes: Long) : SafWriteResult<T>()
-  data class TimedOut(val rollbackDeleted: Boolean, val userMessage: String) : SafWriteResult<Nothing>()
-  data class Failed(val rollbackDeleted: Boolean, val userMessage: String) : SafWriteResult<Nothing>()
+sealed interface SafWriteResult<out T> {
+  data class Verified<T>(val payload: T, val verifiedBytes: Long) : SafWriteResult<T>
+  data class TimedOut(val rollbackDeleted: Boolean, val userMessage: String) : SafWriteResult<Nothing>
+  data class Failed(val rollbackDeleted: Boolean, val userMessage: String) : SafWriteResult<Nothing>
 }
 
 /**

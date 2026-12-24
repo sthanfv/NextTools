@@ -339,14 +339,12 @@ class SensorsRepository(private val context: Context) {
       }
 
     val locationListener =
-      object : LocationListener {
-        override fun onLocationChanged(location: Location) {
-          latestLocation = location
-          takingLong = false
-          timedOut = false
-          statusMsg = null
-          emitGpsState()
-        }
+      LocationListener { location ->
+        latestLocation = location
+        takingLong = false
+        timedOut = false
+        statusMsg = null
+        emitGpsState()
       }
 
     var gnssRegistered = false

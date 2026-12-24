@@ -20,7 +20,6 @@ import com.nexttools.app.data.storage.SafHeavyFilesAnalyzer
 import com.nexttools.app.domain.model.AppStorageSummary
 import com.nexttools.app.domain.model.DuplicateScanReport
 import com.nexttools.app.domain.model.GameBoosterState
-import com.nexttools.app.domain.model.GovernanceStatus
 import com.nexttools.app.domain.model.ManagedAppItem
 import com.nexttools.app.domain.model.StorageCleanCandidate
 import com.nexttools.app.domain.model.StorageCleanReport
@@ -37,9 +36,9 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
  * Sub-pestaña 2 de Equipo: Perfiles rápidos, Modo Juegos, Limpiador SAF + Duplicados SHA-256
  * y Gestor de aplicaciones con jerarquía Material 3 Calma.
  */
+@Suppress("LongParameterList")
 fun LazyListScope.hardwareMaintenanceItems(
   isTablet: Boolean = false,
-  governance: GovernanceStatus,
   gameBoosterState: GameBoosterState,
   quickProfile: QuickProfileBindings = QuickProfileBindings(),
   storageCleanReport: StorageCleanReport,

@@ -76,9 +76,9 @@ data class QrHistoryBindings(
 @Composable
 fun QrThumbnailPreview(
   thumbnailPath: String?,
+  modifier: Modifier = Modifier,
   sourceLabel: String = QrScanHistoryRepository.SOURCE_CAMERA,
   sizeDp: Int = 48,
-  modifier: Modifier = Modifier,
 ) {
   val animatorsOn = LocalSystemAnimatorsEnabled.current
   val loadedBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = thumbnailPath) {

@@ -245,7 +245,10 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   fun optimizeGamePackage(packageName: String, onNotify: (String) -> Unit) {
     orchestrator.launchTracked(
       scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 20_000L, maxRetries = 0,
-      onTimeoutOrError = { _gameBoosterState.update { it.copy(isOptimizingGame = false) }; onNotify("Optimización de juego detenida por timeout.") },
+      onTimeoutOrError = {
+        _gameBoosterState.update { state -> state.copy(isOptimizingGame = false) }
+        onNotify("Optimización de juego detenida por timeout.")
+      },
     ) {
       _gameBoosterState.update { it.copy(isOptimizingGame = true) }
       try {
@@ -289,26 +292,6 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
         val report = DeviceHealthRemediationEngine.formatQuickOptimizationOutcome(before, after, baseReport)
         _governanceState.update { it.copy(isExecutingAction = false, lastActionReport = report) }
         onNotify(report)
-      } finally { _governanceState.update { it.copy(isExecutingAction = false) } }
-    }
-  }
-
-  fun applyCpuGovernorProfile(governor: String, onNotify: (String) -> Unit) {
-    orchestrator.launchTracked(
-      scope = viewModelScope, lane = TaskLane.GOVERNANCE, replaceExisting = false, timeoutMs = 10_000L, maxRetries = 0,
-      operationLabel = "Cambiar gobernador CPU",
-      onTimeoutOrError = { err ->
-        _governanceState.update { it.copy(isExecutingAction = false) }
-        onNotify("Cambio de perfil CPU interrumpido: ${SystemNotificationHelper.translateThrowableToSpanish(err)}.")
-      },
-    ) {
-      _governanceState.update { it.copy(isExecutingAction = true) }
-      try {
-        val (ok, msg) = container.governanceRepository.applySafeCpuGovernor(governor)
-        _governanceState.update {
-          it.copy(isExecutingAction = false, activeCpuGovernor = if (ok) governor else it.activeCpuGovernor, lastActionReport = msg)
-        }
-        onNotify(msg)
       } finally { _governanceState.update { it.copy(isExecutingAction = false) } }
     }
   }

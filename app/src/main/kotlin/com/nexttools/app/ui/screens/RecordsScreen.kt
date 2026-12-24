@@ -81,18 +81,18 @@ private val RecordFilterCategories =
 fun RecordsScreen(
   records: List<DiagnosticRecord>,
   onCaptureNewSnapshot: () -> Unit,
-  onExportPdfReport: () -> Unit = {},
   onExportJsonFile: () -> Unit,
   onExportCsvFile: () -> Unit,
-  onShareRecord: (DiagnosticRecord) -> Unit = {},
   onDeleteRecord: (Long) -> Unit,
   onClearAllRecords: () -> Unit,
+  modifier: Modifier = Modifier,
+  onExportPdfReport: () -> Unit = {},
+  onShareRecord: (DiagnosticRecord) -> Unit = {},
   redactSensitiveOnExport: Boolean = true,
   onToggleRedactSensitiveOnExport: (Boolean) -> Unit = {},
   hasMoreRecords: Boolean = false,
   isLoadingMoreRecords: Boolean = false,
   onLoadMoreRecords: () -> Unit = {},
-  modifier: Modifier = Modifier,
 ) {
   val locale = LocalLocale.current.platformLocale
   val dateFormat = remember(locale) { SimpleDateFormat("dd/MM/yyyy • h:mm a", locale) }

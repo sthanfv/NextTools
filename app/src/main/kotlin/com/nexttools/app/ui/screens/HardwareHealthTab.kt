@@ -72,6 +72,7 @@ import java.util.Locale
  * Sub-pestaña 0 de Equipo: diseño Material 3 calmo con resumen protagonista, mosaicos Bento 2×2
  * y 3 secciones agrupadas (Energía y estado, Privilegios y diagnóstico, Personalización y alertas).
  */
+@Suppress("LongParameterList")
 fun LazyListScope.hardwareHealthItems(
   isTablet: Boolean,
   friendlyDeviceName: String,

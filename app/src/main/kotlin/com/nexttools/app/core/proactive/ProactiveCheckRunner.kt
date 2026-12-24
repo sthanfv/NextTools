@@ -273,6 +273,7 @@ object ProactiveCheckRunner {
       tenths / 10f
     }.getOrDefault(0f)
 
+  @android.annotation.SuppressLint("QueryPermissionsNeeded")
   private fun findRiskyAppsInstalledSince(appCtx: Context, sinceMs: Long): List<String> =
     runCatching {
       val pm = appCtx.packageManager

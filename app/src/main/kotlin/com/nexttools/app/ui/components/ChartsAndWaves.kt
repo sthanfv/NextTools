@@ -274,9 +274,9 @@ fun LiveSparklineCanvas(
   samples: List<Float>,
   unit: String,
   lineColor: Color,
+  modifier: Modifier = Modifier,
   minBound: Float? = null,
   maxBound: Float? = null,
-  modifier: Modifier = Modifier,
 ) {
   val latest = samples.lastOrNull()
   val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)

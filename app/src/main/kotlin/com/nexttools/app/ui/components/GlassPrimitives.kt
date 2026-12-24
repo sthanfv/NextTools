@@ -63,8 +63,8 @@ import com.nexttools.app.ui.theme.nextToolsSurfaceColors
  */
 @Composable
 fun LiquidGlassBackground(
-  mood: HealthMood = HealthMood.OPTIMO,
   modifier: Modifier = Modifier,
+  mood: HealthMood = HealthMood.OPTIMO,
   content: @Composable () -> Unit,
 ) {
   val semantic = nextToolsSemanticColors()
@@ -209,11 +209,11 @@ fun EqualHeightBentoRow(
  */
 @Composable
 fun GlassCard(
+  modifier: Modifier = Modifier,
   title: String? = null,
   subtitle: String? = null,
   fillHeight: Boolean = false,
   animateSizeChanges: Boolean = false,
-  modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val surfaces = nextToolsSurfaceColors()

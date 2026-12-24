@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,7 +32,6 @@ import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
-import java.util.Locale
 
 /**
  * Sección Material 3 Calma para la pestaña Internet → Pruebas (calidad 8×, velocidad, Ping, DNS y HTTPS).
@@ -237,8 +237,9 @@ private fun SpeedTestSummaryBadge(mbps: Float) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
+        val currentLocale = LocalLocale.current.platformLocale
         Text(
-          text = String.format(Locale.getDefault(), "%.1f Mbps (%.1f MB/s)", mbps, mbps / 8f),
+          text = String.format(currentLocale, "%.1f Mbps (%.1f MB/s)", mbps, mbps / 8f),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurface,

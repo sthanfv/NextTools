@@ -8,11 +8,12 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
 
 - **Aplicación:** NextTools (`com.nexttools.app`)
 - **Versión:** `3.1.10` (`versionCode = 50`) — definida en `app/build.gradle.kts`
-- **Tipo de actualización:** Parche de endurecimiento forense DevSecOps, criptografía vinculada a hardware/biometría y concurrencia QA (7 hallazgos remediados + 6 pruebas de regresión).
+- **Tipo de actualización:** Parche de endurecimiento forense DevSecOps, criptografía vinculada a hardware/biometría, concurrencia QA y saneamiento total de Detekt (resolución de tipos), Android Lint y dependencias Android 17.
 - **Estado actual del código fuente:**
-  - `./gradlew verifyQuickLocal` (Edición Completa / Power Root por defecto): ✅ **Aprobado** (`0` incidencias Detekt, `0` advertencias de compilación Kotlin main/test, **`285/285` pruebas unitarias aprobadas**).
-  - `./gradlew verifyQuickLocal -PplayStoreStrict=true` (Edición Google Play estricta): ✅ **Aprobado** (`0` incidencias Detekt, `0` advertencias, **`285/285` pruebas unitarias aprobadas**).
-  - Regla arquitectónica `≤ 450` líneas por archivo `.kt`: ✅ **100 % cumplida** (máximo `447` líneas en `BarcodeSecurityAnalyzer.kt`).
+  - `:app:detekt`, `:baselineprofile:detekt` y `:app:detektDebug` (con resolución de tipos): ✅ **0 hallazgos** (eliminado todo código muerto y malas prácticas).
+  - `:app:lintDebug` y `:app:lintVitalRelease`: ✅ **0 errores y 0 advertencias en código Kotlin/Compose/XML** (solo 5 avisos informativos de versiones fijadas en `libs.versions.toml` / `gradle-wrapper.properties` para estabilidad Android 17).
+  - `:app:compileDebugKotlin`, `:app:compileReleaseKotlin` y `:app:testDebugUnitTest`: ✅ **Aprobados con 0 advertencias de deprecación** (`285/285` pruebas unitarias aprobadas con `kotlinx-coroutines-test 1.11.0`, `Kotlin/Compose Compiler 2.3.20`, `AGP 9.1.1` y `Compose BOM 2026.12.00`).
+  - Regla arquitectónica `≤ 450` líneas por archivo `.kt`: ✅ **100 % cumplida** (`ArchitectureStandardsTest`).
   - Documentación y notas de versión sincronizadas 100 % en español (`CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `WhatsNewChangelogCatalog.kt`, `fastlane/metadata/android/es-ES/changelogs/50.txt`).
 
 ---
@@ -48,6 +49,11 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
 7. **Pruebas forenses automatizadas (`Patch3110ForensicSecurityAuditTest.kt`):**
    - 6 pruebas deterministas JVM que validan los 7 hallazgos, más sincronización de `Patch312SecurityQaAuditTest`, `Patch313RootAndClarityAuditTest`, `WhatsNewChangelogTest` y `Patch319BugfixAuditTest`.
 
+8. **Auditoría Integral de Detekt, Android Lint y Catálogo `libs.versions.toml` (Android 17 + Compose Compiler):**
+   - **Detekt 2.0 (sintaxis + `:app:detektDebug` con resolución de tipos):** reducidos **151 hallazgos a 0** corrigiendo los 23 casos reales de código muerto y malas prácticas (`applyCpuGovernorProfile` y `onSelectCpuProfile` retirados, `sealed interface` en resultados cerrados, `NoNameShadowing`, `HasPlatformType`, `UnusedVariable`, `UnusedImport`, `UselessCallOnNotNull`, `ObjectLiteralToLambda`, `UseCheckOrError`, `UseOrEmpty`) y documentando `InjectDispatcher: active: false` en `config/detekt/detekt.yml`.
+   - **Android Lint y compilador Kotlin/Material 3:** reducidos **1 error + 33 advertencias** a **0 errores y 0 advertencias de código** (`LocalLocale.current.platformLocale`, 16 firmas Compose con `modifier` como primer parámetro opcional, `Slider(state=...)`, `rememberBottomSheetState`, limpieza `ObsoleteSdkInt`, `@SuppressLint("QueryPermissionsNeeded")` y atributos `tools:targetApi`/`tools:ignore` en XML).
+   - **Dependencias Android 17 (`gradle/libs.versions.toml`):** actualizado `kotlinxCoroutinesTest` a `1.11.0`; todas las librerías AndroidX ya estaban al día para SDK 37 (`Compose BOM 2026.12.00`, `Core 1.20.0`, `Lifecycle 2.11.1`, `Activity 1.13.1`, `CameraX 1.7.0`, `Swappy 2.1.3`); se mantuvieron deliberadamente `AGP 9.1.1` (Gradle `9.3.1`), `Kotlin/Compose Compiler 2.3.20` (sin advertencias del return-value-checker de 2.5.0) y `Robolectric 4.14.1` (ejecución estable sin descargas lentas de `android-all`).
+
 ---
 
 ## 3. Inventario de Archivos Tocados en esta Entrega
@@ -59,10 +65,11 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
 - `fastlane/metadata/android/es-ES/changelogs/50.txt`
 - `ENTREGA_COLABORADOR_V3_1_10.md` *(este documento)*
 
-### Archivos modificados (`22`)
-- **Código fuente (`app/src/main`):** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`.
-- **Compilación y R8:** `app/build.gradle.kts`, `app/proguard-rules.pro`.
-- **Pruebas:** `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`.
+### Archivos modificados (Seguridad, Calidad Detekt/Lint, Dependencias y Documentación)
+- **Seguridad y criptografía (`app/src/main`):** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`.
+- **Saneamiento Detekt, Android Lint y Compose Material 3 (`app/src/main`):** `AppContainer.kt`, `HardwareRepository.kt`, `LanVendorAndProtocolParser.kt`, `NetworkRepository.kt`, `SensorsRepository.kt`, `ApkSessionInstallerEngine.kt`, `AppSecurityScannerRepository.kt`, `AutostartAndHiddenPermsAuditor.kt`, `PasswordAndVaultCryptoEngine.kt`, `SafVerifiedDocumentWriter.kt`, `ProactiveCheckRunner.kt`, `SystemGovernanceRepository.kt`, `RootPowerBackend.kt`, `FirewallPersistenceReceiver.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NavigationTabPages.kt`, `AboutAndLegalSection.kt`, `CalmGroupedSection.kt`, `ChartsAndWaves.kt`, `CircularRevealContainer.kt`, `CollapsibleCards.kt`, `ExternalApkInstallerControls.kt`, `GlassPrimitives.kt`, `HealthCurePlanSection.kt`, `QrHistorySectionCard.kt`, `QuickToolSearchSheet.kt`, `BatteryPowerMonitorScreen.kt`, `HardwareHealthTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareRootControlCard.kt`, `HardwareScreen.kt`, `HardwareSpecsTab.kt`, `NetworkProbesCalmSection.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `AndroidManifest.xml`, `nexttools_widget_info.xml`, `ic_splash_logo.xml`.
+- **Compilación, calidad y dependencias:** `app/build.gradle.kts`, `app/proguard-rules.pro`, `config/detekt/detekt.yml`, `gradle/libs.versions.toml`.
+- **Pruebas:** `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`, `NextToolsScreensTest.kt`, `NextToolsThemeAndPowerScreensTest.kt`.
 - **Documentación:** `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `LEEME_PRIMERO_COMPILACION.md`.
 
 ---

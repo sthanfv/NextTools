@@ -47,8 +47,8 @@ fun HealthCurePlanInlinePanel(
   expanded: Boolean,
   onToggleExpanded: () -> Unit,
   onExecuteAction: (HealthCureAction) -> Unit,
-  isExecutingOptimization: Boolean = false,
   modifier: Modifier = Modifier,
+  isExecutingOptimization: Boolean = false,
 ) {
   val view = LocalView.current
   val animatorsOn = LocalSystemAnimatorsEnabled.current
