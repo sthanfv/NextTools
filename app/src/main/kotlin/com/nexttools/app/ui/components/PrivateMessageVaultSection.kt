@@ -1,6 +1,5 @@
 package com.nexttools.app.ui.components
 
-import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,16 +95,22 @@ internal fun PrivateMessageVaultSection(
     isWorking = false
   }
 
-  val hostWindow = LocalContext.current.findActivityWindow()
+  val hostActivity = LocalContext.current.findHostActivity()
+  val hostWindow = hostActivity?.window
   val hasSensitiveContent =
     inputText.isNotEmpty() ||
       resultText.isNotEmpty() ||
       masterKeyState.text.isNotEmpty() ||
       extraKeyState.text.isNotEmpty()
-  DisposableEffect(hostWindow, hasSensitiveContent) {
-    if (hasSensitiveContent) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  // Bloqueo FLAG_SECURE coordinado por token mientras existan secretos en la pestaña Cifrar
+  DisposableEffect(hostWindow, hostActivity, hasSensitiveContent) {
+    if (hasSensitiveContent) {
+      WindowSecureFlagCoordinator.acquire(hostWindow, "private_message_vault", hostActivity)
+    }
     onDispose {
-      if (hasSensitiveContent) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      if (hasSensitiveContent) {
+        WindowSecureFlagCoordinator.release(hostWindow, "private_message_vault", hostActivity)
+      }
     }
   }
 

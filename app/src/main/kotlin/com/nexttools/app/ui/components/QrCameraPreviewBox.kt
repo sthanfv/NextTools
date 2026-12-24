@@ -1,8 +1,6 @@
 package com.nexttools.app.ui.components
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Trace
 import android.util.Size
@@ -361,10 +359,3 @@ private fun estimateAverageLuma(yBytes: ByteArray, length: Int): Int {
   }
   return if (samples > 0) (sum / samples).toInt() else 128
 }
-
-private tailrec fun Context.findHostActivity(): Activity? =
-  when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
-  }

@@ -10,18 +10,72 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.view.Window
+import android.view.WindowManager
 import com.nexttools.app.NextToolsApplication
+import java.util.WeakHashMap
 
 internal const val VAULT_CLIPBOARD_CLEAR_DELAY_MS = 45_000L
 
-/** Resuelve la ventana de la Activity anfitriona (desenvolviendo ContextWrappers) para aplicar `FLAG_SECURE`. */
-internal fun Context.findActivityWindow(): Window? {
+/** Resuelve la Activity anfitriona desenvolviendo ContextWrappers. */
+internal fun Context.findHostActivity(): Activity? {
   var cursor: Context? = this
   while (cursor is ContextWrapper) {
-    if (cursor is Activity) return cursor.window
+    if (cursor is Activity) return cursor
     cursor = cursor.baseContext
   }
-  return (cursor as? Activity)?.window
+  return cursor as? Activity
+}
+
+/**
+ * Coordinador centralizado por contador de referencias para `FLAG_SECURE` y miniaturas de Recientes.
+ * Evita condiciones de carrera donde el `onDispose` de un componente saliente borra `FLAG_SECURE`
+ * mientras otro componente visible (p. ej. Bóveda o QR Wi-Fi) sigue mostrando secretos en pantalla.
+ */
+internal object WindowSecureFlagCoordinator {
+  private val lock = Any()
+  private val activeTokensByKey = WeakHashMap<Any, MutableSet<String>>()
+
+  internal fun acquireToken(scopeKey: Any, token: String): Boolean =
+    synchronized(lock) {
+      val tokens = activeTokensByKey.getOrPut(scopeKey) { mutableSetOf() }
+      tokens.add(token)
+      tokens.isNotEmpty()
+    }
+
+  internal fun releaseToken(scopeKey: Any, token: String): Boolean =
+    synchronized(lock) {
+      val tokens = activeTokensByKey[scopeKey] ?: return@synchronized false
+      tokens.remove(token)
+      if (tokens.isEmpty()) {
+        activeTokensByKey.remove(scopeKey)
+        true
+      } else {
+        false
+      }
+    }
+
+  internal fun isTokenScopeProtected(scopeKey: Any): Boolean =
+    synchronized(lock) { activeTokensByKey[scopeKey]?.isNotEmpty() == true }
+
+  fun acquire(window: Window?, token: String, activity: Activity? = null) {
+    if (window == null) return
+    if (acquireToken(window, token)) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        activity?.setRecentsScreenshotEnabled(false)
+      }
+    }
+  }
+
+  fun release(window: Window?, token: String, activity: Activity? = null) {
+    if (window == null) return
+    if (releaseToken(window, token)) {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        activity?.setRecentsScreenshotEnabled(true)
+      }
+    }
+  }
 }
 
 /** Abre el selector nativo de Android para compartir un texto previamente cifrado. */

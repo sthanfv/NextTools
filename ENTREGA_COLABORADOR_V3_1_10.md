@@ -54,6 +54,10 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
    - **Android Lint y compilador Kotlin/Material 3:** reducidos **1 error + 33 advertencias** a **0 errores y 0 advertencias de código** (`LocalLocale.current.platformLocale`, 16 firmas Compose con `modifier` como primer parámetro opcional, `Slider(state=...)`, `rememberBottomSheetState`, limpieza `ObsoleteSdkInt`, `@SuppressLint("QueryPermissionsNeeded")` y atributos `tools:targetApi`/`tools:ignore` en XML).
    - **Dependencias Android 17 (`gradle/libs.versions.toml`):** actualizado `kotlinxCoroutinesTest` a `1.11.0`; todas las librerías AndroidX ya estaban al día para SDK 37 (`Compose BOM 2026.12.00`, `Core 1.20.0`, `Lifecycle 2.11.1`, `Activity 1.13.1`, `CameraX 1.7.0`, `Swappy 2.1.3`); se mantuvieron deliberadamente `AGP 9.1.1` (Gradle `9.3.1`), `Kotlin/Compose Compiler 2.3.20` (sin advertencias del return-value-checker de 2.5.0) y `Robolectric 4.14.1` (ejecución estable sin descargas lentas de `android-all`).
 
+9. **Auto-desbloqueo biométrico/PIN en «Guardadas» + Coordinador `WindowSecureFlagCoordinator` (`PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`, `VaultClipboardSupport.kt`, `PrivateMessageVaultSection.kt`, `QrGeneratorCard.kt`, `QrScannerResultCards.kt`, `QrCameraPreviewBox.kt`):**
+   - Al tocar explícitamente *Guardadas*, la app lanza automáticamente huella/rostro/PIN una única vez tras verificar foco (`Lifecycle.State.RESUMED`, `delay(140 ms)`), sin bucles tras cancelar ni saltos al rotar/reanudar y manteniendo el botón manual *«Desbloquear con tu teléfono»*.
+   - `WindowSecureFlagCoordinator` gestiona `FLAG_SECURE` y `setRecentsScreenshotEnabled(false)` (API 33+) por contador de referencias de tokens, evitando que el `onDispose` de una pestaña saliente apague la protección de otra pestaña sensible activa (nota: si el teléfono tiene Root/Magisk con un módulo *Disable Flag Secure* o ajuste de Custom ROM, el propio sistema anulará `FLAG_SECURE` a nivel global en todas las apps).
+
 ---
 
 ## 3. Inventario de Archivos Tocados en esta Entrega

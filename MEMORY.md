@@ -2884,3 +2884,34 @@ El usuario solicitó ejecutar y depurar todas las reglas de Detekt y Android Lin
 - `compile_applet`: ✅ Verificado al cierre de esta tarea.
 - **Documentación (`CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Auto-desbloqueo en «Guardadas» y Coordinador `WindowSecureFlagCoordinator` (`v3.1.10`)
+
+### Qué cambió
+1. **Auto-desbloqueo biométrico/PIN único al tocar «Guardadas» (`PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`):**
+   - Añadido `guardadasAutoUnlockNonce by remember { mutableLongStateOf(0L) }` (exclusivo en RAM, no `rememberSaveable`) que se incrementa únicamente al pulsar explícitamente la pestaña *«Guardadas»* (`index == 2`).
+   - `SavedPasswordsVaultSection` recibe `autoUnlockNonce: Long = 0L`, registra `lastHandledAutoUnlockNonce`, espera `140 ms` para asegurar foco real de ventana, verifica `Lifecycle.State.RESUMED`, `!isUnlocked`, `activeSignal == null` e `isDeviceSecure`, y dispara `requestUnlock()` una sola vez sin entrar en bucle al cancelar ni dispararse por sorpresa al rotar o reanudar desde segundo plano, conservando intacto el botón de respaldo *«Desbloquear con tu teléfono»*.
+2. **Coordinador centralizado por contador de referencias para `FLAG_SECURE` (`VaultClipboardSupport.kt`, `PasswordAndVaultCard.kt`, `PrivateMessageVaultSection.kt`, `QrGeneratorCard.kt`, `QrScannerResultCards.kt`, `QrCameraPreviewBox.kt`):**
+   - Creado `WindowSecureFlagCoordinator` (basado en `WeakHashMap<Any, MutableSet<String>>`) que gestiona `FLAG_SECURE` y `activity.setRecentsScreenshotEnabled(false)` (Android 13+/API 33+) mediante tokens por componente (`password_vault_card`, `private_message_vault`, `qr_generator_wifi`, `qr_scanner_wifi`), eliminando carreras de `onDispose` donde una pestaña saliente limpiaba `FLAG_SECURE` mientras otra seguía mostrando secretos.
+   - Unificada `Context.findHostActivity()` en `VaultClipboardSupport.kt` (eliminando la copia privada duplicada de `QrCameraPreviewBox.kt` y la extensión sin uso `findActivityWindow()`).
+3. **Pruebas unitarias (`Patch3110ForensicSecurityAuditTest.kt`):**
+   - Añadida `coordinadorFlagSecure_evitaApagarProteccionCuandoOtraPestanaSigueActiva` y aserciones estructurales del auto-desbloqueo único en `Guardadas` y del coordinador `WindowSecureFlagCoordinator`.
+
+### Por qué cambió
+El usuario solicitó lanzar automáticamente el desbloqueo biométrico/PIN al entrar en *Guardadas* (manteniendo el botón como respaldo) y reportó que pudo tomar capturas sobre la tarjeta *Claves y Mensajes* (identificándose tanto la carrera potencial de `clearFlags` entre sub-pestañas como la influencia externa de módulos Magisk/Zygisk o ajustes de ROM).
+
+### Archivos afectados
+- **Modificados:** `VaultClipboardSupport.kt`, `PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`, `PrivateMessageVaultSection.kt`, `QrGeneratorCard.kt`, `QrScannerResultCards.kt`, `QrCameraPreviewBox.kt`, `Patch3110ForensicSecurityAuditTest.kt`, `CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Usar `remember` (no `rememberSaveable`) para `guardadasAutoUnlockNonce` para impedir disparos no deseados tras rotaciones o recreación de la Activity.
+- Centralizar `FLAG_SECURE` + `setRecentsScreenshotEnabled` por tokens de referencia en `WindowSecureFlagCoordinator` en lugar de llamadas directas `addFlags`/`clearFlags` aisladas por pantalla.
+- Desaconsejar honestamente integrar fondos animados con efecto de profundidad en NextTools (requiere Live Wallpaper con reloj dibujado + segmentación ML pesada/Play Services y choca con el reloj nativo de SystemUI en muchos Android, desvirtuando el foco de NextTools de ~3 MB 100 % offline).
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:testDebugUnitTest --tests "*Patch3110*" --tests "*Patch319*" --tests "*Patch312*" --tests "*Patch313*" --tests "*ArchitectureStandardsTest*"`: ✅ `BUILD SUCCESSFUL in 44s` (`0` incidencias Detekt, `0` advertencias en compilación Kotlin, `≤ 450` líneas cumplidas y todas las pruebas aprobadas).
+- `compile_applet`: ✅ Verificado al cierre de esta tarea.
+- **Documentación (`CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+

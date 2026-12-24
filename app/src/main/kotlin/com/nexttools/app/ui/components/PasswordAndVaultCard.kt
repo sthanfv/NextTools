@@ -1,6 +1,5 @@
 package com.nexttools.app.ui.components
 
-import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,6 +67,7 @@ fun PasswordAndVaultCard(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var activeSection by rememberSaveable { mutableIntStateOf(0) }
+  var guardadasAutoUnlockNonce by remember { mutableLongStateOf(0L) }
   var config by remember { mutableStateOf(PasswordGeneratorConfig()) }
   var generatedSecret by remember { mutableStateOf(PasswordAndVaultCryptoEngine.generate(config)) }
   var externalExpandNonce by remember { mutableLongStateOf(0L) }
@@ -102,13 +102,18 @@ fun PasswordAndVaultCard(
     externalExpandNonce = externalExpandNonce,
     modifier = modifier,
   ) {
-    val hostWindow = context.findActivityWindow()
+    val hostActivity = context.findHostActivity()
+    val hostWindow = hostActivity?.window
     val applyCardSecureFlag = activeSection == 0 || activeSection == 2
-    // Bloqueo anti-capturas solo mientras la tarjeta está desplegada en Crear o Guardadas
-    DisposableEffect(hostWindow, applyCardSecureFlag) {
-      if (applyCardSecureFlag) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    // Bloqueo anti-capturas FLAG_SECURE coordinado solo mientras la tarjeta está desplegada en Crear o Guardadas
+    DisposableEffect(hostWindow, hostActivity, applyCardSecureFlag) {
+      if (applyCardSecureFlag) {
+        WindowSecureFlagCoordinator.acquire(hostWindow, "password_vault_card", hostActivity)
+      }
       onDispose {
-        if (applyCardSecureFlag) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (applyCardSecureFlag) {
+          WindowSecureFlagCoordinator.release(hostWindow, "password_vault_card", hostActivity)
+        }
       }
     }
 
@@ -117,12 +122,16 @@ fun PasswordAndVaultCard(
       sectionLabels.forEachIndexed { index, label ->
         val selected = activeSection == index
         val mod = Modifier.weight(1f)
+        val onSelectSection: () -> Unit = {
+          activeSection = index
+          if (index == 2) guardadasAutoUnlockNonce += 1L
+        }
         if (selected) {
-          TactileButton(onClick = { activeSection = index }, modifier = mod, contentPadding = CompactButtonPadding) {
+          TactileButton(onClick = onSelectSection, modifier = mod, contentPadding = CompactButtonPadding) {
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         } else {
-          TactileOutlinedButton(onClick = { activeSection = index }, modifier = mod, contentPadding = CompactButtonPadding) {
+          TactileOutlinedButton(onClick = onSelectSection, modifier = mod, contentPadding = CompactButtonPadding) {
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         }
@@ -202,6 +211,7 @@ fun PasswordAndVaultCard(
       }
       else -> {
         SavedPasswordsVaultSection(
+          autoUnlockNonce = guardadasAutoUnlockNonce,
           onNotify = onNotify,
           onCopySensitive = { text, label -> copyVaultSecretWithAutoClear(context, text, label) },
         )

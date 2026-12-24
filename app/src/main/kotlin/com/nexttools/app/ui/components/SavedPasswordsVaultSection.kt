@@ -20,7 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +44,7 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,6 +56,7 @@ import kotlinx.coroutines.withContext
 internal fun SavedPasswordsVaultSection(
   onNotify: (String) -> Unit,
   onCopySensitive: (String, String) -> Unit,
+  autoUnlockNonce: Long = 0L,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -70,6 +74,7 @@ internal fun SavedPasswordsVaultSection(
   var editingLabel by remember { mutableStateOf("") }
   var showClearAllConfirm by remember { mutableStateOf(false) }
   var activeSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+  var lastHandledAutoUnlockNonce by remember { mutableLongStateOf(0L) }
 
   fun lockVaultInMemory() {
     lockEpoch.incrementAndGet()
@@ -202,6 +207,24 @@ internal fun SavedPasswordsVaultSection(
       legacyAuthLauncher.launch(intent)
     } else {
       onNotify("No se pudo abrir el desbloqueo del sistema.")
+    }
+  }
+
+  // Disparo automático único por intención explícita al tocar «Guardadas» (sin bucles al cancelar ni saltos al rotar/reanudar)
+  LaunchedEffect(autoUnlockNonce) {
+    if (autoUnlockNonce <= 0L || autoUnlockNonce == lastHandledAutoUnlockNonce) return@LaunchedEffect
+    lastHandledAutoUnlockNonce = autoUnlockNonce
+    if (isUnlocked || activeSignal != null) return@LaunchedEffect
+    val secureNow = DeviceLockAuthenticator.isDeviceSecure(context)
+    isDeviceSecure = secureNow
+    if (!secureNow) return@LaunchedEffect
+    delay(140L)
+    if (
+      lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        !isUnlocked &&
+        activeSignal == null
+    ) {
+      requestUnlock()
     }
   }
 

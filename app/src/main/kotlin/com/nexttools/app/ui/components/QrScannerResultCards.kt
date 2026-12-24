@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
-import android.view.WindowManager
 import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -84,13 +83,14 @@ fun QrAuditResultCard(
     mutableStateOf<QrRedirectInspectionResult?>(null)
   }
 
-  val hostWindow = context.findActivityWindow()
+  val hostActivity = context.findHostActivity()
+  val hostWindow = hostActivity?.window
   val lifecycleOwner = LocalLifecycleOwner.current
-  // Bloquea capturas y miniaturas únicamente mientras la contraseña Wi-Fi del QR esté visible
-  DisposableEffect(hostWindow, revealWifiPassword) {
-    if (revealWifiPassword) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  // Bloquea capturas (FLAG_SECURE) únicamente mientras la contraseña Wi-Fi del QR esté visible
+  DisposableEffect(hostWindow, hostActivity, revealWifiPassword) {
+    if (revealWifiPassword) WindowSecureFlagCoordinator.acquire(hostWindow, "qr_scanner_wifi", hostActivity)
     onDispose {
-      if (revealWifiPassword) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      if (revealWifiPassword) WindowSecureFlagCoordinator.release(hostWindow, "qr_scanner_wifi", hostActivity)
     }
   }
   DisposableEffect(lifecycleOwner) {

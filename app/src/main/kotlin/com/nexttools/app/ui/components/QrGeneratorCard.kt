@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -104,12 +103,18 @@ fun QrCodeGeneratorCard(
     (currentType == QrGeneratorType.WIFI && (wifiPasswordState.text.isNotEmpty() || showWifiPassword)) ||
       (generatedPayload?.startsWith("WIFI:", ignoreCase = true) == true && generatedPayload?.contains(";P:") == true)
 
-  val hostWindow = context.findActivityWindow()
+  val hostActivity = context.findHostActivity()
+  val hostWindow = hostActivity?.window
   val lifecycleOwner = LocalLifecycleOwner.current
-  DisposableEffect(hostWindow, hasWifiSecretVisible) {
-    if (hasWifiSecretVisible) hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  // Bloqueo FLAG_SECURE coordinado por token para secretos Wi-Fi en el generador QR
+  DisposableEffect(hostWindow, hostActivity, hasWifiSecretVisible) {
+    if (hasWifiSecretVisible) {
+      WindowSecureFlagCoordinator.acquire(hostWindow, "qr_generator_wifi", hostActivity)
+    }
     onDispose {
-      if (hasWifiSecretVisible) hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      if (hasWifiSecretVisible) {
+        WindowSecureFlagCoordinator.release(hostWindow, "qr_generator_wifi", hostActivity)
+      }
     }
   }
   DisposableEffect(lifecycleOwner, hasWifiSecretVisible) {

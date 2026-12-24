@@ -173,7 +173,14 @@ class Patch3110ForensicSecurityAuditTest {
     assertTrue("Debe usar TextFieldState solo en RAM", privateMsg.contains("remember { TextFieldState() }"))
     assertTrue("Debe controlar wipeEpoch", privateMsg.contains("wipeEpoch"))
     assertTrue("Debe proteger inputText con FLAG_SECURE", privateMsg.contains("inputText.isNotEmpty()"))
-    assertTrue("onDispose debe limpiar FLAG_SECURE condicionalmente", privateMsg.contains("if (hasSensitiveContent) hostWindow?.clearFlags"))
+    assertTrue(
+      "onDispose debe liberar FLAG_SECURE mediante WindowSecureFlagCoordinator",
+      privateMsg.contains("WindowSecureFlagCoordinator.release(hostWindow, \"private_message_vault\""),
+    )
+
+    val vaultCard = readMain("ui/components/PasswordAndVaultCard.kt")
+    assertTrue("guardadasAutoUnlockNonce debe ser solo RAM (remember)", vaultCard.contains("guardadasAutoUnlockNonce by remember {"))
+    assertTrue("Debe disparar auto-desbloqueo al pulsar Guardadas", vaultCard.contains("if (index == 2) guardadasAutoUnlockNonce += 1L"))
 
     val vaultCrypto = readMain("data/security/LocalPasswordVaultCrypto.kt")
     assertTrue("La llave RSA v2 debe exigir autenticación de usuario", vaultCrypto.contains("setUserAuthenticationRequired(true)"))
@@ -183,6 +190,9 @@ class Patch3110ForensicSecurityAuditTest {
     assertTrue("Debe manejar VaultReadResult.AuthRequired", savedVault.contains("VaultReadResult.AuthRequired"))
     assertTrue("Debe serializar mutaciones con isMutating", savedVault.contains("isMutating"))
     assertTrue("Debe versionar el bloqueo con lockEpoch", savedVault.contains("lockEpoch"))
+    assertTrue("Debe evitar bucles en auto-desbloqueo con lastHandledAutoUnlockNonce", savedVault.contains("lastHandledAutoUnlockNonce"))
+    assertTrue("Debe exigir Lifecycle.State.RESUMED antes de lanzar BiometricPrompt", savedVault.contains("Lifecycle.State.RESUMED"))
+    assertTrue("Debe conservar el botón manual de respaldo para desbloquear", savedVault.contains("Desbloquear con tu teléfono"))
 
     val mainAct = readMain("MainActivity.kt")
     val safeCheckIdx = mainAct.indexOf("IncomingShareIntentResolver.isSafeShareUri(it.toString(), packageName)")
@@ -208,5 +218,24 @@ class Patch3110ForensicSecurityAuditTest {
 
     val fastlane50 = File(projectRoot(), "fastlane/metadata/android/es-ES/changelogs/50.txt").readText().trim()
     assertTrue("Fastlane 50.txt debe tener entre 50 y 500 caracteres", fastlane50.length in 50..500)
+  }
+
+  @Test
+  fun coordinadorFlagSecure_evitaApagarProteccionCuandoOtraPestanaSigueActiva() {
+    val ventanaSimulada = Any()
+    assertTrue(com.nexttools.app.ui.components.WindowSecureFlagCoordinator.acquireToken(ventanaSimulada, "private_message_vault"))
+    assertTrue(com.nexttools.app.ui.components.WindowSecureFlagCoordinator.acquireToken(ventanaSimulada, "password_vault_card"))
+
+    // Simula cambio de Cifrar -> Crear: onDispose de Cifrar NO debe limpiar FLAG_SECURE mientras Crear esté activo
+    val debeLimpiarAlSalirCifrar =
+      com.nexttools.app.ui.components.WindowSecureFlagCoordinator.releaseToken(ventanaSimulada, "private_message_vault")
+    assertFalse("No debe limpiar FLAG_SECURE mientras quede otro token activo", debeLimpiarAlSalirCifrar)
+    assertTrue(com.nexttools.app.ui.components.WindowSecureFlagCoordinator.isTokenScopeProtected(ventanaSimulada))
+
+    // Solo al salir de Crear (último token) debe limpiar FLAG_SECURE
+    val debeLimpiarAlSalirCrear =
+      com.nexttools.app.ui.components.WindowSecureFlagCoordinator.releaseToken(ventanaSimulada, "password_vault_card")
+    assertTrue("Debe limpiar FLAG_SECURE al liberar el último token activo", debeLimpiarAlSalirCrear)
+    assertFalse(com.nexttools.app.ui.components.WindowSecureFlagCoordinator.isTokenScopeProtected(ventanaSimulada))
   }
 }
