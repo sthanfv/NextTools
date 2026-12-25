@@ -1,5 +1,7 @@
 package com.nexttools.app
 
+import com.nexttools.app.core.privilege.HardwareBootAttestationReader
+import com.nexttools.app.core.privilege.HardwareRootOfTrust
 import com.nexttools.app.core.privilege.PowerRootGuard
 import com.nexttools.app.core.privilege.PrivilegeCommandPolicy
 import com.nexttools.app.core.privilege.ShizukuShellUserService
@@ -10,6 +12,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -223,4 +226,205 @@ class DeepTelemetryAuditTest {
       content.contains("ProcessBuilder") || content.contains("Runtime.getRuntime") || content.contains("\"su\""),
     )
   }
+
+  @Test
+  fun nivel3_hardwareAttestationDer_decodificaRootOfTrustTeeYRechazaSoftware() {
+    val unlockedTeeDer = buildSyntheticAttestationDer(securityLevel = 1, deviceLocked = false, verifiedBootState = 2)
+    val parsedUnlocked = HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(unlockedTeeDer)
+    assertNotNull("Debe decodificar RootOfTrust de atestación TEE", parsedUnlocked)
+    assertFalse(parsedUnlocked!!.deviceLocked)
+    assertEquals("orange", parsedUnlocked.verifiedBootRawKey)
+    assertEquals("TEE", parsedUnlocked.securityLevelLabel)
+
+    val lockedStrongBoxDer = buildSyntheticAttestationDer(securityLevel = 2, deviceLocked = true, verifiedBootState = 0)
+    val parsedLocked = HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(lockedStrongBoxDer)
+    assertNotNull("Debe decodificar RootOfTrust de atestación StrongBox", parsedLocked)
+    assertTrue(parsedLocked!!.deviceLocked)
+    assertEquals("green", parsedLocked.verifiedBootRawKey)
+    assertEquals("StrongBox", parsedLocked.securityLevelLabel)
+
+    val softwareDer = buildSyntheticAttestationDer(securityLevel = 0, deviceLocked = true, verifiedBootState = 0)
+    assertNull(
+      "La atestación por software no debe aceptarse como hardware",
+      HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(softwareDer),
+    )
+    val mixedSoftwareKeymasterDer =
+      buildSyntheticAttestationDer(
+        securityLevel = 1,
+        keymasterLevel = 0,
+        deviceLocked = true,
+        verifiedBootState = 0,
+      )
+    assertNull(
+      "Una clave con keymasterSecurityLevel=0 (software) debe rechazarse aunque attestationLevel=1",
+      HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(mixedSoftwareKeymasterDer),
+    )
+
+    val expectedChallenge = byteArrayOf(1, 2, 3, 4)
+    val wrongChallenge = byteArrayOf(9, 8, 7, 6)
+    assertNotNull(
+      "Debe aceptar atestación cuando el desafío anti-replay coincide exactamente",
+      HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(unlockedTeeDer, expectedChallenge),
+    )
+    assertNull(
+      "Debe rechazar certificados reinyectados (replay) con desafío distinto",
+      HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(unlockedTeeDer, wrongChallenge),
+    )
+    assertNull(
+      "DER corrupto o truncado debe devolver null sin lanzar excepción",
+      HardwareBootAttestationReader.parseRootOfTrustFromAttestationExtension(byteArrayOf(0x04, 0x10, 0x30)),
+    )
+  }
+
+  @Test
+  fun nivel3_verificacionCruzadaBootloader_detectaCamuflajeRomRootYEtiquetaBootloader() {
+    // Escenario A: ROM personalizada / Magisk camufla getprop como verde/bloqueado, pero TEE expone desbloqueo real
+    val spoofedGetprop =
+      """
+      kernel=4.14.357-Spiteful/ce6cf14
+      selinux=Enforcing
+      verified_boot=green
+      flash_locked=1
+      """.trimIndent()
+    val teeUnlocked = HardwareRootOfTrust(deviceLocked = false, verifiedBootStateCode = 2, securityLevelCode = 1)
+    val verdictTee =
+      PowerRootGuard.parseRootKernelIntegrity(
+        rawOutput = spoofedGetprop,
+        hardwareRootOfTrust = teeUnlocked,
+        rootActive = true,
+      )
+    assertTrue(
+      "Debe exponer bootloader desbloqueado camuflado",
+      verdictTee.bootloaderLockedLabel.contains("Desbloqueado") &&
+        verdictTee.bootloaderLockedLabel.contains("camuflado"),
+    )
+    assertTrue(
+      "Debe exponer arranque Naranja camuflado",
+      verdictTee.verifiedBootState.contains("Naranja") && verdictTee.verifiedBootState.contains("camuflado"),
+    )
+    assertTrue(
+      "Debe indicar discrepancia TEE en la nota cruzada",
+      verdictTee.integrityVerificationNote.contains("Camuflaje detectado") &&
+        verdictTee.integrityVerificationNote.contains("TEE"),
+    )
+
+    // Escenario B: Sin TEE disponible, /proc/cmdline y /proc/bootconfig delatan desbloqueo frente a getprop
+    val cmdlineMismatch =
+      """
+      kernel=5.15.120-custom
+      selinux=Enforcing
+      verified_boot=green
+      flash_locked=1
+      cmdline_raw=console=ttyMSM0 androidboot.flash.locked=0 androidboot.verifiedbootstate=orange
+      bootconfig_raw=androidboot.vbmeta.device_state = "unlocked"
+      """.trimIndent()
+    val verdictCmdline =
+      PowerRootGuard.parseRootKernelIntegrity(
+        rawOutput = cmdlineMismatch,
+        hardwareRootOfTrust = null,
+        rootActive = true,
+      )
+    assertTrue(
+      verdictCmdline.bootloaderLockedLabel.contains("Desbloqueado") &&
+        verdictCmdline.bootloaderLockedLabel.contains("camuflado"),
+    )
+    assertTrue(
+      verdictCmdline.verifiedBootState.contains("Naranja") && verdictCmdline.verifiedBootState.contains("camuflado"),
+    )
+    assertTrue(verdictCmdline.integrityVerificationNote.contains("/proc/cmdline"))
+
+    // Escenario B2: AVB Naranja en cmdline contradice flash_locked=1 aunque no haya androidboot.flash.locked
+    val orangeContradiction =
+      """
+      kernel=5.15.120-custom
+      selinux=Enforcing
+      verified_boot=green
+      flash_locked=1
+      cmdline_raw=androidboot.verifiedbootstate=orange
+      """.trimIndent()
+    val verdictOrange =
+      PowerRootGuard.parseRootKernelIntegrity(
+        rawOutput = orangeContradiction,
+        hardwareRootOfTrust = null,
+        rootActive = true,
+      )
+    assertTrue(
+      "AVB Naranja jamás debe reportar bootloader bloqueado",
+      verdictOrange.bootloaderLockedLabel.contains("Desbloqueado"),
+    )
+
+    // Escenario C: Ocultación total bajo Root (uid=0) con test-keys, ro.debuggable=1 y sin TEE
+    val fullSpoofUnderRoot =
+      """
+      kernel=4.14.357-Spiteful/ce6cf14
+      selinux=Enforcing
+      verified_boot=green
+      flash_locked=1
+      build_tags=test-keys
+      debuggable=1
+      cmdline_raw=androidboot.flash.locked=1 androidboot.verifiedbootstate=green
+      """.trimIndent()
+    val verdictFullSpoof =
+      PowerRootGuard.parseRootKernelIntegrity(
+        rawOutput = fullSpoofUnderRoot,
+        hardwareRootOfTrust = null,
+        rootActive = true,
+      )
+    assertTrue(
+      "Bajo Root no debe asegurar bloqueo sin advertir posible ocultación",
+      verdictFullSpoof.bootloaderLockedLabel.contains("posible ocultación Root/ROM"),
+    )
+    assertTrue(verdictFullSpoof.verifiedBootState.contains("posible ocultación Root/ROM"))
+    assertTrue(
+      verdictFullSpoof.integrityVerificationNote.contains("Entorno Root activo") &&
+        verdictFullSpoof.integrityVerificationNote.contains("test-keys") &&
+        verdictFullSpoof.integrityVerificationNote.contains("depurable") &&
+        verdictFullSpoof.integrityVerificationNote.contains("atestación TEE no disponible"),
+    )
+
+    // Verificación de etiqueta visible en interfaz: "Gestor de arranque / Bootloader" y fila de verificación cruzada
+    val cardsFile =
+      listOf(
+        File("src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegedTelemetryCards.kt"),
+        File("app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegedTelemetryCards.kt"),
+      ).firstOrNull { it.exists() }
+    assertNotNull("Debe existir HardwarePrivilegedTelemetryCards.kt", cardsFile)
+    val cardsText = cardsFile!!.readText()
+    assertTrue(
+      "Debe mostrar etiqueta 'Gestor de arranque / Bootloader'",
+      cardsText.contains("Gestor de arranque / Bootloader"),
+    )
+    assertTrue("Debe mostrar fila de 'Verificación cruzada'", cardsText.contains("Verificación cruzada"))
+  }
+
+  private fun buildSyntheticAttestationDer(
+    securityLevel: Int,
+    keymasterLevel: Int = securityLevel,
+    deviceLocked: Boolean,
+    verifiedBootState: Int,
+    challenge: ByteArray = byteArrayOf(1, 2, 3, 4),
+  ): ByteArray {
+    val bootKey = derTlv(0x04, ByteArray(4) { 0x11 })
+    val lockedBool = derTlv(0x01, byteArrayOf(if (deviceLocked) 0xFF.toByte() else 0x00))
+    val vbEnum = derTlv(0x0A, byteArrayOf(verifiedBootState.toByte()))
+    val rootOfTrustSeq = derTlv(0x30, bootKey + lockedBool + vbEnum)
+    // Etiqueta contextual construida [704] = 0xBF 0x85 0x40
+    val tag704 = byteArrayOf(0xBF.toByte(), 0x85.toByte(), 0x40, rootOfTrustSeq.size.toByte()) + rootOfTrustSeq
+    val teeEnforced = derTlv(0x30, tag704)
+    val swEnforced = derTlv(0x30, ByteArray(0))
+    val keyDescBody =
+      derTlv(0x02, byteArrayOf(4)) +
+        derTlv(0x0A, byteArrayOf(securityLevel.toByte())) +
+        derTlv(0x02, byteArrayOf(4)) +
+        derTlv(0x0A, byteArrayOf(keymasterLevel.toByte())) +
+        derTlv(0x04, challenge) +
+        derTlv(0x04, ByteArray(0)) +
+        swEnforced +
+        teeEnforced
+    val keyDescSeq = derTlv(0x30, keyDescBody)
+    return derTlv(0x04, keyDescSeq)
+  }
+
+  private fun derTlv(tag: Int, value: ByteArray): ByteArray =
+    byteArrayOf(tag.toByte(), value.size.toByte()) + value
 }

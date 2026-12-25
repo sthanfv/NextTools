@@ -74,6 +74,7 @@ internal fun SavedPasswordsVaultSection(
   var editingLabel by remember { mutableStateOf("") }
   var showClearAllConfirm by remember { mutableStateOf(false) }
   var activeSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+  var isLegacyAuthPending by remember { mutableStateOf(false) }
   var lastHandledAutoUnlockNonce by remember { mutableLongStateOf(0L) }
 
   fun lockVaultInMemory() {
@@ -140,6 +141,7 @@ internal fun SavedPasswordsVaultSection(
 
   val legacyAuthLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      isLegacyAuthPending = false
       if (result.resultCode == Activity.RESULT_OK) {
         loadUnlockedEntries()
       } else {
@@ -167,12 +169,14 @@ internal fun SavedPasswordsVaultSection(
     onDispose {
       activeSignal?.cancel()
       activeSignal = null
+      isLegacyAuthPending = false
       lockVaultInMemory()
       lifecycleOwner.lifecycle.removeObserver(observer)
     }
   }
 
   fun requestUnlock() {
+    if (activeSignal != null || isLegacyAuthPending) return
     val secureNow = DeviceLockAuthenticator.isDeviceSecure(context)
     isDeviceSecure = secureNow
     if (!secureNow) {
@@ -182,7 +186,6 @@ internal fun SavedPasswordsVaultSection(
     val title = "Bóveda de claves guardadas"
     val subtitle = "Usa tu huella, rostro, PIN o patrón del teléfono"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      activeSignal?.cancel()
       val signal =
         DeviceLockAuthenticator.authenticateWithBiometricPrompt(
           context = context,
@@ -204,7 +207,11 @@ internal fun SavedPasswordsVaultSection(
     }
     val intent = DeviceLockAuthenticator.createLegacyConfirmIntent(context, title, subtitle)
     if (intent != null) {
-      legacyAuthLauncher.launch(intent)
+      isLegacyAuthPending = true
+      if (runCatching { legacyAuthLauncher.launch(intent) }.isFailure) {
+        isLegacyAuthPending = false
+        onNotify("No se pudo abrir el desbloqueo del sistema.")
+      }
     } else {
       onNotify("No se pudo abrir el desbloqueo del sistema.")
     }
@@ -214,7 +221,7 @@ internal fun SavedPasswordsVaultSection(
   LaunchedEffect(autoUnlockNonce) {
     if (autoUnlockNonce <= 0L || autoUnlockNonce == lastHandledAutoUnlockNonce) return@LaunchedEffect
     lastHandledAutoUnlockNonce = autoUnlockNonce
-    if (isUnlocked || activeSignal != null) return@LaunchedEffect
+    if (isUnlocked || activeSignal != null || isLegacyAuthPending) return@LaunchedEffect
     val secureNow = DeviceLockAuthenticator.isDeviceSecure(context)
     isDeviceSecure = secureNow
     if (!secureNow) return@LaunchedEffect
@@ -222,7 +229,8 @@ internal fun SavedPasswordsVaultSection(
     if (
       lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
         !isUnlocked &&
-        activeSignal == null
+        activeSignal == null &&
+        !isLegacyAuthPending
     ) {
       requestUnlock()
     }

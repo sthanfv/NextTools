@@ -1,6 +1,5 @@
 package com.nexttools.app.ui.components
 
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Trace
 import android.util.Size

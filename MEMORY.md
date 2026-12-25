@@ -2914,4 +2914,81 @@ El usuario solicitó lanzar automáticamente el desbloqueo biométrico/PIN al en
 - `compile_applet`: ✅ Verificado al cierre de esta tarea.
 - **Documentación (`CHANGELOG.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Verificación Cruzada Forense del Gestor de Arranque / Bootloader Anti-Camuflaje (`v3.1.10`)
+
+### Qué cambió
+Se pulió quirúrgicamente la tarjeta existente *«Integridad del núcleo y arranque»* (sin añadir herramientas nuevas ni dependencias externas) para detectar el camuflaje de propiedades en ROMs personalizadas (como Project Infinity X) o entornos Root (Magisk/Zygisk):
+
+1. **Nuevo módulo forense `HardwareBootAttestationReader.kt` (`app/src/main/kotlin/com/nexttools/app/core/privilege/`, `395` líneas):**
+   - Genera una clave efímera EC en `AndroidKeyStore` con desafío aleatorio (eliminada incondicionalmente en `finally`), obtiene el certificado atestado por hardware (`OID 1.3.6.1.4.1.11129.2.1.17`) y decodifica con un parser ASN.1 DER puro con verificación de límites la estructura `KeyDescription -> teeEnforced -> [704] RootOfTrust` (`deviceLocked` y `verifiedBootState`), rechazando atestaciones por software (`securityLevel == 0`).
+   - Implementa `resolveBootIntegrityVerdict(...)` cruzando 3 fuentes independientes: `getprop` (`verifiedbootstate`, `flash.locked`, `vbmeta.device_state`, `ro.build.tags`), parámetros de arranque del núcleo (`/proc/cmdline` y `/proc/bootconfig`) y hardware `TEE`/`StrongBox`, además del indicador `rootActive`.
+   - Expone explícitamente *«Desbloqueado (camuflado en propiedades del sistema)»* y *«Arranque desbloqueado (Naranja · camuflado en getprop)»* cuando TEE o `/proc/cmdline` contradicen a `getprop`, y advierte honestamente *«posible ocultación Root/ROM»* cuando el análisis corre bajo `uid=0` y todas las fuentes reportan bloqueo.
+2. **Integración en `RootDeepTelemetryReader.kt` (sabor Power), `PowerRootGuard.kt`, `DeepTelemetryModels.kt` y `HardwarePrivilegedTelemetryCards.kt`:**
+   - Ampliado `KERNEL_SCRIPT` para leer `ro.boot.vbmeta.device_state`, `ro.build.tags`, `/proc/cmdline` y `/proc/bootconfig`, pasando además `HardwareBootAttestationReader.readHardwareRootOfTrust()` y `rootActive = true` a `PowerRootGuard.parseRootKernelIntegrity(...)` (con parámetros por defecto que preservan retrocompatibilidad).
+   - Añadido `integrityVerificationNote: String = ""` a `RootKernelIntegrityInfo`.
+   - Actualizada la etiqueta visible en `HardwarePrivilegedTelemetryCards.kt` a **«Gestor de arranque / Bootloader»** e incorporada la fila condicional **«Verificación cruzada»** dentro de la misma sección.
+   - Eliminado import residual `android.content.Context` en `QrCameraPreviewBox.kt` detectado por `:app:detektDebug`.
+3. **Pruebas forenses automatizadas (`DeepTelemetryAuditTest.kt`):**
+   - Añadidas 2 pruebas JVM: decodificación binaria DER de `RootOfTrust` (TEE desbloqueado, StrongBox bloqueado, rechazo de software y DER truncado) y validación de los 3 escenarios anti-camuflaje (contradicción TEE vs `getprop`, contradicción `/proc/cmdline`+`/proc/bootconfig` vs `getprop`, ocultación completa bajo Root con `test-keys` y presencia de la etiqueta *«Gestor de arranque / Bootloader»* en la UI).
+
+### Por qué cambió
+El usuario detectó en su equipo real (Project Infinity X + Magisk 31.1 + kernel `4.14.357-Spiteful`) que la tarjeta reportaba *«Gestor de arranque: Bloqueado (protegido)»* debido al spoofing de `getprop` de la ROM y solicitó pulir quirúrgicamente la herramienta existente para cruzar fuentes reales, detectar el engaño y renombrar la etiqueta a *«Gestor de arranque / Bootloader»*.
+
+### Archivos afectados
+- **Nuevo:** `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareBootAttestationReader.kt`.
+- **Modificados:** `app/src/main/kotlin/com/nexttools/app/domain/model/DeepTelemetryModels.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/PowerRootGuard.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootDeepTelemetryReader.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegedTelemetryCards.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/QrCameraPreviewBox.kt`, `app/src/test/kotlin/com/nexttools/app/DeepTelemetryAuditTest.kt`, `CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Parser ASN.1 DER puro sin librerías externas (`BouncyCastle` omitido):** Mantiene intacto el peso del APK (~3 MB) y evita dependencias adicionales, siendo 100 % verificable en JVM mediante vectores DER sintéticos.
+- **Ubicación en `src/main/.../core/privilege/` con 100 % APIs públicas (`AndroidKeyStore`):** Permite compilar limpiamente tanto la edición Completa (Power) como la edición estricta de Google Play (`-PplayStoreStrict=true`) sin infringir el aislamiento de `src/standard/`.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*DeepTelemetryAuditTest*" --tests "*ArchitectureStandardsTest*"`: ✅ `BUILD SUCCESSFUL` (`0` hallazgos Detekt sintácticos y de resolución de tipos, regla `≤ 450` líneas verificada, todas las pruebas aprobadas).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL` (paridad estricta de Google Play verificada).
+- `compile_applet`: ✅ Verificado al cierre de esta tarea.
+- **Documentación (`CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Auditoría Forense Urgente de Seguridad, Criptografía e Integridad (`v3.1.10`)
+
+### Qué cambió
+Se ejecutó una auditoría forense exhaustiva archivo por archivo sobre los 17 módulos críticos de seguridad, criptografía, Root/Shizuku, intercambio de archivos y privacidad de **NextTools `v3.1.10` (`versionCode = 50`)**, remediando quirúrgicamente los **6 hallazgos verdaderos positivos** verificados sin añadir pantallas ni dependencias externas:
+
+1. **Protección contra borrado silencioso de contraseñas en bandeja y falsos éxitos de escritura (`LocalPasswordVaultStore.kt`):**
+   - Añadidos `InboxReadOutcome.Corrupt` y conteo `failedCount` en `readInboxFileWith(...)` y `consolidateStorage(...)`: si las líneas pendientes en `local_password_vault_inbox.enc` fallan al descifrarse (ej. invalidación de llave tras cambio de bloqueo), se devuelve `VaultReadResult.ReadError` y **jamás se elimina el archivo pendiente** (tampoco ante fallos parciales o fallo de escritura consolidada).
+   - Centralizada la mutación atómica en `applyVaultMutation(...)`: tanto `renameEntryResult` como `deleteEntryResult` devuelven `VaultReadResult.ReadError` si `writeEntriesV2Locked` falla en disco en lugar de devolver un falso `Success`.
+2. **Atestación hardware TEE anti-replay, nivel hardware dual, curva `secp256r1` y contradicción AVB Naranja (`HardwareAttestationDerParser.kt`, `HardwareBootAttestationReader.kt`, `RootDeepTelemetryReader.kt`):**
+   - Extraído el parser ASN.1 DER puro + `HardwareRootOfTrust` a `HardwareAttestationDerParser.kt` (`209` líneas), verificando `expectedChallenge` en tiempo constante (`MessageDigest.isEqual`) contra `KeyDescription[4]` y exigiendo nivel hardware (`TEE` o `StrongBox`) tanto en `attestationSecurityLevel` (`[1]`) como en `keymasterSecurityLevel` (`[3]`).
+   - Sincronizada la sonda efímera de `HardwareBootAttestationReader.kt` (`296` líneas) con `synchronized(attestLock)` y `.setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))`.
+   - Añadida detección de contradicción `AVB Naranja` vs `flash_locked=1`, lectura de `ro.debuggable` en `RootDeepTelemetryReader.KERNEL_SCRIPT` y aviso explícito de `atestación TEE no disponible` en la nota de verificación cruzada bajo Root.
+3. **Bloqueo de evasión multicodificada en URIs compartidas (`IncomingShareIntentResolver.kt`):**
+   - Incorporado `decodePercentIteratively(raw, maxPasses = 3)` en `isSafeShareUri` para rechazar `%255c`, triple traversal (`%25252e%25252e`), CRLF codificado (`%0d%0a`) y cualquier carácter de control tras decodificación iterativa.
+4. **Expiración automática de PNG de códigos QR en caché (`QrCodeGeneratorEngine.kt`):**
+   - Añadido TTL de **10 minutos** (`MAX_SHARE_FILE_AGE_MS`) en `pruneOldShareFiles(dir, nowMs)` para purgar PNG temporales (incluidos QR Wi-Fi con contraseña) además del tope de 8 archivos.
+5. **Guarda anti-apilamiento en desbloqueo heredado API 26–29 (`SavedPasswordsVaultSection.kt`):**
+   - Añadido `isLegacyAuthPending` protegiendo `requestUnlock()`, `LaunchedEffect(autoUnlockNonce)`, el resultado de `legacyAuthLauncher` y `onDispose`.
+6. **Pruebas PoC de regresión y artefacto de auditoría (`DeepTelemetryAuditTest.kt`, `Patch3110ForensicSecurityAuditTest.kt`, `walkthrough.md`):**
+   - Ampliadas ambas suites JVM con escenarios PoC que verifican el bloqueo de los 6 hallazgos (29/29 pruebas aprobadas en el conjunto forense y de arquitectura).
+
+### Por qué cambió
+Respuesta directa a la solicitud urgente del usuario (*«Jummm auditoría forerence urge»*) para inspeccionar en profundidad el endurecimiento criptográfico, el lector anti-camuflaje de bootloader y la superficie de intercambio/bóveda antes de compilar la entrega final.
+
+### Archivos afectados
+- **Nuevo:** `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareAttestationDerParser.kt`, artefacto `walkthrough.md`.
+- **Modificados:** `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareBootAttestationReader.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootDeepTelemetryReader.kt`, `app/src/main/kotlin/com/nexttools/app/data/security/LocalPasswordVaultStore.kt`, `app/src/main/kotlin/com/nexttools/app/core/share/IncomingShareIntentResolver.kt`, `app/src/main/kotlin/com/nexttools/app/data/scanner/QrCodeGeneratorEngine.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/SavedPasswordsVaultSection.kt`, `app/src/test/kotlin/com/nexttools/app/DeepTelemetryAuditTest.kt`, `app/src/test/kotlin/com/nexttools/app/Patch3110ForensicSecurityAuditTest.kt`, `CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Extracción de `HardwareAttestationDerParser.kt` y compactación de `LocalPasswordVaultStore.kt`:** Garantizó que el 100 % de los archivos `.kt` principales permanezcan estrictamente `≤ 450` líneas (verificado automáticamente por `ArchitectureStandardsTest`: `209`, `296`, `413` y `440` líneas en los módulos intervenidos).
+- **Funciones internas puras testeables (`consolidateStorage`, `readInboxFileWith`, `applyVaultMutation`, `pruneOldShareFiles`, `decodePercentIteratively`):** Permiten validar en JVM puro sin mocks ni Robolectric lento el comportamiento exacto ante corrupción de archivos, fallos de disco, ataques de repetición DER y evasiones multicodificadas.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*DeepTelemetryAuditTest*" --tests "*Patch3110*" --tests "*ForensicAuditV298*" --tests "*ArchitectureStandardsTest*"`: ✅ `BUILD SUCCESSFUL` (`29/29` pruebas aprobadas, `0` incidencias Detekt, límite `≤ 450` líneas cumplido).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL` (aislamiento Play Store verificado).
+- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
+- **Documentación (`CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`, `walkthrough.md`):** ✅ 100 % sincronizada en español.
+
+
 

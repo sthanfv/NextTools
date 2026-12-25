@@ -2,11 +2,16 @@ package com.nexttools.app
 
 import com.nexttools.app.core.share.IncomingShareIntentResolver
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
+import com.nexttools.app.data.scanner.QrCodeGeneratorEngine
 import com.nexttools.app.data.security.LocalPasswordVaultCrypto
+import com.nexttools.app.data.security.LocalPasswordVaultStore
+import com.nexttools.app.data.security.SavedPasswordEntry
+import com.nexttools.app.data.security.VaultReadResult
 import com.nexttools.app.data.storage.ExportPrivacyRedactor
 import com.nexttools.app.domain.model.DiagnosticRecord
 import com.nexttools.app.domain.model.SecurityRiskLevel
 import java.io.File
+import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -191,6 +196,7 @@ class Patch3110ForensicSecurityAuditTest {
     assertTrue("Debe serializar mutaciones con isMutating", savedVault.contains("isMutating"))
     assertTrue("Debe versionar el bloqueo con lockEpoch", savedVault.contains("lockEpoch"))
     assertTrue("Debe evitar bucles en auto-desbloqueo con lastHandledAutoUnlockNonce", savedVault.contains("lastHandledAutoUnlockNonce"))
+    assertTrue("Debe impedir apilamiento de PIN heredado API 26-29 con isLegacyAuthPending", savedVault.contains("isLegacyAuthPending"))
     assertTrue("Debe exigir Lifecycle.State.RESUMED antes de lanzar BiometricPrompt", savedVault.contains("Lifecycle.State.RESUMED"))
     assertTrue("Debe conservar el botón manual de respaldo para desbloquear", savedVault.contains("Desbloquear con tu teléfono"))
 
@@ -237,5 +243,110 @@ class Patch3110ForensicSecurityAuditTest {
       com.nexttools.app.ui.components.WindowSecureFlagCoordinator.releaseToken(ventanaSimulada, "password_vault_card")
     assertTrue("Debe limpiar FLAG_SECURE al liberar el último token activo", debeLimpiarAlSalirCrear)
     assertFalse(com.nexttools.app.ui.components.WindowSecureFlagCoordinator.isTokenScopeProtected(ventanaSimulada))
+  }
+
+  @Test
+  fun bovedaLocal_noEliminaBandejaCorruptaYReportaErrorSiFallaEscritura() {
+    val tempDir = Files.createTempDirectory("nexttools_vault_audit").toFile()
+    try {
+      val mainFile = File(tempDir, "local_password_vault.enc")
+      val inboxFile = File(tempDir, "local_password_vault_inbox.enc")
+      inboxFile.writeText("SOBRE_CIFRADO_IRRECUPERABLE_TRAS_CAMBIO_DE_PIN\n", Charsets.UTF_8)
+
+      // PoC 1: fallo de descifrado en la bandeja jamás debe devolver lista vacía ni borrar el archivo pendiente
+      val inboxOutcome =
+        LocalPasswordVaultStore.readInboxFileWith(
+          file = inboxFile,
+          decodeBase64 = { it.toByteArray(Charsets.UTF_8) },
+          decryptV2 = { throw IllegalStateException("KeyPermanentlyInvalidated") },
+          parseEntry = { null },
+        )
+      assertTrue("Debe clasificar la bandeja ilegible como Corrupt", inboxOutcome is LocalPasswordVaultStore.InboxReadOutcome.Corrupt)
+
+      val consolidated =
+        LocalPasswordVaultStore.consolidateStorage(
+          mainFile = mainFile,
+          pendingFile = inboxFile,
+          readMain = { LocalPasswordVaultStore.MainReadOutcome.Ok(emptyList(), false) },
+          readInbox = { inboxOutcome },
+          writeMerged = { true },
+          onMigratedFromV1 = {},
+        )
+      assertTrue("Debe reportar ReadError ante bandeja corrupta", consolidated is VaultReadResult.ReadError)
+      assertTrue("Jamás debe eliminar local_password_vault_inbox.enc al fallar el descifrado", inboxFile.exists())
+
+      // PoC 2: fallo de escritura en disco en renombrado o eliminación jamás debe reportarse como Success
+      val sample =
+        SavedPasswordEntry(
+          id = "id-1",
+          label = "Banco",
+          secret = "Secreta#99",
+          modeLabel = "Clave",
+          entropyBits = 96,
+          createdAtMs = 1_700_000_000_000L,
+        )
+      val writeFailure =
+        LocalPasswordVaultStore.applyVaultMutation(
+          readResult = VaultReadResult.Success(listOf(sample)),
+          transform = { list -> list.map { it.copy(label = "Banco Principal") } },
+          persistNonEmpty = { false },
+        )
+      assertTrue("Debe devolver ReadError si falla writeEntriesV2Locked", writeFailure is VaultReadResult.ReadError)
+
+      // PoC 3: fallo parcial en la bandeja conserva el archivo pendiente incluso si consolida entradas válidas
+      val partialConsolidated =
+        LocalPasswordVaultStore.consolidateStorage(
+          mainFile = mainFile,
+          pendingFile = inboxFile,
+          readMain = { LocalPasswordVaultStore.MainReadOutcome.Ok(emptyList(), false) },
+          readInbox = { LocalPasswordVaultStore.InboxReadOutcome.Ok(listOf(sample), failedCount = 1) },
+          writeMerged = { true },
+          onMigratedFromV1 = {},
+        )
+      assertTrue(partialConsolidated is VaultReadResult.Success)
+      assertTrue("Si hubo líneas fallidas, la bandeja pendiente no debe borrarse automáticamente", inboxFile.exists())
+    } finally {
+      tempDir.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun incomingShareYCacheQr_bloqueanEvasionMulticodificadaYPurganPngVencidos() {
+    // PoC 4: bloqueo de evasión multicodificada en URIs entrantes (%255c, triple traversal, CRLF codificado)
+    assertFalse(
+      "Debe bloquear barra invertida doblemente codificada (%255c)",
+      IncomingShareIntentResolver.isSafeShareUri("content://com.other.provider/docs/%255csecret.pdf"),
+    )
+    assertFalse(
+      "Debe bloquear traversal triple codificado (%25252e%25252e)",
+      IncomingShareIntentResolver.isSafeShareUri("content://com.other.provider/docs/%25252e%25252e/privado.pdf"),
+    )
+    assertFalse(
+      "Debe bloquear CRLF codificado (%0d%0a) en ruta",
+      IncomingShareIntentResolver.isSafeShareUri("content://com.other.provider/docs/file%0d%0a.pdf"),
+    )
+    assertTrue(
+      "Debe aceptar URI externa limpia",
+      IncomingShareIntentResolver.isSafeShareUri("content://com.android.providers.downloads.documents/document/42"),
+    )
+
+    // PoC 5: TTL de 10 minutos para PNG temporales de códigos QR (incluidos QR Wi-Fi)
+    val tempDir = Files.createTempDirectory("nexttools_qr_share_audit").toFile()
+    try {
+      val nowMs = 1_700_000_000_000L
+      val expiredPng = File(tempDir, "nexttools_qr_old.png").apply {
+        writeBytes(byteArrayOf(1, 2, 3))
+        setLastModified(nowMs - QrCodeGeneratorEngine.MAX_SHARE_FILE_AGE_MS - 1_000L)
+      }
+      val freshPng = File(tempDir, "nexttools_qr_new.png").apply {
+        writeBytes(byteArrayOf(4, 5, 6))
+        setLastModified(nowMs - 30_000L)
+      }
+      QrCodeGeneratorEngine.pruneOldShareFiles(tempDir, nowMs = nowMs)
+      assertFalse("Un PNG compartido con más de 10 minutos debe purgarse automáticamente", expiredPng.exists())
+      assertTrue("Un PNG recién generado debe permanecer disponible para compartir", freshPng.exists())
+    } finally {
+      tempDir.deleteRecursively()
+    }
   }
 }

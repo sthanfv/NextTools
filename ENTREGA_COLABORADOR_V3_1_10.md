@@ -58,11 +58,22 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
    - Al tocar explícitamente *Guardadas*, la app lanza automáticamente huella/rostro/PIN una única vez tras verificar foco (`Lifecycle.State.RESUMED`, `delay(140 ms)`), sin bucles tras cancelar ni saltos al rotar/reanudar y manteniendo el botón manual *«Desbloquear con tu teléfono»*.
    - `WindowSecureFlagCoordinator` gestiona `FLAG_SECURE` y `setRecentsScreenshotEnabled(false)` (API 33+) por contador de referencias de tokens, evitando que el `onDispose` de una pestaña saliente apague la protección de otra pestaña sensible activa (nota: si el teléfono tiene Root/Magisk con un módulo *Disable Flag Secure* o ajuste de Custom ROM, el propio sistema anulará `FLAG_SECURE` a nivel global en todas las apps).
 
+10. **Verificación cruzada forense del Gestor de arranque / Bootloader anti-camuflaje (`HardwareAttestationDerParser.kt`, `HardwareBootAttestationReader.kt`, `PowerRootGuard.kt`, `RootDeepTelemetryReader.kt`, `DeepTelemetryModels.kt`, `HardwarePrivilegedTelemetryCards.kt`, `DeepTelemetryAuditTest.kt`):**
+    - Cruza 3 fuentes independientes: propiedades `getprop` (incluyendo `ro.debuggable`), parámetros reales de arranque del núcleo (`/proc/cmdline` y `/proc/bootconfig`) y atestación criptográfica hardware TEE/StrongBox (`AndroidKeyStore`, curva `EC secp256r1` sincronizada, ASN.1 DER OID `1.3.6.1.4.1.11129.2.1.17` → `teeEnforced [704] RootOfTrust` con verificación anti-replay del `attestationChallenge` en tiempo constante y validación dual `attestationSecurityLevel` + `keymasterSecurityLevel`).
+    - Renombra la fila visible a **«Gestor de arranque / Bootloader»**, añade **«Verificación cruzada»**, detecta contradicciones `AVB Naranja` frente a `flash_locked=1` y advierte honestamente *«posible ocultación Root/ROM»* (más estado de disponibilidad TEE) cuando corre bajo Root (`uid=0`).
+
+11. **Endurecimiento forense de bóveda cifrada, URIs entrantes, caché QR y desbloqueo heredado (`LocalPasswordVaultStore.kt`, `IncomingShareIntentResolver.kt`, `QrCodeGeneratorEngine.kt`, `SavedPasswordsVaultSection.kt`, `Patch3110ForensicSecurityAuditTest.kt`):**
+    - Elimina la pérdida silenciosa de `local_password_vault_inbox.enc` ante errores de descifrado (`InboxReadOutcome.Corrupt` + preservación ante fallos parciales) y reporta `VaultReadResult.ReadError` cuando falla la escritura cifrada en disco durante consolidación, renombrado o eliminación.
+    - Bloquea evasiones multicodificadas (`%255c`, `%25252e%25252e`, `%0d%0a`) en `IncomingShareIntentResolver.isSafeShareUri` mediante decodificación iterativa (hasta 3 rondas).
+    - Purga automáticamente los PNG temporales de códigos QR (incluidos QR Wi-Fi) tras 10 minutos (`MAX_SHARE_FILE_AGE_MS`) y añade la guarda `isLegacyAuthPending` contra pantallas PIN apiladas en Android 8–10 (API 26–29).
+
 ---
 
 ## 3. Inventario de Archivos Tocados en esta Entrega
 
-### Archivos nuevos (`5`)
+### Archivos nuevos (`7`)
+- `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareAttestationDerParser.kt`
+- `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareBootAttestationReader.kt`
 - `app/src/main/kotlin/com/nexttools/app/data/security/LocalPasswordVaultCrypto.kt`
 - `app/src/main/kotlin/com/nexttools/app/ui/components/SavedPasswordEntryCard.kt`
 - `app/src/test/kotlin/com/nexttools/app/Patch3110ForensicSecurityAuditTest.kt`
@@ -70,10 +81,10 @@ Este documento concentra **toda la información técnica, cambios aplicados, val
 - `ENTREGA_COLABORADOR_V3_1_10.md` *(este documento)*
 
 ### Archivos modificados (Seguridad, Calidad Detekt/Lint, Dependencias y Documentación)
-- **Seguridad y criptografía (`app/src/main`):** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`.
+- **Seguridad, criptografía e integridad de arranque (`app/src/main` y `app/src/power`):** `PrivateMessageVaultSection.kt`, `LocalPasswordVaultStore.kt`, `SavedPasswordsVaultSection.kt`, `IncomingShareIntentResolver.kt`, `MainActivity.kt`, `QrPayloadParsers.kt`, `BarcodeSecurityAnalyzer.kt`, `QrCodeGeneratorEngine.kt`, `QrScannerResultCards.kt`, `QrGeneratorCard.kt`, `ExportPrivacyRedactor.kt`, `PowerRootGuard.kt`, `DeepTelemetryModels.kt`, `HardwarePrivilegedTelemetryCards.kt`, `RootDeepTelemetryReader.kt`, `WhatsNewChangelogCatalog.kt`, `WhatsNewHistoricalEntries.kt`.
 - **Saneamiento Detekt, Android Lint y Compose Material 3 (`app/src/main`):** `AppContainer.kt`, `HardwareRepository.kt`, `LanVendorAndProtocolParser.kt`, `NetworkRepository.kt`, `SensorsRepository.kt`, `ApkSessionInstallerEngine.kt`, `AppSecurityScannerRepository.kt`, `AutostartAndHiddenPermsAuditor.kt`, `PasswordAndVaultCryptoEngine.kt`, `SafVerifiedDocumentWriter.kt`, `ProactiveCheckRunner.kt`, `SystemGovernanceRepository.kt`, `RootPowerBackend.kt`, `FirewallPersistenceReceiver.kt`, `NextToolsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `NavigationTabPages.kt`, `AboutAndLegalSection.kt`, `CalmGroupedSection.kt`, `ChartsAndWaves.kt`, `CircularRevealContainer.kt`, `CollapsibleCards.kt`, `ExternalApkInstallerControls.kt`, `GlassPrimitives.kt`, `HealthCurePlanSection.kt`, `QrHistorySectionCard.kt`, `QuickToolSearchSheet.kt`, `BatteryPowerMonitorScreen.kt`, `HardwareHealthTab.kt`, `HardwareMaintenanceTab.kt`, `HardwareRootControlCard.kt`, `HardwareScreen.kt`, `HardwareSpecsTab.kt`, `NetworkProbesCalmSection.kt`, `NetworkScreen.kt`, `RecordsScreen.kt`, `SensorsScreen.kt`, `SensorsTabsContent.kt`, `AndroidManifest.xml`, `nexttools_widget_info.xml`, `ic_splash_logo.xml`.
 - **Compilación, calidad y dependencias:** `app/build.gradle.kts`, `app/proguard-rules.pro`, `config/detekt/detekt.yml`, `gradle/libs.versions.toml`.
-- **Pruebas:** `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`, `NextToolsScreensTest.kt`, `NextToolsThemeAndPowerScreensTest.kt`.
+- **Pruebas:** `DeepTelemetryAuditTest.kt`, `Patch312SecurityQaAuditTest.kt`, `Patch313RootAndClarityAuditTest.kt`, `WhatsNewChangelogTest.kt`, `Patch319BugfixAuditTest.kt`, `NextToolsScreensTest.kt`, `NextToolsThemeAndPowerScreensTest.kt`.
 - **Documentación:** `CHANGELOG.md`, `README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `LEEME_PRIMERO_COMPILACION.md`.
 
 ---

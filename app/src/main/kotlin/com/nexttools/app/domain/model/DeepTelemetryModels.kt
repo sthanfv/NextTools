@@ -228,7 +228,8 @@ data class RootGpuLiveInfo(
 )
 
 /**
- * Integridad del núcleo, SELinux y estado del arranque verificado (solo lectura).
+ * Integridad del núcleo, SELinux, arranque verificado y estado del gestor de arranque / Bootloader
+ * mediante cruce de propiedades del sistema, parámetros del núcleo y atestación hardware TEE.
  */
 @Immutable
 data class RootKernelIntegrityInfo(
@@ -237,6 +238,7 @@ data class RootKernelIntegrityInfo(
   val selinuxMode: String = "No disponible",
   val verifiedBootState: String = "No disponible",
   val bootloaderLockedLabel: String = "No disponible",
+  val integrityVerificationNote: String = "",
 )
 
 /**

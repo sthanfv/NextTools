@@ -321,41 +321,19 @@ object PowerRootGuard {
   }
 
   /**
-   * Parsea integridad de arranque y núcleo (`uname -r`, `getenforce`, `verifiedbootstate`, `flash.locked`).
+   * Parsea y cruza integridad de arranque y núcleo (`uname -r`, `getenforce`, `getprop`,
+   * `/proc/cmdline`, `/proc/bootconfig` y atestación hardware TEE/StrongBox).
    */
-  fun parseRootKernelIntegrity(rawOutput: String): RootKernelIntegrityInfo {
+  fun parseRootKernelIntegrity(
+    rawOutput: String,
+    hardwareRootOfTrust: HardwareRootOfTrust? = null,
+    rootActive: Boolean = false,
+  ): RootKernelIntegrityInfo {
     val map = parseKeyValueMap(rawOutput)
-    val kernel = map["kernel"].orEmpty().ifBlank { "No disponible" }
-    val selinuxRaw = map["selinux"].orEmpty()
-    val selinux =
-      when (selinuxRaw.lowercase(Locale.ROOT)) {
-        "enforcing" -> "Activo y protegiendo (Enforcing)"
-        "permissive" -> "Relajado (Permissive)"
-        "disabled" -> "Desactivado"
-        else -> selinuxRaw.ifBlank { "No disponible" }
-      }
-    val vbRaw = map["verified_boot"].orEmpty().lowercase(Locale.ROOT)
-    val verifiedBoot =
-      when (vbRaw) {
-        "green" -> "Verificado oficial (Verde)"
-        "yellow" -> "Firma personalizada (Amarillo)"
-        "orange" -> "Arranque desbloqueado (Naranja)"
-        "red" -> "Alterado o sin verificar (Rojo)"
-        else -> vbRaw.ifBlank { "No reportado" }
-      }
-    val lockedLabel =
-      when (map["flash_locked"]?.trim()) {
-        "1" -> "Bloqueado (protegido)"
-        "0" -> "Desbloqueado"
-        else -> "No reportado"
-      }
-    val available = kernel != "No disponible" || selinux != "No disponible"
-    return RootKernelIntegrityInfo(
-      available = available,
-      kernelRelease = kernel,
-      selinuxMode = selinux,
-      verifiedBootState = verifiedBoot,
-      bootloaderLockedLabel = lockedLabel,
+    return HardwareBootAttestationReader.resolveBootIntegrityVerdict(
+      map = map,
+      hardwareRootOfTrust = hardwareRootOfTrust,
+      rootActive = rootActive,
     )
   }
 

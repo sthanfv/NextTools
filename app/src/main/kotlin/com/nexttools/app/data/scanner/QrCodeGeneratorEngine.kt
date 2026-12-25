@@ -55,6 +55,7 @@ object QrCodeGeneratorEngine {
   private const val MAX_TEXT_LENGTH = 1_200
   private const val MAX_SSID_LENGTH = 64
   private const val MAX_SHARE_FILES = 8
+  internal const val MAX_SHARE_FILE_AGE_MS = 10 * 60 * 1000L
   private const val SHARED_MEDIA_DIR = "shared_media"
   private const val DEFAULT_QR_SIZE_PX = 1024
 
@@ -228,10 +229,23 @@ object QrCodeGeneratorEngine {
       outFile
     }.getOrNull()
 
-  private fun pruneOldShareFiles(dir: File) {
+  /**
+   * Purga PNG temporales vencidos (más de 10 minutos) y limita el total en caché para evitar
+   * residuos persistentes de códigos QR sensibles (por ejemplo, claves Wi-Fi compartidas).
+   */
+  internal fun pruneOldShareFiles(dir: File, nowMs: Long = System.currentTimeMillis()) {
     val files = dir.listFiles()?.filter { it.isFile } ?: return
-    if (files.size < MAX_SHARE_FILES) return
-    files.sortedBy { it.lastModified() }.take(files.size - MAX_SHARE_FILES + 1).forEach {
+    val remaining = mutableListOf<File>()
+    for (file in files) {
+      val ageMs = nowMs - file.lastModified()
+      if (ageMs >= MAX_SHARE_FILE_AGE_MS) {
+        runCatching { file.delete() }
+      } else {
+        remaining.add(file)
+      }
+    }
+    if (remaining.size < MAX_SHARE_FILES) return
+    remaining.sortedBy { it.lastModified() }.take(remaining.size - MAX_SHARE_FILES + 1).forEach {
       runCatching { it.delete() }
     }
   }

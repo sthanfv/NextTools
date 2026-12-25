@@ -29,9 +29,7 @@ data class SavedPasswordEntry(
  */
 sealed interface VaultReadResult {
   data class Success(val entries: List<SavedPasswordEntry>) : VaultReadResult
-
   data class AuthRequired(val reason: String) : VaultReadResult
-
   data class ReadError(val reason: String) : VaultReadResult
 }
 
@@ -49,8 +47,14 @@ object LocalPasswordVaultStore {
   private const val INBOX_FILE_NAME = "local_password_vault_inbox.enc"
   private const val MAX_ENTRIES = 80
   private const val MAX_LABEL_CHARS = 48
+  private const val AUTH_EXPIRED_ERROR =
+    "Tu verificación segura expiró. Vuelve a desbloquear con tu huella, PIN o patrón."
+  private const val INBOX_CORRUPT_ERROR =
+    "No se pudieron descifrar las claves pendientes (puede ocurrir si cambiaste el bloqueo del teléfono). " +
+      "Tus datos anteriores no se borrarán automáticamente."
+  private const val WRITE_FAILED_ERROR =
+    "No se pudo guardar el cambio en la bóveda cifrada. Comprueba el espacio disponible."
   private val DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
-
   private val vaultLock = Any()
 
   /** Normaliza texto de búsqueda eliminando tildes y mayúsculas para coincidencias naturales en español. */
@@ -91,8 +95,7 @@ object LocalPasswordVaultStore {
       return try {
         plainBytes = entryToJson(entry).toString().toByteArray(Charsets.UTF_8)
         val envelope = LocalPasswordVaultCrypto.encryptV2WithKeystore(plainBytes)
-        val encodedLine = Base64.encodeToString(envelope, Base64.NO_WRAP)
-        appendInboxLineLocked(context, encodedLine)
+        appendInboxLineLocked(context, Base64.encodeToString(envelope, Base64.NO_WRAP))
         entry
       } catch (_: Exception) {
         null
@@ -104,10 +107,7 @@ object LocalPasswordVaultStore {
 
   /** Desencripta y devuelve todas las claves guardadas (llamar solo tras autenticación hardware). */
   fun loadEntries(context: Context): List<SavedPasswordEntry> =
-    when (val res = loadEntriesResult(context)) {
-      is VaultReadResult.Success -> res.entries
-      is VaultReadResult.AuthRequired, is VaultReadResult.ReadError -> emptyList()
-    }
+    (loadEntriesResult(context) as? VaultReadResult.Success)?.entries.orEmpty()
 
   /**
    * Desencripta la bóveda principal, fusiona la bandeja cifrada pendiente y migra archivos v1 → v2
@@ -120,48 +120,34 @@ object LocalPasswordVaultStore {
   fun renameEntryResult(context: Context, id: String, newLabel: String): VaultReadResult =
     synchronized(vaultLock) {
       val cleanLabel = newLabel.trim().take(MAX_LABEL_CHARS).ifEmpty { "Clave guardada" }
-      when (val read = readAndConsolidateLocked(context)) {
-        is VaultReadResult.Success -> {
-          val updated = read.entries.map { if (it.id == id) it.copy(label = cleanLabel) else it }
-          if (writeEntriesV2Locked(context, updated)) VaultReadResult.Success(updated)
-          else VaultReadResult.Success(read.entries)
-        }
-        else -> read
-      }
+      applyVaultMutation(
+        readResult = readAndConsolidateLocked(context),
+        transform = { list -> list.map { if (it.id == id) it.copy(label = cleanLabel) else it } },
+        persistNonEmpty = { updated -> writeEntriesV2Locked(context, updated) },
+      )
     }
 
   /** Envoltorio compatible para renombrar una entrada cuando la bóveda está desbloqueada. */
   fun renameEntry(context: Context, id: String, newLabel: String): List<SavedPasswordEntry> =
-    when (val res = renameEntryResult(context, id, newLabel)) {
-      is VaultReadResult.Success -> res.entries
-      is VaultReadResult.AuthRequired, is VaultReadResult.ReadError -> emptyList()
-    }
+    (renameEntryResult(context, id, newLabel) as? VaultReadResult.Success)?.entries.orEmpty()
 
   /** Elimina una clave individual de la bóveda cifrada devolviendo estado explícito. */
   fun deleteEntryResult(context: Context, id: String): VaultReadResult =
     synchronized(vaultLock) {
-      when (val read = readAndConsolidateLocked(context)) {
-        is VaultReadResult.Success -> {
-          val updated = read.entries.filterNot { it.id == id }
-          if (updated.isEmpty()) {
-            runCatching { vaultFile(context).delete() }
-            runCatching { inboxFile(context).delete() }
-            VaultReadResult.Success(updated)
-          } else {
-            if (writeEntriesV2Locked(context, updated)) VaultReadResult.Success(updated)
-            else VaultReadResult.Success(read.entries)
-          }
-        }
-        else -> read
-      }
+      applyVaultMutation(
+        readResult = readAndConsolidateLocked(context),
+        transform = { list -> list.filterNot { it.id == id } },
+        persistNonEmpty = { updated -> writeEntriesV2Locked(context, updated) },
+        clearOnEmpty = {
+          runCatching { vaultFile(context).delete() }
+          runCatching { inboxFile(context).delete() }
+        },
+      )
     }
 
   /** Envoltorio compatible para eliminar una entrada cuando la bóveda está desbloqueada. */
   fun deleteEntry(context: Context, id: String): List<SavedPasswordEntry> =
-    when (val res = deleteEntryResult(context, id)) {
-      is VaultReadResult.Success -> res.entries
-      is VaultReadResult.AuthRequired, is VaultReadResult.ReadError -> emptyList()
-    }
+    (deleteEntryResult(context, id) as? VaultReadResult.Success)?.entries.orEmpty()
 
   /** Borra por completo la bóveda cifrada, la bandeja pendiente y las llaves hardware del dispositivo. */
   fun clearAll(context: Context) {
@@ -170,6 +156,127 @@ object LocalPasswordVaultStore {
       runCatching { inboxFile(context).delete() }
       LocalPasswordVaultCrypto.deleteAllKeys()
     }
+  }
+
+  /**
+   * Aplica una mutación atómica (renombrar/eliminar) garantizando que cualquier fallo de escritura
+   * en disco se reporte como [VaultReadResult.ReadError] y nunca como falso éxito.
+   */
+  internal fun applyVaultMutation(
+    readResult: VaultReadResult,
+    transform: (List<SavedPasswordEntry>) -> List<SavedPasswordEntry>,
+    persistNonEmpty: (List<SavedPasswordEntry>) -> Boolean,
+    clearOnEmpty: (() -> Unit)? = null,
+  ): VaultReadResult =
+    when (readResult) {
+      is VaultReadResult.Success -> {
+        val updated = transform(readResult.entries)
+        if (updated.isEmpty() && clearOnEmpty != null) {
+          clearOnEmpty()
+          VaultReadResult.Success(updated)
+        } else if (persistNonEmpty(updated)) {
+          VaultReadResult.Success(updated)
+        } else {
+          VaultReadResult.ReadError(WRITE_FAILED_ERROR)
+        }
+      }
+      else -> readResult
+    }
+
+  /**
+   * Consolida la bóveda principal y la bandeja pendiente sin borrar jamás [pendingFile] cuando
+   * existan líneas imposibles de descifrar o cuando falle la escritura cifrada en disco.
+   */
+  internal fun consolidateStorage(
+    mainFile: File,
+    pendingFile: File,
+    readMain: (File) -> MainReadOutcome,
+    readInbox: (File) -> InboxReadOutcome,
+    writeMerged: (List<SavedPasswordEntry>) -> Boolean,
+    onMigratedFromV1: () -> Unit,
+  ): VaultReadResult {
+    if (!mainFile.exists() && !pendingFile.exists()) return VaultReadResult.Success(emptyList())
+
+    var migratedFromV1 = false
+    val mainEntries =
+      if (mainFile.exists()) {
+        when (val mainRead = readMain(mainFile)) {
+          is MainReadOutcome.Ok -> {
+            migratedFromV1 = mainRead.wasLegacyV1
+            mainRead.entries
+          }
+          is MainReadOutcome.AuthExpired -> return VaultReadResult.AuthRequired(mainRead.reason)
+          is MainReadOutcome.Corrupt -> return VaultReadResult.ReadError(mainRead.reason)
+        }
+      } else {
+        emptyList()
+      }
+
+    var pendingFailedCount = 0
+    val pendingEntries =
+      if (pendingFile.exists()) {
+        when (val pendingRead = readInbox(pendingFile)) {
+          is InboxReadOutcome.Ok -> {
+            pendingFailedCount = pendingRead.failedCount
+            pendingRead.entries
+          }
+          is InboxReadOutcome.AuthExpired -> return VaultReadResult.AuthRequired(pendingRead.reason)
+          is InboxReadOutcome.Corrupt -> return VaultReadResult.ReadError(pendingRead.reason)
+        }
+      } else {
+        emptyList()
+      }
+
+    val merged = mergeDeduplicatedEntries(newest = pendingEntries, existing = mainEntries)
+    val needsPersist = pendingFile.exists() || migratedFromV1
+    if (needsPersist && merged.isNotEmpty()) {
+      if (!writeMerged(merged)) return VaultReadResult.ReadError(WRITE_FAILED_ERROR)
+      // Solo elimina la bandeja pendiente si todas sus líneas se descifraron sin pérdidas
+      if (pendingFailedCount == 0) runCatching { pendingFile.delete() }
+      if (migratedFromV1) onMigratedFromV1()
+    } else if (pendingFile.exists() && merged.isEmpty() && pendingFailedCount == 0) {
+      runCatching { pendingFile.delete() }
+    }
+    return VaultReadResult.Success(merged)
+  }
+
+  /**
+   * Lee la bandeja cifrada línea por línea con limpieza en RAM y detección de corrupción total
+   * (sin devolver jamás una lista vacía silenciosa que dispare el borrado de datos pendientes).
+   */
+  internal fun readInboxFileWith(
+    file: File,
+    decodeBase64: (String) -> ByteArray,
+    decryptV2: (ByteArray) -> ByteArray,
+    parseEntry: (String) -> SavedPasswordEntry?,
+  ): InboxReadOutcome {
+    val lines =
+      runCatching { file.readLines(Charsets.UTF_8) }.getOrElse {
+        return InboxReadOutcome.Corrupt(INBOX_CORRUPT_ERROR)
+      }
+    val entries = mutableListOf<SavedPasswordEntry>()
+    var nonBlankCount = 0
+    var failedLines = 0
+    for (line in lines.asReversed()) {
+      val clean = line.trim()
+      if (clean.isEmpty()) continue
+      nonBlankCount++
+      var plainBytes: ByteArray? = null
+      try {
+        plainBytes = decryptV2(decodeBase64(clean))
+        val parsed = parseEntry(String(plainBytes, Charsets.UTF_8))
+        if (parsed != null) entries.add(parsed) else failedLines++
+      } catch (ex: Exception) {
+        if (isUserNotAuthenticated(ex)) return InboxReadOutcome.AuthExpired(AUTH_EXPIRED_ERROR)
+        failedLines++
+      } finally {
+        plainBytes?.let { Arrays.fill(it, 0.toByte()) }
+      }
+    }
+    if (nonBlankCount > 0 && entries.isEmpty() && failedLines > 0) {
+      return InboxReadOutcome.Corrupt(INBOX_CORRUPT_ERROR)
+    }
+    return InboxReadOutcome.Ok(entries = entries, failedCount = failedLines)
   }
 
   private fun vaultFile(context: Context): File = File(context.applicationContext.filesDir, VAULT_FILE_NAME)
@@ -193,47 +300,22 @@ object LocalPasswordVaultStore {
     }
   }
 
-  private fun readAndConsolidateLocked(context: Context): VaultReadResult {
-    val mainFile = vaultFile(context)
-    val pendingFile = inboxFile(context)
-    if (!mainFile.exists() && !pendingFile.exists()) return VaultReadResult.Success(emptyList())
-
-    var migratedFromV1 = false
-    val mainEntries =
-      if (mainFile.exists()) {
-        val mainRead = readMainFileLocked(mainFile)
-        when (mainRead) {
-          is MainReadOutcome.Ok -> {
-            migratedFromV1 = mainRead.wasLegacyV1
-            mainRead.entries
-          }
-          is MainReadOutcome.AuthExpired -> return VaultReadResult.AuthRequired(mainRead.reason)
-          is MainReadOutcome.Corrupt -> return VaultReadResult.ReadError(mainRead.reason)
-        }
-      } else {
-        emptyList()
-      }
-
-    val pendingEntries =
-      if (pendingFile.exists()) {
-        when (val pendingRead = readInboxLocked(pendingFile)) {
-          is InboxReadOutcome.Ok -> pendingRead.entries
-          is InboxReadOutcome.AuthExpired -> return VaultReadResult.AuthRequired(pendingRead.reason)
-        }
-      } else {
-        emptyList()
-      }
-
-    val merged = mergeDeduplicatedEntries(newest = pendingEntries, existing = mainEntries)
-    val needsPersist = pendingFile.exists() || migratedFromV1
-    if (needsPersist && merged.isNotEmpty() && writeEntriesV2Locked(context, merged)) {
-      runCatching { pendingFile.delete() }
-      if (migratedFromV1) LocalPasswordVaultCrypto.deleteLegacyV1Key()
-    } else if (pendingFile.exists() && merged.isEmpty()) {
-      runCatching { pendingFile.delete() }
-    }
-    return VaultReadResult.Success(merged)
-  }
+  private fun readAndConsolidateLocked(context: Context): VaultReadResult =
+    consolidateStorage(
+      mainFile = vaultFile(context),
+      pendingFile = inboxFile(context),
+      readMain = ::readMainFileLocked,
+      readInbox = { file ->
+        readInboxFileWith(
+          file = file,
+          decodeBase64 = { Base64.decode(it, Base64.DEFAULT) },
+          decryptV2 = LocalPasswordVaultCrypto::decryptV2WithKeystore,
+          parseEntry = { json -> parseEntryObject(JSONObject(json)) },
+        )
+      },
+      writeMerged = { merged -> writeEntriesV2Locked(context, merged) },
+      onMigratedFromV1 = LocalPasswordVaultCrypto::deleteLegacyV1Key,
+    )
 
   private fun readMainFileLocked(file: File): MainReadOutcome {
     var decryptedBytes: ByteArray? = null
@@ -241,18 +323,12 @@ object LocalPasswordVaultStore {
       val blob = file.readBytes()
       val isV2 = LocalPasswordVaultCrypto.isV2Envelope(blob)
       decryptedBytes =
-        if (isV2) {
-          LocalPasswordVaultCrypto.decryptV2WithKeystore(blob)
-        } else {
-          LocalPasswordVaultCrypto.decryptLegacyV1WithKeystore(blob)
-        }
-      val parsed = parseEntriesArray(String(decryptedBytes, Charsets.UTF_8))
-      MainReadOutcome.Ok(entries = parsed, wasLegacyV1 = !isV2)
+        if (isV2) LocalPasswordVaultCrypto.decryptV2WithKeystore(blob)
+        else LocalPasswordVaultCrypto.decryptLegacyV1WithKeystore(blob)
+      MainReadOutcome.Ok(entries = parseEntriesArray(String(decryptedBytes, Charsets.UTF_8)), wasLegacyV1 = !isV2)
     } catch (authEx: Exception) {
       if (isUserNotAuthenticated(authEx)) {
-        MainReadOutcome.AuthExpired(
-          "Tu verificación segura expiró. Vuelve a desbloquear con tu huella, PIN o patrón.",
-        )
+        MainReadOutcome.AuthExpired(AUTH_EXPIRED_ERROR)
       } else {
         MainReadOutcome.Corrupt(
           "No se pudo descifrar la bóveda anterior (puede ocurrir si cambiaste el bloqueo del teléfono). " +
@@ -264,39 +340,12 @@ object LocalPasswordVaultStore {
     }
   }
 
-  private fun readInboxLocked(file: File): InboxReadOutcome {
-    val lines = runCatching { file.readLines(Charsets.UTF_8) }.getOrDefault(emptyList())
-    val entries = mutableListOf<SavedPasswordEntry>()
-    // Procesa desde la más reciente hacia atrás para mantener orden cronológico inverso
-    for (line in lines.asReversed()) {
-      val clean = line.trim()
-      if (clean.isEmpty()) continue
-      var plainBytes: ByteArray? = null
-      try {
-        val rawEnvelope = Base64.decode(clean, Base64.DEFAULT)
-        plainBytes = LocalPasswordVaultCrypto.decryptV2WithKeystore(rawEnvelope)
-        val obj = JSONObject(String(plainBytes, Charsets.UTF_8))
-        parseEntryObject(obj)?.let { entries.add(it) }
-      } catch (ex: Exception) {
-        if (isUserNotAuthenticated(ex)) {
-          return InboxReadOutcome.AuthExpired(
-            "Tu verificación segura expiró. Vuelve a desbloquear con tu huella, PIN o patrón.",
-          )
-        }
-      } finally {
-        plainBytes?.let { Arrays.fill(it, 0.toByte()) }
-      }
-    }
-    return InboxReadOutcome.Ok(entries)
-  }
-
   private fun writeEntriesV2Locked(context: Context, entries: List<SavedPasswordEntry>): Boolean {
     val target = vaultFile(context)
     val tmp = File(target.parentFile, "$VAULT_FILE_NAME.tmp")
     var plainBytes: ByteArray? = null
     return try {
-      val array = JSONArray()
-      entries.forEach { array.put(entryToJson(it)) }
+      val array = JSONArray().also { arr -> entries.forEach { arr.put(entryToJson(it)) } }
       plainBytes = array.toString().toByteArray(Charsets.UTF_8)
       val payload = LocalPasswordVaultCrypto.encryptV2WithKeystore(plainBytes)
       tmp.writeBytes(payload)
@@ -341,8 +390,7 @@ object LocalPasswordVaultStore {
     val array = JSONArray(jsonText)
     return buildList {
       for (i in 0 until array.length()) {
-        val obj = array.optJSONObject(i) ?: continue
-        parseEntryObject(obj)?.let { add(it) }
+        array.optJSONObject(i)?.let(::parseEntryObject)?.let(::add)
       }
     }
   }
@@ -370,14 +418,15 @@ object LocalPasswordVaultStore {
     return false
   }
 
-  private sealed interface MainReadOutcome {
+  internal sealed interface MainReadOutcome {
     data class Ok(val entries: List<SavedPasswordEntry>, val wasLegacyV1: Boolean) : MainReadOutcome
     data class AuthExpired(val reason: String) : MainReadOutcome
     data class Corrupt(val reason: String) : MainReadOutcome
   }
 
-  private sealed interface InboxReadOutcome {
-    data class Ok(val entries: List<SavedPasswordEntry>) : InboxReadOutcome
+  internal sealed interface InboxReadOutcome {
+    data class Ok(val entries: List<SavedPasswordEntry>, val failedCount: Int = 0) : InboxReadOutcome
     data class AuthExpired(val reason: String) : InboxReadOutcome
+    data class Corrupt(val reason: String) : InboxReadOutcome
   }
 }

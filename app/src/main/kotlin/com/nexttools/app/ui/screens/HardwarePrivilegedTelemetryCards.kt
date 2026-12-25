@@ -241,7 +241,10 @@ internal fun RootDeepTelemetryCard(
       MetricKeyValueRow("Núcleo Linux", report.kernelIntegrity.kernelRelease)
       MetricKeyValueRow("Protección SELinux", report.kernelIntegrity.selinuxMode)
       MetricKeyValueRow("Arranque verificado", report.kernelIntegrity.verifiedBootState)
-      MetricKeyValueRow("Gestor de arranque", report.kernelIntegrity.bootloaderLockedLabel)
+      MetricKeyValueRow("Gestor de arranque / Bootloader", report.kernelIntegrity.bootloaderLockedLabel)
+      if (report.kernelIntegrity.integrityVerificationNote.isNotBlank()) {
+        MetricKeyValueRow("Verificación cruzada", report.kernelIntegrity.integrityVerificationNote)
+      }
     }
   }
 

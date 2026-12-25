@@ -153,19 +153,54 @@ object IncomingShareIntentResolver {
     if (ownPkg.isNotEmpty() && (authority == ownPkg || authority.startsWith("$ownPkg."))) return false
     val rawPath = remainder.substringAfter('/', missingDelimiterValue = "").substringBefore('?').substringBefore('#')
     val normalizedPath = rawPath.lowercase()
+    val decodedPath = decodePercentIteratively(normalizedPath)
     val hasForbiddenEncoding =
       normalizedPath.contains('\\') ||
         normalizedPath.contains("%5c") ||
+        normalizedPath.contains("%255c") ||
         normalizedPath.contains("%00") ||
         normalizedPath.contains("%252e") ||
-        normalizedPath.contains("%252f")
+        normalizedPath.contains("%252f") ||
+        decodedPath.contains('\\') ||
+        decodedPath.any { it.code < 0x20 || it.code == 0x7F }
     if (hasForbiddenEncoding) return false
-    val canonicalPath = normalizedPath.replace("%2f", "/")
     val hasTraversal =
-      canonicalPath.split('/').any { segment ->
+      decodedPath.split('/').any { segment ->
         segment == ".." || segment == "%2e%2e" || segment == ".%2e" || segment == "%2e."
       }
     return !hasTraversal
+  }
+
+  /** Decodifica secuencias `%XX` de forma iterativa (máximo 3 pasadas) para neutralizar doble o triple evasión. */
+  internal fun decodePercentIteratively(raw: String, maxPasses: Int = 3): String {
+    var current = raw
+    repeat(maxPasses) {
+      val next = decodePercentOnce(current)
+      if (next == current) return current
+      current = next
+    }
+    return current
+  }
+
+  private fun decodePercentOnce(input: String): String {
+    if (!input.contains('%')) return input
+    val out = StringBuilder(input.length)
+    var i = 0
+    while (i < input.length) {
+      val ch = input[i]
+      if (ch == '%' && i + 2 < input.length) {
+        val hi = Character.digit(input[i + 1], 16)
+        val lo = Character.digit(input[i + 2], 16)
+        if (hi >= 0 && lo >= 0) {
+          out.append(((hi shl 4) or lo).toChar())
+          i += 3
+          continue
+        }
+      }
+      out.append(ch)
+      i++
+    }
+    return out.toString()
   }
 
   /** Limpia y limita la longitud del texto recibido desde otras aplicaciones o archivos `.txt`. */

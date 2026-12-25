@@ -1,6 +1,7 @@
 package com.nexttools.app.data.privilege
 
 import com.nexttools.app.core.execution.ProcessWatchdogExecutor
+import com.nexttools.app.core.privilege.HardwareBootAttestationReader
 import com.nexttools.app.core.privilege.PowerRootGuard
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,13 @@ class RootDeepTelemetryReader {
       val storageWear = PowerRootGuard.parseRootStorageWear(wearOut)
       val bms = PowerRootGuard.parseRootBmsElectrical(bmsOut)
       val gpu = PowerRootGuard.parseRootGpuLive(gpuOut)
-      val kernel = PowerRootGuard.parseRootKernelIntegrity(kernelOut)
+      val hardwareTrust = HardwareBootAttestationReader.readHardwareRootOfTrust()
+      val kernel =
+        PowerRootGuard.parseRootKernelIntegrity(
+          rawOutput = kernelOut,
+          hardwareRootOfTrust = hardwareTrust,
+          rootActive = true,
+        )
 
       val foundParts = buildList {
         if (thermalZones.isNotEmpty()) add("${thermalZones.size} sensores térmicos")
@@ -133,6 +140,11 @@ class RootDeepTelemetryReader {
       "echo \"kernel=\$(uname -r 2>/dev/null)\"; " +
         "echo \"selinux=\$(getenforce 2>/dev/null)\"; " +
         "echo \"verified_boot=\$(getprop ro.boot.verifiedbootstate 2>/dev/null)\"; " +
-        "echo \"flash_locked=\$(getprop ro.boot.flash.locked 2>/dev/null)\""
+        "echo \"flash_locked=\$(getprop ro.boot.flash.locked 2>/dev/null)\"; " +
+        "echo \"vbmeta_state=\$(getprop ro.boot.vbmeta.device_state 2>/dev/null)\"; " +
+        "echo \"build_tags=\$(getprop ro.build.tags 2>/dev/null)\"; " +
+        "echo \"debuggable=\$(getprop ro.debuggable 2>/dev/null)\"; " +
+        "echo \"cmdline_raw=\$(cat /proc/cmdline 2>/dev/null | tr '\\n' ' ')\"; " +
+        "echo \"bootconfig_raw=\$(cat /proc/bootconfig 2>/dev/null | tr '\\n' ' ')\""
   }
 }
