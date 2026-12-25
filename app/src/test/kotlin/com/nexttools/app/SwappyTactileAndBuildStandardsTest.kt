@@ -210,6 +210,33 @@ class SwappyTactileAndBuildStandardsTest {
       NextToolsMotion.resolveNavIconTargetScale(isPressed = false, isSelected = false),
       0.001f,
     )
+    assertEquals(1.0f, com.nexttools.app.ui.theme.NavBarMotion.resolveIconAlpha(isPressed = false, isSelected = true), 0.001f)
+    assertEquals(
+      com.nexttools.app.ui.theme.NavBarMotion.UNSELECTED_ICON_ALPHA,
+      com.nexttools.app.ui.theme.NavBarMotion.resolveIconAlpha(isPressed = false, isSelected = false),
+      0.001f,
+    )
+    assertEquals(
+      com.nexttools.app.ui.theme.NavBarMotion.SELECTED_LABEL_SCALE,
+      com.nexttools.app.ui.theme.NavBarMotion.resolveLabelScale(isPressed = false, isSelected = true),
+      0.001f,
+    )
+    assertEquals(
+      com.nexttools.app.ui.theme.NavBarMotion.UNSELECTED_LABEL_SCALE,
+      com.nexttools.app.ui.theme.NavBarMotion.resolveLabelScale(isPressed = false, isSelected = false),
+      0.001f,
+    )
+    assertEquals(1.0f, com.nexttools.app.ui.theme.NavBarMotion.resolveLabelAlpha(isPressed = false, isSelected = true), 0.001f)
+    assertEquals(
+      com.nexttools.app.ui.theme.NavBarMotion.UNSELECTED_LABEL_ALPHA,
+      com.nexttools.app.ui.theme.NavBarMotion.resolveLabelAlpha(isPressed = false, isSelected = false),
+      0.001f,
+    )
+    val reducedNavAlpha = com.nexttools.app.ui.theme.NavBarMotion.alphaSpec(animatorsEnabled = false) as TweenSpec<Float>
+    val reducedNavLabelScale = com.nexttools.app.ui.theme.NavBarMotion.labelScaleSpec(animatorsEnabled = false) as TweenSpec<Float>
+    assertEquals(0, reducedNavAlpha.durationMillis)
+    assertEquals(0, reducedNavLabelScale.durationMillis)
+    assertTrue(com.nexttools.app.ui.theme.NavBarMotion.labelScaleSpec(animatorsEnabled = true) is SpringSpec<Float>)
 
     val uiDir =
       listOf(File("src/main/kotlin/com/nexttools/app/ui"), File("app/src/main/kotlin/com/nexttools/app/ui"))

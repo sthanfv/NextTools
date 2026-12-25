@@ -3077,5 +3077,81 @@ El usuario solicitó una auditoría forense exhaustiva de hacking ético y QA De
 - `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
 - **Documentación (`CHANGELOG.md`, `MEMORY.md`, `walkthrough.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Animaciones Suaves de Escala y Opacidad en Barra de Navegación (`v3.1.10`)
+
+### Qué cambió
+Se añadieron transiciones fluidas de escala (`scaleX`/`scaleY`) y opacidad (`alpha`) al alternar ítems en la barra de navegación inferior (`NextToolsBottomDock`) y con paridad visual en el riel lateral adaptativo (`NextToolsNavigationRail`), ejecutadas 100 % en fase Draw (`Modifier.graphicsLayer`) para mantener fluidez a 60/120 FPS sin recomposiciones extra por fotograma:
+
+1. **Tokens de movimiento puros (`NavBarMotion` en `NextToolsMotion.kt`):**
+   - Añadido el objeto dedicado `NavBarMotion` (respetando la regla Detekt `TooManyFunctions ≤ 25` sobre `NextToolsMotion`) con `resolveIconAlpha`, `resolveLabelScale`, `resolveLabelAlpha`, la curva sin rebote `alphaSpec` (`DURATION_SHORT_4`, `StandardDecelerate`) y el resorte suave `labelScaleSpec` (`dampingRatio = 0.76f`, `stiffness = 620f`), con degradación instantánea (`0 ms`) cuando las animaciones del sistema están desactivadas.
+2. **Barra inferior y riel adaptativo (`NavigationBars.kt`, `AdaptiveNavigationLayout.kt`):**
+   - Animación simultánea de escala y opacidad tanto en el `Icon` como en el `Text` de cada pestaña (`iconScaleState`, `iconAlphaState`, `labelScaleState`, `labelAlphaState`) dentro de `Modifier.graphicsLayer`, además de énfasis tipográfico sutil (`FontWeight.SemiBold` en la pestaña activa).
+3. **Pruebas unitarias y saneamiento (`SwappyTactileAndBuildStandardsTest.kt`, `RecordsScreen.kt`):**
+   - Ampliada la batería de pruebas para verificar los valores objetivo de escala/opacidad y la degradación a `0 ms` con animaciones desactivadas; eliminada además la declaración duplicada de `lastActionAtMs`/`runDebouncedAction` detectada en `RecordsScreen.kt`.
+
+### Por qué cambió
+El usuario solicitó agregar animaciones suaves de escala y opacidad al cambiar entre ítems de la barra de navegación inferior antes de compilar la nueva versión.
+
+### Archivos afectados
+- `app/src/main/kotlin/com/nexttools/app/ui/theme/NextToolsMotion.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/navigation/NavigationBars.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/navigation/AdaptiveNavigationLayout.kt`
+- `app/src/main/kotlin/com/nexttools/app/ui/screens/RecordsScreen.kt`
+- `app/src/test/kotlin/com/nexttools/app/SwappyTactileAndBuildStandardsTest.kt`
+- `CHANGELOG.md`, `MEMORY.md`
+
+### Decisiones técnicas tomadas
+- **Transformaciones en `graphicsLayer` (fase Draw):** Evita relayouts y recomposiciones por fotograma al animar simultáneamente escala y opacidad en iconos y etiquetas.
+- **Sin rebote en `alpha`, resorte en `scale`:** Siguiendo Material 3 Expressive, la opacidad usa desaceleración estándar limpia (`tween`) para evitar parpadeos, mientras la escala emplea resorte interrumpible.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*SwappyTactileAndBuildStandardsTest*" --tests "*UiFluidityAndThemeToggleAuditTest*" --tests "*ArchitectureStandardsTest*" --tests "*FrontendSecurityAndQaAuditTest*"`: ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt, límite `≤ 450` líneas validado).
+- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
+- **Documentación (`CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Animación Escala + Desvanecimiento en Tarjetas de Utilidades y Auditoría de Lógica, Acciones y UI (`v3.1.10`)
+
+### Qué cambió
+1. **Animación suave de escala y desvanecimiento al expandir/contraer tarjetas (`NextToolsMotion.kt`, `NavBarMotion.kt`, `CollapsibleCards.kt`, `CalmGroupedSection.kt`, `SensorsUtilitiesCalmSection.kt`, `SensorsGpsTab.kt`):**
+   - Se extrajo `object NavBarMotion` a `NavBarMotion.kt` (mismo paquete `com.nexttools.app.ui.theme`) para mantener `NextToolsMotion.kt` en `423` líneas (`≤ 450`) y `≤ 25` funciones en Detekt.
+   - `accordionExpandTransition`, `accordionCollapseTransition`, `nestedAccordionExpandTransition` y `nestedAccordionCollapseTransition` incorporan ahora `scaleIn`/`scaleOut` anclados al borde superior (`TransformOrigin(0.5f, 0f)`, `0.96f` principal y `0.97f` anidado) junto a `fadeIn`/`fadeOut` calibrados y expansión/contracción vertical, degradando a `None` cuando `!animatorsEnabled`.
+   - `CollapsibleGlassCard` y `CalmExpandableRow` interpolan suavemente elevación (`animateDpAsState`), tinte de chevron y fondo de insignia (`animateColorAsState`) con `tactilePressScale` y `heightIn(min = 56.dp)`.
+   - `SensorsUtilitiesCalmSection` (aviso SOS/Estrobo y onda acústica de 165 Hz) y `SensorsGpsTab` (lista técnica de chips) ahora despliegan su contenido con `AnimatedVisibility` sin saltos bruscos.
+2. **Correcciones visuales y de accesibilidad auditadas (`CollapsibleCards.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`):**
+   - `ExpandableTechnicalSection` garantiza objetivo táctil mínimo `48.dp` (`heightIn(min = 48.dp)`) y corrige dobles verbos en español mediante `resolveExpandedAccordionTitle` (ej. *«Ocultar detalles técnicos»* en vez de *«Ocultar Ver detalles técnicos»*).
+   - `SensorsTabsContent` y `SensorsGpsTab` sustituyen `Locale.getDefault()` fuera de composición por `LocalLocale.current.platformLocale`; los mosaicos Bento *Flash LED*, *Altavoz* y *Ruido* de Utilidades pasan a ser accionables en 1 toque.
+3. **Correcciones de lógica y acciones del sistema auditadas (`ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `PrivilegeAndPowerViewModel.kt`, `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `PhotoCompressionPanel.kt`, `PdfComposeToolsSection.kt`):**
+   - `ToolsSensorsViewModel.toggleSpeakerWaterCleaner`: captura y notifica el resultado real devuelto por `runSpeakerWaterEjection(6)` (incluyendo interrupciones de audio en 2º plano) y confirma la detención manual.
+   - `ToolsSensorsViewModel.calibrateMetalDetector`: exige `hasMagnetometer && magneticFieldMicroTesla > 0f` para impedir calibraciones falsas a `0.0 µT`.
+   - `PasswordAndVaultCryptoEngine.validateCharacterSetUpdate` + `PasswordAndVaultCard`: impiden desmarcar el último tipo de carácter activo, evitando desincronizar los chips visuales respecto a la clave generada.
+   - `HardwareMaintenanceViewModel.toggleWifiLowLatency` y `PrivilegeAndPowerViewModel.stopProcessFromTelemetry`: reportan error honesto cuando falla la activación Wi-Fi o `startActivity(fallbackIntent)`.
+   - `PhotoCompressionPanel`: evita sobrescribir el aviso de error si falla `startActivity(chooser)` al compartir una imagen comprimida.
+   - `PhotoExifPrivacyCard`, `PdfPrivacyToolboxCard`, `PhotoCompressionPanel` y `PdfComposeToolsSection`: blindan todos los lanzadores SAF/PhotoPicker con `runCatching` y liberación segura de `isPickerOpen`/`pendingSaveSnapshot`, evitando cierres forzosos o botones congelados en ROMs sin selector de documentos.
+4. **Pruebas automatizadas (`UtilityCardMotionAndSystemAuditTest.kt`):**
+   - 4 pruebas JVM deterministas verificando las transiciones escala + desvanecimiento, degradación accesible, etiquetas naturales y altura `48.dp`, validación de conjuntos en generador de claves y cada corrección de lógica/acciones.
+
+### Por qué cambió
+El usuario solicitó añadir una animación suave de escala y desvanecimiento al expandir o contraer las tarjetas de utilidades y ejecutar una auditoría real para pulir detalles pendientes de lógica del sistema, acciones y acabado visual.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/ui/theme/NavBarMotion.kt`, `app/src/test/kotlin/com/nexttools/app/UtilityCardMotionAndSystemAuditTest.kt`.
+- **Modificados:** `NextToolsMotion.kt`, `CollapsibleCards.kt`, `CalmGroupedSection.kt`, `SensorsUtilitiesCalmSection.kt`, `SensorsTabsContent.kt`, `SensorsGpsTab.kt`, `PasswordAndVaultCryptoEngine.kt`, `PasswordAndVaultCard.kt`, `ToolsSensorsViewModel.kt`, `HardwareMaintenanceViewModel.kt`, `PrivilegeAndPowerViewModel.kt`, `PhotoExifPrivacyCard.kt`, `PdfPrivacyToolboxCard.kt`, `PhotoCompressionPanel.kt`, `PdfComposeToolsSection.kt`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Pivote superior (`TransformOrigin(0.5f, 0f)`) en `scaleIn`/`scaleOut`:** Al expandir tarjetas tipo acordeón desde su encabezado, escalar desde el centro generaba ligera deriva visual hacia arriba; anclar el pivote al borde superior produce una apertura natural y firme.
+- **Extracción de `NavBarMotion.kt`:** Mantiene la compatibilidad binaria y de paquete (`com.nexttools.app.ui.theme.NavBarMotion`) dejando holgura en `NextToolsMotion.kt` (`423 ≤ 450` líneas) y respetando el límite Detekt `TooManyFunctions`.
+- **Guardia uniforme de lanzadores SAF/PhotoPicker:** Libera `isPickerOpen` y `pendingSaveSnapshot` en `onFailure` para resistir ROMs personalizadas o mínimas sin `DocumentsUI`.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*UtilityCardMotionAndSystemAuditTest*" --tests "*SwappyTactileAndBuildStandardsTest*" --tests "*UiFluidityAndThemeToggleAuditTest*" --tests "*ArchitectureStandardsTest*" --tests "*Android17Sdk37ComplianceTest*" --tests "*FrontendSecurityAndQaAuditTest*" --no-daemon`: ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt, 100 % pruebas aprobadas, todos los `.kt` `≤ 450` líneas).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true --no-daemon`: ✅ `BUILD SUCCESSFUL`.
+- `compile_applet`: ✅ Verificado al cierre de la tarea.
+- **Documentación (`CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+
 
 

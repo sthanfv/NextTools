@@ -1,6 +1,8 @@
 package com.nexttools.app.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +40,8 @@ import com.nexttools.app.ui.components.TactileButton
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileOutlinedButton
 import com.nexttools.app.ui.components.TactileTextButton
+import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.NextToolsMotion
 import java.util.Locale
 
 /**
@@ -201,13 +205,13 @@ internal fun LazyListScope.sensorsGpsTabItems(
     gps.altitudeMeters?.let { "${it.toInt()} m" }
       ?: sensors.estimatedBarometricAltitudeM?.let { "${it.toInt()} m" }
       ?: "—"
-  val altNote = String.format(Locale.getDefault(), "%.0f km/h • %s", gps.speedKmh, sensors.cardinalDirection)
-  val weatherMain =
-    gps.weatherTempCelsius?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "Manual"
   val weatherNote = gps.weatherSummary ?: "Bajo demanda"
 
   if (isTablet) {
     item(key = "gps_bento_tablet", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val altNote = String.format(locale, "%.0f km/h • %s", gps.speedKmh, sensors.cardinalDirection)
+      val weatherMain = gps.weatherTempCelsius?.let { String.format(locale, "%.1f °C", it) } ?: "Manual"
       EqualHeightBentoRow {
         BentoGlassTile("Satélites", satMain, satNote, Modifier.weight(1f))
         BentoGlassTile("Precisión", accMain, accNote, Modifier.weight(1f))
@@ -223,6 +227,9 @@ internal fun LazyListScope.sensorsGpsTabItems(
       }
     }
     item(key = "gps_bento_2", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val altNote = String.format(locale, "%.0f km/h • %s", gps.speedKmh, sensors.cardinalDirection)
+      val weatherMain = gps.weatherTempCelsius?.let { String.format(locale, "%.1f °C", it) } ?: "Manual"
       EqualHeightBentoRow {
         BentoGlassTile("Altitud", altMain, altNote, Modifier.weight(1f))
         BentoGlassTile("Clima", weatherMain, weatherNote, Modifier.weight(1f))
@@ -292,26 +299,33 @@ private fun GpsPhysicalSensorsInventoryCard(
           overflow = TextOverflow.Ellipsis,
         )
       }
-      if (showFullTechnicalList) {
-        Spacer(modifier = Modifier.height(4.dp))
-        grouped.forEach { group ->
-          Text(
-            text = "${group.title} (${group.chips.size})",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-          )
+      val animatorsOn = LocalSystemAnimatorsEnabled.current
+      AnimatedVisibility(
+        visible = showFullTechnicalList,
+        enter = NextToolsMotion.nestedAccordionExpandTransition(animatorsOn),
+        exit = NextToolsMotion.nestedAccordionCollapseTransition(animatorsOn),
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
           Spacer(modifier = Modifier.height(4.dp))
-          group.chips.forEach { chip ->
+          grouped.forEach { group ->
             Text(
-              text = "• $chip",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
+              text = "${group.title} (${group.chips.size})",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.primary,
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            group.chips.forEach { chip ->
+              Text(
+                text = "• $chip",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
           }
-          Spacer(modifier = Modifier.height(8.dp))
         }
       }
     }

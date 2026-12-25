@@ -329,8 +329,9 @@ class PrivilegeAndPowerViewModel(application: Application) : AndroidViewModel(ap
       if (stopped) {
         "Proceso $pkg detenido de forma segura."
       } else if (fallbackIntent != null) {
-        runCatching { getApplication<Application>().startActivity(fallbackIntent) }
-        "Abriendo información de $pkg para detenerla desde Android."
+        val opened = runCatching { getApplication<Application>().startActivity(fallbackIntent) }.isSuccess
+        if (opened) "Abriendo información de $pkg para detenerla desde Android."
+        else "Android no permitió abrir la ficha de ajustes de $pkg."
       } else {
         "Protegido por el escudo anti-bootloop: $pkg es esencial del sistema."
       }

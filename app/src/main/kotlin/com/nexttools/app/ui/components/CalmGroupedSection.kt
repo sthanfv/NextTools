@@ -1,6 +1,7 @@
 package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -216,6 +217,19 @@ fun CalmExpandableRow(
       label = "RotacionFilaExpandibleCalma",
     )
   val primaryAccent = MaterialTheme.colorScheme.primary
+  val colorSpec = remember(animatorsOn) { NextToolsMotion.expressiveEffectsColorSpec(animatorsOn) }
+  val badgeColor by
+    animateColorAsState(
+      targetValue = primaryAccent.copy(alpha = if (expanded) 0.16f else 0.10f),
+      animationSpec = colorSpec,
+      label = "FondoInsigniaFilaCalma",
+    )
+  val chevronTint by
+    animateColorAsState(
+      targetValue = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+      animationSpec = colorSpec,
+      label = "TinteChevronFilaCalma",
+    )
 
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
@@ -223,6 +237,7 @@ fun CalmExpandableRow(
         Modifier
           .fillMaxWidth()
           .heightIn(min = 56.dp)
+          .tactilePressScale(interaction, pressedScale = 0.988f)
           .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
           .clickable(
             interactionSource = interaction,
@@ -261,7 +276,7 @@ fun CalmExpandableRow(
         Spacer(modifier = Modifier.width(NextToolsSpacing.inlineGap))
         Surface(
           shape = MaterialTheme.shapes.small,
-          color = primaryAccent.copy(alpha = if (expanded) 0.16f else 0.10f),
+          color = badgeColor,
           contentColor = primaryAccent,
         ) {
           Text(
@@ -281,7 +296,7 @@ fun CalmExpandableRow(
         Icon(
           imageVector = NextToolsIcons.ExpandMore,
           contentDescription = if (expanded) "Contraer sección" else "Expandir sección",
-          tint = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = chevronTint,
           modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronRotationState.value },
         )
       }

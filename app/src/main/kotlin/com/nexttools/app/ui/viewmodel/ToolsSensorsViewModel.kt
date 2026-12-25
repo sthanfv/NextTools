@@ -196,7 +196,12 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
   }
 
   fun calibrateMetalDetector(onHaptic: () -> Unit, onNotify: (String) -> Unit) {
-    val currentUt = sensorsState.value.magneticFieldMicroTesla
+    val snap = sensorsState.value
+    val currentUt = snap.magneticFieldMicroTesla
+    if (!snap.hasMagnetometer || currentUt <= 0f) {
+      onNotify("Esperando lectura válida del magnetómetro antes de calibrar.")
+      return
+    }
     _magneticBaselineMicroTesla.value = currentUt
     onHaptic()
     onNotify(String.format(Locale.getDefault(), "Detector calibrado a cero (base %.1f µT).", currentUt))
@@ -255,6 +260,7 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
   fun toggleSpeakerWaterCleaner(onNotify: (String) -> Unit) {
     if (_isSpeakerCleaning.value) {
       stopActiveAudioJobs()
+      onNotify("Limpieza acústica del altavoz detenida.")
       return
     }
     stopActiveAudioJobs()
@@ -264,7 +270,10 @@ class ToolsSensorsViewModel(application: Application) : AndroidViewModel(applica
         _isSpeakerCleaning.value = true
         onNotify("Emitiendo pulsos de 165 Hz: coloca el altavoz mirando hacia abajo.")
         try {
-          container.governanceRepository.runSpeakerWaterEjection(durationSeconds = 6)
+          val outcomeMsg = container.governanceRepository.runSpeakerWaterEjection(durationSeconds = 6)
+          if (speakerCleanJob === launchedJob && outcomeMsg.isNotBlank()) {
+            onNotify(outcomeMsg)
+          }
         } finally {
           if (speakerCleanJob === launchedJob) {
             speakerCleanJob = null

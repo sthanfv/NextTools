@@ -236,10 +236,14 @@ class HardwareMaintenanceViewModel(application: Application) : AndroidViewModel(
   fun toggleWifiLowLatency(enable: Boolean, onHaptic: () -> Unit, onNotify: (String) -> Unit) {
     val active = container.gameBoosterRepository.setWifiLowLatencyEnabled(enable)
     _gameBoosterState.update { it.copy(isWifiLowLatencyActive = active) }
-    if (active) {
-      onHaptic()
-      onNotify("Modo Juegos Wi-Fi Baja Latencia activado (se libera automáticamente al minimizar).")
-    } else onNotify("Modo Wi-Fi Baja Latencia desactivado.")
+    when {
+      active -> {
+        onHaptic()
+        onNotify("Modo Juegos Wi-Fi Baja Latencia activado (se libera automáticamente al minimizar).")
+      }
+      enable -> onNotify("No se pudo activar Wi-Fi Baja Latencia en este equipo o red actual.")
+      else -> onNotify("Modo Wi-Fi Baja Latencia desactivado.")
+    }
   }
 
   fun optimizeGamePackage(packageName: String, onNotify: (String) -> Unit) {

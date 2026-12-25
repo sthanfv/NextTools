@@ -53,6 +53,7 @@ import com.nexttools.app.ui.components.performTactileFeedback
 import androidx.compose.foundation.layout.size
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
 import com.nexttools.app.ui.theme.LocalThemeStateHolder
+import com.nexttools.app.ui.theme.NavBarMotion
 import com.nexttools.app.ui.theme.NextToolsDockShape
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.ThemeStateHolder
@@ -240,11 +241,29 @@ fun NextToolsBottomDock(
               animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = animatorsOn),
               label = "EscalaIconoPestana",
             )
+          val iconAlphaState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveIconAlpha(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.alphaSpec(animatorsOn),
+              label = "OpacidadIconoPestana",
+            )
           val iconLiftState =
             animateFloatAsState(
               targetValue = if (isSelected && !isPressed) -1.5f else 0f,
               animationSpec = NextToolsMotion.expressiveFastSpatialSpec(animatorsOn),
               label = "ElevacionIconoPestana",
+            )
+          val labelScaleState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveLabelScale(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.labelScaleSpec(animatorsOn),
+              label = "EscalaEtiquetaPestana",
+            )
+          val labelAlphaState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveLabelAlpha(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.alphaSpec(animatorsOn),
+              label = "OpacidadEtiquetaPestana",
             )
           val icon =
             when (tab) {
@@ -277,6 +296,7 @@ fun NextToolsBottomDock(
                     val scale = iconScaleState.value
                     scaleX = scale
                     scaleY = scale
+                    alpha = iconAlphaState.value
                     translationY = iconLiftState.value * density
                   },
               )
@@ -285,9 +305,17 @@ fun NextToolsBottomDock(
               Text(
                 text = labelText,
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier =
+                  Modifier.graphicsLayer {
+                    val scale = labelScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = labelAlphaState.value
+                  },
               )
             },
           )

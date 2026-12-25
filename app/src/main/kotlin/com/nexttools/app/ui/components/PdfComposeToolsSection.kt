@@ -57,6 +57,7 @@ internal fun PdfComposeToolsSection(
   val opLock = remember { AtomicBoolean(false) }
 
   var isWorking by remember { mutableStateOf(false) }
+  var isPickerOpen by remember { mutableStateOf(false) }
   var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
   var selectedMergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
   var lastComposeSummary by remember { mutableStateOf<String?>(null) }
@@ -65,6 +66,7 @@ internal fun PdfComposeToolsSection(
     rememberLauncherForActivityResult(
       ActivityResultContracts.PickMultipleVisualMedia(PdfComposerAndMergerEngine.MAX_IMAGES_TO_PDF),
     ) { uris ->
+      isPickerOpen = false
       if (uris.isNotEmpty()) {
         selectedPhotoUris = uris.take(PdfComposerAndMergerEngine.MAX_IMAGES_TO_PDF)
         lastComposeSummary = null
@@ -80,6 +82,7 @@ internal fun PdfComposeToolsSection(
 
   val savePhotosPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
+      isPickerOpen = false
       val safeDest = destUri ?: return@rememberLauncherForActivityResult
       val uris = selectedPhotoUris
       if (uris.isEmpty() || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
@@ -123,6 +126,7 @@ internal fun PdfComposeToolsSection(
 
   val pickMergePdfsLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+      isPickerOpen = false
       if (uris.size >= 2) {
         selectedMergeUris = uris.take(PdfComposerAndMergerEngine.MAX_MERGE_FILES)
         lastComposeSummary = null
@@ -140,6 +144,7 @@ internal fun PdfComposeToolsSection(
 
   val saveMergedPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
+      isPickerOpen = false
       val safeDest = destUri ?: return@rememberLauncherForActivityResult
       val uris = selectedMergeUris
       if (uris.size < 2 || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
@@ -182,7 +187,12 @@ internal fun PdfComposeToolsSection(
       }
     }
 
-  val busy = isParentBusy || isWorking
+  val busy = isParentBusy || isWorking || isPickerOpen
+  fun launchGuardedPicker(errorMsg: String, trigger: () -> Unit) {
+    if (busy) return
+    isPickerOpen = true
+    runCatching(trigger).onFailure { isPickerOpen = false; onNotify(errorMsg) }
+  }
 
   CalmGroupDivider(modifier = Modifier.padding(vertical = NextToolsSpacing.controlGap))
   CalmExpandableRow(
@@ -195,7 +205,9 @@ internal fun PdfComposeToolsSection(
     TactileFilledTonalButton(
       enabled = !busy,
       onClick = {
-        pickPhotosLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        launchGuardedPicker("No se encontró un selector de fotos disponible.") {
+          pickPhotosLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
       },
       modifier = Modifier.fillMaxWidth().testTag("pdf_from_photos_button"),
       contentPadding = CompactButtonPadding,
@@ -215,7 +227,11 @@ internal fun PdfComposeToolsSection(
         primary = { mod ->
           TactileButton(
             enabled = !busy,
-            onClick = { savePhotosPdfLauncher.launch(PdfComposerAndMergerEngine.suggestOutputFileName("fotos")) },
+            onClick = {
+              launchGuardedPicker("No hay selector de archivos disponible para guardar el PDF.") {
+                savePhotosPdfLauncher.launch(PdfComposerAndMergerEngine.suggestOutputFileName("fotos"))
+              }
+            },
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {
@@ -284,7 +300,11 @@ internal fun PdfComposeToolsSection(
   ) {
     TactileFilledTonalButton(
       enabled = !busy,
-      onClick = { pickMergePdfsLauncher.launch(arrayOf("application/pdf")) },
+      onClick = {
+        launchGuardedPicker("No se encontró un selector de archivos PDF disponible.") {
+          pickMergePdfsLauncher.launch(arrayOf("application/pdf"))
+        }
+      },
       modifier = Modifier.fillMaxWidth().testTag("pdf_merge_button"),
       contentPadding = CompactButtonPadding,
     ) {
@@ -303,7 +323,11 @@ internal fun PdfComposeToolsSection(
         primary = { mod ->
           TactileButton(
             enabled = !busy,
-            onClick = { saveMergedPdfLauncher.launch(PdfComposerAndMergerEngine.suggestOutputFileName("unido")) },
+            onClick = {
+              launchGuardedPicker("No hay selector de archivos disponible para guardar el PDF.") {
+                saveMergedPdfLauncher.launch(PdfComposerAndMergerEngine.suggestOutputFileName("unido"))
+              }
+            },
             modifier = mod,
             contentPadding = CompactButtonPadding,
           ) {

@@ -240,7 +240,7 @@ fun PasswordAndVaultCard(
         }
         Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
         PasswordQuickPresetsRow(currentConfig = config, onSelectPreset = ::updateConfigAndRegenerate)
-        GeneratorOptionsBlock(config = config, onUpdate = ::updateConfigAndRegenerate)
+        GeneratorOptionsBlock(config = config, onUpdate = ::updateConfigAndRegenerate, onNotify = onNotify)
       }
       1 -> {
         PrivateMessageVaultSection(
@@ -371,7 +371,20 @@ private fun GeneratedSecretDisplayBox(secret: String, strength: PasswordStrength
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (PasswordGeneratorConfig) -> Unit) {
+private fun GeneratorOptionsBlock(
+  config: PasswordGeneratorConfig,
+  onUpdate: (PasswordGeneratorConfig) -> Unit,
+  onNotify: (String) -> Unit,
+) {
+  fun applyCharacterSetToggle(candidate: PasswordGeneratorConfig) {
+    val valid = PasswordAndVaultCryptoEngine.validateCharacterSetUpdate(candidate)
+    if (valid != null) {
+      onUpdate(valid)
+    } else {
+      onNotify("Mantén activo al menos un tipo de carácter para generar la clave.")
+    }
+  }
+
   when (config.mode) {
     PasswordGeneratorMode.ALEATORIA -> {
       MetricKeyValueRow("Largo", "${config.length} caracteres")
@@ -380,16 +393,24 @@ private fun GeneratorOptionsBlock(config: PasswordGeneratorConfig, onUpdate: (Pa
         FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           TactileFilterChip(
             config.includeUppercase,
-            { onUpdate(config.copy(includeUppercase = !config.includeUppercase)) },
+            { applyCharacterSetToggle(config.copy(includeUppercase = !config.includeUppercase)) },
             { Text("Mayúsculas", maxLines = 1) },
           )
           TactileFilterChip(
             config.includeLowercase,
-            { onUpdate(config.copy(includeLowercase = !config.includeLowercase)) },
+            { applyCharacterSetToggle(config.copy(includeLowercase = !config.includeLowercase)) },
             { Text("Minúsculas", maxLines = 1) },
           )
-          TactileFilterChip(config.includeDigits, { onUpdate(config.copy(includeDigits = !config.includeDigits)) }, { Text("Números", maxLines = 1) })
-          TactileFilterChip(config.includeSymbols, { onUpdate(config.copy(includeSymbols = !config.includeSymbols)) }, { Text("Símbolos", maxLines = 1) })
+          TactileFilterChip(
+            config.includeDigits,
+            { applyCharacterSetToggle(config.copy(includeDigits = !config.includeDigits)) },
+            { Text("Números", maxLines = 1) },
+          )
+          TactileFilterChip(
+            config.includeSymbols,
+            { applyCharacterSetToggle(config.copy(includeSymbols = !config.includeSymbols)) },
+            { Text("Símbolos", maxLines = 1) },
+          )
           TactileFilterChip(config.avoidAmbiguous, { onUpdate(config.copy(avoidAmbiguous = !config.avoidAmbiguous)) }, { Text("Sin confusas", maxLines = 1) })
         }
       }

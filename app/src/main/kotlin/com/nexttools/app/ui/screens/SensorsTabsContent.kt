@@ -50,7 +50,6 @@ import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.components.UnresponsiveSensorsBanner
 import com.nexttools.app.ui.components.UtilitiesPdfAndVaultCardPair
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -80,42 +79,49 @@ internal fun LazyListScope.sensorsUtilitiesTabItems(
   val torchMain =
     if (governance.flashlightMode != FlashlightMode.APAGADA) governance.flashlightMode.label
     else if (governance.hasFlashlightHardware) "Lista" else "No disp."
-  val torchNote = if (governance.isTorchOn) "Activa" else "Apagada"
+  val torchNote = if (governance.isTorchOn) "Activa" else if (governance.hasFlashlightHardware) "Tocar para encender" else "Sin flash"
+  val onFlashTileClick: (() -> Unit)? =
+    if (governance.hasFlashlightHardware) {
+      {
+        val next =
+          if (governance.flashlightMode != FlashlightMode.APAGADA) governance.flashlightMode
+          else FlashlightMode.FIJA
+        onSetFlashlightMode(next)
+      }
+    } else null
 
   val speakerMain = if (governance.isSpeakerCleaning) "165 Hz ON" else "En reposo"
-  val speakerNote = "165 Hz"
-
-  val dbMain =
-    if (soundMeter.isRunning) String.format(Locale.getDefault(), "%.1f dB", soundMeter.currentDb)
-    else "En pausa"
+  val speakerNote = if (governance.isSpeakerCleaning) "Tocar para detener" else "165 Hz • Tocar"
   val dbNote =
     if (soundMeter.isRunning) HumanFriendlyLabels.describeSoundLevelStatus(soundMeter.currentDb, true)
-    else "Sin grabar"
-
-  val peakMain =
-    if (soundMeter.peakDb > 0f) String.format(Locale.getDefault(), "%.1f dB", soundMeter.peakDb)
-    else "0 dB"
+    else "Tocar para medir"
   val peakNote = "Solo en RAM"
 
   if (isTablet) {
     item(key = "util_bento_tablet", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val dbMain = if (soundMeter.isRunning) String.format(locale, "%.1f dB", soundMeter.currentDb) else "En pausa"
+      val peakMain = if (soundMeter.peakDb > 0f) String.format(locale, "%.1f dB", soundMeter.peakDb) else "0 dB"
       EqualHeightBentoRow {
-        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
-        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
-        BentoGlassTile("Ruido", dbMain, dbNote, Modifier.weight(1f))
+        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f), onClick = onFlashTileClick)
+        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f), onClick = onToggleSpeakerCleaner)
+        BentoGlassTile("Ruido", dbMain, dbNote, Modifier.weight(1f), onClick = onToggleSoundMeter)
         BentoGlassTile("Pico", peakMain, peakNote, Modifier.weight(1f))
       }
     }
   } else {
     item(key = "util_bento_1", contentType = "bento_row") {
       EqualHeightBentoRow {
-        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f))
-        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f))
+        BentoGlassTile("Flash LED", torchMain, torchNote, Modifier.weight(1f), onClick = onFlashTileClick)
+        BentoGlassTile("Altavoz", speakerMain, speakerNote, Modifier.weight(1f), onClick = onToggleSpeakerCleaner)
       }
     }
     item(key = "util_bento_2", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val dbMain = if (soundMeter.isRunning) String.format(locale, "%.1f dB", soundMeter.currentDb) else "En pausa"
+      val peakMain = if (soundMeter.peakDb > 0f) String.format(locale, "%.1f dB", soundMeter.peakDb) else "0 dB"
       EqualHeightBentoRow {
-        BentoGlassTile("Ruido", dbMain, dbNote, Modifier.weight(1f))
+        BentoGlassTile("Ruido", dbMain, dbNote, Modifier.weight(1f), onClick = onToggleSoundMeter)
         BentoGlassTile("Pico", peakMain, peakNote, Modifier.weight(1f))
       }
     }
@@ -265,30 +271,13 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     }
   }
 
-  val accelValue =
-    if (!sensors.hasAccelerometer) "No incluido"
-    else String.format(Locale.getDefault(), "%.2f m/s²", sensors.netVibrationMs2)
-  val accelNote =
-    if (!sensors.hasAccelerometer) "Sin acelerómetro"
-    else if (sensors.netVibrationMs2 < 0.4f) "Quieto • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
-    else "Movimiento • Pico ${String.format(Locale.getDefault(), "%.1f", sensors.peakVibrationMs2)}"
   val lightValue =
     if (!sensors.hasLightSensor) "No incluido" else sensors.lightLux?.let { "${it.toInt()} lux" } ?: "Esperando"
   val lightNote =
     if (!sensors.hasLightSensor) "Sin sensor de luz" else HumanFriendlyLabels.describeLightLevel(sensors.lightLux)
-  val baroValue =
-    if (!sensors.hasPressureSensor) "No incluido"
-    else sensors.pressureHpa?.let { String.format(Locale.getDefault(), "%.0f hPa", it) } ?: "Esperando"
   val baroNote =
     if (!sensors.hasPressureSensor) "No incluido en gama"
     else HumanFriendlyLabels.describeAtmosphericPressure(sensors.pressureHpa, sensors.estimatedBarometricAltitudeM)
-  val proxValue =
-    when {
-      !sensors.hasProximitySensor -> "No incluido"
-      "Proximidad" in sensors.unresponsiveSensors -> "Sin respuesta"
-      sensors.proximityCm != null -> String.format(Locale.getDefault(), "%.1f cm", sensors.proximityCm)
-      else -> "Esperando"
-    }
   val proxNote =
     when {
       !sensors.hasProximitySensor -> "No presente en este modelo"
@@ -301,6 +290,22 @@ internal fun LazyListScope.sensorsHardwareTabItems(
 
   if (isTablet) {
     item(key = "sensors_bento_tablet", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val accelValue = if (!sensors.hasAccelerometer) "No incluido" else String.format(locale, "%.2f m/s²", sensors.netVibrationMs2)
+      val accelNote =
+        if (!sensors.hasAccelerometer) "Sin acelerómetro"
+        else if (sensors.netVibrationMs2 < 0.4f) "Quieto • Pico ${String.format(locale, "%.1f", sensors.peakVibrationMs2)}"
+        else "Movimiento • Pico ${String.format(locale, "%.1f", sensors.peakVibrationMs2)}"
+      val baroValue =
+        if (!sensors.hasPressureSensor) "No incluido"
+        else sensors.pressureHpa?.let { String.format(locale, "%.0f hPa", it) } ?: "Esperando"
+      val proxValue =
+        when {
+          !sensors.hasProximitySensor -> "No incluido"
+          "Proximidad" in sensors.unresponsiveSensors -> "Sin respuesta"
+          sensors.proximityCm != null -> String.format(locale, "%.1f cm", sensors.proximityCm)
+          else -> "Esperando"
+        }
       EqualHeightBentoRow {
         BentoGlassTile("Luz", lightValue, lightNote, Modifier.weight(1f))
         BentoGlassTile("Barómetro", baroValue, baroNote, Modifier.weight(1f))
@@ -310,12 +315,29 @@ internal fun LazyListScope.sensorsHardwareTabItems(
     }
   } else {
     item(key = "sensors_bento_1", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val baroValue =
+        if (!sensors.hasPressureSensor) "No incluido"
+        else sensors.pressureHpa?.let { String.format(locale, "%.0f hPa", it) } ?: "Esperando"
       EqualHeightBentoRow {
         BentoGlassTile("Luz", lightValue, lightNote, Modifier.weight(1f))
         BentoGlassTile("Barómetro", baroValue, baroNote, Modifier.weight(1f))
       }
     }
     item(key = "sensors_bento_2", contentType = "bento_row") {
+      val locale = LocalLocale.current.platformLocale
+      val accelValue = if (!sensors.hasAccelerometer) "No incluido" else String.format(locale, "%.2f m/s²", sensors.netVibrationMs2)
+      val accelNote =
+        if (!sensors.hasAccelerometer) "Sin acelerómetro"
+        else if (sensors.netVibrationMs2 < 0.4f) "Quieto • Pico ${String.format(locale, "%.1f", sensors.peakVibrationMs2)}"
+        else "Movimiento • Pico ${String.format(locale, "%.1f", sensors.peakVibrationMs2)}"
+      val proxValue =
+        when {
+          !sensors.hasProximitySensor -> "No incluido"
+          "Proximidad" in sensors.unresponsiveSensors -> "Sin respuesta"
+          sensors.proximityCm != null -> String.format(locale, "%.1f cm", sensors.proximityCm)
+          else -> "Esperando"
+        }
       EqualHeightBentoRow {
         BentoGlassTile("Vibración", accelValue, accelNote, Modifier.weight(1f))
         BentoGlassTile("Proximidad", proxValue, proxNote, Modifier.weight(1f))

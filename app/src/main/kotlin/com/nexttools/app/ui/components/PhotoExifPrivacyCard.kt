@@ -190,7 +190,12 @@ fun PhotoExifPrivacyCard(
       onClick = {
         if (isProcessing || isPickerOpen) return@TactileFilledTonalButton
         isPickerOpen = true
-        pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        runCatching {
+          pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }.onFailure {
+          isPickerOpen = false
+          onNotify("No se encontró un selector de fotos disponible en el sistema.")
+        }
       },
       modifier = Modifier.fillMaxWidth(),
     ) {
@@ -285,7 +290,11 @@ fun PhotoExifPrivacyCard(
               pendingSaveSnapshot = Triple(srcUri, report, cleanOptions)
               isPickerOpen = true
               val fileName = "foto_limpia_${System.currentTimeMillis()}.${report.fileExtension}"
-              saveCleanLauncher.launch(fileName)
+              runCatching { saveCleanLauncher.launch(fileName) }.onFailure {
+                isPickerOpen = false
+                pendingSaveSnapshot = null
+                onNotify("No hay selector de archivos disponible para guardar la copia.")
+              }
             },
             modifier = mod,
             contentPadding = CompactButtonPadding,

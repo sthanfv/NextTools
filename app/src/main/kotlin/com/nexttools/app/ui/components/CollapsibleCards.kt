@@ -2,7 +2,10 @@ package com.nexttools.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +51,25 @@ import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
+import java.util.Locale
+
+/**
+ * Genera la etiqueta en español natural para el estado expandido de un acordeón interno,
+ * evitando dobles verbos como «Ocultar Ver detalles técnicos» o «Ocultar Personalizar caracteres».
+ */
+internal fun resolveExpandedAccordionTitle(toggleTitle: String): String {
+  val clean = toggleTitle.trim()
+  if (clean.isEmpty()) return "Ocultar sección"
+  return when {
+    clean.startsWith("Ver ", ignoreCase = true) ->
+      "Ocultar ${clean.drop(4).trimStart().replaceFirstChar { it.lowercase(Locale.ROOT) }}"
+    clean.startsWith("Personalizar ", ignoreCase = true) ->
+      "Ocultar ajustes de ${clean.drop(13).trimStart().replaceFirstChar { it.lowercase(Locale.ROOT) }}"
+    clean.startsWith("Exportar ", ignoreCase = true) -> "Ocultar acciones"
+    clean.startsWith("¿") -> "Ocultar ayuda"
+    else -> "Ocultar ${clean.replaceFirstChar { it.lowercase(Locale.ROOT) }}"
+  }
+}
 
 /**
  * Tarjeta acordeón colapsable Material Design 3 optimizada para cero jank en 60/120 Hz:
@@ -100,17 +123,33 @@ fun CollapsibleGlassCard(
       label = "BordeAcordeon",
     )
   val border = remember(borderColor) { BorderStroke(0.75.dp, borderColor) }
-  val elevation = NextToolsMotion.resolveCardElevationDp(expanded, isDark).dp
+  val elevation by
+    animateDpAsState(
+      targetValue = NextToolsMotion.resolveCardElevationDp(expanded, isDark).dp,
+      animationSpec = if (animatorsOn) spring(dampingRatio = 1f, stiffness = 520f) else tween(0),
+      label = "ElevacionAcordeon",
+    )
 
   val chevronContainerColor by
     animateColorAsState(
       targetValue =
-        if (expanded) primaryAccent.copy(alpha = 0.12f)
+        if (expanded) primaryAccent.copy(alpha = 0.14f)
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.28f else 0.45f),
       animationSpec = colorSpec,
       label = "FondoChevronAcordeon",
     )
-  val chevronTint = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant
+  val chevronTint by
+    animateColorAsState(
+      targetValue = if (expanded) primaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+      animationSpec = colorSpec,
+      label = "TinteChevronAcordeon",
+    )
+  val badgeBgColor by
+    animateColorAsState(
+      targetValue = primaryAccent.copy(alpha = if (expanded) 0.18f else 0.11f),
+      animationSpec = colorSpec,
+      label = "FondoInsigniaAcordeon",
+    )
 
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -125,6 +164,7 @@ fun CollapsibleGlassCard(
         modifier =
           Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .tactilePressScale(headerInteraction, pressedScale = 0.985f)
             .clip(cardShape)
             .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
@@ -163,7 +203,7 @@ fun CollapsibleGlassCard(
           Spacer(modifier = Modifier.width(NextToolsSpacing.inlineGap))
           Surface(
             shape = MaterialTheme.shapes.small,
-            color = primaryAccent.copy(alpha = if (expanded) 0.18f else 0.11f),
+            color = badgeBgColor,
             contentColor = primaryAccent,
           ) {
             Text(
@@ -260,8 +300,7 @@ fun ExpandableTechnicalSection(
     if (expanded) remember(primaryAccent) { BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)) }
     else null
   val headerShape = MaterialTheme.shapes.small
-  val headerLabel =
-    if (expanded) "Ocultar $toggleTitle".replaceFirstChar { it.uppercase() } else toggleTitle
+  val headerLabel = if (expanded) resolveExpandedAccordionTitle(toggleTitle) else toggleTitle
 
   Column(modifier = modifier.fillMaxWidth()) {
     Surface(
@@ -278,6 +317,7 @@ fun ExpandableTechnicalSection(
         modifier =
           Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(headerShape)
             .semantics { stateDescription = if (expanded) "Expandido" else "Contraído" }
             .clickable(
@@ -291,7 +331,7 @@ fun ExpandableTechnicalSection(
               )
               expanded = nextExpanded
             }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {

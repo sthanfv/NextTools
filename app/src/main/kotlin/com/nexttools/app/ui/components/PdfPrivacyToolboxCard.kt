@@ -179,7 +179,10 @@ fun PdfPrivacyToolboxCard(
       onClick = {
         if (isBusy || isPickerOpen) return@TactileFilledTonalButton
         isPickerOpen = true
-        pickPdfLauncher.launch(arrayOf("application/pdf"))
+        runCatching { pickPdfLauncher.launch(arrayOf("application/pdf")) }.onFailure {
+          isPickerOpen = false
+          onNotify("No se encontró un selector de archivos PDF disponible en el sistema.")
+        }
       },
       enabled = !isBusy && !isPickerOpen,
       modifier = Modifier.fillMaxWidth(),
@@ -230,7 +233,13 @@ fun PdfPrivacyToolboxCard(
                 if (isBusy || isPickerOpen) return@TactileButton
                 pendingSaveSnapshot = currentUri to current
                 isPickerOpen = true
-                saveCleanLauncher.launch(PdfPrivacyToolboxEngine.suggestCleanFileName(current.fileName))
+                runCatching {
+                  saveCleanLauncher.launch(PdfPrivacyToolboxEngine.suggestCleanFileName(current.fileName))
+                }.onFailure {
+                  isPickerOpen = false
+                  pendingSaveSnapshot = null
+                  onNotify("No hay selector de archivos disponible para guardar el PDF.")
+                }
               },
               enabled = !isBusy && !isPickerOpen,
               modifier = mod,

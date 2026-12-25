@@ -21,6 +21,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -57,6 +58,11 @@ object NextToolsMotion {
 
   /** Escala expresiva para iconos de navegación seleccionados (fase Draw, sin recomponer hijos). */
   const val TACTILE_SELECTED_SCALE_NAV_ICON = 1.10f
+
+  /** Escalas iniciales/finales y pivote superior para expansión y contracción suave de tarjetas. */
+  const val CARD_EXPAND_INITIAL_SCALE = 0.96f
+  const val NESTED_EXPAND_INITIAL_SCALE = 0.97f
+  val CardExpandTransformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 0f)
 
   /** Verifica de forma segura si el usuario mantiene activas las animaciones del sistema. */
   fun areSystemAnimatorsEnabled(): Boolean =
@@ -186,13 +192,14 @@ object NextToolsMotion {
 
   /**
    * Transición de entrada Material 3 Expressive para tarjetas colapsables principales (`CollapsibleGlassCard`):
-   * expansión vertical interrumpible por resorte espacial acompañada de deslizamiento sutil y fundido diferido
-   * para evitar compresión visual del texto.
+   * combina expansión vertical por resorte espacial, escala suave desde el borde superior (0.96 → 1.0),
+   * deslizamiento sutil y desvanecimiento progresivo para evitar saltos o compresión del contenido.
    */
   fun accordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
     if (!animatorsEnabled) return EnterTransition.None
-    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.88f, stiffness = 420f)
-    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.88f, stiffness = 440f)
+    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.86f, stiffness = 420f)
+    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.86f, stiffness = 440f)
+    val scaleSpring: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.84f, stiffness = 460f)
     return expandVertically(
       animationSpec = sizeSpring,
       expandFrom = Alignment.Top,
@@ -201,18 +208,24 @@ object NextToolsMotion {
         animationSpec =
           tween(
             durationMillis = DURATION_MEDIUM_2,
-            delayMillis = 45,
+            delayMillis = 35,
             easing = StandardDecelerate,
           ),
       ) +
+      scaleIn(
+        initialScale = CARD_EXPAND_INITIAL_SCALE,
+        transformOrigin = CardExpandTransformOrigin,
+        animationSpec = scaleSpring,
+      ) +
       slideInVertically(
         animationSpec = offsetSpring,
-      ) { fullHeight -> -(fullHeight / 10).coerceAtMost(28) }
+      ) { fullHeight -> -(fullHeight / 12).coerceAtMost(24) }
   }
 
   /**
    * Transición de salida Material 3 para tarjetas colapsables principales:
-   * el fundido de salida concluye antes de terminar el colapso vertical para eliminar cortes bruscos.
+   * combina desvanecimiento progresivo, contracción de escala hacia el encabezado (1.0 → 0.96)
+   * y colapso vertical limpio sin cortes bruscos.
    */
   fun accordionCollapseTransition(animatorsEnabled: Boolean): ExitTransition {
     if (!animatorsEnabled) return ExitTransition.None
@@ -221,18 +234,27 @@ object NextToolsMotion {
       shrinkTowards = Alignment.Top,
     ) +
       fadeOut(
-        animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate),
+        animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
+      ) +
+      scaleOut(
+        targetScale = CARD_EXPAND_INITIAL_SCALE,
+        transformOrigin = CardExpandTransformOrigin,
+        animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
       ) +
       slideOutVertically(
         animationSpec = tween(durationMillis = DURATION_MEDIUM_1, easing = EmphasizedAccelerate),
-      ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
+      ) { fullHeight -> -(fullHeight / 14).coerceAtMost(18) }
   }
 
-  /** Transición de entrada ágil Material 3 Expressive para acordeones internos (`ExpandableTechnicalSection`). */
+  /**
+   * Transición de entrada ágil Material 3 Expressive para acordeones internos (`ExpandableTechnicalSection`)
+   * con escala suave (0.97 → 1.0) y fundido limpio anclados al encabezado superior.
+   */
   fun nestedAccordionExpandTransition(animatorsEnabled: Boolean): EnterTransition {
     if (!animatorsEnabled) return EnterTransition.None
-    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.88f, stiffness = 480f)
-    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.88f, stiffness = 500f)
+    val sizeSpring: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.86f, stiffness = 480f)
+    val offsetSpring: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.86f, stiffness = 500f)
+    val scaleSpring: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 520f)
     return expandVertically(
       animationSpec = sizeSpring,
       expandFrom = Alignment.Top,
@@ -241,16 +263,21 @@ object NextToolsMotion {
         animationSpec =
           tween(
             durationMillis = DURATION_MEDIUM_1,
-            delayMillis = 35,
+            delayMillis = 30,
             easing = StandardDecelerate,
           ),
+      ) +
+      scaleIn(
+        initialScale = NESTED_EXPAND_INITIAL_SCALE,
+        transformOrigin = CardExpandTransformOrigin,
+        animationSpec = scaleSpring,
       ) +
       slideInVertically(
         animationSpec = offsetSpring,
       ) { fullHeight -> -(fullHeight / 12).coerceAtMost(20) }
   }
 
-  /** Transición de salida ágil Material 3 para acordeones internos. */
+  /** Transición de salida ágil Material 3 con escala sutil y desvanecimiento para acordeones internos. */
   fun nestedAccordionCollapseTransition(animatorsEnabled: Boolean): ExitTransition {
     if (!animatorsEnabled) return ExitTransition.None
     return shrinkVertically(
@@ -259,6 +286,11 @@ object NextToolsMotion {
     ) +
       fadeOut(
         animationSpec = tween(durationMillis = DURATION_SHORT_2, easing = EmphasizedAccelerate),
+      ) +
+      scaleOut(
+        targetScale = NESTED_EXPAND_INITIAL_SCALE,
+        transformOrigin = CardExpandTransformOrigin,
+        animationSpec = tween(durationMillis = DURATION_SHORT_4, easing = EmphasizedAccelerate),
       )
   }
 

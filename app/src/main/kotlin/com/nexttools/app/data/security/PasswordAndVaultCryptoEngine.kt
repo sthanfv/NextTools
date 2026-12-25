@@ -132,6 +132,20 @@ object PasswordAndVaultCryptoEngine {
         )
     }
 
+  /**
+   * Valida un cambio de conjunto de caracteres en modo aleatorio impidiendo dejar los 4 conjuntos
+   * desactivados a la vez (lo que desincronizaría los chips visibles respecto a la clave generada).
+   * Devuelve `null` si el cambio dejaría sin ningún conjunto activo.
+   */
+  fun validateCharacterSetUpdate(candidate: PasswordGeneratorConfig): PasswordGeneratorConfig? {
+    val hasAny =
+      candidate.includeUppercase ||
+        candidate.includeLowercase ||
+        candidate.includeDigits ||
+        candidate.includeSymbols
+    return if (hasAny) candidate else null
+  }
+
   /** Evalúa la resistencia real de una clave expresándola en lenguaje cotidiano claro. */
   fun evaluateStrength(secret: String, config: PasswordGeneratorConfig? = null): PasswordStrengthReport {
     if (secret.isEmpty()) {

@@ -45,6 +45,7 @@ import com.nexttools.app.ui.components.NextToolsIcons
 import com.nexttools.app.ui.components.TactileFeedbackType
 import com.nexttools.app.ui.components.performTactileFeedback
 import com.nexttools.app.ui.theme.LocalSystemAnimatorsEnabled
+import com.nexttools.app.ui.theme.NavBarMotion
 import com.nexttools.app.ui.theme.NextToolsMotion
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
 
@@ -229,6 +230,24 @@ fun NextToolsNavigationRail(
               animationSpec = NextToolsMotion.tactileScaleSpec(isPressed = isPressed, animatorsEnabled = animatorsOn),
               label = "EscalaIconoRail",
             )
+          val iconAlphaState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveIconAlpha(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.alphaSpec(animatorsOn),
+              label = "OpacidadIconoRail",
+            )
+          val labelScaleState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveLabelScale(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.labelScaleSpec(animatorsOn),
+              label = "EscalaEtiquetaRail",
+            )
+          val labelAlphaState =
+            animateFloatAsState(
+              targetValue = NavBarMotion.resolveLabelAlpha(isPressed = isPressed, isSelected = isSelected),
+              animationSpec = NavBarMotion.alphaSpec(animatorsOn),
+              label = "OpacidadEtiquetaRail",
+            )
           val icon =
             when (tab) {
               NextToolsTab.HARDWARE -> NextToolsIcons.HardwareChip
@@ -260,6 +279,7 @@ fun NextToolsNavigationRail(
                     val scale = iconScaleState.value
                     scaleX = scale
                     scaleY = scale
+                    alpha = iconAlphaState.value
                   },
               )
             },
@@ -270,6 +290,13 @@ fun NextToolsNavigationRail(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier =
+                  Modifier.graphicsLayer {
+                    val scale = labelScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = labelAlphaState.value
+                  },
               )
             },
           )

@@ -69,6 +69,7 @@ internal fun PhotoCompressionPanel(
   var preset by remember { mutableStateOf(PhotoCompressionPreset.EQUILIBRADA) }
   var maxDim by remember { mutableStateOf(PhotoMaxDimensionOption.HD_1920) }
   var isCompressing by remember { mutableStateOf(false) }
+  var isPickerOpen by remember { mutableStateOf(false) }
   var lastResult by remember { mutableStateOf<PhotoCompressionResult?>(null) }
 
   LaunchedEffect(sourceUri, exportFormat, preset, maxDim) {
@@ -121,15 +122,17 @@ internal fun PhotoCompressionPanel(
   // Dos contratos estáticos separados evitan que Compose congele el MIME inicial al cambiar entre WebP y JPEG.
   val saveWebpLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PhotoExportFormat.WEBP.mimeType)) { destUri ->
+      isPickerOpen = false
       handleVerifiedSave(destUri, PhotoExportFormat.WEBP)
     }
 
   val saveJpegLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PhotoExportFormat.JPEG.mimeType)) { destUri ->
+      isPickerOpen = false
       handleVerifiedSave(destUri, PhotoExportFormat.JPEG)
     }
 
-  val controlsBusy = isParentProcessing || isCompressing
+  val controlsBusy = isParentProcessing || isCompressing || isPickerOpen
   CalmGroupDivider(modifier = Modifier.padding(vertical = NextToolsSpacing.controlGap))
   CalmExpandableRow(
     title = "Comprimir y convertir (WebP / JPEG)",
@@ -235,10 +238,17 @@ internal fun PhotoCompressionPanel(
         TactileButton(
           enabled = !controlsBusy,
           onClick = {
+            if (controlsBusy) return@TactileButton
             val fileName = PhotoCompressionEngine.suggestCompressedFileName(exportFormat, preset)
-            when (exportFormat) {
-              PhotoExportFormat.WEBP -> saveWebpLauncher.launch(fileName)
-              PhotoExportFormat.JPEG -> saveJpegLauncher.launch(fileName)
+            isPickerOpen = true
+            runCatching {
+              when (exportFormat) {
+                PhotoExportFormat.WEBP -> saveWebpLauncher.launch(fileName)
+                PhotoExportFormat.JPEG -> saveJpegLauncher.launch(fileName)
+              }
+            }.onFailure {
+              isPickerOpen = false
+              onNotify("No hay selector de archivos disponible para guardar la imagen.")
             }
           },
           modifier = mod.testTag("photo_compress_save_button"),
@@ -292,12 +302,12 @@ internal fun PhotoCompressionPanel(
                     Intent.createChooser(shareIntent, "Compartir foto comprimida").apply {
                       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                  runCatching { context.startActivity(chooser) }
-                    .onFailure { onNotify("No hay apps disponibles para compartir esta imagen.") }
                   val shareMsg =
                     if (res.savedPercent > 0) "Ahorro real: -${res.savedPercent}% (${formatBytesReadable(res.compressedBytes)})."
                     else "Copia limpia exportada (${formatBytesReadable(res.compressedBytes)})."
-                  onNotify(shareMsg)
+                  runCatching { context.startActivity(chooser) }
+                    .onSuccess { onNotify(shareMsg) }
+                    .onFailure { onNotify("No hay apps disponibles para compartir esta imagen.") }
                 } else {
                   onNotify("No se pudo comprimir la foto en este momento.")
                 }
