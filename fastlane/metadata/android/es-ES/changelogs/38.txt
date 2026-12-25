@@ -1,6 +1,0 @@
-v2.9.8 — Chequeo Rápido, favoritas, revelado a 60 FPS y auditoría Wi-Fi
-
-- Nuevo: cartelera con pestañas Actual, Funciones e Historial y revelado circular estable a 60 FPS.
-- Nuevo: Chequeo Rápido (batería, espacio y red), favoritas/recientes en buscador y guías iniciales.
-- Seguridad: auditoría Wi-Fi en redes nuevas con riesgo y redes confiables (SHA-256).
-- Mejora: barra Shizuku/Root, instalador APK más limpio y cancelación cooperativa en tareas locales.

@@ -43,6 +43,7 @@ import com.nexttools.app.core.legal.LegalSectionEntry
 import com.nexttools.app.core.legal.WhatsNewChangelogCatalog
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
+import com.nexttools.app.ui.viewmodel.AppUpdateBindings
 
 private val LegalTabLabels = LegalDocumentTab.entries.map { it.label }
 
@@ -66,6 +67,7 @@ fun resolveRuntimeAppVersion(): AppVersionMetadata =
 @Composable
 fun AboutAndLegalCard(
   modifier: Modifier = Modifier,
+  appUpdate: AppUpdateBindings = AppUpdateBindings(),
   onNotify: (String) -> Unit = {},
   onOpenTool: ((QuickToolCatalogItem) -> Unit)? = null,
 ) {
@@ -111,6 +113,8 @@ fun AboutAndLegalCard(
     ) {
       Text("Novedades e índice de funciones", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
+
+    AppUpdateSection(bindings = appUpdate, onNotify = onNotify)
 
     Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
     AdaptiveActionRow(

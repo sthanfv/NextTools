@@ -1,4 +1,0 @@
-- Integración nativa con la hoja de compartir de Android (imágenes, PDF, enlaces y mensajes cifrados NX2/NT1).
-- Escudo APK mejorado con detección de perfiles rastreador/espía (SMS + llamadas + ubicación o micrófono en segundo plano).
-- Contador en vivo de paquetes bloqueados por el cortafuegos local (VpnService).
-- Pruebas unitarias ampliadas y documentación sincronizada.

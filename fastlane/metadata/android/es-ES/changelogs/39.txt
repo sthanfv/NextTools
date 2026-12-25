@@ -1,5 +1,0 @@
-Novedades de NextTools v2.9.8 (Compilación 39):
-• Modo Negro Puro AMOLED (#000000) con acentos vibrantes Material 3 Expressive.
-• Android 16 completo: píldoras en vivo (Live Updates) en escaneos activos, agrupación inteligente de notificaciones sin resúmenes huérfanos y ventanas redimensionables en Modo Escritorio.
-• Chequeo Rápido con ping real al router (ms) y velocidad real en MB/s y Mbps.
-• Changelog y revelado circular bloqueados exactamente a 60 FPS.

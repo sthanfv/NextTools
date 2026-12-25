@@ -1,5 +1,0 @@
-v2.9.7 — Escudo APK sin falsos positivos y estado Optimizada
-
-- Escudo APK: decodificación en ejecución de firmas para evitar falsos rastreadores al inspeccionar el propio APK de NextTools (mantiene detección exacta en apps externas).
-- Monitor de Batería → Segundo plano: cada app detenida o limitada se atenúa con insignia verde «Detenida / Limitada / Optimizada» y botón deshabilitado hasta volver a auditar.
-- Instalador verificado: aviso flotante inmediato con el resultado.

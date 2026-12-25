@@ -151,6 +151,53 @@ object ExternalApkArchiveInspector {
       }
     }
 
+  /**
+   * Audita un archivo `.apk` ya descargado dentro de `cacheDir/apk_stage/` reutilizando
+   * la verificación completa de manifiesto, firma X.509, anti-downgrade y compatibilidad ABI/SDK.
+   */
+  internal suspend fun inspectStagedApkFile(
+    context: Context,
+    stagedApkFile: File,
+    containerSha256: String,
+    displayName: String = "NextTools-actualizacion.apk",
+    budgetProvider: () -> ResourceBudget = { ResourceBudget.normal() },
+  ): Result<ExternalApkAuditSummary> =
+    withContext(Dispatchers.IO) {
+      val appCtx = context.applicationContext
+      val canonicalRoot = File(appCtx.cacheDir, STAGE_DIR_NAME).canonicalPath
+      if (!stagedApkFile.exists() || !stagedApkFile.canonicalPath.startsWith("$canonicalRoot${File.separator}")) {
+        return@withContext Result.failure(SecurityException("Archivo de actualización fuera del área segura."))
+      }
+      val abis =
+        runCatching {
+          ZipFile(stagedApkFile).use { zip ->
+            ApkPreInstallVerifier.extractNativeAbisFromZipEntries(zip.entries().asSequence().map { it.name })
+          }
+        }.getOrElse {
+          return@withContext Result.failure(IllegalArgumentException("El archivo descargado no es un APK válido."))
+        }
+      val pm = appCtx.packageManager
+      val pkgInfo =
+        ApkBundleStageHelper.readArchivePackageInfo(pm, stagedApkFile.absolutePath)
+          ?: return@withContext Result.failure(
+            IllegalArgumentException("Android no pudo leer el manifiesto del APK descargado."),
+          )
+      val summary =
+        buildPreInstallSummary(
+          pm = pm,
+          fileName = sanitizeApkDisplayName(displayName),
+          containerSha256 = containerSha256,
+          baseFile = stagedApkFile,
+          basePkgInfo = pkgInfo,
+          allApkFiles = listOf(stagedApkFile),
+          isSplitBundle = false,
+          nativeAbis = abis,
+          hasObbFiles = false,
+          budgetProvider = budgetProvider,
+        )
+      Result.success(summary)
+    }
+
   private data class UnpackedStageResult(
     val apkFiles: List<File>,
     val isSplitBundle: Boolean,

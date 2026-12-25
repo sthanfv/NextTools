@@ -18,19 +18,8 @@
 
 - **Descarga directa (APK oficial R8, firmado):** [**Descargar última versión en GitHub Releases**](https://github.com/sthanfv/NextTools/releases/latest) — instala **`NextTools-R8-instalable.apk`** (si actualizas desde una versión anterior, conserva tus datos).
 - **Actualizaciones automáticas con [Obtainium](https://github.com/ImranR98/Obtainium):** añade la URL `https://github.com/sthanfv/NextTools` en Obtainium y recibirás cada nuevo Release directamente desde GitHub sin intermediarios.
+- **Actualizador integrado bajo demanda (solo edición GitHub):** en *Mi Equipo → Ficha → Acerca de NextTools y Legal* puedes pulsar **«Buscar actualizaciones»** (o activar el aviso opcional 1 vez al día, pausado automáticamente en *Modo 100 % Offline*), verificar `SHA-256` + firma oficial X.509 y actualizar en 1 toque o desde el navegador. Se excluye por completo en tiempo de compilación en Google Play (`-PplayStoreStrict=true`) y F-Droid (`-PenableSelfUpdater=false`).
 - **Software libre sin anuncios (`GPL-3.0`):** 100 % local, sin rastreadores ni telemetría; compatible con índices abiertos como **IzzyOnDroid** y **F-Droid** (`dependenciesInfo` desactivado para compilaciones reproducibles).
-
----
-
-## Capturas de Pantalla
-
-| Equipo · Salud (Claro) | Equipo · Escudo APK (Claro) | Equipo · Limpieza y Juegos (Claro) | Monitor de Batería y CPU (Claro) |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/01-equipo-salud.jpg" alt="Equipo Salud" width="210" /> | <img src="docs/screenshots/02-escudo-apk.jpg" alt="Escudo APK" width="210" /> | <img src="docs/screenshots/03-limpieza-juegos.jpg" alt="Limpieza y Juegos" width="210" /> | <img src="docs/screenshots/04-monitor-bateria.jpg" alt="Monitor de Batería y CPU" width="210" /> |
-
-| Útiles · Utilidades (Claro) | Útiles · Claves y Mensajes (AMOLED) | Útiles · Escáner QR (AMOLED) | Red · Bloqueo sin Root (Claro) |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/05-utilidades.jpg" alt="Utilidades" width="210" /> | <img src="docs/screenshots/06-claves-amoled.jpg" alt="Claves y Mensajes AMOLED" width="210" /> | <img src="docs/screenshots/07-qr-amoled.jpg" alt="Escáner QR AMOLED" width="210" /> | <img src="docs/screenshots/08-red-bloqueo.jpg" alt="Bloqueo sin Root" width="210" /> |
 
 ---
 
@@ -45,7 +34,7 @@
 
 ---
 
-## Módulos y Herramientas (v3.1.3 — Root Directo por Defecto y Lenguaje Cotidiano Claro)
+## Módulos y Herramientas (v3.1.10)
 
 ### 1. Mi Equipo (`HardwareScreen` — 4 sub-secciones limpias a 120 FPS)
 - **Salud (Diseño Calmo Material 3 + Perfiles Rápidos + Cura Guiada al 100 % + Alerta Inteligente de Carga 80 %):** Superficie descansada con bordes suaves (`0.75 dp`), encabezados calmos (`CalmSectionHeader`) y 3 grupos tonales ordenados (*Energía y estado*, *Privilegios y diagnóstico avanzado*, *Personalización y alertas*) sobre el anillo `spring` táctil y los **mosaicos Bento 2×2 accionables**. Incluye **Perfiles Rápidos de Optimización (*Ahorro* / *Equilibrado* / *Juego*)** conformes a las políticas de Android y Google Play (`QuickOptimizationProfilePolicy` + `QuickOptimizationProfileRepository`, sincronizados con *Limpieza y Juegos*, con ajustes locales reales y accesos oficiales a *Ahorro de batería* / *No Molestar* en Nivel 1 más acciones seguras opcionales en Nivel 2/3), **Plan de Cura Guiada (`DeviceHealthRemediationEngine` + `HealthCurePlanSection`)**, **Limpieza Rápida con medición antes vs después**, *Chequeo rápido*, *Salud de batería* con acceso al **Monitor Dedicado de Batería, Consumo y Procesador** (`BatteryPowerMonitorScreen`, historial offline 7/30 días), **Alerta Inteligente de Carga configurable (`80 %` / `85 %` / `90 %`)** con píldora en vivo promocionada en Android 16–17 (`SmartChargeNotificationPolicy` + `HardwareSmartChargeSettingsSection`, 100 % funcional sin Root), **Centro de Privilegios unificado (3 Niveles)** con detección pasiva de Root (en `Dispatchers.IO`, sin popup sorpresa) y acceso directo al gestor en edición Power, **Auditoría BMS y despertadores**, **Procesos reales RAM/CPU accionables en 1 toque (*Detener* y *Limitar* protegidos por `UadSafetyCatalog`)**, **Motor Root Aislado + Telemetría Profunda Nivel 3** y selector dinámico de tema.
@@ -91,10 +80,10 @@
 | **Pruebas UI / Benchmarks** | JUnit4 + Compose Test Rule (`androidTest`) + Macrobenchmark `1.5.0` (`NextToolsMacrobenchmarkTest`) |
 | **Calidad / Análisis Estático** | Detekt `2.0.0-alpha.8` (`config/detekt/detekt.yml`) + Android Lint + `ArchitectureStandardsTest` (`≤ 450` líneas) |
 | **Versión de la app** | `3.1.10` (`versionCode = 50`, política de parches `3.1.x` en [`CHANGELOG.md`](CHANGELOG.md) y `fastlane/metadata/android/es-ES/changelogs/50.txt`) |
-| **Estándares y guías oficiales** | [`docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`](docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md) (guía sencilla para usuarios) · [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) (mapa rápido) · [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) · [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) |
+| **Estándares oficiales** | [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) · [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (`≤ 450` líneas `.kt`) · [`UI_DESIGN_STANDARDS.md`](UI_DESIGN_STANDARDS.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | **Cumplimiento Legal y Gobernanza** | [`LICENSE`](LICENSE) (`GPL-3.0`) · [`NOTICE.md`](NOTICE.md) · [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) · [`TERMS_OF_SERVICE.md`](TERMS_OF_SERVICE.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 
-> **Importante antes de compilar en otro computador o subir a GitHub:** Empieza por [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) para ver en orden qué instructivos leer; luego sigue [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) (JDK 21, SDK 37 / Android 17, **NDK + CMake `>= 3.22.1`**, `keystore.properties` y R8) y [`VERIFICATION_AND_APK_QA_GUIDE.md`](VERIFICATION_AND_APK_QA_GUIDE.md) para ejecutar las pruebas y el checklist QA del APK en teléfono real.
+> **Importante antes de compilar en otro computador o subir a GitHub:** Sigue [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) (JDK 21, SDK 37 / Android 17, **NDK + CMake `>= 3.22.1`**, `keystore.properties` fuera de Git y R8) y [`CODING_STANDARDS.md`](CODING_STANDARDS.md) para ejecutar las pruebas y validar el APK.
 
 ```bash
 # Puerta integral de calidad, seguridad y rendimiento (Detekt + tests + Lint + verificación Baseline Profile):

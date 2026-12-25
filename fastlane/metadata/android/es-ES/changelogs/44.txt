@@ -1,3 +1,0 @@
-• Respaldo automático a BitmapFactory en QrImageDecodeSupport si ImageDecoder falla en equipos OEM.
-• Protección ante Throwable en PdfPageViewerSession al abrir PDFs dañados sin cerrar la app.
-• Nueva suite real sobre Robolectric + Compose UI Test: SQLite WAL, SAF con fallos simulados, EXIF/GPS, compresión, PDF, QR ZXing, bóveda NX2, APK concurrente y clics reales en pantalla.

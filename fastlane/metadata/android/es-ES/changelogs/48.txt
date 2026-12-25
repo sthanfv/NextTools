@@ -1,4 +1,0 @@
-v3.1.8 (Compilación 48):
-- Bóveda local más fluida: cifra y guarda claves copiadas en segundo plano con respaldo automático al PIN/patrón.
-- Sonómetro protegido si otra app ocupa el micrófono o se revoca el permiso al iniciar.
-- Campos de clave en mensajes privados actualizados al control seguro nativo de Material 3.

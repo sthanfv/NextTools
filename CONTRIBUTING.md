@@ -17,7 +17,7 @@
 ## Cómo Preparar y Verificar tus Cambios
 
 1. Haz un *fork* del repositorio y crea una rama descriptiva.
-2. Lee [`LEEME_PRIMERO_COMPILACION.md`](LEEME_PRIMERO_COMPILACION.md) para conocer el orden de compilación.
+2. Lee [`BUILD_AND_OPTIMIZATION_STANDARDS.md`](BUILD_AND_OPTIMIZATION_STANDARDS.md) para conocer los requisitos de compilación, firma y verificación.
 3. Ejecuta las comprobaciones antes de abrir el *Pull Request*:
 
 ```bash

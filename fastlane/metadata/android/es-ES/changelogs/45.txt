@@ -1,7 +1,0 @@
-v3.1.5 (Compilación 45):
-- Detecta el Modo Avión en señal móvil y lo muestra claramente.
-- Oculta la guía de Acceso de uso automáticamente cuando ya otorgaste el permiso.
-- Barra de progreso y veredicto visual en pruebas de velocidad (Mbps y MB/s).
-- Mejor contraste y colores claros (verde, ámbar, rojo) en Chequeo rápido.
-- Menos textos cortados en títulos, subtítulos y barra de acceso avanzado Root.
-- Ajustes rápidos en un toque (Rápida, Fuerte, Máxima, Frase, PIN 6) en Claves y Mensajes.

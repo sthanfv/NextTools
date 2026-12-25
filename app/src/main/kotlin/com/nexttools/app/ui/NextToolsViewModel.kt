@@ -8,13 +8,18 @@ import android.os.VibratorManager
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexttools.app.BuildConfig
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.core.di.AppContainer
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.domain.model.LocalAlertConfig
 import com.nexttools.app.domain.model.ThemePreference
+import com.nexttools.app.domain.update.AppUpdatePolicy
+import com.nexttools.app.domain.update.AppUpdateState
 import com.nexttools.app.service.ProactiveScheduler
+import com.nexttools.app.ui.viewmodel.AppUpdateCoordinator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,13 +82,40 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
 
   val alertConfig: StateFlow<LocalAlertConfig> = container.alertPreferencesRepository.configFlow
 
+  private val appUpdateCoordinator =
+    AppUpdateCoordinator(getApplication(), viewModelScope, container.appUpdateBackend)
+  val appUpdateState: StateFlow<AppUpdateState> = appUpdateCoordinator.state
+
   init {
     viewModelScope.launch {
-      try {
-        val loaded = container.alertPreferencesRepository.ensureLoaded()
-        ProactiveScheduler.syncSchedules(getApplication(), loaded)
-      } finally {
-        _isStartupReady.value = true
+      val loaded =
+        try {
+          val cfg = container.alertPreferencesRepository.ensureLoaded()
+          ProactiveScheduler.syncSchedules(getApplication(), cfg)
+          cfg
+        } finally {
+          _isStartupReady.value = true
+        }
+      scheduleDeferredAutoUpdateCheck(loaded)
+    }
+  }
+
+  private fun scheduleDeferredAutoUpdateCheck(config: LocalAlertConfig) {
+    val shouldCheck =
+      AppUpdatePolicy.shouldRunAutoCheckOnLaunch(
+        selfUpdaterEnabled = BuildConfig.SELF_UPDATER_ENABLED && container.appUpdateBackend.isSupportedInBuild,
+        autoCheckEnabled = config.autoCheckUpdatesOnLaunch,
+        offlineModeEnabled = config.offlineModeEnabled,
+        storeOrigin = appUpdateState.value.storeOrigin,
+        lastCheckMs = config.lastUpdateCheckMs,
+        nowMs = System.currentTimeMillis(),
+      )
+    if (!shouldCheck) return
+    viewModelScope.launch {
+      delay(AUTO_UPDATE_STARTUP_DELAY_MS)
+      val current = alertConfig.value
+      if (!current.offlineModeEnabled && current.autoCheckUpdatesOnLaunch) {
+        checkForUpdates(manual = false)
       }
     }
   }
@@ -190,11 +222,54 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
       container.alertPreferencesRepository.updateAndSave { it.copy(offlineModeEnabled = enabled) }
     }
     if (enabled) {
+      appUpdateCoordinator.cancelActiveOperations()
       container.taskOrchestrator.cancelLane(com.nexttools.app.core.execution.TaskLane.NETWORK)
       showBannerMessage("Modo 100 % Offline activado: ninguna acción saldrá a Internet.")
     } else {
       showBannerMessage("Modo Offline desactivado: pruebas manuales de red habilitadas.")
     }
+  }
+
+  fun checkForUpdates(manual: Boolean = true) {
+    val cfg = alertConfig.value
+    appUpdateCoordinator.checkForUpdates(
+      manual = manual,
+      offlineModeEnabled = cfg.offlineModeEnabled,
+      cachedEtag = cfg.lastUpdateEtag,
+      onCheckRecorded = { timestampMs, etag ->
+        val updated =
+          container.alertPreferencesRepository.updateInMemory {
+            it.copy(lastUpdateCheckMs = timestampMs, lastUpdateEtag = etag)
+          }
+        viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(updated) }
+      },
+      onNotify = ::showBannerMessage,
+    )
+  }
+
+  fun downloadAndInstallUpdate() {
+    appUpdateCoordinator.downloadAndInstall(
+      offlineModeEnabled = alertConfig.value.offlineModeEnabled,
+      onNotify = ::showBannerMessage,
+    )
+  }
+
+  fun openUnknownSourcesForUpdate() = appUpdateCoordinator.openUnknownSourcesSettings(::showBannerMessage)
+
+  fun openUpdateDownloadInBrowser() = appUpdateCoordinator.openDownloadInBrowser(::showBannerMessage)
+
+  fun refreshUpdateInstallPermission() = appUpdateCoordinator.refreshInstallPermission()
+
+  fun toggleAutoCheckUpdates(enabled: Boolean) {
+    val updated =
+      container.alertPreferencesRepository.updateInMemory {
+        it.copy(autoCheckUpdatesOnLaunch = enabled)
+      }
+    viewModelScope.launch { container.alertPreferencesRepository.persistToDisk(updated) }
+    showBannerMessage(
+      if (enabled) "Aviso de actualizaciones activado: revisará 1 vez al día si no estás en Modo Offline."
+      else "Aviso automático desactivado: NextTools solo buscará actualizaciones cuando tú lo toques.",
+    )
   }
 
   fun triggerSoftHaptic() {
@@ -264,6 +339,7 @@ class NextToolsViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   companion object {
+    private const val AUTO_UPDATE_STARTUP_DELAY_MS = 2_800L
     const val EXTRA_SHORTCUT_ACTION = "com.nexttools.app.SHORTCUT_ACTION"
     const val SHORTCUT_FLASHLIGHT_SOS = "shortcut_flashlight_sos"
     const val SHORTCUT_HARDWARE_CHECK = "shortcut_hardware_check"

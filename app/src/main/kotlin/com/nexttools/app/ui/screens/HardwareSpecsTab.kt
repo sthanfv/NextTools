@@ -19,6 +19,7 @@ import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import androidx.compose.ui.platform.LocalLocale
 import com.nexttools.app.ui.components.QuickToolCatalogItem
+import com.nexttools.app.ui.viewmodel.AppUpdateBindings
 
 /**
  * Sub-pestaña 3 de Equipo: Ficha Técnica organizada en resumen Bento 2×2
@@ -29,6 +30,7 @@ fun LazyListScope.hardwareSpecsItems(
   snapshot: HardwareSnapshot,
   deviceCapabilities: DeviceCapabilitiesSnapshot,
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
+  appUpdate: AppUpdateBindings = AppUpdateBindings(),
   onNavigateToTool: ((QuickToolCatalogItem) -> Unit)? = null,
   onNotifyMessage: (String) -> Unit = {},
 ) {
@@ -167,6 +169,6 @@ fun LazyListScope.hardwareSpecsItems(
 
   // 5. Acerca de NextTools, versión oficial (SemVer + Compilación) y documentos legales 100 % offline
   item(key = "hw_specs_about_legal", contentType = "about_legal_card") {
-    AboutAndLegalCard(onNotify = onNotifyMessage, onOpenTool = onNavigateToTool)
+    AboutAndLegalCard(appUpdate = appUpdate, onNotify = onNotifyMessage, onOpenTool = onNavigateToTool)
   }
 }

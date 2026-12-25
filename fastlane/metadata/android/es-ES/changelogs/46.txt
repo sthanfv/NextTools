@@ -1,6 +1,0 @@
-v3.1.6 (Compilación 46):
-- Claves y Mensajes con estándares reales (16, 24, 32 y Poscuántica de 44 caracteres, más Frase de 6 palabras).
-- Bóveda local «Guardadas»: cada vez que copias una clave se guarda cifrada en tu teléfono y se desbloquea con tu misma huella, rostro, PIN o patrón.
-- Bloqueo contra capturas de pantalla activo dentro de Crear y Guardadas.
-- Aviso claro en modo PIN (solo para pantalla o cajero, no para cuentas web).
-- Barra inferior de 4 iconos sin línea de contorno y con sutil transparencia.

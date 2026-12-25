@@ -1,26 +1,43 @@
+# Artefactos de IDE, Gradle, Kotlin y compilación Android
 *.iml
-.gradle
-.kotlin
+.gradle/
+.kotlin/
 /local.properties
 /.idea/
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+**/build/
+/captures/
+.externalNativeBuild/
+.cxx/
 *.apk
 *.aab
+*.ap_
+*.dex
+
+# Volcados de memoria, trazas, temporales y archivos de sistema operativo
+*.hprof
+*.jfr
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Certificados, llaves privadas, firmas y secretos (prohibido subir a Git)
 *.keystore
 *.jks
-/keystore.properties
-# Certificados, llaves privadas y variables locales (protección para repositorio público)
 *.p12
 *.pfx
 *.pem
 *.key
+/keystore.properties
+google-services.json
+service-account*.json
+*credentials*.json
 .env
 .env.*
 !.env.example
-*.log
-# Capturas temporales de sesiones de diseño/IA (no forman parte del código público)
+
+# Capturas y activos temporales fuera de la aplicación
 public/assets/aistudio/

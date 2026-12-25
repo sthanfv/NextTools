@@ -1,5 +1,0 @@
-v2.9.6 — Instalador de paquetes verificado (PackageInstaller)
-
-- Instalador transaccional oficial de Android para archivos .apk, .apks, .apkm y .xapk en una sola sesión atómica con verificación fsync.
-- Comprobación previa de firma X.509 frente a la app instalada, protección anti-downgrade, compatibilidad ABI/minSdk y aviso de permisos sensibles nuevos.
-- Aislamiento del permiso REQUEST_INSTALL_PACKAGES para mantener compatibilidad estricta con Google Play Store.

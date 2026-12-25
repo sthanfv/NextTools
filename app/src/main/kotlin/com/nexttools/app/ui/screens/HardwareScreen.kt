@@ -54,6 +54,7 @@ import com.nexttools.app.ui.components.adaptiveListContentPadding
 import com.nexttools.app.ui.components.circularRevealOnKeyChange
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.NextToolsTheme
+import com.nexttools.app.ui.viewmodel.AppUpdateBindings
 
 private val HardwareSubTabs = listOf("Salud", "Escudo", "Limpieza", "Ficha")
 
@@ -133,6 +134,7 @@ fun HardwareScreen(
   onOpenPowerMonitor: () -> Unit = {},
   deepTelemetry: DeepTelemetryBindings = DeepTelemetryBindings(),
   quickProfile: QuickProfileBindings = QuickProfileBindings(),
+  appUpdate: AppUpdateBindings = AppUpdateBindings(),
   networkSnapshot: NetworkSnapshot = NetworkSnapshot(),
   onOpenNetworkStatus: () -> Unit = {},
   onNavigateToTool: ((com.nexttools.app.ui.components.QuickToolCatalogItem) -> Unit)? = null,
@@ -405,6 +407,7 @@ fun HardwareScreen(
             snapshot = snapshot,
             deviceCapabilities = deviceCapabilities,
             deepTelemetry = deepTelemetry,
+            appUpdate = appUpdate,
             onNavigateToTool = onNavigateToTool,
             onNotifyMessage = onNotifyMessage,
           )

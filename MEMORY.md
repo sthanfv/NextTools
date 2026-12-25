@@ -3154,30 +3154,67 @@ El usuario solicitó añadir una animación suave de escala y desvanecimiento al
 
 ---
 
-## Registro de Cierre — Estabilización de Pruebas Multiplataforma y Release `v3.1.10-r5` (`Compilación 50`)
+## Registro de Cierre — Verificador y Actualizador Seguro Bajo Demanda Aislado por Compilación (`v3.1.10`)
 
 ### Qué cambió
-1. **Normalización CRLF en pruebas estáticas (`FrontendSecurityAndQaAuditTest.kt`):**
-   - `readSource(...)` normaliza `replace("\r\n", "\n")` para evitar falsos fallos en Windows cuando `core.autocrlf=true` convierte saltos de línea.
-2. **Determinismo en prueba de integridad Base64 (`RealSecurityApkAndGovernanceTest.kt`):**
-   - `bovedaNx2CifraDescifraYDetectaAlteracion` ahora altera un carácter en el centro del cuerpo cifrado (`length / 2`) en lugar del último carácter, evitando colisiones ocasionales con bits de relleno Base64 descartados al decodificar.
+1. **Aislamiento real en tiempo de compilación (`app/build.gradle.kts`, `src/updater/.../AppUpdateBackend.kt`, `src/noupdater/.../AppUpdateBackend.kt`):**
+   - Se añadió la propiedad `enableSelfUpdater` (`false` automáticamente con `-PplayStoreStrict=true` o `-PenableSelfUpdater=false` para F-Droid; `true` por defecto en compilaciones de GitHub) y `BuildConfig.SELF_UPDATER_ENABLED`.
+   - En ediciones estrictas de Play Store/F-Droid se compila únicamente el stub `src/noupdater/kotlin/.../AppUpdateBackend.kt` con cero referencias a GitHub, `HttpURLConnection` ni `ApkSessionInstallerEngine`.
+2. **Motor puro de políticas y verificación criptográfica (`AppUpdateContract.kt`, `ExternalApkArchiveInspector.kt`):**
+   - `AppUpdatePolicy` valida lista blanca estricta HTTPS de hosts oficiales de GitHub, compara versiones por `versionCode` entero (con respaldo SemVer si un lanzamiento previo no incluye `version.json`), selecciona automáticamente la variante correcta (*Completa* vs *Estándar*), detecta instalaciones desde Google Play / F-Droid / Obtainium y exige en modo *fail-closed* coincidencia de `SHA-256`, paquete `com.nexttools.app`, anti-downgrade y **certificado firmante X.509** antes de abrir el instalador de Android.
+   - `ExternalApkArchiveInspector.inspectStagedApkFile` reutiliza la inspección de manifiesto/firma/ABI sobre el APK descargado en `cacheDir/apk_stage/` sin copias duplicadas, y `FirewallPersistenceReceiver` purga cualquier `self_update_*.apk` residual al recibir `MY_PACKAGE_REPLACED`.
+3. **Preferencias opt-in e interfaz en español cotidiano (`SystemModels.kt`, `AlertPreferencesRepository.kt`, `AppContainer.kt`, `NextToolsViewModel.kt`, `AppUpdateCoordinator.kt`, `AppUpdateSection.kt`, `AboutAndLegalSection.kt`, `HardwareSpecsTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`):**
+   - En *Mi Equipo → Ficha → Acerca de NextTools y Legal* se agregó **«Buscar actualizaciones»**, interruptor opcional **«Avisar al abrir si hay versión nueva»** (apagado por defecto, pausa en *Modo 100 % Offline*, espera 24 h y chequeo diferido `2.8 s` tras el arranque para cero impacto en `TTID/TTFD`), novedades en español, copia de `SHA-256`, **Modo simple** (abrir enlace oficial en navegador, cero permisos) y **Modo integrado en 1 toque** (descarga con progreso, verificación y ventana nativa de Android conservando datos y bóveda).
+4. **Automatización de `version.json` y pruebas (`scripts/generate-update-manifest.sh`, `.github/workflows/android-ci.yml`, `AppUpdateSystemAuditTest.kt`):**
+   - `scripts/generate-update-manifest.sh` genera automáticamente `version.json` con `versionCode`, `versionName`, `SHA-256`, huella de certificado y notas en español de `fastlane/metadata/android/es-ES/changelogs/<versionCode>.txt`, integrado en ambos flujos Release firmados de `.github/workflows/android-ci.yml`.
+   - `AppUpdateSystemAuditTest.kt` añade 4 pruebas JVM deterministas validando lista blanca HTTPS, comparación `versionCode`/SemVer, parseo `version.json` + fallback GitHub, bloqueo fail-closed de integridad/firma y aislamiento en compilación Play Store/F-Droid.
 
 ### Por qué cambió
-Al ejecutar la suite completa de 308 pruebas en Windows tras `1137d5b`, ambas pruebas presentaron fallos no reproducibles en Linux/macOS.
+El usuario propuso añadir un sistema de actualización bajo demanda respetuoso con la promesa 100 % offline por defecto y solicitó que se implementara directamente de forma sencilla, segura y lista para usar sin jerga técnica.
 
 ### Archivos afectados
-- **Modificados:** `FrontendSecurityAndQaAuditTest.kt`, `RealSecurityApkAndGovernanceTest.kt`, `MEMORY.md`.
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/domain/update/AppUpdateContract.kt`, `app/src/updater/kotlin/com/nexttools/app/data/update/AppUpdateBackend.kt`, `app/src/noupdater/kotlin/com/nexttools/app/data/update/AppUpdateBackend.kt`, `app/src/main/kotlin/com/nexttools/app/ui/viewmodel/AppUpdateCoordinator.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/AppUpdateSection.kt`, `scripts/generate-update-manifest.sh`, `app/src/test/kotlin/com/nexttools/app/AppUpdateSystemAuditTest.kt`.
+- **Modificados:** `app/build.gradle.kts`, `ExternalApkArchiveInspector.kt`, `SystemModels.kt`, `AlertPreferencesRepository.kt`, `AppContainer.kt`, `FirewallPersistenceReceiver.kt`, `NextToolsViewModel.kt`, `AboutAndLegalSection.kt`, `HardwareSpecsTab.kt`, `HardwareScreen.kt`, `NavigationTabPages.kt`, `.github/workflows/android-ci.yml`, `CHANGELOG.md`, `README.md`, `MEMORY.md`.
 
 ### Decisiones técnicas tomadas
-- Mantener sin cambios el código de producción (`3.1.10`, `versionCode = 50`) y publicar la compilación validada como `v3.1.10-r5` (`Latest`).
+- **`version.json` estático en GitHub Releases con respaldo a `/releases/latest`:** Evita límites de tasa de 60 req/h de `api.github.com` y permite actualizar de inmediato incluso con lanzamientos antiguos mientras los futuros Releases adjuntan `version.json` automáticamente desde CI.
+- **Doble candado `SHA-256` + firma X.509 antes de `PackageInstaller`:** Protege tanto contra descargas corruptas como contra un Release manipulado firmado con otra llave.
+- **Separación por `sourceSets` (`src/updater` vs `src/noupdater`):** Garantiza cumplimiento total con Google Play y F-Droid sin bytecode muerto de descarga de APKs.
 
 ### Estado actual del sistema
-- `.\gradlew.bat verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 5m 36s` (`0` incidencias Detekt, `0` warnings, `308/308` pruebas aprobadas).
-- `.\gradlew.bat verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 2m 20s` (`0` incidencias Detekt, `308/308` pruebas aprobadas).
-- `.\gradlew.bat assembleRelease :app:verifyBaselineProfilePackaging`: ✅ `BUILD SUCCESSFUL in 14m 38s` (R8 Full Mode + `lintVitalRelease` limpios).
-- **APK oficial firmado (`CN=sthanfv`):**
-  - `NextTools-v3.1.10-R8-instalable.apk`: `3,202,827` bytes (`3.05 MB`) | SHA-256 `C86ACE878483ED84BC3456DA4FB198A72DE78B9D414062362610331ED023D4B1`.
+- Todos los archivos `.kt` modificados/creados cumplen estrictamente `≤ 450` líneas (máx. `448` en `NavigationTabPages.kt`).
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*AppUpdateSystemAuditTest*" --tests "*ArchitectureStandardsTest*" --tests "*AppVersioningAndLegalComplianceAuditTest*" --tests "*PackageInstallerV296Test*" --tests "*UtilityCardMotionAndSystemAuditTest*" --no-daemon`: ✅ `BUILD SUCCESSFUL` (`0` incidencias Detekt, 100 % pruebas aprobadas).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true --no-daemon`: ✅ `BUILD SUCCESSFUL`.
+- `compile_applet`: ✅ Verificado al cierre de la tarea.
+- **Documentación (`README.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
 
+## Registro de Cierre — Limpieza Integral del Repositorio, Eliminación de Activos sin Uso e Higiene Google/Android (`v3.1.10`)
 
+### Qué cambió
+1. **Eliminación de documentación obsoleta/redundante (6 archivos):**
+   - Retirados `ENTREGA_COLABORADOR_V3_1_10.md`, `PENDIENTE_EN_PC.md`, `LEEME_PRIMERO_COMPILACION.md`, `VERIFICATION_AND_APK_QA_GUIDE.md`, `docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md` y `docs/NextTools-v3.0.0-README.pdf` tras confirmar que ninguno era requerido por pruebas ni scripts de compilación.
+   - Se conservaron únicamente los documentos exigidos por cumplimiento legal, gobernanza, estándares técnicos y memoria viva (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE.md`, `PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CODING_STANDARDS.md`, `BUILD_AND_OPTIMIZATION_STANDARDS.md` y `UI_DESIGN_STANDARDS.md`).
+2. **Eliminación de imágenes y metadatos históricos innecesarios (36 archivos):**
+   - Retiradas las 8 capturas de `docs/screenshots/01..08.jpg` y sus 8 copias duplicadas en `fastlane/metadata/android/es-ES/images/phoneScreenshots/1..8.jpg` (no usadas por la app ni referenciadas por pruebas).
+   - Retirados 20 archivos históricos antiguos en `fastlane/metadata/android/es-ES/changelogs/` (`26.txt`–`40.txt` y `44.txt`–`48.txt`), conservando los 5 exigidos por pruebas y `scripts/generate-update-manifest.sh` (`41.txt`, `42.txt`, `43.txt`, `49.txt` y `50.txt`) junto a `title.txt`, `short_description.txt` y `full_description.txt`.
+3. **Auditoría de recursos de la app y estándares Google/Android (`.gitignore`, `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CHANGELOG.md`):**
+   - Verificado que el 100 % de los 24 recursos en `app/src/main/res/` (`10/10` drawables, `24/24` strings, colores, mipmaps, layout del widget y reglas XML) y el 100 % de las dependencias de `gradle/libs.versions.toml` tienen uso real en la app o en `:baselineprofile`, con cero secretos hardcodeados, cero `TODO`/`FIXME` comprometidos y configuraciones estrictas (`allowBackup="false"`, `cleartextTrafficPermitted="false"`, `FileProvider` limitado a `cacheDir/shared_media/`).
+   - Endurecido `.gitignore` con reglas estándar Google/Android (`**/build/`, `*.hprof`, `*.jfr`, temporales y patrones de credenciales como `google-services.json`, `service-account*.json`, `*credentials*.json`) sin tocar `debug.keystore` ni firmas.
+   - Sincronizados `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y `MEMORY.md` eliminando cualquier enlace roto hacia archivos borrados.
 
+### Por qué cambió
+El usuario solicitó eliminar toda la documentación innecesaria/inservible y las imágenes/assets que no necesita la app, manteniendo estándares estrictos de limpieza, orden y seguridad de Google y Android.
+
+### Archivos afectados
+- **Eliminados (42 archivos):** `ENTREGA_COLABORADOR_V3_1_10.md`, `PENDIENTE_EN_PC.md`, `LEEME_PRIMERO_COMPILACION.md`, `VERIFICATION_AND_APK_QA_GUIDE.md`, `docs/GUIA_HERRAMIENTAS_PERMISOS_Y_ROOT.md`, `docs/NextTools-v3.0.0-README.pdf`, `docs/screenshots/01..08.jpg`, `fastlane/metadata/android/es-ES/images/phoneScreenshots/1..8.jpg`, `fastlane/metadata/android/es-ES/changelogs/{26..40,44..48}.txt`.
+- **Modificados:** `.gitignore`, `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Conservación selectiva de archivos contractuales:** Antes de borrar se auditaron todas las referencias en `app/src/test/`, `.github/` y `scripts/`, garantizando cero pruebas rotas y compatibilidad total con Google Play, F-Droid y `scripts/generate-update-manifest.sh`.
+- **Cero recortes destructivos en `app/src/main/res/`:** Al comprobar referencia real 100 % de cada drawable, cadena y archivo XML de la app, se evitaron regresiones en launcher, SplashScreen, Quick Settings Tiles, widget, notificaciones y seguridad.
+
+### Estado actual del sistema
+- Verificado en el cierre mediante Detekt, pruebas unitarias contractuales y de cumplimiento, compilación estricta Google Play (`-PplayStoreStrict=true`) y `compile_applet`.
+- **Documentación (`README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.

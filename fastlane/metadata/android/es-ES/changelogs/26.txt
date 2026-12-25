@@ -1,3 +1,0 @@
-• Corrección del visor PDF nativo (ARGB_8888): ahora renderiza todas las páginas sin fallos, sin parpadeo y con diagnóstico visible si un PDF externo está dañado o protegido.
-• Nuevo módulo Claves y Mensajes Privados: interfaz clara sin tecnicismos, auto-detección al pegar mensajes protegidos, doble llave opcional y cifrado multicapa NX2 (compatible con NT1).
-• Licencia oficial GNU GPL v3.0, compilación reproducible (sin DependencyInfo) y mejoras incrementales de Gradle.

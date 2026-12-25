@@ -29,11 +29,8 @@ Este documento describe la arquitectura oficial por capas, el núcleo de concurr
 ├── CODING_STANDARDS.md                           # Estándar inmutable de arquitectura, límite <= 450 líneas y obligación de documentar optimizaciones de compilado
 ├── BUILD_AND_OPTIMIZATION_STANDARDS.md           # Guía inmutable de requisitos SDK/NDK/CMake (Swappy JNI), firma R8, Baseline Profiles y checklist previo a GitHub
 ├── UI_DESIGN_STANDARDS.md                        # Estándar oficial de densidad visual, espaciado NextToolsSpacing, formas uniformes y movimiento 120 FPS
-├── LEEME_PRIMERO_COMPILACION.md                  # Índice breve de entrada rápida: qué documentos leer en orden y comandos mínimos para compilar y generar el APK
-├── VERIFICATION_AND_APK_QA_GUIDE.md              # Guía paso a paso de pruebas dirigidas, puerta exhaustiva Gradle/R8, firma del APK y checklist QA en teléfono real
 ├── PRIVACY_POLICY.md / TERMS_OF_SERVICE.md       # Política de Privacidad (cero telemetría) y Términos y Condiciones oficiales (revisión 2026.2) para Play Console, F-Droid y GitHub
-├── PENDIENTE_EN_PC.md                            # Lista de compilación JDK/SDK, activos gráficos y pasos finales exclusivos de publicación
-├── fastlane/metadata/android/es-ES/              # Metadatos y notas de versión (changelogs 26–50) para F-Droid, IzzyOnDroid y Google Play
+├── fastlane/metadata/android/es-ES/              # Metadatos mínimos y notas de versión vigentes para F-Droid, IzzyOnDroid, Google Play y version.json
 ├── CHANGELOG.md / NOTICE.md                      # Historial oficial de versiones (SemVer + versionCode) y atribución completa de licencias Open Source
 ├── README.md / ARCHITECTURE.md / MEMORY.md       # Documentación viva sincronizada en español
 ├── gradle/libs.versions.toml                     # Compose BOM 2026.12.00, Activity 1.13.1, Core 1.20.0, Lifecycle 2.11.1, Core SplashScreen 1.2.0, CameraX 1.7.0, Android Frame Pacing (Swappy) 2.1.3, Shizuku 13.1.5, ZXing 3.6.0, ProfileInstaller 1.4.1, Baseline Profile & Macrobenchmark 1.5.0, Detekt 2.0.0-alpha.8

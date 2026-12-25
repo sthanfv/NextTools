@@ -1,3 +1,0 @@
-- Nueva sección de configuración avanzada para gestionar permisos de Shizuku y Root (su) con verificación de UID en tiempo de ejecución.
-- Muestra el UID real de NextTools, Shizuku (2000 ADB o 0 Root) y Root (su), manteniendo aislamiento total en la edición Estándar.
-- Botón "Verificar UID ahora" y pruebas unitarias actualizadas.

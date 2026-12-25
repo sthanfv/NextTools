@@ -1,4 +1,0 @@
-NextTools 2.9.0 — Diagnóstico + Cura Guiada al 100 %:
-- Plan de Cura en Equipo → Salud: explica qué resta puntos, separa software vs calor/batería y abre cada solución en 1 toque.
-- Limpieza Rápida con medición real antes/después (puntos ganados y MB liberados) y scroll directo a Apps o Caché.
-- Mosaicos Bento accionables en Salud, Monitor de Energía y Wi-Fi, curas rápidas en Red → Estado, Aviso Preventivo accionable y filas limpias.

@@ -38,6 +38,7 @@ import com.nexttools.app.data.storage.AppStorageStatsRepository
 import com.nexttools.app.data.storage.DiagnosticDatabase
 import com.nexttools.app.data.storage.DuplicateFileFinder
 import com.nexttools.app.data.storage.StorageCleanerRepository
+import com.nexttools.app.data.update.AppUpdateBackend
 import com.nexttools.app.domain.model.AppSecurityAuditItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -174,6 +175,7 @@ class AppContainer(val application: Application) {
   val qrScanHistoryRepository: QrScanHistoryRepository by lazy {
     QrScanHistoryRepository(application, diagnosticDatabase)
   }
+  val appUpdateBackend: AppUpdateBackend by lazy { AppUpdateBackend(application) }
 
   /**
    * Responde de forma graduada a señales de presión de memoria del sistema (`onTrimMemory` / `onLowMemory`):

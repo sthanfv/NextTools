@@ -28,6 +28,7 @@ import com.nexttools.app.ui.NextToolsTab
 import com.nexttools.app.ui.NextToolsViewModel
 import com.nexttools.app.ui.SubTabRequest
 import com.nexttools.app.ui.components.QrHistoryBindings
+import com.nexttools.app.ui.components.rememberAppUpdateBindings
 import com.nexttools.app.domain.governance.QuickProfileBindings
 import com.nexttools.app.ui.screens.BatteryPowerMonitorScreen
 import com.nexttools.app.ui.screens.DeepTelemetryBindings
@@ -233,6 +234,7 @@ internal fun HardwareTabPage(
           onOpenAndroidShortcut = { hardwareVm.openQuickProfileShortcut(it, notify) },
         )
       },
+    appUpdate = rememberAppUpdateBindings(viewModel, alertConfig),
     networkSnapshot = quickNetworkSnapshot,
     onOpenNetworkStatus = { viewModel.navigateToTool(NextToolsTab.RED, subTab = 0) },
     onNavigateToTool = { tool ->

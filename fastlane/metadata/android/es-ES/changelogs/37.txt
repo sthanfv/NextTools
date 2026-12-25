@@ -1,3 +1,0 @@
-• Nuevo diálogo interactivo de auditoría de seguridad Wi-Fi al conectarse a redes nuevas, abiertas o débiles dentro de la app.
-• Sección de redes Wi-Fi confiables guardadas mediante huella SHA-256 local (sin guardar SSID ni IP en claro).
-• Indicador visual mejorado de privilegios (Shizuku/Root), transiciones fluidas y delegación directa al instalador del sistema para APKs externos.

@@ -92,6 +92,9 @@ data class LocalAlertConfig(
   val amoledBlackEnabled: Boolean = false,
   val smartChargeAlertEnabled: Boolean = false,
   val smartChargeTargetPercent: Int = 80,
+  val autoCheckUpdatesOnLaunch: Boolean = false,
+  val lastUpdateCheckMs: Long = 0L,
+  val lastUpdateEtag: String = "",
 )
 
 /**

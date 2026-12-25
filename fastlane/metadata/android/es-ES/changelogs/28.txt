@@ -1,5 +1,0 @@
-NextTools 2.8.4 — Pantallas más aireadas e Historial perezoso:
-- Utilidades (Opción B): Sonómetro, Fotos, PDF y Claves ahora son tarjetas plegables limpias en teléfono; la pantalla respira sin perder utilidades a un toque.
-- Claves y Mensajes sin recortes: pestañas Crear clave / Proteger texto, etiquetas cortas y barra limpia sin puntos.
-- Equipo → Salud más despejada: botón Guardar discreto arriba y mosaicos cortos.
-- Historial incremental: carga de 25 en 25 al bajar con SQLite.

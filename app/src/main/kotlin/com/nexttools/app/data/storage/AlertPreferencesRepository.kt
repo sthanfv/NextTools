@@ -115,6 +115,9 @@ class AlertPreferencesRepository(context: Context) {
     val smartChargeEnabled = prefs.getBoolean(KEY_SMART_CHARGE_ENABLED, false)
     val smartChargeTarget = prefs.getInt(KEY_SMART_CHARGE_TARGET, DEFAULT_SMART_CHARGE_PCT)
       .coerceIn(MIN_SMART_CHARGE_PCT, MAX_SMART_CHARGE_PCT)
+    val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, false)
+    val lastUpdateCheckMs = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L).coerceAtLeast(0L)
+    val lastUpdateEtag = prefs.getString(KEY_LAST_UPDATE_ETAG, "").orEmpty()
     return LocalAlertConfig(
       alertsEnabled = enabled,
       thermalThresholdCelsius = thermal,
@@ -128,6 +131,9 @@ class AlertPreferencesRepository(context: Context) {
       amoledBlackEnabled = amoledBlack,
       smartChargeAlertEnabled = smartChargeEnabled,
       smartChargeTargetPercent = smartChargeTarget,
+      autoCheckUpdatesOnLaunch = autoCheckUpdates,
+      lastUpdateCheckMs = lastUpdateCheckMs,
+      lastUpdateEtag = lastUpdateEtag,
     )
   }
 
@@ -146,6 +152,9 @@ class AlertPreferencesRepository(context: Context) {
       putBoolean(KEY_AMOLED_BLACK, sanitized.amoledBlackEnabled)
       putBoolean(KEY_SMART_CHARGE_ENABLED, sanitized.smartChargeAlertEnabled)
       putInt(KEY_SMART_CHARGE_TARGET, sanitized.smartChargeTargetPercent)
+      putBoolean(KEY_AUTO_CHECK_UPDATES, sanitized.autoCheckUpdatesOnLaunch)
+      putLong(KEY_LAST_UPDATE_CHECK_MS, sanitized.lastUpdateCheckMs)
+      putString(KEY_LAST_UPDATE_ETAG, sanitized.lastUpdateEtag)
     }
     return sanitized
   }
@@ -164,6 +173,9 @@ class AlertPreferencesRepository(context: Context) {
     private const val KEY_AMOLED_BLACK = "amoled_black_enabled"
     private const val KEY_SMART_CHARGE_ENABLED = "smart_charge_alert_enabled"
     private const val KEY_SMART_CHARGE_TARGET = "smart_charge_target_percent"
+    private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates_on_launch"
+    private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+    private const val KEY_LAST_UPDATE_ETAG = "last_update_etag"
 
     const val MIN_THERMAL_C = 36.0f
     const val MAX_THERMAL_C = 50.0f

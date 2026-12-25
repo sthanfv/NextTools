@@ -1,3 +1,0 @@
-- Nueva ventana visual «¿Qué hay de nuevo?» que aparece automáticamente al actualizar a cada versión.
-- Botón de cerrar (X) flotante fuera de la tarjeta y completamente sin fondo ni borde.
-- Pruebas unitarias en JVM y persistencia ligera en Dispatchers.IO.

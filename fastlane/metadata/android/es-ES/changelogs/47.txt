@@ -1,3 +1,0 @@
-v3.1.7 (Compilación 47):
-- Corrige el cierre inesperado al desbloquear la pestaña «Guardadas» añadiendo el permiso oficial USE_BIOMETRIC.
-- Blindaje adicional con respaldo automático al PIN/patrón del teléfono si el lector biométrico falla.

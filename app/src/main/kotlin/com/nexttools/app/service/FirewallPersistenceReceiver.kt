@@ -33,6 +33,16 @@ class FirewallPersistenceReceiver : BroadcastReceiver() {
     try {
       val future =
         restoreExecutor.submit {
+          if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching {
+              val stageDir = java.io.File(appContext.cacheDir, "apk_stage")
+              stageDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.startsWith("self_update_")) {
+                  runCatching { file.delete() }
+                }
+              }
+            }
+          }
           val shouldRestore = LocalFirewallRepository.shouldRestoreFirewallOnRestart(appContext)
           if (!shouldRestore) return@submit
           val blocked = LocalFirewallRepository.loadPersistedBlockedPackages(appContext)

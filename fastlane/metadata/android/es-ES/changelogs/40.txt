@@ -1,4 +1,0 @@
-Novedades de NextTools v3.0.0 (Compilación 40):
-• Generación Android 17 (API 37): flujo guiado para permiso Red local (Dispositivos cercanos), píldoras en vivo (Live Updates) y Modo Escritorio redimensionable.
-• Blindaje forense: validación estricta de archivos compartidos, Selector de Fotos sin permiso de galería y consultas acotadas sin QUERY_ALL_PACKAGES.
-• Auditoría estática con 0 errores, textos informativos actualizados y empaquetado Release R8 + Baseline Profile verificado.

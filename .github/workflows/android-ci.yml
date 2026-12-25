@@ -136,11 +136,15 @@ jobs:
 
           APK_SHA256="$(awk '{print $1}' "$OUT_DIR/SHA256SUMS_RELEASE.txt")"
           CERT_SHA256="$(grep -m1 'certificate SHA-256 digest:' "$OUT_DIR/FIRMA_Y_SHA256_RELEASE.txt" | awk -F': ' '{print $2}')"
+          TAG_NAME="${GITHUB_REF_NAME:-}"
+          if [[ "$TAG_NAME" != v* ]]; then TAG_NAME=""; fi
+          bash scripts/generate-update-manifest.sh "$OUT_DIR/version.json" "standard" "$APK_PATH" "$APK_SHA256" "$CERT_SHA256" "$TAG_NAME"
           {
             echo "### APK Release R8 oficial firmado (listo para teléfono)"
             echo "- **Archivo:** \`app-release.apk\`"
             echo "- **SHA-256 del archivo APK:** \`$APK_SHA256\`"
             echo "- **Huella SHA-256 del certificado firmante:** \`$CERT_SHA256\`"
+            echo "- **Manifiesto de actualización:** \`version.json\` generado automáticamente"
             echo "- **Estado de firma (\`apksigner\`):** ✅ Válida (keystore oficial)"
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
@@ -154,7 +158,7 @@ jobs:
             shred -u "$KEYSTORE_FILE" 2>/dev/null || rm -f "$KEYSTORE_FILE"
           fi
 
-      - name: Publicar artefacto APK Release R8 firmado + SHA-256 + certificado
+      - name: Publicar artefacto APK Release R8 firmado + SHA-256 + certificado + version.json
         if: steps.verificar_secretos_firma.outputs.tiene_keystore_release == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -164,6 +168,7 @@ jobs:
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/SHA256SUMS_RELEASE.txt
             app/build/outputs/apk/release/FIRMA_Y_SHA256_RELEASE.txt
+            app/build/outputs/apk/release/version.json
           if-no-files-found: error
 
       - name: Compilar y auditar Baseline Profile/R8 Release sin firma (sin secretos de producción)
@@ -299,11 +304,15 @@ jobs:
 
           APK_SHA256="$(awk '{print $1}' "$OUT_DIR/SHA256SUMS_POWER_RELEASE.txt")"
           CERT_SHA256="$(grep -m1 'certificate SHA-256 digest:' "$OUT_DIR/FIRMA_Y_SHA256_POWER_RELEASE.txt" | awk -F': ' '{print $2}')"
+          TAG_NAME="${GITHUB_REF_NAME:-}"
+          if [[ "$TAG_NAME" != v* ]]; then TAG_NAME=""; fi
+          bash scripts/generate-update-manifest.sh "$OUT_DIR/version.json" "power" "$APK_PATH" "$APK_SHA256" "$CERT_SHA256" "$TAG_NAME"
           {
             echo "### APK Release R8 Power Root oficial firmado (listo para equipos Root)"
             echo "- **Archivo:** \`app-release.apk\` (edición Power Root)"
             echo "- **SHA-256 del archivo APK:** \`$APK_SHA256\`"
             echo "- **Huella SHA-256 del certificado firmante:** \`$CERT_SHA256\`"
+            echo "- **Manifiesto de actualización:** \`version.json\` generado automáticamente"
             echo "- **Estado de firma (\`apksigner\`):** ✅ Válida (keystore oficial)"
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
@@ -317,7 +326,7 @@ jobs:
             shred -u "$KEYSTORE_FILE" 2>/dev/null || rm -f "$KEYSTORE_FILE"
           fi
 
-      - name: Publicar artefacto APK Release R8 Power Root firmado + SHA-256 + certificado
+      - name: Publicar artefacto APK Release R8 Power Root firmado + SHA-256 + certificado + version.json
         if: steps.verificar_secretos_firma_power.outputs.tiene_keystore_release == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -327,6 +336,7 @@ jobs:
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/SHA256SUMS_POWER_RELEASE.txt
             app/build/outputs/apk/release/FIRMA_Y_SHA256_POWER_RELEASE.txt
+            app/build/outputs/apk/release/version.json
           if-no-files-found: error
 
       - name: Compilar Release R8 Power Root sin firma (sin secretos de producción)

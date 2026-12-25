@@ -31,6 +31,13 @@ android {
       else -> true
     }
   val enableDirectInstaller = !playStoreStrict
+  val explicitSelfUpdater = providers.gradleProperty("enableSelfUpdater").orNull
+  val enableSelfUpdater =
+    when {
+      playStoreStrict -> false
+      explicitSelfUpdater != null -> explicitSelfUpdater.equals("true", ignoreCase = true)
+      else -> true
+    }
 
   defaultConfig {
     applicationId = "com.nexttools.app"
@@ -41,6 +48,7 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("boolean", "POWER_ROOT_ENABLED", enablePowerRoot.toString())
     buildConfigField("boolean", "DIRECT_INSTALLER_ENABLED", enableDirectInstaller.toString())
+    buildConfigField("boolean", "SELF_UPDATER_ENABLED", enableSelfUpdater.toString())
     buildConfigField(
       "String",
       "EDITION_LABEL",
@@ -52,6 +60,8 @@ android {
     getByName("main") {
       // Aislamiento estricto en tiempo de compilación: el APK estándar de Google Play jamás compila invocaciones 'su' ni escrituras sysfs
       kotlin.directories.add(if (enablePowerRoot) "src/power/kotlin" else "src/standard/kotlin")
+      // Aislamiento estricto del actualizador desde GitHub: excluido por completo en Google Play (-PplayStoreStrict=true) y F-Droid (-PenableSelfUpdater=false)
+      kotlin.directories.add(if (enableSelfUpdater) "src/updater/kotlin" else "src/noupdater/kotlin")
     }
     if (enablePowerRoot) {
       getByName("debug").manifest.srcFile("src/power/AndroidManifest.xml")
@@ -310,6 +320,8 @@ detekt {
       "src/main/kotlin",
       "src/power/kotlin",
       "src/standard/kotlin",
+      "src/updater/kotlin",
+      "src/noupdater/kotlin",
       "src/test/kotlin",
       "src/androidTest/kotlin",
     ),
