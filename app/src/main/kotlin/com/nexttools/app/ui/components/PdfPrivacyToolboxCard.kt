@@ -66,6 +66,8 @@ fun PdfPrivacyToolboxCard(
   var selectedUri by remember { mutableStateOf<Uri?>(null) }
   var report by remember { mutableStateOf<PdfMetadataAuditReport?>(null) }
   var isBusy by remember { mutableStateOf(false) }
+  var isPickerOpen by remember { mutableStateOf(false) }
+  var pendingSaveSnapshot by remember { mutableStateOf<Pair<Uri, PdfMetadataAuditReport>?>(null) }
   var lastVerification by remember { mutableStateOf<String?>(null) }
   var showViewerDialog by remember { mutableStateOf(false) }
   var externalExpandNonce by remember { mutableLongStateOf(0L) }
@@ -121,14 +123,18 @@ fun PdfPrivacyToolboxCard(
 
   val pickPdfLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      isPickerOpen = false
       if (uri != null) inspectSelectedPdf(uri, autoOpenViewer = false)
     }
 
   val saveCleanLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destUri ->
+      isPickerOpen = false
+      val snap = pendingSaveSnapshot
+      pendingSaveSnapshot = null
       val safeDest = destUri ?: return@rememberLauncherForActivityResult
-      val safeSrc = selectedUri ?: return@rememberLauncherForActivityResult
-      val safeRep = report ?: return@rememberLauncherForActivityResult
+      val safeSrc = snap?.first ?: selectedUri ?: return@rememberLauncherForActivityResult
+      val safeRep = snap?.second ?: report ?: return@rememberLauncherForActivityResult
       if (!opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
       isBusy = true
       coroutineScope.launch {
@@ -170,8 +176,12 @@ fun PdfPrivacyToolboxCard(
     modifier = modifier,
   ) {
     TactileFilledTonalButton(
-      onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
-      enabled = !isBusy,
+      onClick = {
+        if (isBusy || isPickerOpen) return@TactileFilledTonalButton
+        isPickerOpen = true
+        pickPdfLauncher.launch(arrayOf("application/pdf"))
+      },
+      enabled = !isBusy && !isPickerOpen,
       modifier = Modifier.fillMaxWidth(),
       contentPadding = CompactButtonPadding,
       hapticType = TactileFeedbackType.CONFIRM,
@@ -216,8 +226,13 @@ fun PdfPrivacyToolboxCard(
         AdaptiveActionRow(
           primary = { mod ->
             TactileButton(
-              onClick = { saveCleanLauncher.launch(PdfPrivacyToolboxEngine.suggestCleanFileName(current.fileName)) },
-              enabled = !isBusy,
+              onClick = {
+                if (isBusy || isPickerOpen) return@TactileButton
+                pendingSaveSnapshot = currentUri to current
+                isPickerOpen = true
+                saveCleanLauncher.launch(PdfPrivacyToolboxEngine.suggestCleanFileName(current.fileName))
+              },
+              enabled = !isBusy && !isPickerOpen,
               modifier = mod,
               contentPadding = CompactButtonPadding,
             ) {

@@ -328,12 +328,14 @@ object PowerRootGuard {
     rawOutput: String,
     hardwareRootOfTrust: HardwareRootOfTrust? = null,
     rootActive: Boolean = false,
+    attestationEvidence: HardwareAttestationEvidence? = null,
   ): RootKernelIntegrityInfo {
     val map = parseKeyValueMap(rawOutput)
     return HardwareBootAttestationReader.resolveBootIntegrityVerdict(
       map = map,
       hardwareRootOfTrust = hardwareRootOfTrust,
       rootActive = rootActive,
+      attestationEvidence = attestationEvidence,
     )
   }
 

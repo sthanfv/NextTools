@@ -2990,5 +2990,92 @@ Respuesta directa a la solicitud urgente del usuario (*«Jummm auditoría forere
 - `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
 - **Documentación (`CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`, `walkthrough.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Indicador Visual de Privacidad (`FLAG_SECURE`) en Bóveda y Prueba Diagnóstica Anti-Bypass `suhide`/Magisk (`v3.1.10`)
+
+### Qué cambió
+Se ejecutaron dos mejoras quirúrgicas dentro de las superficies existentes de Bóveda e Integridad sin añadir pantallas ni dependencias externas:
+
+1. **Indicador visual verificable del estado de privacidad de pantalla (`VaultClipboardSupport.kt`, `PasswordAndVaultCard.kt`):**
+   - Añadido `enum class ScreenPrivacyFlagState { PROTECTED, STANDBY, OVERRIDDEN_OR_UNAVAILABLE }`, `WindowSecureFlagCoordinator.stateRevision: StateFlow<Long>`, `resolveVisualState(...)` e `inspectWindowState(window, expectProtectedNow)` leyendo directamente el bit real `WindowManager.LayoutParams.FLAG_SECURE` en `window.attributes.flags`.
+   - Añadido `VaultScreenPrivacyBanner` (`Modifier.testTag("vault_secure_flag_indicator")`) debajo de las pestañas *Crear / Cifrar / Guardadas* en `PasswordAndVaultCard.kt` (`436` líneas), reaccionando a `stateRevision` y a eventos `ON_RESUME`:
+     - **Anticapturas activo (`FLAG_SECURE`)** cuando el coordinador espera protección y la ventana refleja el bit real.
+     - **Anticapturas en espera (`Automático`)** cuando la sub-pestaña *Cifrar* aún no contiene texto o llaves.
+     - **Anticapturas no reflejado (`Revisar`)** si la app solicitó `FLAG_SECURE` pero una ROM o módulo externo (p. ej. *DisableFlagSecure* / LSPosed) anuló el bit en la ventana.
+
+2. **Prueba diagnóstica avanzada anti-bypass `suhide`/Magisk/System Integrity (`SystemIntegrityBypassAuditor.kt`, `HardwareBootAttestationReader.kt`, `PowerRootGuard.kt`, `RootDeepTelemetryReader.kt`, `DeepTelemetryModels.kt`, `HardwarePrivilegedTelemetryCards.kt`, `SystemIntegrityBypassDiagnosticTest.kt`):**
+   - Creado `SystemIntegrityBypassAuditor.kt` (`368` líneas, 100 % JVM-testable, cero `su`) con 7 vectores cruzados:
+     1. `prop_vs_cmdline`: contradicciones `getprop` (`resetprop`) frente a `/proc/cmdline` y `/proc/bootconfig` + conflicto interno AVB Naranja/bloqueado.
+     2. `tee_attestation`: cruce hardware TEE/StrongBox + auditoría de cadena X.509 (`HardwareAttestationEvidence`: hoja autofirmada, cadena truncada o raíz `software`/`fake`/`test-keys`/`\btest\b` sin falso positivo con la palabra *Attestation*).
+     3. `mount_namespace`: detección en `/proc/1/mountinfo` y `/proc/self/mountinfo` de `suhide`, `magisk`, `zygisk`, `debug_ramdisk`, `ksu`, `apatch`, `susfs` y superposiciones `overlay`/`tmpfs` sobre `/system/bin`, `/vendor`, `/product`.
+     4. `proc_maps`: detección en `/proc/self/maps` de `suhide`, `zygisk`, `riru`, `lsposed`, `edxposed`, `xposed`, `magisk`, `frida`, `libinject`.
+     5. `build_vbmeta`: `test-keys`, `ro.debuggable=1`, `ro.secure=0`, `userdebug`/`eng` y digest `ro.boot.vbmeta.digest` vacío (`MISSING`), en ceros o no SHA-256 junto a `verifiedbootstate=green`.
+     6. `stealth_modules`: módulos de ocultación en `/data/adb/modules` (`suhide`, `shamiko`, `zygisk`, `playintegrity`, `pif`, `trickystore`, `tricky_store`, `susfs`, `lsposed`, `disableflagsecure`, `flagsecure`, `hide`) y rastros `/data/adb/*`.
+     7. `root_paradox`: paradoja lógica de Root activo (`uid=0`) con estado oficial bloqueado/Verde (+ SELinux Enforcing).
+   - Ampliado `RootDeepTelemetryReader.KERNEL_SCRIPT` (solo flavor Power) con lectura de solo lectura de estos artefactos (`vbmeta_digest` usa centinela `MISSING` cuando está vacío para preservar la señal en `parseKeyValueMap`).
+   - Integrado en `HardwarePrivilegedTelemetryCards.kt` (`438` líneas tras compactar `ProcessActionButtons` para cumplir `≤ 450` líneas) con la fila **«Auditoría anti-bypass»** y el bloque desplegable **«Pruebas suhide / Magisk / Integrity (7)»** (`integrity_bypass_diagnostics_list`).
+   - Añadida suite JVM `SystemIntegrityBypassDiagnosticTest.kt` (5 pruebas cubriendo Magisk/`resetprop` + TEE, `suhide`/OverlayFS/Zygisk/LSPosed/keybox falso, paradoja de sigilo total bajo Root, dispositivo stock limpio sin falsos positivos y estados/wiring del indicador `FLAG_SECURE` + aislamiento Play Store).
+
+### Por qué cambió
+El usuario solicitó explícitamente: (1) un indicador visual claro en la interfaz de la Bóveda que confirme si el flag anticapturas (`FLAG_SECURE`) está realmente activo o fue anulado externamente, y (2) una prueba diagnóstica avanzada para validar bypasses de `suhide`/Magisk en la lectura del Bootloader y System Integrity.
+
+### Archivos afectados
+- **Nuevos:** `app/src/main/kotlin/com/nexttools/app/core/privilege/SystemIntegrityBypassAuditor.kt`, `app/src/test/kotlin/com/nexttools/app/SystemIntegrityBypassDiagnosticTest.kt`.
+- **Modificados:** `app/src/main/kotlin/com/nexttools/app/ui/components/VaultClipboardSupport.kt`, `app/src/main/kotlin/com/nexttools/app/ui/components/PasswordAndVaultCard.kt`, `app/src/main/kotlin/com/nexttools/app/domain/model/DeepTelemetryModels.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/HardwareBootAttestationReader.kt`, `app/src/main/kotlin/com/nexttools/app/core/privilege/PowerRootGuard.kt`, `app/src/power/kotlin/com/nexttools/app/data/privilege/RootDeepTelemetryReader.kt`, `app/src/main/kotlin/com/nexttools/app/ui/screens/HardwarePrivilegedTelemetryCards.kt`, `CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- **Lectura real del bit `window.attributes.flags` en el indicador de la Bóveda:** Permite informar con transparencia no solo si la app solicitó `FLAG_SECURE`, sino también si una ROM personalizada o módulo de ocultación despojó el flag en tiempo de ejecución.
+- **Filtro `TEST_WORD_REGEX = Regex("\\btest\\b")` en auditoría X.509:** Detectado y corregido durante pruebas unitarias al comprobar que `"Attestation"` contenía la subcadena `"test"`, evitando falsos positivos en raíces legítimas `CN=Google Hardware Attestation Root`.
+- **Compactación de `ProcessActionButtons` en `HardwarePrivilegedTelemetryCards.kt`:** Redujo el archivo de `455` a `438` líneas manteniendo intacta la regla estricta `≤ 450` líneas por archivo `.kt`.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*SystemIntegrityBypassDiagnosticTest*" --tests "*DeepTelemetryAuditTest*" --tests "*Patch3110*" --tests "*Patch319*" --tests "*ArchitectureStandardsTest*"`: ✅ `BUILD SUCCESSFUL` (`34/34` pruebas aprobadas, `0` incidencias Detekt sintácticas y de tipos, `0` advertencias de compilación).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL` (`src/standard/` 100 % libre de `su`/`ProcessBuilder`).
+- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
+- **Documentación (`CHANGELOG.md`, `ARCHITECTURE.md`, `ENTREGA_COLABORADOR_V3_1_10.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
+
+---
+
+## Registro de Cierre — Auditoría Forense de Hacking Ético, Frontend, Estado y QA DevSecOps (`v3.1.10`)
+
+### Qué cambió
+Se ejecutó una auditoría integral de hacking ético y QA DevSecOps enfocada en flujos Frontend (Jetpack Compose), gestión de estado/almacenamiento local, validación de esquemas URI/Intent, condiciones de carrera táctiles y exposición en producción, remediando **6 hallazgos verificados** con su correspondiente suite de pruebas PoC:
+
+1. **Bypass de re-auditoría QR SQLite y validación estricta de URI (`QrScanHistoryRepository.kt`, `QrScannerResultCards.kt`, `QrPayloadParsers.kt`):**
+   - `parseHistoryEntry` aplica política *fail-closed* (`strictestRisk(reAudited.securityRisk, storedRisk)`), combina advertencias y **jamás** confía en `actionableUrl` persistido en JSON (siempre lo deriva de la re-auditoría actual).
+   - `openActionableUrl` valida con `QrPayloadParsers.isStrictExternalUriSafe` (bloqueo de `\`, caracteres de control decodificados, discrepancia entre `java.net.URI` y `android.net.Uri` y `mailto:?attach=`) y re-audita el objetivo antes de lanzar `Intent.ACTION_VIEW`.
+2. **Carrera asíncrona de renderizado QR y fuga de `urlInput` en `Bundle` (`QrGeneratorCard.kt`):**
+   - `urlInput` migró de `rememberSaveable` a RAM exclusiva (`remember`), `generatedBitmap` se invalida inmediatamente (`null`) al cambiar `generatedPayload`, y `isRenderingQr` deshabilita *Guardar PNG* y *Compartir* hasta finalizar el renderizado vigente.
+3. **Higiene de secretos en RAM y concurrencia en Bóveda (`PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`):**
+   - `PasswordAndVaultCard` rota `generatedSecret` en `ON_STOP` y bloquea guardados duplicados al pulsar *Copiar* con `copySaveLock` (`AtomicBoolean`) + `isSavingCopy`.
+   - `SavedPasswordsVaultSection` borra `searchQuery` y `editingLabel` en `lockVaultInMemory()`, serializa `loadUnlockedEntries()` frente a `runVaultMutation()` cancelando trabajos previos y verifica `!LocalPasswordVaultStore.hasSavedFile(context)` tras `clearAll`.
+4. **Endurecimiento de esquemas `mailto:`, `geo:` y `sms:`/`smsto:` (`BarcodeSecurityAnalyzer.kt`, `QrPayloadParsers.kt`):**
+   - Bloqueo de caracteres de control codificados iterativamente (`%0d%0a` / `%250d%250a`) y parámetros `attach=`/`attachment=` en `mailto:`, más exigencia de destinatario telefónico válido (`isSafePhoneRecipient`) en `sms:`/`smsto:`.
+5. **Protección de flujos SAF y acciones destructivas QA (`PdfPrivacyToolboxCard.kt`, `PhotoExifPrivacyCard.kt`, `RecordsScreen.kt`):**
+   - Candados `isPickerOpen` y snapshots inmutables (`pendingSaveSnapshot`) al abrir selectores SAF en PDF y Fotos, más anti-rebote (`runDebouncedAction` de 650 ms) en vaciado y exportaciones de `RecordsScreen`.
+6. **Ampliación del redactor privado (`ExportPrivacyRedactor.kt`):**
+   - Incorporación de claves sensibles (`wifiPassword`, `password`, `secret`, `token`, `accessToken`, `apiKey`, `email`, `phone`, `hostname`) y enmascaramiento inline de `https://user:pass@`, `Bearer <token>` y parámetros `?token=`/`?api_key=`.
+7. **Pruebas PoC automatizadas (`FrontendSecurityAndQaAuditTest.kt`):**
+   - 9 pruebas unitarias deterministas cubriendo los 6 hallazgos y sus contratos estructurales.
+
+### Por qué cambió
+El usuario solicitó una auditoría forense exhaustiva de hacking ético y QA DevSecOps sobre Frontend, gestión de estado, seguridad cliente, condiciones de carrera y exposición en producción, con remediaciones aplicables directamente al código y pruebas de integración/regresión.
+
+### Archivos afectados
+- **Nuevo:** `app/src/test/kotlin/com/nexttools/app/FrontendSecurityAndQaAuditTest.kt`.
+- **Modificados:** `QrScanHistoryRepository.kt`, `QrScannerResultCards.kt`, `BarcodeSecurityAnalyzer.kt`, `QrPayloadParsers.kt`, `QrGeneratorCard.kt`, `PasswordAndVaultCard.kt`, `SavedPasswordsVaultSection.kt`, `PdfPrivacyToolboxCard.kt`, `PhotoExifPrivacyCard.kt`, `RecordsScreen.kt`, `ExportPrivacyRedactor.kt`, `CHANGELOG.md`, `MEMORY.md`, `walkthrough.md`.
+
+### Decisiones técnicas tomadas
+- **Política *fail-closed* en lectura SQLite QR:** El JSON histórico nunca puede relajar el nivel de riesgo ni inyectar un enlace ejecutable distinto del payload crudo re-auditado por las reglas actuales.
+- **Data class tipada `VaultPrivacyBannerSpec` en `PasswordAndVaultCard.kt`:** Mantuvo el archivo en `435` líneas (bajo la norma `≤ 450`) sin recurrir a `Any` ni casts inseguros.
+- **Verificación de exposición en producción:** Confirmados sanos `allowBackup="false"`, `cleartextTrafficPermitted="false"`, `FileProvider` confinado a `cacheDir/shared_media/`, `R8` (`isMinifyEnabled = true`, `isShrinkResources = true`, recorte de `Log.v/d/i`, `Log.w` de `PdfPageViewerSession` acotado a `BuildConfig.DEBUG`), `DebugProbesKt.bin` excluido y cero secretos o `TODO` comprometidos en código.
+
+### Estado actual del sistema
+- `./gradlew :app:detekt :app:detektDebug :app:testDebugUnitTest --tests "*FrontendSecurityAndQaAuditTest*" --tests "*SystemIntegrityBypassDiagnosticTest*" --tests "*DeepTelemetryAuditTest*" --tests "*Patch3110*" --tests "*Patch319*" --tests "*ArchitectureStandardsTest*" --tests "*Qr*"`: ✅ `BUILD SUCCESSFUL` (100 % pruebas aprobadas, `0` incidencias Detekt, límite `≤ 450` líneas validado).
+- `./gradlew :app:compileDebugKotlin -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL`.
+- `compile_applet`: ✅ `Build succeeded - the applet is compiled`.
+- **Documentación (`CHANGELOG.md`, `MEMORY.md`, `walkthrough.md`):** ✅ 100 % sincronizada en español.
+
 
 

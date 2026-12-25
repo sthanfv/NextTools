@@ -228,8 +228,22 @@ data class RootGpuLiveInfo(
 )
 
 /**
+ * Resultado individual de una prueba diagnóstica anti-bypass (suhide, Magisk, Zygisk,
+ * TrickyStore o camuflaje de propiedades del sistema) sobre la integridad del arranque.
+ */
+@Immutable
+data class IntegrityBypassCheckItem(
+  val id: String,
+  val title: String,
+  val statusLabel: String,
+  val detail: String,
+  val suspicious: Boolean,
+)
+
+/**
  * Integridad del núcleo, SELinux, arranque verificado y estado del gestor de arranque / Bootloader
- * mediante cruce de propiedades del sistema, parámetros del núcleo y atestación hardware TEE.
+ * mediante cruce de propiedades del sistema, parámetros del núcleo, atestación hardware TEE
+ * y pruebas diagnósticas anti-bypass (suhide/Magisk/Zygisk).
  */
 @Immutable
 data class RootKernelIntegrityInfo(
@@ -239,6 +253,8 @@ data class RootKernelIntegrityInfo(
   val verifiedBootState: String = "No disponible",
   val bootloaderLockedLabel: String = "No disponible",
   val integrityVerificationNote: String = "",
+  val bypassAuditSummary: String = "",
+  val bypassChecks: List<IntegrityBypassCheckItem> = emptyList(),
 )
 
 /**

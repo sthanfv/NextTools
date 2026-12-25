@@ -80,6 +80,10 @@ fun PhotoExifPrivacyCard(
   var cleanOptions by remember { mutableStateOf(PhotoMetadataCleanOptions()) }
   var lastVerificationSummary by remember { mutableStateOf<String?>(null) }
   var isProcessing by remember { mutableStateOf(false) }
+  var isPickerOpen by remember { mutableStateOf(false) }
+  var pendingSaveSnapshot by remember {
+    mutableStateOf<Triple<Uri, PhotoExifAuditReport, PhotoMetadataCleanOptions>?>(null)
+  }
   var externalExpandNonce by remember { mutableLongStateOf(0L) }
 
   fun inspectPhotoUri(uri: Uri) {
@@ -129,13 +133,18 @@ fun PhotoExifPrivacyCard(
 
   val pickPhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      isPickerOpen = false
       if (uri != null) inspectPhotoUri(uri)
     }
 
   val saveCleanLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { destUri ->
-      val src = selectedPhotoUri
-      val rep = auditReport
+      isPickerOpen = false
+      val snap = pendingSaveSnapshot
+      pendingSaveSnapshot = null
+      val src = snap?.first ?: selectedPhotoUri
+      val rep = snap?.second ?: auditReport
+      val opts = snap?.third ?: cleanOptions
       val hasRequiredInputs = destUri != null && src != null && rep != null
       if (!hasRequiredInputs || !opLock.compareAndSet(false, true)) return@rememberLauncherForActivityResult
       isProcessing = true
@@ -148,7 +157,7 @@ fun PhotoExifPrivacyCard(
               operationName = "guardar la foto limpia",
               timeoutMs = SafVerifiedDocumentWriter.DEFAULT_WRITE_TIMEOUT_MS,
             ) { out ->
-              PhotoExifPrivacyEngine.writeCleanPhotoAndVerifyToStream(context, src, rep, out, cleanOptions)
+              PhotoExifPrivacyEngine.writeCleanPhotoAndVerifyToStream(context, src, rep, out, opts)
             }
           when (outcome) {
             is SafWriteResult.Verified -> {
@@ -177,8 +186,10 @@ fun PhotoExifPrivacyCard(
     externalExpandNonce = externalExpandNonce,
   ) {
     TactileFilledTonalButton(
-      enabled = !isProcessing,
+      enabled = !isProcessing && !isPickerOpen,
       onClick = {
+        if (isProcessing || isPickerOpen) return@TactileFilledTonalButton
+        isPickerOpen = true
         pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
       },
       modifier = Modifier.fillMaxWidth(),
@@ -264,12 +275,15 @@ fun PhotoExifPrivacyCard(
       }
 
       Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
-      val canClean = !isProcessing && cleanOptions.hasAnySelection
+      val canClean = !isProcessing && !isPickerOpen && cleanOptions.hasAnySelection
       AdaptiveActionRow(
         primary = { mod ->
           TactileButton(
             enabled = canClean,
             onClick = {
+              if (!canClean) return@TactileButton
+              pendingSaveSnapshot = Triple(srcUri, report, cleanOptions)
+              isPickerOpen = true
               val fileName = "foto_limpia_${System.currentTimeMillis()}.${report.fileExtension}"
               saveCleanLauncher.launch(fileName)
             },

@@ -110,6 +110,11 @@ fun RecordsScreen(
   var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
   var expandedDays by remember { mutableStateOf<Set<Long>?>(null) }
   var expandedLimitDays by remember { mutableStateOf<Set<Long>>(emptySet()) }
+  var lastActionAtMs by remember { mutableStateOf(0L) }
+  val runDebouncedAction: (() -> Unit) -> Unit = { action ->
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (now - lastActionAtMs >= 650L) { lastActionAtMs = now; action() }
+  }
 
   LaunchedEffect(listState, hasMoreRecords, isLoadingMoreRecords) {
     if (!hasMoreRecords || isLoadingMoreRecords) return@LaunchedEffect
@@ -182,9 +187,10 @@ fun RecordsScreen(
         )
       },
       confirmButton = {
-        TactileButton(onClick = { showClearConfirmDialog = false; onClearAllRecords() }, hapticType = TactileFeedbackType.REJECT) {
-          Text("Sí, vaciar", style = MaterialTheme.typography.labelLarge)
-        }
+        TactileButton(
+          onClick = { runDebouncedAction { showClearConfirmDialog = false; onClearAllRecords() } },
+          hapticType = TactileFeedbackType.REJECT,
+        ) { Text("Sí, vaciar", style = MaterialTheme.typography.labelLarge) }
       },
       dismissButton = { TactileTextButton(onClick = { showClearConfirmDialog = false }) { Text("Cancelar", style = MaterialTheme.typography.labelLarge) } },
     )
@@ -218,18 +224,18 @@ fun RecordsScreen(
             )
             TactileSwitch(checked = redactSensitiveOnExport, onCheckedChange = onToggleRedactSensitiveOnExport)
           }
-          TactileFilledTonalButton(onClick = onExportPdfReport, modifier = Modifier.fillMaxWidth()) {
+          TactileFilledTonalButton(onClick = { runDebouncedAction(onExportPdfReport) }, modifier = Modifier.fillMaxWidth()) {
             Text("Exportar informe PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
           }
           Spacer(modifier = Modifier.height(10.dp))
           AdaptiveActionRow(
             primary = { mod ->
-              TactileOutlinedButton(onClick = onExportCsvFile, modifier = mod, contentPadding = CompactButtonPadding) {
+              TactileOutlinedButton(onClick = { runDebouncedAction(onExportCsvFile) }, modifier = mod, contentPadding = CompactButtonPadding) {
                 Text("Excel (CSV)", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
               }
             },
             secondary = { mod ->
-              TactileOutlinedButton(onClick = onExportJsonFile, modifier = mod, contentPadding = CompactButtonPadding) {
+              TactileOutlinedButton(onClick = { runDebouncedAction(onExportJsonFile) }, modifier = mod, contentPadding = CompactButtonPadding) {
                 Text("JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
               }
             },

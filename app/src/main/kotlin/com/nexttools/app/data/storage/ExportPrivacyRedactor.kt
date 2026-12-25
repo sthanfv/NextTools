@@ -21,6 +21,15 @@ object ExportPrivacyRedactor {
       "altitudM",
       "wifiSsid",
       "wifiBssid",
+      "wifiPassword",
+      "password",
+      "secret",
+      "token",
+      "accessToken",
+      "apiKey",
+      "email",
+      "phone",
+      "hostname",
       "ipv4Local",
       "ipPublica",
       "gatewayIp",
@@ -39,6 +48,9 @@ object ExportPrivacyRedactor {
     )
   private val GPS_PAIR_REGEX = Regex("-?\\d{1,2}\\.\\d{3,}\\s*,\\s*-?\\d{1,3}\\.\\d{3,}")
   private val WIFI_PASS_INLINE_REGEX = Regex("(?i)(;P:)([^;\\r\\n]+)")
+  private val URL_CREDENTIALS_REGEX = Regex("(?i)(https?://)([^/\\s@]+@)")
+  private val BEARER_TOKEN_REGEX = Regex("(?i)(Bearer\\s+)([A-Za-z0-9._~+/=-]{8,})")
+  private val QUERY_SECRET_REGEX = Regex("(?i)([?&](?:token|access_token|api_key|apikey|key|secret|password|auth)=)([^&#\\s]+)")
 
   /**
    * Devuelve una copia de [obj] con los campos de ubicación y topología de red sustituidos por
@@ -90,6 +102,9 @@ object ExportPrivacyRedactor {
   fun redactSummaryText(text: String): String =
     text
       .replace(WIFI_PASS_INLINE_REGEX, "$1$REDACTED_PLACEHOLDER")
+      .replace(URL_CREDENTIALS_REGEX, "$1$REDACTED_PLACEHOLDER@")
+      .replace(BEARER_TOKEN_REGEX, "$1$REDACTED_PLACEHOLDER")
+      .replace(QUERY_SECRET_REGEX, "$1$REDACTED_PLACEHOLDER")
       .replace(GPS_PAIR_REGEX, REDACTED_PLACEHOLDER)
       .replace(MAC_BSSID_REGEX, REDACTED_PLACEHOLDER)
       .replace(IPV4_REGEX, REDACTED_PLACEHOLDER)

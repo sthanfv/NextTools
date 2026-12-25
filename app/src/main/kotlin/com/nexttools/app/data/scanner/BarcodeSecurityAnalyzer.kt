@@ -192,16 +192,19 @@ object BarcodeSecurityAnalyzer {
     safeCategory: String,
     safeSummary: String,
   ): QrBarcodeAuditResult {
-    val hasControl = raw.any { it.code < 0x20 || it.code == 0x7F }
+    val hasControl = QrPayloadParsers.hasDecodedControlChars(raw) || raw.contains('\\')
+    val suspiciousMailto = expectedScheme == "mailto" && QrPayloadParsers.hasSuspiciousMailtoQuery(raw)
     val parsed = runCatching { URI(raw) }.getOrNull()
     val payload = raw.substringAfter(':', "").substringBefore('?').trim()
-    val valid = !hasControl && parsed != null && parsed.scheme.equals(expectedScheme, ignoreCase = true) && payload.isNotEmpty()
+    val valid =
+      !hasControl && !suspiciousMailto && parsed != null &&
+        parsed.scheme.equals(expectedScheme, ignoreCase = true) && payload.isNotEmpty()
     return if (!valid) {
       QrBarcodeAuditResult(
         rawValue = raw, formatLabel = formatLabel, semanticCategory = "$safeCategory (URI inválido)",
         securityRisk = SecurityRiskLevel.ALTO,
-        securitySummary = "Riesgo alto: el esquema $expectedScheme: está malformado o contiene caracteres de control.",
-        securityWarnings = listOf("Contenido bloqueado para evitar inyección o redirecciones inesperadas."),
+        securitySummary = "Riesgo alto: el esquema $expectedScheme: contiene inyección de cabeceras, adjuntos o formato inválido.",
+        securityWarnings = listOf("Contenido bloqueado para evitar inyección o acceso indebido a archivos locales."),
         actionableUrl = null,
       )
     } else {
@@ -224,9 +227,7 @@ object BarcodeSecurityAnalyzer {
     return when {
       isUssdOrMmi || isDoubleEncoded || hasControl ->
         QrBarcodeAuditResult(
-          rawValue = raw,
-          formatLabel = formatLabel,
-          semanticCategory = "Código USSD / servicio telefónico",
+          rawValue = raw, formatLabel = formatLabel, semanticCategory = "Código USSD / servicio telefónico",
           securityRisk = SecurityRiskLevel.ALTO,
           securitySummary = "Riesgo alto: bloqueado código USSD/MMI, doble codificación o caracteres de control.",
           securityWarnings = listOf("Contiene símbolos de servicio (* o #), codificación anidada o caracteres no permitidos."),
@@ -234,9 +235,7 @@ object BarcodeSecurityAnalyzer {
         )
       hasDialerInjection ->
         QrBarcodeAuditResult(
-          rawValue = raw,
-          formatLabel = formatLabel,
-          semanticCategory = "Llamada con tonos DTMF/pausa",
+          rawValue = raw, formatLabel = formatLabel, semanticCategory = "Llamada con tonos DTMF/pausa",
           securityRisk = SecurityRiskLevel.REVISION,
           securitySummary = "Precaución: el número contiene pausas o tonos DTMF automáticos tras marcar.",
           securityWarnings = listOf("Revisa el número completo antes de marcar (contiene ',' o ';')."),
@@ -244,9 +243,7 @@ object BarcodeSecurityAnalyzer {
         )
       !QrPayloadParsers.isSafePhoneRecipient(fullyDecoded) ->
         QrBarcodeAuditResult(
-          rawValue = raw,
-          formatLabel = formatLabel,
-          semanticCategory = "Teléfono con formato inusual",
+          rawValue = raw, formatLabel = formatLabel, semanticCategory = "Teléfono con formato inusual",
           securityRisk = SecurityRiskLevel.REVISION,
           securitySummary = "Precaución: el número contiene caracteres ajenos a un teléfono estándar.",
           securityWarnings = listOf("Se bloqueó la apertura directa; verifica el número manualmente."),
@@ -254,9 +251,7 @@ object BarcodeSecurityAnalyzer {
         )
       else ->
         QrBarcodeAuditResult(
-          rawValue = raw,
-          formatLabel = formatLabel,
-          semanticCategory = "Acción de llamada",
+          rawValue = raw, formatLabel = formatLabel, semanticCategory = "Acción de llamada",
           securityRisk = SecurityRiskLevel.SEGURO,
           securitySummary = "Acceso directo de llamada telefónica sin códigos ocultos.",
           actionableUrl = "tel:${fullyDecoded.filter { it.isDigit() || it == '+' }}",
@@ -270,26 +265,31 @@ object BarcodeSecurityAnalyzer {
     val onceDecoded = QrPayloadParsers.decodePercentBasic(recipientRaw)
     val fullyDecoded = QrPayloadParsers.decodePercentIteratively(recipientRaw)
     val isDoubleEncoded = onceDecoded != fullyDecoded
-    val hasControl = QrPayloadParsers.hasControlChars(raw) || QrPayloadParsers.hasControlChars(fullyDecoded)
+    val hasControl = QrPayloadParsers.hasDecodedControlChars(raw) || QrPayloadParsers.hasControlChars(fullyDecoded)
     val hasUssd =
       fullyDecoded.contains('*') || fullyDecoded.contains('#') || recipientRaw.contains('*') || recipientRaw.contains('#')
     if (hasUssd || isDoubleEncoded || hasControl) {
       return QrBarcodeAuditResult(
-        rawValue = raw,
-        formatLabel = formatLabel,
-        semanticCategory = "Código USSD / servicio en esquema SMS",
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = "Código USSD / servicio en esquema SMS",
         securityRisk = SecurityRiskLevel.ALTO,
         securitySummary = "Riesgo alto: bloqueado destinatario con símbolos de servicio, doble codificación o caracteres de control.",
         securityWarnings = listOf("El destinatario contiene símbolos USSD/MMI (* o #) o codificación sospechosa."),
         actionableUrl = null,
       )
     }
+    if (recipientRaw.isEmpty() || !QrPayloadParsers.isSafePhoneRecipient(fullyDecoded)) {
+      return QrBarcodeAuditResult(
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = "SMS con destinatario inválido",
+        securityRisk = SecurityRiskLevel.REVISION,
+        securitySummary = "Precaución: el destinatario SMS está vacío o contiene caracteres no telefónicos.",
+        securityWarnings = listOf("Se bloqueó la apertura directa; verifica el número manualmente."),
+        actionableUrl = null,
+      )
+    }
     val hasPrefilledBody = payload.contains(':') || payload.contains("body=", ignoreCase = true)
     return if (hasPrefilledBody) {
       QrBarcodeAuditResult(
-        rawValue = raw,
-        formatLabel = formatLabel,
-        semanticCategory = "Mensaje SMS prellenado",
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = "Mensaje SMS prellenado",
         securityRisk = SecurityRiskLevel.REVISION,
         securitySummary = "Precaución: el código incluye destinatario y texto SMS prellenado.",
         securityWarnings = listOf("Verifica el número y el contenido antes de enviar el SMS."),
@@ -297,9 +297,7 @@ object BarcodeSecurityAnalyzer {
       )
     } else {
       QrBarcodeAuditResult(
-        rawValue = raw,
-        formatLabel = formatLabel,
-        semanticCategory = "Acción de SMS",
+        rawValue = raw, formatLabel = formatLabel, semanticCategory = "Acción de SMS",
         securityRisk = SecurityRiskLevel.SEGURO,
         securitySummary = "Acceso directo de mensaje SMS sin texto prellenado.",
         actionableUrl = raw,

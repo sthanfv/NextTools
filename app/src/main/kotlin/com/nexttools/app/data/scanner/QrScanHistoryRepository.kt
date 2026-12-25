@@ -271,6 +271,16 @@ class QrScanHistoryRepository(
     private fun JSONObject.optNonBlankString(key: String): String? =
       if (isNull(key)) null else optString(key, "").trim().ifBlank { null }
 
+    private fun riskSeverity(level: SecurityRiskLevel): Int =
+      when (level) {
+        SecurityRiskLevel.SEGURO -> 0
+        SecurityRiskLevel.REVISION -> 1
+        SecurityRiskLevel.ALTO -> 2
+      }
+
+    private fun strictestRisk(first: SecurityRiskLevel, second: SecurityRiskLevel): SecurityRiskLevel =
+      if (riskSeverity(first) >= riskSeverity(second)) first else second
+
     /**
      * Reconstruye un [QrHistoryEntry] desde un registro SQLite (compatible con registros anteriores).
      */
@@ -284,33 +294,40 @@ class QrScanHistoryRepository(
 
       val riskName = json?.optNonBlankString("risk").orEmpty()
       val storedRisk = runCatching { SecurityRiskLevel.valueOf(riskName) }.getOrNull() ?: reAudited.securityRisk
-      val storedCategory = json?.optNonBlankString("category") ?: reAudited.semanticCategory
-      val storedSummary = json?.optNonBlankString("summary") ?: reAudited.securitySummary
+      // Política fail-closed: siempre prevalece el veredicto más estricto entre la re-auditoría actual y lo guardado
+      val effectiveRisk = strictestRisk(reAudited.securityRisk, storedRisk)
+      val reAuditEscalated = riskSeverity(reAudited.securityRisk) > riskSeverity(storedRisk)
+      val storedCategory =
+        if (reAuditEscalated) reAudited.semanticCategory
+        else json?.optNonBlankString("category") ?: reAudited.semanticCategory
+      val storedSummary =
+        if (reAuditEscalated) reAudited.securitySummary
+        else json?.optNonBlankString("summary") ?: reAudited.securitySummary
       val storedWarnings =
         json?.optJSONArray("warnings")?.let { arr ->
           (0 until arr.length()).mapNotNull { idx ->
             if (arr.isNull(idx)) null else arr.optString(idx, "").trim().ifBlank { null }
           }
-        }?.ifEmpty { reAudited.securityWarnings } ?: reAudited.securityWarnings
+        }.orEmpty()
+      val effectiveWarnings = (reAudited.securityWarnings + storedWarnings).distinct()
 
       val storedSsid = json?.optNonBlankString("wifiSsid") ?: reAudited.wifiSsid
       val storedWifiSec = json?.optNonBlankString("wifiSecurity") ?: reAudited.wifiSecurityType
-      val storedUrl =
-        (json?.optNonBlankString("actionableUrl") ?: reAudited.actionableUrl)
-          ?.takeIf { storedRisk != SecurityRiskLevel.ALTO }
+      // Jamás confiar en un actionableUrl arbitrario del JSON: siempre derivarlo de la re-auditoría en vivo
+      val verifiedActionableUrl = reAudited.actionableUrl?.takeIf { effectiveRisk != SecurityRiskLevel.ALTO }
 
       val audit =
         QrBarcodeAuditResult(
           rawValue = rawValue,
           formatLabel = formatLabel,
           semanticCategory = storedCategory,
-          securityRisk = storedRisk,
+          securityRisk = effectiveRisk,
           securitySummary = storedSummary,
-          securityWarnings = storedWarnings,
+          securityWarnings = effectiveWarnings,
           wifiSsid = storedSsid,
           wifiPassword = null,
           wifiSecurityType = storedWifiSec,
-          actionableUrl = storedUrl,
+          actionableUrl = verifiedActionableUrl,
           timestampMs = record.createdAtMs,
         )
 

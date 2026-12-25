@@ -78,8 +78,8 @@ fun QrCodeGeneratorCard(
   val coroutineScope = rememberCoroutineScope()
 
   var selectedTypeIndex by rememberSaveable { mutableIntStateOf(0) }
-  var urlInput by rememberSaveable { mutableStateOf("") }
-  // Datos personales (PII) y credenciales Wi-Fi se mantienen exclusivamente en RAM (sin Bundle de Activity)
+  // Enlaces (pueden incluir tokens), PII y credenciales Wi-Fi se mantienen exclusivamente en RAM (sin Bundle)
+  var urlInput by remember { mutableStateOf("") }
   var textInput by remember { mutableStateOf("") }
   var wifiSsid by remember { mutableStateOf("") }
   val wifiPasswordState = remember { TextFieldState() }
@@ -91,6 +91,7 @@ fun QrCodeGeneratorCard(
 
   var generatedPayload by remember { mutableStateOf<String?>(null) }
   var generatedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var isRenderingQr by remember { mutableStateOf(false) }
   var pendingSaveBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var isSavePickerOpen by remember { mutableStateOf(false) }
   var validationError by remember { mutableStateOf<String?>(null) }
@@ -132,15 +133,22 @@ fun QrCodeGeneratorCard(
 
   LaunchedEffect(generatedPayload) {
     val payload = generatedPayload
+    // Invalida el bitmap previo de inmediato para evitar exportar o compartir un QR anterior (p. ej. Wi-Fi)
+    generatedBitmap = null
     if (payload.isNullOrBlank()) {
-      generatedBitmap = null
+      isRenderingQr = false
       return@LaunchedEffect
     }
-    val rendered =
-      withContext(Dispatchers.Default) { QrCodeGeneratorEngine.renderQrBitmap(payload, sizePx = 1024) }
-    generatedBitmap = rendered
-    if (rendered == null) {
-      validationError = "No se pudo generar la imagen QR para este contenido."
+    isRenderingQr = true
+    try {
+      val rendered =
+        withContext(Dispatchers.Default) { QrCodeGeneratorEngine.renderQrBitmap(payload, sizePx = 1024) }
+      if (generatedPayload == payload) {
+        generatedBitmap = rendered
+        if (rendered == null) validationError = "No se pudo generar la imagen QR para este contenido."
+      }
+    } finally {
+      if (generatedPayload == payload) isRenderingQr = false
     }
   }
 
@@ -333,7 +341,7 @@ fun QrCodeGeneratorCard(
     }
 
     val previewBmp = generatedBitmap
-    if (previewBmp != null && !previewBmp.isRecycled) {
+    if (previewBmp != null && !previewBmp.isRecycled && !isRenderingQr) {
       Spacer(modifier = Modifier.height(NextToolsSpacing.sectionGap))
       Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
@@ -360,9 +368,9 @@ fun QrCodeGeneratorCard(
       AdaptiveActionRow(
         primary = { mod ->
           TactileFilledTonalButton(
-            enabled = !isExporting && !isSavePickerOpen,
+            enabled = !isExporting && !isSavePickerOpen && !isRenderingQr,
             onClick = {
-              if (isExporting || isSavePickerOpen) return@TactileFilledTonalButton
+              if (isExporting || isSavePickerOpen || isRenderingQr) return@TactileFilledTonalButton
               val snap = generatedBitmap?.takeUnless { it.isRecycled } ?: return@TactileFilledTonalButton
               pendingSaveBitmap = snap
               isSavePickerOpen = true
@@ -378,13 +386,18 @@ fun QrCodeGeneratorCard(
         },
         secondary = { mod ->
           TactileOutlinedButton(
-            enabled = !isExporting,
+            enabled = !isExporting && !isRenderingQr,
             onClick = {
-              if (!exportLock.compareAndSet(false, true)) return@TactileOutlinedButton
+              if (isRenderingQr || !exportLock.compareAndSet(false, true)) return@TactileOutlinedButton
+              val snap = generatedBitmap?.takeUnless { it.isRecycled }
+              if (snap == null) {
+                exportLock.set(false)
+                return@TactileOutlinedButton
+              }
               isExporting = true
               coroutineScope.launch {
                 try {
-                  val shared = withTimeoutOrNull(15_000L) { shareGeneratedQrPng(context, previewBmp) } ?: false
+                  val shared = withTimeoutOrNull(15_000L) { shareGeneratedQrPng(context, snap) } ?: false
                   if (!shared) onNotify("No fue posible compartir la imagen QR en este momento.")
                 } finally {
                   exportLock.set(false)

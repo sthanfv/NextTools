@@ -58,6 +58,31 @@ internal object QrPayloadParsers {
     return current
   }
 
+  /** Detecta caracteres de control o saltos de línea tanto en bruto como tras decodificar %XX iterativamente. */
+  fun hasDecodedControlChars(raw: String): Boolean =
+    hasControlChars(raw) || hasControlChars(decodePercentIteratively(raw))
+
+  /** Bloquea parámetros de adjunto local en enlaces mailto (ej. attach= o attachment=). */
+  fun hasSuspiciousMailtoQuery(raw: String): Boolean {
+    val query = decodePercentIteratively(raw.substringAfter('?', "")).lowercase(Locale.ROOT)
+    if (query.isBlank()) return false
+    return query.split('&').any { param ->
+      val key = param.substringBefore('=').trim()
+      key == "attach" || key == "attachment"
+    }
+  }
+
+  /** Valida que un URI externo carezca de evasiones (\, control, diferencial de esquema) antes de lanzar ACTION_VIEW. */
+  fun isStrictExternalUriSafe(targetUrl: String, androidScheme: String?, allowedSchemes: Set<String>): Boolean {
+    if (targetUrl.isBlank() || targetUrl.contains('\\') || hasDecodedControlChars(targetUrl)) return false
+    val strictUri = runCatching { java.net.URI(targetUrl) }.getOrNull() ?: return false
+    val strictScheme = strictUri.scheme?.lowercase(Locale.ROOT) ?: return false
+    val normAndroidScheme = androidScheme?.lowercase(Locale.ROOT) ?: return false
+    if (strictScheme != normAndroidScheme || strictScheme !in allowedSchemes) return false
+    if (strictScheme == "mailto" && hasSuspiciousMailtoQuery(targetUrl)) return false
+    return true
+  }
+
   fun escapeJsonText(raw: String): String =
     buildString(raw.length + 8) {
       for (ch in raw) {

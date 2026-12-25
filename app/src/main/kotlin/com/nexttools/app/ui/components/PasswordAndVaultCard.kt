@@ -1,5 +1,6 @@
 package com.nexttools.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -27,14 +28,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexttools.app.core.share.IncomingShareTarget
 import com.nexttools.app.core.share.PendingSharePayload
 import com.nexttools.app.data.security.DeviceLockAuthenticator
@@ -45,6 +52,7 @@ import com.nexttools.app.data.security.PasswordGeneratorMode
 import com.nexttools.app.data.security.PasswordStrengthReport
 import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +78,8 @@ fun PasswordAndVaultCard(
   var guardadasAutoUnlockNonce by remember { mutableLongStateOf(0L) }
   var config by remember { mutableStateOf(PasswordGeneratorConfig()) }
   var generatedSecret by remember { mutableStateOf(PasswordAndVaultCryptoEngine.generate(config)) }
+  var isSavingCopy by remember { mutableStateOf(false) }
+  val copySaveLock = remember { AtomicBoolean(false) }
   var externalExpandNonce by remember { mutableLongStateOf(0L) }
   var preloadedMessage by remember { mutableStateOf<String?>(null) }
   var preloadNonce by remember { mutableLongStateOf(0L) }
@@ -104,7 +114,10 @@ fun PasswordAndVaultCard(
   ) {
     val hostActivity = context.findHostActivity()
     val hostWindow = hostActivity?.window
+    val lifecycleOwner = LocalLifecycleOwner.current
     val applyCardSecureFlag = activeSection == 0 || activeSection == 2
+    val flagRevision by WindowSecureFlagCoordinator.stateRevision.collectAsStateWithLifecycle()
+    var resumeCheckNonce by remember { mutableLongStateOf(0L) }
     // Bloqueo anti-capturas FLAG_SECURE coordinado solo mientras la tarjeta está desplegada en Crear o Guardadas
     DisposableEffect(hostWindow, hostActivity, applyCardSecureFlag) {
       if (applyCardSecureFlag) {
@@ -116,6 +129,25 @@ fun PasswordAndVaultCard(
         }
       }
     }
+    DisposableEffect(lifecycleOwner) {
+      val observer = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME) resumeCheckNonce += 1L
+        if (event == Lifecycle.Event.ON_STOP) {
+          // Rota la clave efímera en memoria al pasar a segundo plano para no reexponer el secreto previo
+          generatedSecret = PasswordAndVaultCryptoEngine.generate(config)
+        }
+      }
+      lifecycleOwner.lifecycle.addObserver(observer)
+      onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val privacyFlagState =
+      remember(hostWindow, applyCardSecureFlag, flagRevision, resumeCheckNonce) {
+        WindowSecureFlagCoordinator.inspectWindowState(
+          window = hostWindow,
+          expectProtectedNow = applyCardSecureFlag,
+        )
+      }
 
     val sectionLabels = listOf("Crear", "Cifrar", "Guardadas")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -137,6 +169,8 @@ fun PasswordAndVaultCard(
         }
       }
     }
+    Spacer(modifier = Modifier.height(NextToolsSpacing.inlineGap))
+    VaultScreenPrivacyBanner(state = privacyFlagState)
     Spacer(modifier = Modifier.height(NextToolsSpacing.controlGap))
 
     when (activeSection) {
@@ -166,26 +200,34 @@ fun PasswordAndVaultCard(
             Text("Nueva clave", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
           TactileFilledTonalButton(
+            enabled = !isSavingCopy,
             onClick = {
+              if (!copySaveLock.compareAndSet(false, true)) return@TactileFilledTonalButton
+              isSavingCopy = true
               val secretSnap = generatedSecret
               val modeLabelSnap = config.mode.label
               val entropySnap = strength.entropyBits
               copyVaultSecretWithAutoClear(context, secretSnap, "Clave NextTools")
               scope.launch {
-                val (saved, vaultNeedsReview) =
-                  withContext(Dispatchers.IO) {
-                    if (DeviceLockAuthenticator.isDeviceSecure(context)) {
-                      val stored = LocalPasswordVaultStore.saveEntry(context, secretSnap, modeLabelSnap, entropySnap) != null
-                      stored to (!stored && LocalPasswordVaultStore.hasSavedFile(context))
-                    } else false to false
-                  }
-                onNotify(
-                  when {
-                    saved -> "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
-                    vaultNeedsReview -> "Copiada (se borra en 45 s). Revisa «Guardadas» antes de añadir nuevas claves."
-                    else -> "Copiada. Se borrará sola del portapapeles en 45 s."
-                  },
-                )
+                try {
+                  val (saved, vaultNeedsReview) =
+                    withContext(Dispatchers.IO) {
+                      if (DeviceLockAuthenticator.isDeviceSecure(context)) {
+                        val stored = LocalPasswordVaultStore.saveEntry(context, secretSnap, modeLabelSnap, entropySnap) != null
+                        stored to (!stored && LocalPasswordVaultStore.hasSavedFile(context))
+                      } else false to false
+                    }
+                  onNotify(
+                    when {
+                      saved -> "Copiada y guardada cifrada en «Guardadas» (portapapeles se borra en 45 s)."
+                      vaultNeedsReview -> "Copiada (se borra en 45 s). Revisa «Guardadas» antes de añadir nuevas claves."
+                      else -> "Copiada. Se borrará sola del portapapeles en 45 s."
+                    },
+                  )
+                } finally {
+                  copySaveLock.set(false)
+                  isSavingCopy = false
+                }
               }
             },
             modifier = Modifier.weight(0.9f),
@@ -214,6 +256,79 @@ fun PasswordAndVaultCard(
           autoUnlockNonce = guardadasAutoUnlockNonce,
           onNotify = onNotify,
           onCopySensitive = { text, label -> copyVaultSecretWithAutoClear(context, text, label) },
+        )
+      }
+    }
+  }
+}
+
+private data class VaultPrivacyBannerSpec(
+  val accent: androidx.compose.ui.graphics.Color,
+  val icon: androidx.compose.ui.graphics.vector.ImageVector,
+  val title: String,
+  val badge: String,
+  val detail: String,
+)
+
+/**
+ * Indicador visual Material 3 del estado real de la bandera `FLAG_SECURE` y prevención de capturas
+ * dentro de la Bóveda (`Crear`, `Cifrar` y `Guardadas`).
+ */
+@Composable
+private fun VaultScreenPrivacyBanner(state: ScreenPrivacyFlagState) {
+  val semantic = nextToolsSemanticColors()
+  val spec =
+    when (state) {
+      ScreenPrivacyFlagState.PROTECTED ->
+        VaultPrivacyBannerSpec(
+          semantic.success, NextToolsIcons.Verified, "Anticapturas activo", "FLAG_SECURE",
+          "Privacidad de pantalla activa: capturas y vista previa en Recientes bloqueadas.",
+        )
+      ScreenPrivacyFlagState.STANDBY ->
+        VaultPrivacyBannerSpec(
+          MaterialTheme.colorScheme.primary, NextToolsIcons.Shield, "Anticapturas en espera", "Automático",
+          "Se activará automáticamente en cuanto escribas una llave o texto privado.",
+        )
+      ScreenPrivacyFlagState.OVERRIDDEN_OR_UNAVAILABLE ->
+        VaultPrivacyBannerSpec(
+          semantic.warning, NextToolsIcons.Warning, "Anticapturas no reflejado", "Revisar",
+          "NextTools solicitó FLAG_SECURE, pero la ventana no refleja la protección (posible módulo/ROM).",
+        )
+    }
+
+  Surface(
+    shape = MaterialTheme.shapes.small,
+    color = spec.accent.copy(alpha = 0.12f),
+    border = BorderStroke(0.75.dp, spec.accent.copy(alpha = 0.35f)),
+    modifier = Modifier.fillMaxWidth().testTag("vault_secure_flag_indicator"),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(imageVector = spec.icon, contentDescription = spec.title, tint = spec.accent, modifier = Modifier.size(18.dp))
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = spec.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
+          )
+          Surface(shape = MaterialTheme.shapes.extraSmall, color = spec.accent.copy(alpha = 0.18f)) {
+            Text(
+              text = spec.badge, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+              color = spec.accent, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Text(
+          text = spec.detail, style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
       }
     }

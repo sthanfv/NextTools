@@ -51,12 +51,13 @@ class RootDeepTelemetryReader {
       val storageWear = PowerRootGuard.parseRootStorageWear(wearOut)
       val bms = PowerRootGuard.parseRootBmsElectrical(bmsOut)
       val gpu = PowerRootGuard.parseRootGpuLive(gpuOut)
-      val hardwareTrust = HardwareBootAttestationReader.readHardwareRootOfTrust()
+      val attestationEvidence = HardwareBootAttestationReader.readHardwareAttestationEvidence()
       val kernel =
         PowerRootGuard.parseRootKernelIntegrity(
           rawOutput = kernelOut,
-          hardwareRootOfTrust = hardwareTrust,
+          hardwareRootOfTrust = attestationEvidence?.rootOfTrust,
           rootActive = true,
+          attestationEvidence = attestationEvidence,
         )
 
       val foundParts = buildList {
@@ -143,8 +144,17 @@ class RootDeepTelemetryReader {
         "echo \"flash_locked=\$(getprop ro.boot.flash.locked 2>/dev/null)\"; " +
         "echo \"vbmeta_state=\$(getprop ro.boot.vbmeta.device_state 2>/dev/null)\"; " +
         "echo \"build_tags=\$(getprop ro.build.tags 2>/dev/null)\"; " +
+        "echo \"build_type=\$(getprop ro.build.type 2>/dev/null)\"; " +
         "echo \"debuggable=\$(getprop ro.debuggable 2>/dev/null)\"; " +
+        "echo \"ro_secure=\$(getprop ro.secure 2>/dev/null)\"; " +
+        "vb=\$(getprop ro.boot.vbmeta.digest 2>/dev/null); echo \"vbmeta_digest=\${vb:-MISSING}\"; " +
         "echo \"cmdline_raw=\$(cat /proc/cmdline 2>/dev/null | tr '\\n' ' ')\"; " +
-        "echo \"bootconfig_raw=\$(cat /proc/bootconfig 2>/dev/null | tr '\\n' ' ')\""
+        "echo \"bootconfig_raw=\$(cat /proc/bootconfig 2>/dev/null | tr '\\n' ' ')\"; " +
+        "echo \"mount_hits=\$(grep -iE 'magisk|suhide|ksu|apatch|debug_ramdisk|susfs|overlay.*/system|tmpfs.*/system/bin' " +
+        "/proc/1/mountinfo /proc/self/mountinfo 2>/dev/null | head -n 8 | tr '\\n' ';')\"; " +
+        "echo \"maps_hits=\$(grep -iE 'zygisk|riru|lsposed|xposed|magisk|suhide|frida' /proc/self/maps 2>/dev/null | head -n 6 | tr '\\n' ';')\"; " +
+        "echo \"adb_modules=\$(ls /data/adb/modules 2>/dev/null | tr '\\n' ',')\"; " +
+        "traces=''; for p in /data/adb/magisk /data/adb/ksu /data/adb/apatch /sbin/.magisk /data/adb/suhide; do " +
+        "[ -e \"\$p\" ] && traces=\"\$traces\$p,\"; done; echo \"adb_traces=\$traces\""
   }
 }

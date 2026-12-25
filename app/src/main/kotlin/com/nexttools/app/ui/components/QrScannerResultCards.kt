@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexttools.app.NextToolsApplication
 import com.nexttools.app.data.scanner.BarcodeSecurityAnalyzer
 import com.nexttools.app.data.scanner.QrBarcodeAuditResult
+import com.nexttools.app.data.scanner.QrPayloadParsers
 import com.nexttools.app.data.scanner.QrRedirectInspectionResult
 import com.nexttools.app.data.scanner.QrScanHistoryRepository
 import com.nexttools.app.data.scanner.QrUrlReputationSupport
@@ -58,8 +59,6 @@ import com.nexttools.app.ui.theme.NextToolsSpacing
 import com.nexttools.app.ui.theme.isNextToolsDarkTheme
 import com.nexttools.app.ui.theme.nextToolsSemanticColors
 import com.nexttools.app.ui.theme.nextToolsSurfaceColors
-import java.net.URI
-import java.util.Locale
 
 /**
  * Tarjeta enriquecida con el resultado del escáner QR/Barras, su veredicto anti-phishing,
@@ -129,10 +128,10 @@ fun QrAuditResultCard(
   )
 
   val openActionableUrl: (String) -> Unit = { targetUrl ->
-    val strictUri = runCatching { URI(targetUrl) }.getOrNull()
-    val scheme = strictUri?.scheme?.lowercase(Locale.ROOT)
-    val androidUri = if (strictUri != null) runCatching { targetUrl.toUri() }.getOrNull() else null
-    if (strictUri == null || androidUri == null || scheme == null || scheme !in ALLOWED_EXTERNAL_SCHEMES) {
+    val androidUri = runCatching { targetUrl.toUri() }.getOrNull()
+    val strictSafe = QrPayloadParsers.isStrictExternalUriSafe(targetUrl, androidUri?.scheme, ALLOWED_EXTERNAL_SCHEMES)
+    val liveAudit = BarcodeSecurityAnalyzer.inspectAndClassify(targetUrl, "Enlace")
+    if (androidUri == null || !strictSafe || liveAudit.securityRisk == SecurityRiskLevel.ALTO || liveAudit.actionableUrl == null) {
       onNotify("Esquema o URI inválido bloqueado por la política de seguridad de NextTools.")
     } else {
       runCatching {

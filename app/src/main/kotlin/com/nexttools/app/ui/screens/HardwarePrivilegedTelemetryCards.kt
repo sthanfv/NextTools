@@ -22,15 +22,18 @@ import androidx.compose.ui.unit.dp
 import com.nexttools.app.data.governance.UadSafetyCatalog
 import com.nexttools.app.data.hardware.ShizukuDeepInspectorEngine
 import com.nexttools.app.domain.insights.HumanFriendlyLabels
+import com.nexttools.app.domain.model.IntegrityBypassCheckItem
 import com.nexttools.app.domain.model.RootDeepTelemetryReport
 import com.nexttools.app.domain.model.ShizukuDeepSystemReport
 import com.nexttools.app.ui.components.CalmExpandableRow
 import com.nexttools.app.ui.components.CollapsibleGlassCard
 import com.nexttools.app.ui.components.CompactButtonPadding
+import com.nexttools.app.ui.components.ExpandableTechnicalSection
 import com.nexttools.app.ui.components.MetricKeyValueRow
 import com.nexttools.app.ui.components.TactileFilledTonalButton
 import com.nexttools.app.ui.components.TactileTextButton
 import com.nexttools.app.ui.theme.NextToolsSpacing
+import com.nexttools.app.ui.theme.nextToolsSemanticColors
 
 /**
  * Verifica de forma pura si un proceso devuelto por `dumpsys` puede recibir acciones directas
@@ -245,6 +248,24 @@ internal fun RootDeepTelemetryCard(
       if (report.kernelIntegrity.integrityVerificationNote.isNotBlank()) {
         MetricKeyValueRow("Verificación cruzada", report.kernelIntegrity.integrityVerificationNote)
       }
+      if (report.kernelIntegrity.bypassAuditSummary.isNotBlank()) {
+        MetricKeyValueRow("Auditoría anti-bypass", report.kernelIntegrity.bypassAuditSummary)
+      }
+      if (report.kernelIntegrity.bypassChecks.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(NextToolsSpacing.microGap))
+        ExpandableTechnicalSection(
+          toggleTitle = "Pruebas suhide / Magisk / Integrity (${report.kernelIntegrity.bypassChecks.size})",
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().testTag("integrity_bypass_diagnostics_list"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            report.kernelIntegrity.bypassChecks.forEach { check ->
+              IntegrityBypassCheckRow(item = check)
+            }
+          }
+        }
+      }
     }
   }
 
@@ -289,24 +310,8 @@ private fun ActionableTelemetryProcessRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text(
-          text = metricLabel,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
-          maxLines = 1,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-          TactileTextButton(
-            onClick = onStop,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            modifier = Modifier.testTag("telemetry_stop_$safeTag"),
-          ) { Text("Detener", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-          TactileTextButton(
-            onClick = onRestrict,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            modifier = Modifier.testTag("telemetry_restrict_$safeTag"),
-          ) { Text("Limitar", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-        }
+        Text(text = metricLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        ProcessActionButtons(safeTag = safeTag, onStop = onStop, onRestrict = onRestrict)
       }
     }
     return
@@ -332,24 +337,23 @@ private fun ActionableTelemetryProcessRow(
         maxLines = 1,
       )
     }
-    if (canControl) {
-      Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        TactileTextButton(
-          onClick = onStop,
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-          modifier = Modifier.testTag("telemetry_stop_$safeTag"),
-        ) {
-          Text("Detener", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
-        TactileTextButton(
-          onClick = onRestrict,
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-          modifier = Modifier.testTag("telemetry_restrict_$safeTag"),
-        ) {
-          Text("Limitar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        }
-      }
-    }
+    if (canControl) ProcessActionButtons(safeTag = safeTag, onStop = onStop, onRestrict = onRestrict)
+  }
+}
+
+@Composable
+private fun ProcessActionButtons(safeTag: String, onStop: () -> Unit, onRestrict: () -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+    TactileTextButton(
+      onClick = onStop,
+      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+      modifier = Modifier.testTag("telemetry_stop_$safeTag"),
+    ) { Text("Detener", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+    TactileTextButton(
+      onClick = onRestrict,
+      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+      modifier = Modifier.testTag("telemetry_restrict_$safeTag"),
+    ) { Text("Limitar", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
   }
 }
 
@@ -385,6 +389,41 @@ private fun TelemetryPairRow(left: String, right: String) {
       style = MaterialTheme.typography.labelMedium,
       color = MaterialTheme.colorScheme.primary,
       maxLines = 1,
+    )
+  }
+}
+
+@Composable
+private fun IntegrityBypassCheckRow(item: IntegrityBypassCheckItem) {
+  val semantic = nextToolsSemanticColors()
+  val statusColor = if (item.suspicious) semantic.warning else semantic.success
+  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = item.title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+      )
+      Text(
+        text = item.statusLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = statusColor,
+        maxLines = 1,
+      )
+    }
+    Text(
+      text = item.detail,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }

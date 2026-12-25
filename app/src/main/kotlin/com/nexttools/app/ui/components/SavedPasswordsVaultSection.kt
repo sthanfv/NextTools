@@ -85,8 +85,10 @@ internal fun SavedPasswordsVaultSection(
     isUnlocked = false
     entries = emptyList()
     vaultReadError = null
+    searchQuery = ""
     revealedId = null
     editingId = null
+    editingLabel = ""
     showClearAllConfirm = false
   }
 
@@ -111,6 +113,7 @@ internal fun SavedPasswordsVaultSection(
   }
 
   fun loadUnlockedEntries() {
+    if (isMutating) return
     val opEpoch = lockEpoch.get()
     activeVaultJob?.cancel()
     activeVaultJob =
@@ -125,6 +128,7 @@ internal fun SavedPasswordsVaultSection(
     if (isMutating) return
     val opEpoch = lockEpoch.get()
     isMutating = true
+    activeVaultJob?.cancel()
     activeVaultJob =
       scope.launch {
         try {
@@ -255,11 +259,16 @@ internal fun SavedPasswordsVaultSection(
             runVaultMutation(
               action = {
                 LocalPasswordVaultStore.clearAll(context)
-                VaultReadResult.Success(emptyList())
+                if (LocalPasswordVaultStore.hasSavedFile(context)) {
+                  VaultReadResult.ReadError("No se pudo eliminar el archivo cifrado de la bóveda.")
+                } else {
+                  VaultReadResult.Success(emptyList())
+                }
               },
               onSuccessExtra = {
                 revealedId = null
                 editingId = null
+                editingLabel = ""
                 onNotify("Bóveda local vaciada por completo.")
               },
             )

@@ -37,7 +37,13 @@ object HardwareBootAttestationReader {
    * Genera una clave efímera EC P-256 en `AndroidKeyStore` con desafío aleatorio anti-replay,
    * valida el certificado atestado por hardware TEE/StrongBox y elimina la clave en `finally`.
    */
-  fun readHardwareRootOfTrust(): HardwareRootOfTrust? =
+  fun readHardwareRootOfTrust(): HardwareRootOfTrust? = readHardwareAttestationEvidence()?.rootOfTrust
+
+  /**
+   * Lee tanto `RootOfTrust` hardware como metadatos de la cadena X.509 (longitud, raíz y autofirma)
+   * para detectar keyboxes falsificados o cadenas alteradas por módulos de bypass.
+   */
+  fun readHardwareAttestationEvidence(): HardwareAttestationEvidence? =
     synchronized(attestLock) {
       val keyStore = runCatching { KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) } }.getOrNull()
         ?: return@synchronized null
@@ -53,9 +59,18 @@ object HardwareBootAttestationReader {
             .build()
         keyPairGenerator.initialize(spec)
         keyPairGenerator.generateKeyPair()
-        val leafCert = keyStore.getCertificateChain(EPHEMERAL_ALIAS)?.firstOrNull() as? X509Certificate
-        val extensionBytes = leafCert?.getExtensionValue(KEY_ATTESTATION_OID) ?: return@synchronized null
-        parseRootOfTrustFromAttestationExtension(extensionBytes, expectedChallenge = challenge)
+        val chain = keyStore.getCertificateChain(EPHEMERAL_ALIAS)?.filterIsInstance<X509Certificate>().orEmpty()
+        val leafCert = chain.firstOrNull() ?: return@synchronized null
+        val extensionBytes = leafCert.getExtensionValue(KEY_ATTESTATION_OID) ?: return@synchronized null
+        val rootOfTrust = parseRootOfTrustFromAttestationExtension(extensionBytes, expectedChallenge = challenge)
+        val rootCert = chain.lastOrNull()
+        val selfSignedLeaf = chain.size == 1 && leafCert.subjectX500Principal == leafCert.issuerX500Principal
+        HardwareAttestationEvidence(
+          rootOfTrust = rootOfTrust,
+          certificateChainLength = chain.size,
+          rootSubjectDn = rootCert?.subjectX500Principal?.name.orEmpty(),
+          isSelfSignedLeaf = selfSignedLeaf,
+        )
       } catch (_: Throwable) {
         null
       } finally {
@@ -74,14 +89,25 @@ object HardwareBootAttestationReader {
   ): HardwareRootOfTrust? = HardwareAttestationDerParser.parseRootOfTrust(extensionValue, expectedChallenge)
 
   /**
-   * Cruza propiedades (`getprop`), parámetros del núcleo (`/proc/cmdline` y `/proc/bootconfig`)
-   * y atestación hardware TEE/StrongBox para reportar el estado real y detectar camuflaje.
+   * Cruza propiedades (`getprop`), parámetros del núcleo (`/proc/cmdline` y `/proc/bootconfig`),
+   * atestación hardware TEE/StrongBox y la auditoría anti-bypass (`suhide`/Magisk/Zygisk).
    */
   fun resolveBootIntegrityVerdict(
     map: Map<String, String>,
     hardwareRootOfTrust: HardwareRootOfTrust? = null,
     rootActive: Boolean = false,
+    attestationEvidence: HardwareAttestationEvidence? = null,
   ): RootKernelIntegrityInfo {
+    val effectiveAttestation =
+      attestationEvidence
+        ?: hardwareRootOfTrust?.let {
+          HardwareAttestationEvidence(
+            rootOfTrust = it,
+            certificateChainLength = 3,
+            rootSubjectDn = "CN=Android Keystore",
+          )
+        }
+    val effectiveRootOfTrust = effectiveAttestation?.rootOfTrust ?: hardwareRootOfTrust
     val kernel = map["kernel"].orEmpty().ifBlank { "No disponible" }
     val selinux = formatSelinuxMode(map["selinux"].orEmpty())
     val propVb = normalizeVerifiedBootKey(map["verified_boot"])
@@ -90,8 +116,8 @@ object HardwareBootAttestationReader {
     val isDebuggable = map["debuggable"]?.trim() == "1"
     val bootParams = extractKernelBootParams(map)
 
-    val teeVb = hardwareRootOfTrust?.verifiedBootRawKey
-    val teeLocked = hardwareRootOfTrust?.deviceLocked
+    val teeVb = effectiveRootOfTrust?.verifiedBootRawKey
+    val teeLocked = effectiveRootOfTrust?.deviceLocked
     val teeSpoofsVb = teeVb != null && teeVb != "green" && propVb == "green"
     val cmdlineSpoofsVb = bootParams.verifiedBoot != null && bootParams.verifiedBoot != "green" && propVb == "green"
     val effectiveVb = resolveEffectiveVerifiedBoot(teeVb, bootParams.verifiedBoot, propVb, teeSpoofsVb, cmdlineSpoofsVb)
@@ -103,13 +129,13 @@ object HardwareBootAttestationReader {
     val verifiedBootLabel =
       formatVerifiedBootLabel(effectiveVb, map["verified_boot"].orEmpty(), teeSpoofsVb || cmdlineSpoofsVb, rootActive)
     val bootloaderLabel =
-      formatBootloaderLabel(hardwareRootOfTrust, bootParams.locked, propLocked, orangeImpliesUnlocked, rootActive)
+      formatBootloaderLabel(effectiveRootOfTrust, bootParams.locked, propLocked, orangeImpliesUnlocked, rootActive)
 
     val anyUnlocked = teeLocked == false || bootParams.locked == false || propLocked == false || orangeImpliesUnlocked
     val anyLocked = teeLocked == true || bootParams.locked == true || propLocked == true
     val verificationNote =
       buildVerificationNote(
-        hardwareRootOfTrust = hardwareRootOfTrust,
+        hardwareRootOfTrust = effectiveRootOfTrust,
         teeContradictsProp = teeSpoofsVb || teeSpoofsLock,
         cmdlineContradictsProp = cmdlineSpoofsVb || cmdlineSpoofsLock,
         hasCmdlineData = bootParams.verifiedBoot != null || bootParams.locked != null,
@@ -118,8 +144,18 @@ object HardwareBootAttestationReader {
         isTestKeys = buildTags.contains("test-keys"),
         isDebuggable = isDebuggable,
       )
+    val bypassReport =
+      SystemIntegrityBypassAuditor.evaluate(
+        map = map,
+        attestation = effectiveAttestation,
+        rootActive = rootActive,
+        propVerifiedBoot = propVb,
+        propLocked = propLocked,
+        cmdlineVerifiedBoot = bootParams.verifiedBoot,
+        cmdlineLocked = bootParams.locked,
+      )
 
-    val available = kernel != "No disponible" || selinux != "No disponible" || hardwareRootOfTrust != null
+    val available = kernel != "No disponible" || selinux != "No disponible" || effectiveRootOfTrust != null
     return RootKernelIntegrityInfo(
       available = available,
       kernelRelease = kernel,
@@ -127,6 +163,8 @@ object HardwareBootAttestationReader {
       verifiedBootState = verifiedBootLabel,
       bootloaderLockedLabel = bootloaderLabel,
       integrityVerificationNote = verificationNote,
+      bypassAuditSummary = bypassReport.summary,
+      bypassChecks = bypassReport.checks,
     )
   }
 
