@@ -28,7 +28,7 @@ class FrontendSecurityAndQaAuditTest {
       )
     val file = candidates.firstOrNull { it.exists() }
       ?: error("No se encontró el archivo fuente: $relativePath")
-    return file.readText()
+    return file.readText().replace("\r\n", "\n")
   }
 
   // ── Hallazgo 1: Re-auditoría estricta en historial QR SQLite y anti-diferencial de URI ──

@@ -51,8 +51,10 @@ class RealSecurityApkAndGovernanceTest {
     assertTrue(decrypted.success)
     assertEquals(secretText, decrypted.outputText)
 
-    // Alteración de 1 carácter debe fallar verificación HMAC/GCM sin devolver texto plano
-    val tampered = encrypted.outputText.dropLast(1) + if (encrypted.outputText.last() == 'A') 'B' else 'A'
+    // Alteración de 1 carácter en el cuerpo cifrado (evitando bits de relleno Base64) debe fallar HMAC/GCM
+    val mid = encrypted.outputText.length / 2
+    val replacement = if (encrypted.outputText[mid] == 'A') 'B' else 'A'
+    val tampered = encrypted.outputText.substring(0, mid) + replacement + encrypted.outputText.substring(mid + 1)
     val tamperedRes = MultiLayerVaultCipher.decryptAny(tampered, password)
     assertFalse(tamperedRes.success)
     assertNotEquals(secretText, tamperedRes.outputText)

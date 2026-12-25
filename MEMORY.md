@@ -3152,6 +3152,32 @@ El usuario solicitó añadir una animación suave de escala y desvanecimiento al
 - `compile_applet`: ✅ Verificado al cierre de la tarea.
 - **Documentación (`CHANGELOG.md`, `MEMORY.md`):** ✅ 100 % sincronizada en español.
 
+---
+
+## Registro de Cierre — Estabilización de Pruebas Multiplataforma y Release `v3.1.10-r5` (`Compilación 50`)
+
+### Qué cambió
+1. **Normalización CRLF en pruebas estáticas (`FrontendSecurityAndQaAuditTest.kt`):**
+   - `readSource(...)` normaliza `replace("\r\n", "\n")` para evitar falsos fallos en Windows cuando `core.autocrlf=true` convierte saltos de línea.
+2. **Determinismo en prueba de integridad Base64 (`RealSecurityApkAndGovernanceTest.kt`):**
+   - `bovedaNx2CifraDescifraYDetectaAlteracion` ahora altera un carácter en el centro del cuerpo cifrado (`length / 2`) en lugar del último carácter, evitando colisiones ocasionales con bits de relleno Base64 descartados al decodificar.
+
+### Por qué cambió
+Al ejecutar la suite completa de 308 pruebas en Windows tras `1137d5b`, ambas pruebas presentaron fallos no reproducibles en Linux/macOS.
+
+### Archivos afectados
+- **Modificados:** `FrontendSecurityAndQaAuditTest.kt`, `RealSecurityApkAndGovernanceTest.kt`, `MEMORY.md`.
+
+### Decisiones técnicas tomadas
+- Mantener sin cambios el código de producción (`3.1.10`, `versionCode = 50`) y publicar la compilación validada como `v3.1.10-r5` (`Latest`).
+
+### Estado actual del sistema
+- `.\gradlew.bat verifyQuickLocal`: ✅ `BUILD SUCCESSFUL in 5m 36s` (`0` incidencias Detekt, `0` warnings, `308/308` pruebas aprobadas).
+- `.\gradlew.bat verifyQuickLocal -PplayStoreStrict=true`: ✅ `BUILD SUCCESSFUL in 2m 20s` (`0` incidencias Detekt, `308/308` pruebas aprobadas).
+- `.\gradlew.bat assembleRelease :app:verifyBaselineProfilePackaging`: ✅ `BUILD SUCCESSFUL in 14m 38s` (R8 Full Mode + `lintVitalRelease` limpios).
+- **APK oficial firmado (`CN=sthanfv`):**
+  - `NextTools-v3.1.10-R8-instalable.apk`: `3,202,827` bytes (`3.05 MB`) | SHA-256 `C86ACE878483ED84BC3456DA4FB198A72DE78B9D414062362610331ED023D4B1`.
+
 
 
 
